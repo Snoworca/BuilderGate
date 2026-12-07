@@ -1,0 +1,143 @@
+{
+  "findings": [
+    {
+      "id": "FND-201",
+      "axis": "P1",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd server && for nf in 13 8 5; do for k in 1 2 3 4; do npx tsx <scratchpad>/e4.ts $nf; done; done   # e4.ts imports checkDecisionRequest from src/services/decision/decisionRequestValidation.ts and builds one request: background plus (nf-1) text items. Every markdown field is the same ~19,500-character ASCII text: a heading, a list, then two ```ts code blocks with ordinary paragraphs between them. The request has no mermaid block. Each run is a fresh process, so the code is not yet warmed up, as on the first request after the server starts.",
+        "output": "fields 13 bytes 255190 210 ms true\nfields 13 bytes 255190 207 ms false DECISION_TOO_LARGE mermaid at most 10 mermaid blocks in a request\nfields 13 bytes 255190 205 ms false DECISION_TOO_LARGE mermaid at most 10 mermaid blocks in a request\nfields 13 bytes 255190 209 ms true\nfields 8 bytes 157038 215 ms true\nfields 8 bytes 157038 179 ms true\nfields 8 bytes 157038 209 ms false DECISION_TOO_LARGE mermaid at most 10 mermaid blocks in a request\nfields 8 bytes 157038 153 ms true\nfields 5 bytes 98148 126 ms true\n(the other three 5-field runs are also true)\nIn one warm process, the same 13-field request gave: run 0 refused (mermaid), runs 1 and 2 ok:true.",
+        "intent_output": "Every run should answer ok:true. The request has 0 mermaid blocks, every field is under 20,000 characters, and the total is under 256 KB, so IR-DEC-002 AC-4 gives no ground to refuse it."
+      },
+      "drop_reason": "",
+      "title": "A valid request with no mermaid blocks is sometimes refused with DECISION_TOO_LARGE 'at most 10 mermaid blocks'. The result depends on timing.",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "57,78-84,95-104,133"
+      },
+      "description": "PARSE_BUDGET_MS (200 ms of wall-clock time) is one budget for the whole request. RequestWalk.parseDeadline starts it, and every markdown field's parsesBefore() and fromMarkdown() take from it. When the budget runs out, mermaidDiagrams() stops parsing. It then counts every ``` or ~~~ run as a mermaid diagram as large as the whole field. Because of this, an ordinary large request is refused when the parse is slow for any reason: a cold JIT, GC, a loaded event loop or slower Windows hardware. In the test, 'any field with ≥ 11 fence runs in the rest of the request' was enough (26 ts code fences, 0 mermaid). The same input is accepted on some runs and refused on others. The reason given is false ('at most 10 mermaid blocks'), and the agent cannot act on it, because the request has no mermaid at all. The fallback also gives a false 'a mermaid block is larger than 20480 bytes' for any fenced field over 20 KB, for example about 7,000 Korean characters with one small diagram. The new tests cover only refusals; no test checks that a valid large request is still accepted after the budget runs out.",
+      "suggested_fix": "A wall-clock budget must not decide whether a valid request is accepted. Option 1: make the bound depend on the input and not on the clock, for example a per-field limit on parser work or on cost per character (count the tokenizer steps or events), set so that ordinary markdown up to the 20,000-character and 256 KB limits never reaches it. Option 2: give each field its own budget, scaled to its length and much larger than 200 ms. In either case, when the bound is reached, answer with a distinct and accurate reason (for example, 'markdown too complex to measure' with the field path), not with a mermaid count or size the request does not have. Add a test: a mermaid-free request of about 250 KB with many ts fences must answer ok:true, also when the budget is forced to run out (inject the clock or the budget).",
+      "is_behavioral": true,
+      "tags": [
+        "timing-dependent",
+        "false-refusal",
+        "misleading-error"
+      ],
+      "family": "mermaid-limit-measurement"
+    },
+    {
+      "id": "FND-202",
+      "axis": "P6",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx <scratchpad>/e3.ts / e5.ts   # checkDecisionRequest on 20,000-character fields of shapes that are slow to parse (setext, lazy, link definitions, escapes, 500-character quote/list prefixes repeated)",
+        "output": "setext 1 field 201 ms; setextB 433 ms; lazy 210 ms; defs 422 ms; escapes 111 ms; quotesRepeat 493 ms; mixed 206 ms; no exception thrown",
+        "intent_output": "The answer comes within a bounded time."
+      },
+      "drop_reason": "The budget is overrun by at most about 2.5x (the worst case was about 0.5 s per request). The cause: fromMarkdown re-parses and runs postprocess after parsesBefore succeeds, and that second pass is not timed. With escapes or character references, the post phase took 20-30x longer than the document phase: 2 ms against 50-70 ms. Latency stays under 1 s, so no denial of service is shown. The real defect in this mechanism is FND-201.",
+      "title": "The re-parse in fromMarkdown and its postprocess are not counted against the parse budget",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "81-86"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [],
+      "family": "mermaid-limit-measurement"
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "FND-101",
+      "resolved": true,
+      "evidence": "The line-based fence scanner is gone. mermaidDiagrams now finds blocks with micromark/mdast-util-from-markdown, which follow CommonMark, including tab stops. New tests cover four tab cases and four ordering cases, and npx tsx --test src/services/McpDecisionTools.test.ts gives 35/35 pass. tsc --noEmit -p server/tsconfig.json exits 0."
+    },
+    {
+      "id": "FND-102",
+      "resolved": false,
+      "evidence": "node tools/wave3/terminal-resource-consumer-manifest.test.mjs (the check:consumer-manifest script) exits 1 with 'AssertionError: source hash drift: server/src/index.ts' (actual 3c7a4a54…, expected a6be3177…). This range does not touch index.ts, McpToolService.ts or the manifest, so there is still no reseal."
+    },
+    {
+      "id": "FND-103",
+      "resolved": false,
+      "evidence": "server/src/services/McpDecisionTools.ts does not change between 8a92f006 and 8f78403e. git diff --stat lists only package.json, package-lock.json, McpDecisionTools.test.ts and decisionRequestValidation.ts. The cancel-recording mechanism has not changed."
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-201",
+      "principle": "No duplicate work (the same responsibility done twice)",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "81-86,95-104"
+      },
+      "description": "parsesBefore() runs the micromark document tokenizer over the whole field only to time it. fromMarkdown() then parses the same text again from the start. Every markdown field is parsed twice, and the first parse's events are thrown away. One timed, incremental pass would do (keep the events, then postprocess and compile them), which halves the cost that the budget measures."
+    },
+    {
+      "id": "CC-202",
+      "principle": "Comment and name match what the code does",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "52-57"
+      },
+      "description": "PARSE_BUDGET_MS says 'How long one request may spend parsing its markdown'. The deadline also covers the untimed fromMarkdown re-parse, the mdast compile and the Buffer.byteLength work of the fields before it. Its effect is a request-wide wall-clock cutoff that changes the verdict (see FND-201), and neither the name nor the comment shows that."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/package.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"micromark\": \"^4.0.3\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('IR-DEC-002 AC-4: a request of markdown that is slow to parse is still answered within a few seconds', async () => {"
+      ],
+      "findings": [
+        "FND-201"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionRequestValidation.ts",
+      "hunks_total": 11,
+      "anchors": [
+        "import { parse, preprocess } from 'micromark';",
+        "const QUOTE_MARKER = /^ {0,3}>[ \\t]?/;",
+        "const PARSE_BUDGET_MS = 200;",
+        "type MarkdownNode = { type: string; lang?: string | null; value?: string; children?: MarkdownNode[] };",
+        " * diagram as large as the whole text with each tab widened to four spaces, which no diagram in it can outgrow.",
+        "function mermaidDiagrams(markdown: string, deadline: number): string[] {",
+        "  const pending: MarkdownNode[] = [fromMarkdown(markdown, { extensions: [BLOCKS_ONLY] })];",
+        "  close();",
+        "function parsesBefore(markdown: string, deadline: number): boolean {",
+        "  private readonly parseDeadline = performance.now() + PARSE_BUDGET_MS;",
+        "    for (const diagram of mermaidDiagrams(text, this.parseDeadline)) {"
+      ],
+      "findings": [
+        "FND-201",
+        "FND-202"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 2,
+    "keep": 1,
+    "drop": 1,
+    "residual": 0,
+    "previous_resolved": [
+      "FND-101"
+    ],
+    "previous_unresolved": [
+      "FND-102",
+      "FND-103"
+    ],
+    "tests_run": "npx tsx --test src/services/McpDecisionTools.test.ts: 35/35 pass; tsc --noEmit: exit 0; check:consumer-manifest: exit 1 (index.ts hash drift)",
+    "note": "In Korean: 유지 1건(FND-201)은 시계 기반 파싱 예산이 다 되면 mermaid 블록이 없는 정상 요청이 'at most 10 mermaid blocks'로 비결정적으로 거부되는 결함이다. 같은 입력을 새 프로세스에서 13필드로 돌리면 4회 중 2회, 8필드로 돌리면 4회 중 1회 거부되는 것을 실측했다. 이전 라운드의 FND-101은 해소됐고, FND-102(index.ts 해시 봉인 불일치)와 FND-103은 이번 범위에서 바뀌지 않아 미해소다. 임시 스크립트 e1~e5.ts는 실행 후 삭제했다."
+  }
+}

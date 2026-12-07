@@ -83,7 +83,15 @@
   text-align: center;
 }
 
+/* FR-UIDS-029 AC-4: the row's button and its "more" button side by side. */
+.terminal-list-sheet-row {
+  display: flex;
+  align-items: stretch;
+}
+
 .terminal-list-sheet-item {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -103,6 +111,15 @@
 .terminal-list-sheet-item:focus-visible {
   outline: none;
   background: var(--bg-hover);
+}
+
+.terminal-list-sheet .terminal-list-sheet-more {
+  flex: none;
+  min-width: var(--ctl-touch);
+  min-height: var(--ctl-touch);
+  align-self: center;
+  margin-right: var(--sp-1);
+  color: var(--fg-muted);
 }
 
 .terminal-list-sheet-item.is-active {

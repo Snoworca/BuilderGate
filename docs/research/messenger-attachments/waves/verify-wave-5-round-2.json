@@ -1,0 +1,40 @@
+{
+  "wave": "wave-5",
+  "round": 2,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "W5-R1-K1",
+      "reason": "Fixed by a0acb8d4 (copying Map per id: a tick skips an id whose copy is in flight, entry removed in finally). The committed test 'FR-MSG-036 AC-2: a copy that runs across several ticks and then fails once waits 5 s, not once more per tick' (roomServiceFileTransfer.test.ts, from 73919fad) passes on the tip (16/16) and fails when a0acb8d4 is reverted in a scratch copy (/tmp/claude-1000/s/622358901341/scratchpad/w5r2mut: 'AssertionError: after one failed copy the next try waits 5 s'), so the test pins the fix."
+    },
+    {
+      "id": "W5-R2-D1",
+      "reason": "Mutation sweep of the in-scope ACs in a scratch copy of server/src and frontend: removing jti spend (SEC-MSG-002 AC-4), expiry (AC-3), room/id match (AC-3), fingerprint pin (AC-8), https-only (AC-7), joined-member check (AC-1), token node re-check (AC-5), scope mcp:room check (IR-MSG-001 AC-1), wss->https url filter (AC-1), nosniff / Range / allow-list (AC-3), hash check (AC-5), too-large (AC-6), STORAGE_MOVING mapping (AC-7), offline-at-once (AC-9), fetch dedupe (FR-MSG-036 AC-4), copy on append (AC-1), files-removed on FILE_REMOVED (AC-3), pullAdopted (AC-9..11), 7-day window (AC-2), retry button (AC-7), spinner (AC-6), too-large card (AC-8) each turned a test citing that AC red. No defect."
+    },
+    {
+      "id": "W5-R2-D2",
+      "reason": "A 0-byte file cannot travel between servers (readGrant requires size >= 1, fileChunk refuses offset 0 of size 0), but parseAttachments only accepts sizes from 1 byte (attachments.ts wholeIn(size, 1, maxFileBytes)), so no such attachment can exist. Not reachable."
+    },
+    {
+      "id": "W5-R2-D3",
+      "reason": "IR-MSG-001 AC-2 test uses FILE_CHUNK_BYTES itself, so changing the constant to 2 MiB keeps that test green; but fileFetch.test.ts 'IR-MSG-001 AC-4: ... brings the file in 512 KiB pieces' goes red under the same mutation, so the 512 KiB bound is pinned. Not a defect."
+    },
+    {
+      "id": "W5-R2-D4",
+      "reason": "index.ts calls roomFileRequests from the LAN listener's contactRequest callback before the const is declared: same pattern as the existing contactRequests, the callback runs only on a request after start-up. No failing command (also dropped in round 1)."
+    },
+    {
+      "id": "W5-R2-D5",
+      "reason": "copying and copyWaits are keyed by file id, not room+id: a file id carried by two rooms copies for one room while the other's tick skips it until the next tick; the blob store is content-addressed, so the second room reads 'here' afterwards. No user-visible defect."
+    }
+  ],
+  "residual": [
+    "Test gap (no code defect): the 'whose uploader is connected' filter in retryCopies is not pinned. Removing it keeps roomServiceFileTransfer.test.ts green (16/16), because fetchFile already answers an offline holder without a call, so the assertion 'an uploader that is not connected is not asked' holds either way. Without the filter each tick while the uploader is offline would count as a failed copy and grow the wait; the code has the filter, so users do not meet this."
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

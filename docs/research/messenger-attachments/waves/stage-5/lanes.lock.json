@@ -1,0 +1,38 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-5": []
+  },
+  "declaration": "docs/research/messenger-attachments/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-5": "36e9a3073c4db737b4752d1a433c4260aed89f0c51bda7095d870aab5349b0ec"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+      "stage": 1,
+      "wave": "2026-12-06.BuilderGate.messenger-attachments-wave-5",
+      "sds": null,
+      "writeSet": [
+        "docs/design/messenger.contract.md",
+        "frontend/src/components/Messenger/AttachmentCard.tsx",
+        "frontend/tests/unit/attachmentModel.test.ts",
+        "frontend/tests/unit/msgrAttachmentsDom.test.ts",
+        "server/src/index.ts",
+        "server/src/services/messenger/fileGrant.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-06.BuilderGate.messenger-attachments-wave-5"
+      ]
+    }
+  ],
+  "conflicts": []
+}

@@ -3,7 +3,7 @@
 // The header button, the terminal shortcut, the menus and the panel sit in unrelated parts of the
 // tree, so they read one module store with useSyncExternalStore. Kept in the browser; every storage
 // access may throw (private mode, blocked site data) and the panel keeps working from memory.
-// @req FR-TODO-002 FR-TODO-003 FR-TODO-007 FR-TODO-008
+// @req FR-TODO-002 FR-TODO-003 FR-TODO-007 FR-TODO-008 FR-TODO-009
 
 import { useSyncExternalStore } from 'react';
 import { MOBILE_LAYOUT_QUERY } from '../../utils/layoutMode.ts';
@@ -23,8 +23,13 @@ export interface TodoPanelStorage {
   removeItem(key: string): void;
 }
 
+/** FR-TODO-009: the right-hand panel, or a separate browser window. */
+export type TodoPanelPlacement = 'panel' | 'window';
+
 export interface TodoPanelState {
   readonly open: boolean;
+  /** Not kept (FR-TODO-009 AC-5): a reload starts in the panel. */
+  readonly placement: TodoPanelPlacement;
   readonly width: number;
   readonly fontSize: number;
   readonly hideDone: boolean;
@@ -40,8 +45,14 @@ export interface TodoPanelState {
 export interface TodoPanelStore {
   subscribe(listener: () => void): () => void;
   getState(): TodoPanelState;
+  /** Closing also brings the list back to the panel, so the next open is there (FR-TODO-009 AC-3). */
   setOpen(open: boolean): void;
+  /** In a separate window: back to the panel, open. In the panel: open or close. @req FR-TODO-009 AC-3 */
   toggle(): void;
+  /** An open list goes out into a separate window. @req FR-TODO-009 AC-1 */
+  popOut(): void;
+  /** Back to the panel, open. @req FR-TODO-009 AC-3 */
+  dock(): void;
   setWidth(width: number): void;
   /** One step larger (1) or smaller (-1), within the range. */
   changeFontSize(step: 1 | -1 | 2 | -2): void;
@@ -62,7 +73,7 @@ export interface TodoPanelStoreOptions {
 }
 
 function readState(storage: TodoPanelStorage | null, restoreOpen: boolean): TodoPanelState {
-  const initial: TodoPanelState = { open: false, width: TODO_PANEL_DEFAULT_WIDTH, fontSize: TODO_PANEL_DEFAULT_FONT_SIZE, hideDone: false, categoryShowDone: {}, hiddenDetails: {}, collapsed: {}, selectedId: null };
+  const initial: TodoPanelState = { open: false, placement: 'panel', width: TODO_PANEL_DEFAULT_WIDTH, fontSize: TODO_PANEL_DEFAULT_FONT_SIZE, hideDone: false, categoryShowDone: {}, hiddenDetails: {}, collapsed: {}, selectedId: null };
   let raw: string | null = null;
   try {
     raw = storage?.getItem(TODO_PANEL_STORAGE_KEY) ?? null;
@@ -100,6 +111,7 @@ function readState(storage: TodoPanelStorage | null, restoreOpen: boolean): Todo
   return {
     // @req FR-UIDS-026 AC-2
     open: restoreOpen && record.open === true,
+    placement: 'panel',
     width: typeof record.width === 'number' && Number.isFinite(record.width) ? clampWidth(record.width) : TODO_PANEL_DEFAULT_WIDTH,
     fontSize: typeof record.fontSize === 'number' && Number.isFinite(record.fontSize) ? clampFontSize(record.fontSize) : TODO_PANEL_DEFAULT_FONT_SIZE,
     hideDone: record.hideDone === true,
@@ -116,8 +128,8 @@ export function createTodoPanelStore(storage: TodoPanelStorage | null, options: 
 
   const update = (next: Partial<TodoPanelState>) => {
     state = { ...state, ...next };
-    if (!('selectedId' in next) || Object.keys(next).length > 1) {
-      const { selectedId: _selected, ...kept } = state;
+    if (Object.keys(next).some((key) => key !== 'selectedId' && key !== 'placement')) {
+      const { selectedId: _selected, placement: _placement, ...kept } = state;
       try {
         storage?.setItem(TODO_PANEL_STORAGE_KEY, JSON.stringify(kept));
       } catch {
@@ -133,8 +145,12 @@ export function createTodoPanelStore(storage: TodoPanelStorage | null, options: 
       return () => { listeners.delete(listener); };
     },
     getState: () => state,
-    setOpen: (open) => { if (open !== state.open) update({ open }); },
-    toggle: () => update({ open: !state.open }),
+    setOpen: (open) => {
+      if (open !== state.open) update(open ? { open } : { open, placement: 'panel' });
+    },
+    toggle: () => update(state.placement === 'window' ? { placement: 'panel' } : { open: !state.open }),
+    popOut: () => { if (state.open && state.placement !== 'window') update({ placement: 'window' }); },
+    dock: () => { if (state.placement !== 'panel') update({ placement: 'panel' }); },
     setWidth: (width) => {
       const next = clampWidth(width);
       if (next !== state.width) update({ width: next });
@@ -189,7 +205,8 @@ export function useTodoPanelState(): TodoPanelState {
   return useSyncExternalStore(todoPanelStore.subscribe, todoPanelStore.getState, todoPanelStore.getState);
 }
 
-/** FR-TODO-002 AC-2: the terminal context menu's entry. */
-export function todoPanelMenuOption(): { open: boolean; onToggle: () => void } {
-  return { open: todoPanelStore.getState().open, onToggle: () => todoPanelStore.toggle() };
+/** FR-TODO-002 AC-2, FR-TODO-009 AC-4: the terminal context menu's entry. */
+export function todoPanelMenuOption(): { open: boolean; poppedOut: boolean; onToggle: () => void } {
+  const { open, placement } = todoPanelStore.getState();
+  return { open, poppedOut: open && placement === 'window', onToggle: () => todoPanelStore.toggle() };
 }

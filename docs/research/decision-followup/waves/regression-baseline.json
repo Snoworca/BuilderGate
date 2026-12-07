@@ -1,0 +1,22 @@
+{
+ "head_sha": "32ad8f53299cd1e25295ec36f8e4c7da5fe32889",
+ "captured_at": "2026-12-05",
+ "commands": [
+  "bash docs/research/decision-followup/waves/verify.sh"
+ ],
+ "failing_tests": [
+  {
+   "test": "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4: live stylesheets draw no colour of their own, outside a short list with reasons",
+   "cause": "components/UsageLimits/UsageLimits.css .usage-mark-claude { color: #d97757 }",
+   "measured_at": "32ad8f53",
+   "date": "2026-12-05"
+  },
+  {
+   "test": "frontend/tests/unit/apiErrorMessages.test.ts :: FR-I18N-007 AC-1: the code table is exactly the codes the server can answer the browser with",
+   "cause": "API_ERROR_KEYS lacks INPUT_LATENCY_REPORT_RATE_LIMITED, INVALID_INPUT_LATENCY_REPORT, TODO_INVALID, TODO_NOT_FOUND",
+   "measured_at": "32ad8f53",
+   "date": "2026-12-05"
+  }
+ ],
+ "note": "Both are fixed by wave-1 (#358); from wave-1 on the script is expected to exit 0."
+}

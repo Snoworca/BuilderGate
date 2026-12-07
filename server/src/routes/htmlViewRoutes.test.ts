@@ -11,10 +11,12 @@ import { request, type IncomingHttpHeaders } from 'node:http';
 import express, { type RequestHandler } from 'express';
 import { FileService } from '../services/FileService.js';
 import { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
-import { createHtmlViewRoutes } from './htmlViewRoutes.js';
+import { createHtmlViewRoutes, HTML_VIEW_BLOB_CSP, HTML_VIEW_BLOB_PATH } from './htmlViewRoutes.js';
+import { Readable } from 'node:stream';
 import { createSecurityHeadersMiddleware } from '../middleware/securityHeaders.js';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
 import { initRepo } from '../services/git/testRepo.js';
+import type { FileManagerConfig } from '../types/file.types.js';
 
 const SESSION = 'session-html';
 const OTHER = 'session-other';
@@ -31,7 +33,7 @@ interface Ctx {
   issue: (filePath: string, user?: string) => Promise<{ token: string; url: string; baseUrl: string }>;
 }
 
-async function withApp(run: (ctx: Ctx) => Promise<void>): Promise<void> {
+async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<FileManagerConfig> = {}): Promise<void> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'bg-html-view-')));
   const cwd = path.join(root, 'site');
   const outside = path.join(root, 'outside');
@@ -45,6 +47,7 @@ async function withApp(run: (ctx: Ctx) => Promise<void>): Promise<void> {
   };
   const service = new FileService(sessionManager as never, {
     maxFileSize: 1024, maxDirectoryEntries: 100, blockedExtensions: ['.exe'], blockedPaths: ['.ssh'], cwdCacheTtlMs: 1000,
+    ...fileConfig,
   });
   const clock = { now: 1_000_000 };
   const store = new HtmlViewTokenStore({ now: () => clock.now });
@@ -129,7 +132,8 @@ test('SEC-MDE-002 AC-1: the token route checks the file and answers a token, its
     assert.equal(rootFile.baseUrl, `/api/html-view/${rootFile.token}/`);
 
     const refused: Array<[string, number, string]> = [
-      ['../outside.html', 403, 'PATH_TRAVERSAL'],
+      // SEC-FOP-003 AC-4: outside the session folder with the setting off.
+      ['../outside.html', 403, 'OUTSIDE_SESSION_FOLDER'],
       ['.ssh/id_rsa', 403, 'PATH_BLOCKED'],
       ['missing.html', 404, 'PATH_NOT_FOUND'],
       ['report', 400, 'NOT_A_FILE'],
@@ -424,9 +428,107 @@ test('SEC-FOP-002 AC-7: an HTML file in a sibling worktree gets a token scoped t
     assert.equal((await send('GET', `${view.baseUrl}style.css`, { user: null })).status, 200);
     // The session folder's files are not under this token's root.
     assert.equal((await send('GET', `/api/html-view/${view.token}/only-main.css`, { user: null })).status, 404);
-    // A folder outside every worktree is still refused.
+    // A folder outside every worktree is still refused (SEC-FOP-003 AC-4: setting off).
     await fs.writeFile(path.join(outside, 'x.html'), '<p>x</p>');
     const refused = await send('POST', `/api/sessions/${SESSION}/files/html-view`, { body: { path: path.join(outside, 'x.html') } });
-    assert.equal(code(refused), 'PATH_TRAVERSAL');
+    assert.equal(refused.status, 403);
+    assert.equal(code(refused), 'OUTSIDE_SESSION_FOLDER');
+  });
+});
+
+test('SEC-FOP-003 AC-6: with the setting on, an HTML file outside the session folder is scoped to its own folder', async () => {
+  await withApp(async ({ cwd, outside, send }) => {
+    const pageDir = path.join(outside, 'docs');
+    await fs.mkdir(path.join(pageDir, 'assets'), { recursive: true });
+    await fs.writeFile(path.join(pageDir, 'page.html'), '<p>outside</p>');
+    await fs.writeFile(path.join(pageDir, 'assets', 's.css'), 'body{}');
+    await fs.writeFile(path.join(outside, 'up.css'), 'up{}');
+    await fs.writeFile(path.join(cwd, 'in-session.css'), 'session{}');
+
+    const res = await send('POST', `/api/sessions/${SESSION}/files/html-view`, { body: { path: path.join(pageDir, 'page.html') } });
+    assert.equal(res.status, 200, res.body.toString());
+    const view = json(res) as { token: string; url: string; baseUrl: string; outside?: boolean };
+    assert.equal(view.outside, true);
+    assert.equal(view.url, `/api/html-view/${view.token}/page.html`);
+    assert.equal(view.baseUrl, `/api/html-view/${view.token}/`);
+    assert.equal((await send('GET', view.url, { user: null })).body.toString(), '<p>outside</p>');
+    assert.equal((await send('GET', `${view.baseUrl}assets/s.css`, { user: null })).status, 200);
+    // The parent folder and the session folder are outside this token's root.
+    const up = await send('GET', `${view.baseUrl}../up.css`, { user: null });
+    assert.equal(up.status, 403);
+    const upEncoded = await send('GET', `${view.baseUrl}..%2Fup.css`, { user: null });
+    assert.equal(upEncoded.status, 403);
+    assert.equal((await send('GET', `${view.baseUrl}in-session.css`, { user: null })).status, 404);
+  }, { allowOutsideSessionFiles: true });
+});
+
+test('SEC-FOP-003 AC-2: an HTML file in the session folder carries no outside field', async () => {
+  await withApp(async ({ cwd, send }) => {
+    await fs.writeFile(path.join(cwd, 'index.html'), '<p>in</p>');
+    const res = await send('POST', `/api/sessions/${SESSION}/files/html-view`, { body: { path: 'index.html' } });
+    assert.equal(res.status, 200);
+    assert.equal('outside' in json(res), false);
+  }, { allowOutsideSessionFiles: true });
+});
+
+// FR-MSG-039 AC-3: a blob-source token serves one room file through a port; no session folder is involved.
+const BLOB_ROOM = 'rm_decide';
+const BLOB_ID = 'b'.repeat(64);
+const BLOB_HTML = Buffer.from('<!doctype html><html><body><script type="application/json" id="bgdr-request">{}</script></body></html>');
+
+async function withBlobApp(run: (ctx: { store: HtmlViewTokenStore; get: (url: string, method?: string) => Promise<Res>; released: () => number }) => Promise<void>): Promise<void> {
+  const store = new HtmlViewTokenStore();
+  let released = 0;
+  const blobs = {
+    openRoomFile: async (roomId: string, fileId: string): Promise<Record<string, unknown>> => (roomId === BLOB_ROOM && fileId === BLOB_ID
+      ? { ok: true, size: BLOB_HTML.length, read: () => Readable.from([BLOB_HTML]), release: () => { released += 1; } }
+      : { ok: false, code: 'FILE_NOT_FOUND' }),
+  };
+  const auth: RequestHandler = (_req, _res, next) => next();
+  const routes = createHtmlViewRoutes({} as FileService, store, { auth, blobs });
+  const app = express();
+  app.use(createSecurityHeadersMiddleware({ enableHSTS: true }));
+  app.use('/api/html-view', routes.viewRouter);
+  await withLocalHttpServer(app, async (fixture) => {
+    const get = (url: string, method = 'GET') => new Promise<Res>((resolve, reject) => {
+      const req = request({ socketPath: fixture.endpoint, agent: false, method, path: url }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    await run({ store, get, released: () => released });
+  });
+}
+
+test('FR-MSG-039 AC-3: a blob-source token answers its one document with nosniff, the sandbox CSP and a CSP that reaches no network', async () => {
+  await withBlobApp(async ({ store, get, released }) => {
+    assert.equal(HTML_VIEW_BLOB_PATH, 'decision.html');
+    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID });
+    const res = await get(`/api/html-view/${token}/${HTML_VIEW_BLOB_PATH}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.equals(BLOB_HTML), true);
+    assert.equal(res.headers['content-type'], 'text/html; charset=utf-8');
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.equal(res.headers['content-security-policy'], HTML_VIEW_BLOB_CSP);
+    assert.equal(HTML_VIEW_BLOB_CSP, `${SANDBOX}; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`);
+    assert.equal(res.headers['x-frame-options'], undefined);
+    assert.equal(released(), 1, 'the opened file is released');
+  });
+});
+
+test('FR-MSG-039 AC-3: any other path under a blob-source token is 404, and a file that is gone is 404', async () => {
+  await withBlobApp(async ({ store, get }) => {
+    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID });
+    for (const tail of ['', '/', '/style.css', '/sub/decision.html', '/decision.html/x', '/..%2Fdecision.html']) {
+      const res = await get(`/api/html-view/${token}${tail}`);
+      assert.equal(res.status, 404, tail);
+      assert.equal(res.headers['x-content-type-options'], 'nosniff', tail);
+      assert.equal(res.body.includes('bgdr-request'), false, tail);
+    }
+    const gone = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: 'c'.repeat(64) });
+    assert.equal((await get(`/api/html-view/${gone}/${HTML_VIEW_BLOB_PATH}`)).status, 404);
   });
 });

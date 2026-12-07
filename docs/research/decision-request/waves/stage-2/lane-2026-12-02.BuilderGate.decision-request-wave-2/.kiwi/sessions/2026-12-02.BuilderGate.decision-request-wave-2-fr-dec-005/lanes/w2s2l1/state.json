@@ -1,0 +1,258 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target": "decision-request",
+  "req_ids": [
+    "FR-DEC-005"
+  ],
+  "write_set": [
+    "server/src/services/decision/decisionTerminalText.ts",
+    "server/src/services/decision/decisionTerminalText.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/routes/decisionRoutes.test.ts"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-12-02T21:21:55.894Z",
+  "updated_at": "2026-12-02T21:35:23.470Z",
+  "frozen_at": null,
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "loop_counters": {
+    "phase1": {
+      "kept": 3,
+      "dropped": 6,
+      "rounds": 1
+    },
+    "phase2": {
+      "kept": 2,
+      "dropped": 10,
+      "rounds": 1
+    }
+  },
+  "red_evidence": {
+    "command": "cd server && npx tsx --test src/services/decision/decisionTerminalText.test.ts src/services/decision/DecisionService.test.ts src/routes/decisionRoutes.test.ts",
+    "exit_code": 1,
+    "captured_failure": "decisionTerminalText.test.ts and DecisionService.test.ts: module ./decisionTerminalText.js not found (file fails to load); decisionRoutes.test.ts FR-DEC-005 AC-2 AC-6: previewText undefined, assert.ok(String(ko.json.previewText).startsWith('[BuilderGate 결정 요청 DR-0001 답변] ...')) false",
+    "timestamp": "2026-12-02T21:21:55.894Z"
+  },
+  "green_evidence": {
+    "command": "cd server && npx tsx --test src/services/decision/*.test.ts src/routes/decision*.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-12-02T21:35:23.470Z"
+  },
+  "regression_baseline": {
+    "source": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+    "head_sha": "134b3326b0bec4061be3acc6a34e0ce1013f912b",
+    "failing_tests": [
+      "frontend/tests/unit/lightThemeTokens.test.ts :: FR-UIDS-018 AC-4"
+    ]
+  },
+  "regression_summary": {
+    "last_run_at": "2026-12-02T21:30:25.713Z",
+    "scope": "full",
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0,
+    "passed": "server tsc ok; test-runner 533; decision 109; frontend tsc -b ok; i18n+drawer 16",
+    "failed": 0,
+    "regressed_files": []
+  },
+  "mcp_call_log": [
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionTerminalText.test.ts:48",
+        "covers": "AC-1",
+        "notes": "7 node:test cases green incl. DecisionService.test.ts explanation count; first: FR-DEC-005 AC-1 the result text has the header with the DR id and every part, ending with the decision.get line"
+      },
+      "args_hash": "6f1c99d9dabc6420dfd4c10d01e5de693d470295",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.038Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionTerminalText.test.ts:89",
+        "covers": "AC-2",
+        "notes": "5 node:test cases green incl. DecisionService.test.ts and decisionRoutes.test.ts uiLang of draft and submit; first: FR-DEC-005 AC-2 the frame follows the request lang over the uiLang"
+      },
+      "args_hash": "7231c92c56dfc6d1d224237021f8eb57d586b8a7",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.098Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionTerminalText.test.ts:123",
+        "covers": "AC-3",
+        "notes": "3 node:test cases green; first: FR-DEC-005 AC-3 ESC, every other C0 control except LF and paste markers are stripped from text"
+      },
+      "args_hash": "a064c9438b68510ce8426731192164715be78f62",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.151Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionTerminalText.test.ts:150",
+        "covers": "AC-4",
+        "notes": "1 node:test case green: FR-DEC-005 AC-4 the result text never starts with [from:, whatever the title or language"
+      },
+      "args_hash": "6d342465f2592e55bea46a5db321c9f17b9dcd28",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.201Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "test",
+        "reference": "server/src/services/decision/decisionTerminalText.test.ts:160",
+        "covers": "AC-5",
+        "notes": "5 node:test cases green incl. the 4,000 and 4,001 character boundary; first: FR-DEC-005 AC-5 above 4,000 characters user notes are cut to 300 characters per item"
+      },
+      "args_hash": "edf56ce10f6782c694f8aa15a6748df8dd6865b8",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.248Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "test",
+        "reference": "server/src/services/decision/DecisionService.test.ts:662",
+        "covers": "AC-6",
+        "notes": "2 node:test cases green incl. decisionRoutes.test.ts PUT draft previewText; first: FR-DEC-005 AC-6 the preview of a draft and the text of the submitted decision are the same text from the one formatter"
+      },
+      "args_hash": "966cd571dbbbd2cc17ea44b1f60120f96514c9e7",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.305Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "Code",
+        "reference": "server/src/services/decision/decisionTerminalText.ts:1-180",
+        "relation": "implements"
+      },
+      "args_hash": "4fbb70c159d57630d823d4e8bb38d65d78994d93",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.354Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "Code",
+        "reference": "server/src/services/decision/DecisionService.ts:282",
+        "relation": "implements",
+        "notes": "resultText and the ui_lang of draft and submit (AC-2 AC-6)"
+      },
+      "args_hash": "f1036810f8747a6d0463bff9c002441f5ba9d354",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.391Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "Code",
+        "reference": "server/src/routes/decisionRoutes.ts:62",
+        "relation": "implements",
+        "notes": "PUT draft previewText and uiLang of draft and submit (AC-2 AC-6)"
+      },
+      "args_hash": "32115729a58a37604eb7113ee1a276df072ad47a",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.442Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "FR-DEC-005",
+        "type": "Code",
+        "reference": "server/src/services/decision/decisionDatabase.ts:58",
+        "relation": "implements",
+        "notes": "decision_requests.ui_lang keeps the uiLang for the delivery (AC-2)"
+      },
+      "args_hash": "66979fa556500cd83faca13d5164410378004e47",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.485Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    },
+    {
+      "tool": "update_status",
+      "args": {
+        "id": "FR-DEC-005",
+        "status": "implemented"
+      },
+      "args_hash": "7c8de247ab8c0c703fd1d3e2027a83e5c8e1dad9",
+      "ok": null,
+      "response_hash": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T21:35:12.514Z",
+      "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-005"
+    }
+  ],
+  "pending_mutations": [],
+  "tool_versions": {
+    "kiwi_coder": "0.1.9"
+  }
+}

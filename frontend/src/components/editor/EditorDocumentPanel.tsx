@@ -10,9 +10,10 @@
 // with it. `extensions` is captured at mount too, so its reference is pinned.
 //
 // The body the save controller holds is never doc.toString(): that joins lines
-// with "\n" and would rewrite every CRLF on save. The editor is told the file's
-// own line ending, the save body is read with state.sliceDoc() by a listener
-// among the extensions, and the BOM the file opened with is put back.
+// with "\n" and would rewrite every CRLF on save. The editor records the
+// break that ended each line, the save body is joined with those breaks by
+// sliceWithLineEndings() in a listener among the extensions, and the BOM the
+// file opened with is put back.
 //
 // A panel is never unmounted to hide it. Several documents are open in one
 // window and only one is on screen; the others keep their editor instances and
@@ -45,17 +46,17 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { AtomicCodeMirrorEditor, CODE_BLOCK_LANGUAGES, doculightExtensions } from '../../editor';
 import type { AtomicCodeMirrorEditorHandle } from '../../editor';
-import { analyzeText, encodeForSave, normalizeInsertedLineBreaks } from '../../editor/lineEndings.ts';
+import { analyzeText, encodeForSave, lineEndingExtension, sliceWithLineEndings } from '../../editor/lineEndings.ts';
 import { resolveEditorMode } from '../../editor/editorMode.ts';
 import { resolveMarkdownLink } from './markdownLinkTarget.ts';
 import { CodeFileEditor } from './CodeFileEditor.tsx';
 import { ImageFileViewer, type ImageViewerNavigation } from './ImageFileViewer.tsx';
 import { imageNavigation, imageStepHandlers } from './imageSiblings.ts';
 import { useImageSiblings } from './useImageSiblings.ts';
+import { imageDirectoryOf } from './imageSiblings.ts';
 import { SvgFileTab } from './SvgFileTab.tsx';
 import { HtmlFileTab } from './HtmlFileTab.tsx';
 import { consumeHtmlViewHint, isHtmlFile } from './htmlTabModel.ts';
@@ -74,6 +75,7 @@ import {
 } from './editorEditMenu.ts';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
 import { useLongPress } from '../../hooks/useLongPress.ts';
+import { isElementNode, useOwnerDocument } from '../popout/ownerDocument.ts';
 import type { EditorPaneToggle } from './EditorDocumentToolbar.tsx';
 import { effectiveDocumentComponent, selectDocumentComponent } from './editorDocumentMode.ts';
 import { dataFileKindFor } from './dataFileLint.ts';
@@ -287,6 +289,12 @@ export interface EditorDocumentPanelProps {
    */
   worktree?: string;
   /**
+   * Read from outside the session folder, read once at mount; it makes the
+   * document read-only, names its folder and leaves out the image siblings.
+   * @req FR-MDE-035 AC-2 AC-4
+   */
+  outside?: true;
+  /**
    * An image tab's bytes or read failure, read at mount; null for text.
    * @req FR-MDE-018
    */
@@ -339,6 +347,7 @@ export function EditorDocumentPanel({
   bodyAtOpen,
   encoding,
   worktree,
+  outside,
   image = null,
   hidden,
   resolveTabSession,
@@ -351,6 +360,9 @@ export function EditorDocumentPanel({
   onOpenLinkedFile,
   reloaded = false,
 }: EditorDocumentPanelProps) {
+  // @req FR-MDE-036 AC-4: the document and window the panel is drawn in, which is a separate
+  // browser window while the editor window is out.
+  const owner = useOwnerDocument();
   const editorHandleRef = useRef<AtomicCodeMirrorEditorHandle | null>(null);
 
   // The host callbacks reach the controller through refs so that the controller
@@ -382,7 +394,7 @@ export function EditorDocumentPanel({
   // @req FR-MDE-016
   const accessRef = useRef<ReturnType<typeof decideDocumentAccess> | null>(null);
   if (accessRef.current === null) {
-    accessRef.current = decideDocumentAccess(encoding, worktree);
+    accessRef.current = decideDocumentAccess(encoding, worktree, outside ? imageDirectoryOf(filePath) : undefined);
   }
   const access = accessRef.current;
 
@@ -405,10 +417,12 @@ export function EditorDocumentPanel({
   useEffect(() => rememberEditorView(filePath, 'raw', raw), [filePath, raw]);
   const view = effectiveDocumentComponent(component, raw);
   const shown = component === 'markdown' && raw ? 'markdown-raw' : component;
-  const liveBodyRef = useRef(layout.body);
+  // Read on demand: building the saved form of a large document on every
+  // keystroke would cost a full copy each time (FR-MDE-015).
+  const liveBodyRef = useRef<() => string>(() => layout.body);
   const [mountBody, setMountBody] = useState(layout.body);
   const toggleRaw = useCallback(() => {
-    setMountBody(liveBodyRef.current);
+    setMountBody(liveBodyRef.current());
     setRaw(current => !current);
   }, []);
 
@@ -441,7 +455,7 @@ export function EditorDocumentPanel({
       // An image tab is view-only: it never turns dirty and its save writes
       // nothing, through the same controller the title bar and Ctrl+S call.
       // @req FR-MDE-018
-      binding: documentSaveBinding({ tabId, filePath, kind: component === 'image' ? 'image' : 'text', encoding, worktree }),
+      binding: documentSaveBinding({ tabId, filePath, kind: component === 'image' ? 'image' : 'text', encoding, worktree, outside }),
       bodyAtOpen: encodeForSave(layout.body, layout),
       deps: {
         resolveTabSession: (id) => resolveTabSessionRef.current(id),
@@ -468,7 +482,7 @@ export function EditorDocumentPanel({
     const recalled = reloaded ? recallEditorView(filePath, 'html') : undefined;
     htmlViewRef.current = recalled === 'source' || recalled === 'rendered' ? recalled : consumeHtmlViewHint(filePath);
   }
-  const getLiveBody = useCallback(() => liveBodyRef.current, []);
+  const getLiveBody = useCallback(() => liveBodyRef.current(), []);
   // FR-MDE-028 AC-5: the HTML tab follows the text to send drafts of it.
   const textListenersRef = useRef(new Set<(text: string) => void>());
   const subscribeText = useCallback((listener: (text: string) => void) => {
@@ -506,24 +520,28 @@ export function EditorDocumentPanel({
   // callbacks of doculightExtensions are left unpassed: attachment upload and
   // wiki links stay inert, which is the intended state for this scope.
   //
-  // The line separator and the save listener ride here too, so the vendor
+  // The line-ending record and the save listener ride here too, so the vendor
   // editor is extended rather than edited. The listener is the only source of
-  // the save body: sliceDoc() joins lines with the file's own ending. Code mode
-  // takes the same two without the markdown extensions (FR-MDE-014 AC-2).
+  // the save body: sliceWithLineEndings() joins each line with the break it was
+  // read with. The record is built from the text the editor mounts with, so a
+  // switch to raw source carries it over. Code mode takes the same two without
+  // the markdown extensions (FR-MDE-014 AC-2).
   // @req FR-MDE-015
   // @req FR-MDE-014
   const extensions = useMemo(() => [
     ...(view === 'markdown' ? doculightExtensions() : []),
     editorPhrases(), // FR-I18N-003 AC-3: CodeMirror and vendor panel text from the catalog
-    EditorState.lineSeparator.of(layout.eol),
-    normalizeInsertedLineBreaks(layout.eol),
+    lineEndingExtension(mountBody, layout.eol),
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
-      liveBodyRef.current = update.state.sliceDoc();
-      controllerRef.current?.handleEditorChange(encodeForSave(liveBodyRef.current, layout));
-      for (const listener of textListenersRef.current) listener(liveBodyRef.current);
+      const { state } = update;
+      liveBodyRef.current = () => sliceWithLineEndings(state);
+      controllerRef.current?.handleEditorChange(() => encodeForSave(sliceWithLineEndings(state), layout));
+      if (textListenersRef.current.size === 0) return;
+      const text = liveBodyRef.current();
+      for (const listener of textListenersRef.current) listener(text);
     }),
-  ], [view, layout]);
+  ], [view, layout, mountBody]);
 
   // The three mount-time props in one object, so the editor and the probe read
   // the same value rather than each restating the same three expressions.
@@ -578,7 +596,7 @@ export function EditorDocumentPanel({
   // @req FR-MDE-022
   const [editMenu, setEditMenu] = useState<{ x: number; y: number; view: EditorView } | null>(null);
   const openEditMenuAt = useCallback((target: EventTarget | null, x: number, y: number): boolean => {
-    const editor = target instanceof Element ? target.closest('.cm-editor') : null;
+    const editor = isElementNode(target) ? target.closest('.cm-editor') : null;
     const view = editorViewFromContent(editor?.querySelector<HTMLElement>('.cm-content') ?? null);
     if (view === null) return false;
     setEditMenu({ x, y, view });
@@ -588,13 +606,14 @@ export function EditorDocumentPanel({
     if (openEditMenuAt(event.target, event.clientX, event.clientY)) event.preventDefault();
   }, [openEditMenuAt]);
   const editLongPress = useLongPress((point) => {
-    openEditMenuAt(document.elementFromPoint(point.clientX, point.clientY), point.clientX, point.clientY);
+    openEditMenuAt(owner.document.elementFromPoint(point.clientX, point.clientY), point.clientX, point.clientY);
   });
   const runEdit = useCallback((command: EditorEditCommand) => {
     const view = editMenu?.view;
     if (view === undefined) return;
-    void runEditorEditCommand(view, command, navigator.clipboard);
-  }, [editMenu]);
+    // The clipboard of the window that has the focus; the main tab's refuses while another window has it.
+    void runEditorEditCommand(view, command, owner.window.navigator.clipboard);
+  }, [editMenu, owner]);
   const editMenuItems = editMenu === null ? [] : buildEditorEditMenuItems({
     hasSelection: hasEditorSelection(editMenu.view.state),
     readOnly: editMenu.view.state.readOnly,
@@ -705,13 +724,15 @@ export function EditorDocumentPanel({
         answerClose('cancel');
       }
     };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [answerClose, closePrompt.kind]);
+    const ownerDocument = owner.document;
+    ownerDocument.addEventListener('keydown', onKeyDown);
+    return () => ownerDocument.removeEventListener('keydown', onKeyDown);
+  }, [answerClose, closePrompt.kind, owner]);
 
   // FR-MDE-027: previous/next over the images of this file's directory. An SVG whose source has
   // unsaved changes keeps its buttons disabled (AC-4), so a move never discards an edit.
-  const siblings = useImageSiblings(filePath, tabId, resolveTabSession, component === 'image' && onNavigateImage !== undefined);
+  // @req FR-MDE-035 AC-4: the server lists only the session folder, so an outside image has no siblings to ask for.
+  const siblings = useImageSiblings(filePath, tabId, resolveTabSession, component === 'image' && onNavigateImage !== undefined && outside !== true);
   const navigation = useMemo((): ImageViewerNavigation | undefined => {
     if (siblings === null || onNavigateImage === undefined) return undefined;
     const place = imageNavigation(siblings, filePath);
@@ -723,11 +744,12 @@ export function EditorDocumentPanel({
   const openLink = useCallback((url: string) => {
     const target = resolveMarkdownLink(url, filePath);
     if (target.kind === 'external') {
-      window.open(target.url, '_blank', 'noopener,noreferrer');
+      // Opened by the window that was clicked, which is the one a pop-up blocker lets through.
+      owner.window.open(target.url, '_blank', 'noopener,noreferrer');
     } else if (target.kind === 'document' && resolveEditorMode(target.filePath).kind !== 'none') {
       onOpenLinkedFile?.(target.filePath);
     }
-  }, [filePath, onOpenLinkedFile]);
+  }, [filePath, onOpenLinkedFile, owner]);
 
   const codeEditor = view === 'code' ? (
     <CodeFileEditor

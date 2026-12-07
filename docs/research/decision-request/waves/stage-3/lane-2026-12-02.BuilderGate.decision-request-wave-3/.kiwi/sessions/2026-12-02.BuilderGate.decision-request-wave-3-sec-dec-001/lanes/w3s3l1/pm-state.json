@@ -1,0 +1,68 @@
+{
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001",
+  "base_sha": "95928bdeba827c823bbbaf7bbac500935f302773",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target_slug": "decision-request",
+  "req_ids": [
+    "SEC-DEC-001"
+  ],
+  "req_filter": [
+    "SEC-DEC-001"
+  ],
+  "write_set": [
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpManagementTools.test.ts",
+    "server/src/test-runner.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/McpFederation.ts",
+    "server/src/services/McpSecurityContract.ts",
+    "server/src/services/McpToolService.ts"
+  ],
+  "started_at": "2026-12-03T01:09:40.543Z",
+  "last_updated_at": "2026-12-03T01:09:40.543Z",
+  "pm_version": "0.1",
+  "run": {
+    "status": "done",
+    "started_at": "2026-12-03T01:09:40.543Z",
+    "ended_at": "2026-12-03T01:30:46.666Z",
+    "coder_run_id": "2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001",
+    "result_summary": "SEC-DEC-001 AC-1..AC-5: decision scopes on session actors, session-before-scope, requester from connection, local-only + peer relay refusal, id-only audit.",
+    "changed": true,
+    "commit_sha": "25e4aeccdd8951add7c7bbb5b85136264370bbbd",
+    "commits": [
+      {
+        "req_id": "SEC-DEC-001",
+        "test_sha": "f1f90918b4679e79263c0cde39096bff09aeb00a",
+        "implementation_sha": "25e4aeccdd8951add7c7bbb5b85136264370bbbd"
+      }
+    ],
+    "questions": [],
+    "attempts": 1
+  },
+  "last_question": null,
+  "last_error": null,
+  "lifecycle_gate_state": {
+    "evaluated_at": "2026-12-03T01:09:40.543Z",
+    "blocked_req_ids": [],
+    "stability_snapshot": {
+      "SEC-DEC-001": "evolving"
+    },
+    "status_snapshot": {
+      "SEC-DEC-001": "planned"
+    }
+  },
+  "req_coverage": {
+    "SEC-DEC-001": {
+      "status_at_start": "planned",
+      "status_at_end": "planned",
+      "stability_at_start": "evolving",
+      "all_done": true
+    }
+  },
+  "final_mutations": [],
+  "pending_mutations": [],
+  "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-3/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-3-sec-dec-001/lanes/w3s3l1/reports/pm-2026-12-03T01-30-46-666Z.md",
+  "doculight_viewer_id": null,
+  "clean_code_skip": false
+}

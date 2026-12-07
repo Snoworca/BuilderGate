@@ -5,13 +5,36 @@
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
-import { readDecisionAnswer, type DecisionResult } from '../components/SessionRoles/roleModel.ts';
+import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type RoleMenuAction } from '../components/SessionRoles/roleModel.ts';
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
-import type { Contact, Invite, InvitePolicy, LanStatus, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
+import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsPatch, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
+import type { PostAttachment } from '../components/Messenger/attachmentModel.ts';
+import { createRoomFileUploadPort } from '../components/Messenger/attachmentTransport.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
+import {
+  decisionDeliveryCall,
+  exportFileNameOf,
+  readDecisionAnswer,
+  readDecisionImportAnswer,
+  readDecisionDeliveryAnswer,
+  readDecisionPreviewAnswer,
+  readDecisionExplanationsAnswer,
+  type DecisionAskBody,
+  type DecisionCallResult,
+  type DecisionExplanationClient,
+  type DecisionClient,
+  type DecisionDeliveryCall,
+  type DecisionDraftBody,
+  type DecisionExportBody,
+  type DecisionListRow,
+  type DecisionTargetCandidate,
+} from '../components/decision/decisionModel.ts';
+import type { DecisionListClient } from '../components/decision/decisionListModel.ts';
+import { readDecisionBatchAnswer, readDecisionBatchPlanAnswer, type DecisionBatchClient } from '../components/decision/decisionBatchModel.ts';
+import { readDecisionBackgroundFrameAnswer } from '../components/decision/decisionHtmlFrame.ts';
 
 import { waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
@@ -531,12 +554,18 @@ export const fileApi = {
   // @req IR-MDE-003
   // Fetched with the Authorization header and handed back as a Blob for
   // URL.createObjectURL — never put the token in an <img src> query.
-  readImage: async (sessionId: string, path: string): Promise<Blob> => {
+  // @req FR-MDE-035 AC-3 AC-4: the bytes say nothing about where they came from, so the server marks an
+  // image read from outside the session folder (SEC-FOP-003 AC-2) or from another worktree
+  // (SEC-FOP-002 AC-13, the worktree's name URL-encoded) with a header.
+  readImage: async (sessionId: string, path: string): Promise<{ blob: Blob; outside?: true; worktree?: string }> => {
     const res = await authFetch(`${API_BASE}/sessions/${sessionId}/files/read-image?path=${encodeURIComponent(path)}`, {
       headers: getAuthHeaders(),
     });
     if (!res.ok) throw await parseError(res);
-    return res.blob();
+    const blob = await res.blob();
+    const worktree = res.headers.get('X-Worktree-Read');
+    if (worktree !== null) return { blob, worktree: decodeURIComponent(worktree) };
+    return res.headers.get('X-Outside-Session-Folder') === '1' ? { blob, outside: true } : { blob };
   },
 
   // FR-FEX-021: a single-use token for one file; the download itself is a plain link.
@@ -624,6 +653,12 @@ export const fileTransferApi = createFileTransferClient({
   getAuthHeaders,
   parseError,
   apiBase: API_BASE,
+  createXhr: () => new XMLHttpRequest() as unknown as XhrLike,
+});
+// FR-MSG-033 AC-4: room file uploads go through the same XHR upload primitive as the explorer.
+export const roomFileUploadPort = createRoomFileUploadPort({
+  apiBase: API_BASE,
+  getAuthHeaders,
   createXhr: () => new XMLHttpRequest() as unknown as XhrLike,
 });
 // HTML view tokens and the resources a page requested -- FR-MDE-028, SEC-MDE-002.
@@ -1207,7 +1242,7 @@ export const todoApi = {
   },
 };
 
-// #287 FR-MEM-010 / FR-MEM-014: the role registry and the decision on a lead replacement request.
+// FR-MEM-014 / FR-MEM-025: the role registry and the menu's register and release calls.
 export const roleApi = {
   /** null on a server that could not open its registry (503 MEMORY_STORE_UNAVAILABLE): nothing to draw. */
   snapshot: async (): Promise<RoleSnapshot | null> => {
@@ -1216,17 +1251,159 @@ export const roleApi = {
     if (!res.ok) throw await parseError(res);
     return res.json();
   },
-  /** A 409 (another window decided first, or the request ran out) is an answer, not a failure. */
-  decide: async (approvalId: string, decision: 'approve' | 'reject'): Promise<DecisionResult> => {
-    const res = await authFetch(`${API_BASE}/roles/approvals/${encodeURIComponent(approvalId)}/decision`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify({ decision }),
-    });
+  /** A refusal (ROLE_TAKEN and the like) is an answer, not a failure; only a lost request throws. */
+  change: async (action: RoleMenuAction, sessionKey: string): Promise<RoleChangeAnswer> => {
+    const { method, role } = roleChangeRequest(action);
+    const res = method === 'POST'
+      ? await authFetch(`${API_BASE}/roles`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ sessionKey, role }),
+      })
+      : await authFetch(`${API_BASE}/roles/${encodeURIComponent(sessionKey)}?role=${role}`, { method, headers: getAuthHeaders() });
     const data: unknown = await res.json().catch(() => null);
-    const answer = readDecisionAnswer(res.status, data);
-    return answer.kind === 'failed' ? { kind: 'failed', message: parseApiErrorPayload(res.status, res.statusText, data) } : answer;
+    return readRoleChangeAnswer(action, res.status, data);
   },
+};
+
+// FR-DEC-003: the decision window's read, draft save and submit (IR-DEC-001). A refusal is an
+// answer, not a failure; a refused change carries the current state for the window to show.
+async function decisionCall(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<DecisionCallResult> {
+  return readDecisionResponse(await decisionFetch(method, path, body), readDecisionAnswer);
+}
+
+/** A decision route under /api/decisions, behind the JWT, with a JSON body when there is one. */
+function decisionFetch(method: 'GET' | 'PUT' | 'POST', path: string, body?: DecisionDraftBody): Promise<Response> {
+  return decisionRequest({ method, path: `${API_BASE}/decisions${path}`, body });
+}
+
+/** The answer of a decision route as `read` reads it; a refusal carries the server's message. */
+async function readDecisionResponse<T>(res: Response, read: (status: number, data: unknown, message: string) => T): Promise<T> {
+  const data: unknown = await res.json().catch(() => null);
+  return read(res.status, data, res.ok ? '' : parseApiErrorPayload(res.status, res.statusText, data));
+}
+
+/** FR-DEC-012: the body of an explanation route: a question, an action on one, or how far the answers were read. */
+type DecisionExplanationBody = DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string };
+
+const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
+
+// @req FR-DEC-007 AC-6
+/** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } | { ids: string[]; modes: Record<string, string> } }): Promise<Response> {
+  const { body } = call;
+  return authFetch(call.path, {
+    method: call.method,
+    headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+const textOrNullOf = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+// @req FR-DEC-003 AC-9 AC-15
+/** GET /api/decisions with its query; null on a server that could not open its decision store (503). */
+async function listDecisionRows(query: string): Promise<DecisionListRow[] | null> {
+  const res = await authFetch(`${API_BASE}/decisions${query}`, { headers: getAuthHeaders() });
+  if (res.status === 503) return null;
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()).decisions;
+}
+
+// @req FR-DEC-012 AC-2 AC-5 AC-8 AC-9 AC-10 AC-12
+/** An explanation route of one request, behind the JWT; every answer is the request's explanations, or the refusal. */
+async function explanationCall(method: 'GET' | 'POST' | 'DELETE', id: string, path: string, body?: DecisionExplanationBody) {
+  const res = await decisionRequest({ method, path: `${API_BASE}/decisions${decisionPath(id)}${path}`, body });
+  return readDecisionResponse(res, readDecisionExplanationsAnswer);
+}
+
+const explanationApi: DecisionExplanationClient = {
+  list: (id) => explanationCall('GET', id, '/explanations'),
+  ask: (id, itemNo, body) => explanationCall('POST', id, `/items/${itemNo}/explanations`, body),
+  withdraw: (id, questionId) => explanationCall('DELETE', id, `/explanations/${encodeURIComponent(questionId)}`),
+  act: (id, questionId, action, sessionKey) => explanationCall('POST', id, `/explanations/${encodeURIComponent(questionId)}`, sessionKey === undefined ? { action } : { action, sessionKey }),
+  markRead: (id, answeredThrough) => explanationCall('POST', id, '/explanations/read', answeredThrough === undefined ? undefined : { answeredThrough }),
+};
+
+export const decisionApi: DecisionClient = {
+  /** null on a server that could not open its decision store (503). */
+  list: () => listDecisionRows(''),
+  get: (id) => decisionCall('GET', decisionPath(id)),
+  saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
+  submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
+  // @req FR-DEC-007 AC-3 AC-6
+  delivery: async (id) => readDecisionResponse(await decisionFetch('GET', `${decisionPath(id)}/delivery`), readDecisionDeliveryAnswer),
+  // @req FR-DEC-007 AC-4 AC-5 AC-6 AC-7
+  deliveryAction: async (id, action, sessionKey) => readDecisionResponse(await decisionRequest(decisionDeliveryCall(id, action, sessionKey)), readDecisionDeliveryAnswer),
+  // @req FR-DEC-007 AC-6
+  cancelDelivery: async (id) => readDecisionResponse(await decisionRequest(decisionDeliveryCall(id, 'cancel-and-edit')), readDecisionAnswer),
+  // @req FR-DEC-007 AC-1
+  correctionPreview: async (id, body) => readDecisionResponse(await decisionFetch('POST', `${decisionPath(id)}/correction-preview`, body), readDecisionPreviewAnswer),
+  // @req FR-DEC-007 AC-4 AC-7
+  /** Every session the session registry knows, as the target picker offers them. */
+  targets: async (): Promise<DecisionTargetCandidate[]> => {
+    const res = await authFetch(`${API_BASE}/mcp-control/sessions?includeSelf=true`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    const listed = (await res.json()) as { sessions?: Array<Record<string, unknown>> };
+    return (listed.sessions ?? []).filter((session) => typeof session.sessionKey === 'string').map((session) => ({
+      sessionKey: String(session.sessionKey),
+      alias: textOrNullOf(session.alias) ?? textOrNullOf(session.name) ?? String(session.sessionKey),
+      cwd: textOrNullOf(session.cwd),
+      agentKind: textOrNullOf(session.agentKind),
+      workspaceId: textOrNullOf(session.workspaceId),
+    }));
+  },
+  // @req FR-DEC-016 AC-3 AC-10
+  exportHtml: async (id, body) => {
+    const res = await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/export', body });
+    if (!res.ok) {
+      const refusal = await readDecisionResponse(res, readDecisionAnswer);
+      return refusal.ok ? { ok: false, code: 'HTTP_' + res.status, message: '' } : { ok: false, code: refusal.code, message: refusal.message };
+    }
+    return {
+      ok: true,
+      blob: await res.blob(),
+      fileName: exportFileNameOf(res.headers.get('Content-Disposition'), id),
+      diagrams: { drawn: Number(res.headers.get('X-Decision-Diagrams-Drawn') ?? 0), asSource: Number(res.headers.get('X-Decision-Diagrams-As-Source') ?? 0) },
+    };
+  },
+  // @req FR-DEC-018 AC-2 AC-3 AC-7 AC-8
+  importResult: async (id, result) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import', body: { result } }), readDecisionImportAnswer),
+  fillImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/import/fill' }), readDecisionAnswer),
+  discardImport: async (id) => readDecisionResponse(await decisionRequest({ method: 'DELETE', path: API_BASE + '/decisions' + decisionPath(id) + '/import' }), readDecisionAnswer),
+  // @req SEC-DEC-004 AC-1
+  backgroundFrame: async (id) => readDecisionResponse(
+    await decisionRequest({ method: 'POST', path: API_BASE + '/decisions' + decisionPath(id) + '/background-frame' }),
+    (status, data, message) => readDecisionBackgroundFrameAnswer(id, status, data, message),
+  ),
+  explanation: explanationApi,
+};
+
+// @req FR-DEC-008 AC-1 AC-5
+/** The list window's reads: requests in every state, and Close without deciding. */
+export const decisionListApi: DecisionListClient = {
+  listAll: () => listDecisionRows('?status=all'),
+  dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
+};
+
+const batchPath = (path = '') => `${API_BASE}/decisions/delivery/batch${path}`;
+
+// @req FR-DEC-019 AC-3 AC-5 AC-6
+/** Send all: the plan, a batch and its progress, and the delivery calls of one failed line. */
+export const decisionBatchApi: DecisionBatchClient = {
+  plan: async () => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/plan') }), readDecisionBatchPlanAnswer),
+  start: async (ids, modes) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath(), body: { ids, modes } }), readDecisionBatchAnswer),
+  get: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/' + encodeURIComponent(batchId)) }), readDecisionBatchAnswer),
+  stop: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath('/' + encodeURIComponent(batchId) + '/stop') }), readDecisionBatchAnswer),
+  retry: async (id) => {
+    const answer = await decisionApi.deliveryAction(id, 'retry');
+    return answer.ok ? { ok: true } : { ok: false, code: answer.code, message: answer.message };
+  },
+  text: async (id) => {
+    const answer = await decisionApi.delivery(id);
+    return answer.ok ? answer.delivery.text : null;
+  },
+  targets: () => decisionApi.targets(),
 };
 
 // FR-MEM-021 / FR-MEM-022: the memory search state for the header indicator and the settings card.
@@ -1366,7 +1543,25 @@ export const messengerApi = {
     messengerCall<{ ok: true; room: Room }>('POST', '/rooms', input),
   room: (id: string, before?: number) =>
     messengerCall<RoomDetail & { ok: true }>('GET', `${roomPath(id)}?limit=50${before === undefined ? '' : `&before=${before}`}`),
-  send: (id: string, text: string) => messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, { text }),
+  // @req FR-MSG-024 AC-7 FR-MSG-025 AC-8: the clientMsgId makes a retry safe.
+  // @req FR-MSG-033 AC-12: the uploaded files go with the text as {id, name, width?, height?, thumb?}.
+  send: (id: string, text: string, clientMsgId?: string, attachments: readonly PostAttachment[] = []) =>
+    messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, {
+      ...(clientMsgId === undefined ? { text } : { text, clientMsgId }),
+      ...(attachments.length === 0 ? {} : { attachments }),
+    }),
+  // @req FR-MSG-035 AC-4: a one-use 60 s link to a room file; inline only for a photo.
+  fileLink: (id: string, fileId: string, inline: boolean) =>
+    messengerCall<{ ok: true; url: string }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/link${inline ? '?inline=1' : ''}`),
+  // @req FR-MSG-039 AC-2 AC-7: a view token for a decision file of the room; canSend is false for a file of an older build.
+  decisionView: (id: string, fileId: string) =>
+    messengerCall<{ ok: true; token: string; url: string; canSend: boolean }>('POST', `${roomPath(id)}/files/${encodeURIComponent(fileId)}/html-view`),
+  // @req FR-MSG-039 AC-8: the server checks the result text and sends it to the room as a result file.
+  decisionResult: (id: string, text: string, clientMsgId: string) =>
+    messengerCall<SendResult>('POST', `${roomPath(id)}/decision-result`, { text, clientMsgId }),
+  // @req FR-MSG-031 AC-8: drops an outbox row the keeping PC refused.
+  discardFailed: (id: string, clientMsgId: string) =>
+    messengerCall<{ ok: true }>('DELETE', `${roomPath(id)}/outbox/${encodeURIComponent(clientMsgId)}`),
   markRead: (id: string, seq?: number) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/read`, { seq }),
   invite: (id: string, input: { sessions?: Array<{ sessionKey: string; enter: boolean }>; people?: string[]; message?: string }) =>
     messengerCall<{ ok: true; status?: 'waiting-host' }>('POST', `${roomPath(id)}/invite`, input),
@@ -1419,6 +1614,11 @@ export const messengerApi = {
   // FR-MSG-014 AC-3/AC-4: protocol and allowList are sent only when they change.
   setLan: (body: { receiving: boolean; port?: number; protocol?: 'http' | 'https'; allowList?: string[] }) =>
     messengerCall<{ ok: true } & LanStatus>('PATCH', '/lan', body),
-  setWebhook: (webhookUrl: string) => messengerCall<{ ok: true; hasWebhook: boolean }>('PATCH', '/settings', { webhookUrl }),
+  // @req FR-MSG-026 AC-4 AC-5 AC-6: the one browser entry point of the messenger settings; a patch names only the keys it changes.
+  settings: () => messengerCall<{ ok: true } & MessengerSettingsView>('GET', '/settings'),
+  patchSettings: (patch: MessengerSettingsPatch) =>
+    messengerCall<{ ok: true } & MessengerSettingsView>('PATCH', '/settings', patch),
+  // @req FR-MSG-030 AC-16: try the configured folders again after the store could not be used.
+  retryStorage: () => messengerCall<{ ok: true } & MessengerSettingsView>('POST', '/settings/storage/retry'),
   search: (query: string) => messengerCall<SearchResult & { ok: true }>('GET', `/search?q=${encodeURIComponent(query)}`),
 };

@@ -47,7 +47,7 @@ interface RecordedFetchCall {
   readonly init: RequestInit | undefined;
 }
 
-type ReadImage = (sessionId: string, path: string) => Promise<unknown>;
+type ReadImage = (sessionId: string, path: string) => Promise<{ blob: Blob; outside?: true; worktree?: string }>;
 
 /** fileApi.readImage does not exist yet; resolve it dynamically and fail loudly when absent. */
 function resolveReadImage(): ReadImage {
@@ -116,10 +116,37 @@ test('fileApi.readImage(sessionId, path) 가 /api/sessions/:id/files/read-image?
       const headers = new Headers(call.init?.headers);
       assert.equal(headers.get('authorization'), `Bearer ${AUTH_TOKEN}`, 'readImage must carry the stored auth token');
 
-      assert.ok(result instanceof Blob, 'readImage must resolve to a Blob');
-      assert.equal(result.type, 'image/png', 'the Blob must keep the response image MIME type');
-      const bytes = new Uint8Array(await result.arrayBuffer());
+      // FR-MDE-035 AC-4: the Blob comes with where it was read from; inside the session folder that is nothing.
+      assert.ok(result.blob instanceof Blob, 'readImage must resolve to a Blob');
+      assert.equal('outside' in result, false, 'no outside mark without the header');
+      assert.equal(result.blob.type, 'image/png', 'the Blob must keep the response image MIME type');
+      const bytes = new Uint8Array(await result.blob.arrayBuffer());
       assert.deepEqual(Array.from(bytes), Array.from(PNG_BYTES), 'the Blob must hold the raw response bytes unchanged');
+    },
+  );
+});
+
+// @req FR-MDE-035 AC-4
+test('FR-MDE-035 AC-4: fileApi.readImage marks an image the server read from outside the session folder', async () => {
+  await withStubbedBrowserGlobals(
+    () => new Response(PNG_BYTES, { status: 200, headers: { 'Content-Type': 'image/png', 'X-Outside-Session-Folder': '1' } }),
+    async () => {
+      const result = await resolveReadImage()(SESSION_ID, IMAGE_PATH);
+      assert.equal(result.outside, true);
+      assert.ok(result.blob instanceof Blob);
+    },
+  );
+});
+
+// @req FR-MDE-035 AC-3
+test('FR-MDE-035 AC-3: fileApi.readImage reports the worktree an image was read from (X-Worktree-Read)', async () => {
+  await withStubbedBrowserGlobals(
+    () => new Response(PNG_BYTES, { status: 200, headers: { 'Content-Type': 'image/png', 'X-Worktree-Read': encodeURIComponent('d 1é') } }),
+    async () => {
+      const result = await resolveReadImage()(SESSION_ID, IMAGE_PATH);
+      assert.equal(result.worktree, 'd 1é');
+      assert.equal('outside' in result, false);
+      assert.ok(result.blob instanceof Blob);
     },
   );
 });

@@ -173,13 +173,15 @@ const PKG_EVIDENCE_ASSET_GLOB = 'server/dist/benchmarks/fair-scheduler-evidence/
 // CON-MEM-004 AC-5: the memory search worker bundle, the Kiwi WASM and the Kiwi model files,
 // read from __dirname inside the executable like the evidence bundle.
 const PKG_MEMORY_SEARCH_ASSET_GLOB = 'server/dist/memory-search/**/*';
+// @req OPS-DEC-001 AC-2
+const PKG_MCP_SKILLS_ASSET_GLOB = 'server/dist/mcp-skills/**/*';
 
 function resolvePkgBuildConfig(profile) {
   return {
     scripts: ROOT_PACKAGE.pkg.scripts,
     // MIG-BGSTAB-006: the wire-format default is read from the evidence bundle;
     // without it in the snapshot the packaged server silently falls back to json.
-    assets: [...resolveNodePtyAssetGlobs(profile.platform, profile.arch), PKG_EVIDENCE_ASSET_GLOB, PKG_MEMORY_SEARCH_ASSET_GLOB],
+    assets: [...resolveNodePtyAssetGlobs(profile.platform, profile.arch), PKG_EVIDENCE_ASSET_GLOB, PKG_MEMORY_SEARCH_ASSET_GLOB, PKG_MCP_SKILLS_ASSET_GLOB],
   };
 }
 

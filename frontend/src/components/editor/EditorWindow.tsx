@@ -47,7 +47,7 @@ import type { DialogRect, DialogSize } from '../dialog/types';
 import './EditorWindow.css';
 import { EditorDocumentPanel, type EditorDocumentHandle } from './EditorDocumentPanel.tsx';
 import type { ImageDocumentState } from '../../hooks/editorDocumentLoad.ts';
-import type { DocumentEncoding } from './editorDocumentAccess.ts';
+import { isOutsideSessionFolder, type DocumentEncoding } from './editorDocumentAccess.ts';
 import { EditorFileTreePane } from './EditorFileTreePane.tsx';
 import type { EditorPaneToggle } from './EditorDocumentToolbar.tsx';
 import { useEditorTheme } from './useEditorTheme.ts';
@@ -57,6 +57,8 @@ import '../Modal/ConfirmModal.css';
 import {
   applyPaneDrag,
   buildEditorWindowContextMenu,
+  decidePaneAvailability,
+  paneToggleLabelKey,
   clampPaneDragWidth,
   collapseAfterOpen,
   isEditorWindowMenuTarget,
@@ -71,6 +73,10 @@ import { createEditorWindowSaveShortcutHandler } from './editorWindowSaveShortcu
 import { autoRefreshStore, createEditorFileWatcher, type ExternalAction, type StatResult } from './editorAutoRefresh.ts';
 import { fileApi } from '../../services/api.ts';
 import { isMissingFileError } from '../../utils/editorFileMenu.ts';
+import { isElementNode, useOwnerDocument } from '../popout/ownerDocument.ts';
+import { usePoppedWindow } from '../popout/popoutStore.ts';
+import { editorPlacementControls, editorPopoutId, isEditorWindowOffScreen } from './editorWindowPopout.ts';
+import { followDocument, remeasureEditors } from './editorViewDocument.ts';
 
 /**
  * The smallest an editor window asks to be drawn at.
@@ -126,6 +132,8 @@ export interface EditorWindowTab {
   encoding: DocumentEncoding;
   /** The other worktree the file was read from; the document opens read-only. @req SEC-FOP-002 */
   worktree?: string;
+  /** Read from outside the session folder: read-only, and no file tree while in front. @req FR-MDE-035 AC-2 AC-3 */
+  outside?: true;
   /** An image tab's bytes or read failure; absent or null for text. @req FR-MDE-018 */
   image?: ImageDocumentState | null;
   /** Bumped when the file is read again (FR-MDE-030); a new value remounts the panel. */
@@ -198,6 +206,12 @@ export interface EditorWindowProps {
   openFileKeys?: ReadonlySet<string>;
   /** FR-MDE-030: read this document's file again and show it, if `canApply` still agrees. */
   onReloadDocument: (filePath: string, canApply: () => boolean) => Promise<'applied' | 'skipped' | 'failed' | 'gone'>;
+  /**
+   * The window was asked to go out and could not: show it in the page, whatever workspace the
+   * main tab is on.
+   * @req FR-MDE-036 AC-11
+   */
+  onShowInPage?: () => void;
   /** FR-MDE-030 AC-5: a short notice that outlives the window (the last tab may be closing). */
   onNotice: (message: string) => void;
 }
@@ -244,7 +258,7 @@ export function EditorWindow({
   onRectChange,
   boundsElement,
   placeable,
-  hidden,
+  hidden: hiddenInPage,
   resolveTabSession,
   writeFile,
   maximized,
@@ -256,7 +270,18 @@ export function EditorWindow({
   openFileKeys,
   onReloadDocument,
   onNotice,
+  onShowInPage,
 }: EditorWindowProps) {
+  // @req FR-MDE-036 AC-2: out in a separate browser window the window is in no workspace's page.
+  const popoutId = editorPopoutId(workspaceId);
+  const popped = usePoppedWindow(popoutId);
+  const detached = popped !== null;
+  const home = useOwnerDocument();
+  // The document and window this window's DOM is in right now.
+  const owner = popped?.owner ?? home;
+  const hidden = isEditorWindowOffScreen({ hidden: hiddenInPage, detached });
+  const { isMobile } = useResponsive();
+  const placementControls = editorPlacementControls({ detached, isMobile });
   const actionsRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLElement | null>(null);
   const shownFrameDisplayRef = useRef<string | null>(null);
@@ -279,12 +304,15 @@ export function EditorWindow({
   // FR-MDE-030: follow the active tab's file on disk while the toggle is on and the window is on
   // screen. A clean tab reloads or closes; a tab with unsaved edits asks with a bar.
   const autoRefresh = useSyncExternalStore(autoRefreshStore.subscribe, autoRefreshStore.get);
-  const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
+  // @req FR-MDE-036 AC-5: the browser window the editor is in decides whether it is seen.
+  const [pageVisible, setPageVisible] = useState(() => owner.document.visibilityState !== 'hidden');
   useEffect(() => {
-    const onVisibility = () => setPageVisible(document.visibilityState !== 'hidden');
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+    const ownerDocument = owner.document;
+    const onVisibility = () => setPageVisible(ownerDocument.visibilityState !== 'hidden');
+    onVisibility();
+    ownerDocument.addEventListener('visibilitychange', onVisibility);
+    return () => ownerDocument.removeEventListener('visibilitychange', onVisibility);
+  }, [owner]);
   // One bar per file: a bar on a tab behind another stays until that tab is decided.
   const [externalPrompts, setExternalPrompts] = useState<ReadonlyMap<string, 'changed' | 'deleted'>>(() => new Map());
   const setPrompt = useCallback((filePath: string, kind: 'changed' | 'deleted') => {
@@ -382,12 +410,28 @@ export function EditorWindow({
         return;
       }
       frames += 1;
-      if (frames < 30) handle = requestAnimationFrame(restore);
+      if (frames < 30) handle = owner.window.requestAnimationFrame(restore);
       else pendingScrollRef.current = null;
     };
-    handle = requestAnimationFrame(restore);
-    return () => cancelAnimationFrame(handle);
-  }, [watchedPath, activeTab?.revision]);
+    handle = owner.window.requestAnimationFrame(restore);
+    return () => owner.window.cancelAnimationFrame(handle);
+  }, [owner, watchedPath, activeTab?.revision]);
+
+  // @req FR-MDE-036 AC-4: editors that changed document are pointed at it, and measured again
+  // when the area they share changes size -- the separate window resized, the tree pane moved --
+  // or another tab comes forward.
+  useLayoutEffect(() => {
+    const documents = documentsRef.current;
+    if (documents === null) return undefined;
+    followDocument(documents, owner.document);
+    if (!detached) return undefined;
+    const observer = new owner.window.ResizeObserver(() => remeasureEditors(documents));
+    observer.observe(documents);
+    return () => observer.disconnect();
+  }, [detached, owner]);
+  useEffect(() => {
+    if (detached && documentsRef.current !== null) remeasureEditors(documentsRef.current);
+  }, [activeFilePath, detached]);
   const activeTabClosed = activeTab !== null && resolveTabSession(activeTab.tabId) === undefined;
 
   // The left file-tree pane follows the active tab's session (FR-MDE-012 AC-5).
@@ -396,8 +440,14 @@ export function EditorWindow({
   const paneSessionId = activeTab === null ? undefined : resolveTabSession(activeTab.tabId);
   const paneCwd = activeTab === null ? undefined : resolveTabCwd(activeTab.tabId);
   const paneMounted = paneSessionId !== undefined && paneCwd !== undefined && paneCwd !== '';
+  // @req FR-MDE-035 AC-3: the tree lists the session folder, so it does not show while a document
+  // from outside it is in front. It stays mounted, hidden, so its folders and the fold come back.
+  const paneAvailability = decidePaneAvailability({
+    sessionReady: paneMounted,
+    documentOutside: activeTab !== null && isOutsideSessionFolder(activeTab),
+  });
+  const paneShown = paneAvailability === 'available';
 
-  const { isMobile } = useResponsive();
   // Width and fold are the workspace's (AC-12). The saved width is what the
   // user chose; what is drawn is that width clipped to this window (AC-11), and
   // the clip never flows back into what is saved.
@@ -408,19 +458,35 @@ export function EditorWindow({
   // use it lists no directory. Once opened it stays mounted while folded, so
   // expanded folders and the selection survive a close and reopen.
   const [paneEverOpened, setPaneEverOpened] = useState(!paneCollapsed);
-  const paneRenderWidth = renderPaneWidth(paneWidth, rect.width);
+  // @req FR-MDE-036 AC-4: out, the window is as wide as its separate browser window, not as the
+  // in-page rect it keeps for coming back.
+  const [outWidth, setOutWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!detached) {
+      setOutWidth(null);
+      return undefined;
+    }
+    const ownerWindow = owner.window;
+    const measure = () => setOutWidth(ownerWindow.innerWidth);
+    measure();
+    ownerWindow.addEventListener('resize', measure);
+    return () => ownerWindow.removeEventListener('resize', measure);
+  }, [detached, owner]);
+  const windowWidth = outWidth ?? rect.width;
+  const paneRenderWidth = renderPaneWidth(paneWidth, windowWidth);
   const paneDragRef = useRef<PaneDrag | null>(null);
 
   // A phone's fold is not remembered: the pane always starts folded there, and
   // opening it for one file must not open it on the desktop next time.
   const setPaneOpen = useCallback((open: boolean) => {
-    // With no session to list there is no pane to open; flipping the state
-    // would only show a check mark over nothing and save it.
-    if (open && !paneMounted) return;
+    // With no session to list, or a document from outside the session folder in
+    // front, there is no pane to open or fold; flipping the state would change
+    // and save a fold the user cannot see. @req FR-MDE-035 AC-3
+    if (!paneShown) return;
     setPaneCollapsed(!open);
     if (open) setPaneEverOpened(true);
     if (!isMobile) saveEditorTreePaneState(workspaceId, { width: paneWidth, collapsed: !open });
-  }, [isMobile, paneMounted, paneWidth, workspaceId]);
+  }, [isMobile, paneShown, paneWidth, workspaceId]);
 
   // A window narrowed to phone width would leave the pane covering the
   // document; it folds, and that fold is not saved.
@@ -440,7 +506,7 @@ export function EditorWindow({
   const movePaneDrag = (event: PointerEvent<HTMLDivElement>) => {
     const drag = paneDragRef.current;
     if (drag === null || drag.pointerId !== event.pointerId) return;
-    drag.width = applyPaneDrag(drag.startWidth, event.clientX - drag.startX, rect.width);
+    drag.width = applyPaneDrag(drag.startWidth, event.clientX - drag.startX, windowWidth);
     drag.moved = true;
     setPaneWidth(drag.width);
   };
@@ -456,7 +522,7 @@ export function EditorWindow({
   // Clamped to this window, so a reset in a narrow window does not save a
   // width past its cap.
   const resetPaneDrag = () => {
-    const width = clampPaneDragWidth(resetPaneWidth(), rect.width);
+    const width = clampPaneDragWidth(resetPaneWidth(), windowWidth);
     setPaneWidth(width);
     saveEditorTreePaneState(workspaceId, { width, collapsed: paneCollapsed });
   };
@@ -482,12 +548,13 @@ export function EditorWindow({
   // in an editor.
   const [windowMenu, setWindowMenu] = useState<{ x: number; y: number } | null>(null);
   const windowMenuItems = buildEditorWindowContextMenu({
-    paneOpen: paneMounted && !paneCollapsed,
+    paneOpen: paneShown && !paneCollapsed,
+    paneAvailable: paneShown,
     onTogglePane: () => setPaneOpen(paneCollapsed),
   });
 
   const handleTabBarContextMenu = (event: MouseEvent<HTMLDivElement>) => {
-    const target: EditorWindowMenuTarget = event.target instanceof Element && event.target.closest('.editor-tab') !== null
+    const target: EditorWindowMenuTarget = isElementNode(event.target) && event.target.closest('.editor-tab') !== null
       ? 'tab'
       : 'tabbar-empty';
     if (!isEditorWindowMenuTarget(target)) return;
@@ -508,7 +575,7 @@ export function EditorWindow({
   } = useLongPress(openWindowMenuAt);
 
   const handleTabBarTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const target: EditorWindowMenuTarget = event.target instanceof Element && event.target.closest('.editor-tab') !== null
+    const target: EditorWindowMenuTarget = isElementNode(event.target) && event.target.closest('.editor-tab') !== null
       ? 'tab'
       : 'tabbar-empty';
     if (!isEditorWindowMenuTarget(target)) return;
@@ -572,7 +639,7 @@ export function EditorWindow({
     const titlebar = frame?.querySelector<HTMLElement>('.window-dialog-titlebar') ?? null;
     if (titlebar === null) return undefined;
     const handleTitlebarContextMenu = (event: globalThis.MouseEvent) => {
-      const target: EditorWindowMenuTarget = event.target instanceof Element && event.target.closest('button') !== null
+      const target: EditorWindowMenuTarget = isElementNode(event.target) && event.target.closest('button') !== null
         ? 'titlebar-button'
         : 'titlebar-empty';
       if (!isEditorWindowMenuTarget(target)) return;
@@ -583,7 +650,7 @@ export function EditorWindow({
     // native listeners too. useLongPress only reads `touches`, which the native
     // event carries with the same shape.
     const handleTitlebarTouchStart = (event: globalThis.TouchEvent) => {
-      const target: EditorWindowMenuTarget = event.target instanceof Element && event.target.closest('button') !== null
+      const target: EditorWindowMenuTarget = isElementNode(event.target) && event.target.closest('button') !== null
         ? 'titlebar-button'
         : 'titlebar-empty';
       if (!isEditorWindowMenuTarget(target)) return;
@@ -631,8 +698,9 @@ export function EditorWindow({
           return [];
         }
 
-        const active = document.activeElement;
-        if (!(active instanceof Node)) {
+        // @req FR-MDE-036 AC-4: the focus is read in the document the window is in.
+        const active = owner.document.activeElement;
+        if (active === null) {
           return [];
         }
 
@@ -645,9 +713,10 @@ export function EditorWindow({
     });
 
     const onKeyDown = (event: KeyboardEvent) => handle(event);
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, resolveTabSession, saveActive]);
+    const ownerDocument = owner.document;
+    ownerDocument.addEventListener('keydown', onKeyDown);
+    return () => ownerDocument.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, owner, resolveTabSession, saveActive]);
 
   /**
    * The title bar's close control closes the active document -- one per press.
@@ -751,9 +820,10 @@ export function EditorWindow({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') void answerBulkClose('cancel');
     };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [answerBulkClose, bulkClosePrompt]);
+    const ownerDocument = owner.document;
+    ownerDocument.addEventListener('keydown', onKeyDown);
+    return () => ownerDocument.removeEventListener('keydown', onKeyDown);
+  }, [answerBulkClose, bulkClosePrompt, owner]);
 
   // The file tree pane, also on the window menu (FR-MDE-012 AC-2/AC-3). The
   // menu alone was too hard to find, so each document's toolbar carries a
@@ -761,11 +831,11 @@ export function EditorWindow({
   // reason as its tooltip, when this document's terminal has no session or folder.
   // @req FR-MDE-020
   const paneToggle = useMemo<EditorPaneToggle>(() => ({
-    pressed: paneMounted && !paneCollapsed,
-    disabled: !paneMounted,
-    label: paneMounted ? t('editor.fileTree.label') : t('editor.fileTree.noSession'),
+    pressed: paneShown && !paneCollapsed,
+    disabled: !paneShown,
+    label: t(paneToggleLabelKey(paneAvailability)),
     onToggle: () => setPaneOpen(paneCollapsed),
-  }), [paneCollapsed, paneMounted, setPaneOpen]);
+  }), [paneAvailability, paneCollapsed, paneShown, setPaneOpen]);
 
   // Dark mode reaches the tab bar and the tree pane too (FR-MDE-020 AC-9):
   // in light the tab bar, the splitter and the pane stand on the paper surface
@@ -800,17 +870,21 @@ export function EditorWindow({
       {/* One control for an axis with two ends, so the drawing says which end
           the window is at. Two separate buttons would have left that to the
           user to work out from the window itself. */}
-      <IconToggleButton
-        pressed={maximized}
-        icons={{ on: 'restore', off: 'maximize' }}
-        label={t('editor.window.maximize')}
-        onToggle={onToggleMaximize}
-      />
-      <IconButton
-        icon="minimize"
-        label={t('editor.window.minimize')}
-        onClick={onMinimize}
-      />
+      {placementControls.showMaximizeToggle && (
+        <IconToggleButton
+          pressed={maximized}
+          icons={{ on: 'restore', off: 'maximize' }}
+          label={t('editor.window.maximize')}
+          onToggle={onToggleMaximize}
+        />
+      )}
+      {placementControls.showMinimize && (
+        <IconButton
+          icon="minimize"
+          label={t('editor.window.minimize')}
+          onClick={onMinimize}
+        />
+      )}
     </div>
   );
 
@@ -830,7 +904,10 @@ export function EditorWindow({
       rect={rect}
       onRectChange={onRectChange}
       boundsElement={boundsElement}
+      popout={{ id: popoutId, titleKey: 'editor.window.title' }}
+      onPopOutRefused={onShowInPage}
       titlebarActions={titlebarActions}
+      onTitlebarDoubleClick={placementControls.showMaximizeToggle ? onToggleMaximize : undefined}
       dirty={activeTab?.dirty === true}
     >
       {/* The pane sits left of the tab bar rather than under it: the tabs
@@ -842,7 +919,7 @@ export function EditorWindow({
             tabId={activeTab.tabId}
             sessionId={paneSessionId}
             sessionCwd={paneCwd}
-            hidden={paneCollapsed}
+            hidden={paneCollapsed || !paneShown}
             isMobile={isMobile}
             style={{ width: paneRenderWidth }}
             onClose={closePane}
@@ -851,7 +928,7 @@ export function EditorWindow({
             openFileKeys={openFileKeys}
           />
         )}
-        {paneMounted && !paneCollapsed && !isMobile && (
+        {paneShown && !paneCollapsed && !isMobile && (
           <div
             className="editor-tree-splitter"
             data-surface={paneSurface}
@@ -910,6 +987,7 @@ export function EditorWindow({
               bodyAtOpen={tab.bodyAtOpen}
               encoding={tab.encoding}
               worktree={tab.worktree}
+              outside={tab.outside}
               image={tab.image ?? null}
               hidden={tab.filePath !== activeFilePath}
               resolveTabSession={resolveTabSession}

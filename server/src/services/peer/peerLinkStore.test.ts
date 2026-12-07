@@ -87,3 +87,25 @@ test('FR-MSG-008: the control hands the current settings, keys included, to the 
   await control.update({ links: [link] });
   assert.equal(control.settings().links[0]!.accessKey, 'secret-key-123');
 });
+
+test('FR-MCP-020 AC-6 (#267): a server name change in the remote links tab goes through the messenger rename check', async () => {
+  const dataPath = await tempPath();
+  const store = createPeerLinkFileStore({ dataPath, crypto: new CryptoService('machine-a'), hostName: 'corp' });
+  const applied: PeerLinkSettings[] = [];
+  const asked: string[] = [];
+  const control = createPeerLinkControl({
+    store,
+    initial: await store.load(),
+    apply: (settings) => applied.push(settings),
+    status: () => [],
+    checkNodeName: (name) => { asked.push(name); return 'NAME_HAS_CONTACTS'; },
+  });
+  const refused = await control.update({ nodeName: 'renamed' });
+  assert.deepEqual([refused.ok, refused.code, refused.fieldErrors], [false, 'VALIDATION_ERROR', { nodeName: 'NAME_HAS_CONTACTS' }]);
+  assert.deepEqual(applied, [], 'a refused rename is not applied');
+  assert.equal((await store.load()).nodeName, 'corp', 'a refused rename is not saved');
+  // A save that keeps the name is not checked.
+  const kept = await control.update({ nodeName: 'corp', links: [link] });
+  assert.equal(kept.ok, true, JSON.stringify(kept));
+  assert.deepEqual(asked, ['renamed']);
+});

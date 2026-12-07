@@ -85,6 +85,20 @@ async function reserveAdjacentPortPair(attempts = 50): Promise<number> {
   throw new Error(`no adjacent free port pair after ${attempts} attempts`);
 }
 
+/**
+ * index.ts opens the MCP listener on BUILDERGATE_MCP_PORT (3333 without it) and, by default, the
+ * messenger LAN listener on that port + 1. Without a port of its own every child of this suite
+ * would open 3333 and 3334, which an installed BuilderGate uses on the same machine. The pair
+ * handed out here stays clear of the child's PORT pair.
+ */
+async function reserveMcpPort(serverPort: number, attempts = 50): Promise<number> {
+  for (let i = 0; i < attempts; i += 1) {
+    const lanPort = await reserveAdjacentPortPair();
+    if (Math.abs(lanPort - serverPort) >= 2) return lanPort - 1;
+  }
+  throw new Error(`no MCP port pair clear of ${serverPort} after ${attempts} attempts`);
+}
+
 function get(port: number, at: string): Promise<number | null> {
   return new Promise((resolve) => {
     const req = https.request(
@@ -141,7 +155,7 @@ async function waitHealthy(port: number, cancelled: { done: boolean }): Promise<
   return false;
 }
 
-function childEnv(configPath: string, root: string, port: number): NodeJS.ProcessEnv {
+function childEnv(configPath: string, root: string, port: number, mcpPort: number): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   // The shell running the suite may carry any of these, and one of them
   // silently redirects the child away from the fixture. Drop the whole prefix
@@ -150,6 +164,8 @@ function childEnv(configPath: string, root: string, port: number): NodeJS.Proces
     if (key.startsWith('BUILDERGATE_')) delete env[key];
   }
   delete env.DEV_FRONTEND_PORT;
+  // Set after the loop above, which would otherwise remove it with the rest of the prefix.
+  env.BUILDERGATE_MCP_PORT = String(mcpPort);
   env.BUILDERGATE_CONFIG_PATH = configPath;
   // Read by both SSLService and the config loader. Without it the child writes
   // certificates and state into the checked-out server/ directory.
@@ -183,6 +199,8 @@ interface NegotiationOutcome {
   type: string;
   accepted?: boolean;
   reason?: string;
+  /** The transport mode the server's `connected` frame reported for this socket. */
+  servedAs?: string;
 }
 
 /**
@@ -212,7 +230,7 @@ async function negotiateWithServerConfigured(
 ${realtimeBlock}}
 `, 'utf-8');
 
-  const env = childEnv(configPath, root, port);
+  const env = childEnv(configPath, root, port, await reserveMcpPort(port));
   assert.equal(env.BUILDERGATE_SERVER_ROOT, root, 'the child must be pointed away from the checked-out server root');
 
   const child = spawn(process.execPath, [TSX_CLI, ENTRY], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -275,17 +293,19 @@ ${realtimeBlock}}
           acceptedFlagMask: 0xff,
         }));
       });
+      let servedAs: string | undefined;
       ws.on('message', (raw: unknown) => {
-        let message: NegotiationOutcome;
+        let message: NegotiationOutcome & { wsTransportMode?: string };
         try {
-          message = JSON.parse(String(raw)) as NegotiationOutcome;
+          message = JSON.parse(String(raw)) as NegotiationOutcome & { wsTransportMode?: string };
         } catch {
           return;
         }
+        if (message.type === 'connected') servedAs = message.wsTransportMode;
         if (message.type === 'terminal-binary:capability' || message.type === 'terminal-binary:rejected') {
           clearTimeout(timer);
           try { ws.close(); } catch { /* closing a dead socket */ }
-          resolve(message);
+          resolve({ ...message, servedAs });
         }
       });
       ws.on('error', (error: Error) => {
@@ -368,17 +388,29 @@ test('IR-BGSTAB-001 a split-shadow transport mode also refuses binary negotiatio
   assert.notEqual(answer.accepted, true);
 });
 
-test('IR-BGSTAB-001 a client asking for split cannot negotiate binary on a unified server', async () => {
-  // The other half of the gate. The cases above pin the configured side; this
-  // one pins the connection side, so a gate that drops the connection term and
-  // reads the setting alone no longer goes unobserved.
+test('IR-BGSTAB-001 a client asking for split on a unified server is served unified and negotiates binary', async () => {
+  // This case used to assert the opposite ('terminal-binary:rejected'), from the
+  // time the upgrade took `?wsTransportMode=` at face value and the request put
+  // the connection into split. #76 (942f2d14) made the configured mode the
+  // ceiling: a request above it falls back to the configured mode, exactly so
+  // that a client cannot switch binary off for itself on a unified server. Do
+  // not restore the old expectation; it describes the defect #76 removed.
+  //
+  // What the old case was written to pin -- the connection term of the gate --
+  // cannot be reached through a booted server any more: production never feeds
+  // the configured mode into routing (REL-BGSTAB-024 AC-1), so every connection
+  // here is unified. That term is pinned where a non-unified connection can
+  // still exist, in WsRouterTransportModeAdmission.test.ts.
   const answer = await negotiateWithServerConfigured(
     '  realtime: { wsTransportMode: "unified", terminalWireFormat: "binary-optin" },\n',
     '&wsTransportMode=split',
   );
 
-  assert.equal(answer.type, 'terminal-binary:rejected');
-  assert.notEqual(answer.accepted, true);
+  // The mode comes first: an acceptance alone would also come from a server
+  // that put the connection into split and then ignored that in the gate.
+  assert.equal(answer.servedAs, 'unified', `expected a unified connection, got ${JSON.stringify(answer)}`);
+  assert.equal(answer.type, 'terminal-binary:capability');
+  assert.equal(answer.accepted, true);
 });
 
 /**
@@ -410,7 +442,7 @@ async function readFirstBinaryOutputOnDefaultConfig(): Promise<{
 }
 `, 'utf-8');
 
-  const env = childEnv(configPath, root, port);
+  const env = childEnv(configPath, root, port, await reserveMcpPort(port));
   const child = spawn(process.execPath, [TSX_CLI, ENTRY], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   live.add(child);
   const log: string[] = [];

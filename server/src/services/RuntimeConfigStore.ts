@@ -20,8 +20,8 @@ import {
   fileManagerSchema,
   ptySchema,
   resourceLimitsSchema,
-  sessionRolesSchema,
   memorySchema,
+  diagnosticsSchema,
   sessionSchema,
   stabilityModesSchema,
   twoFactorSchema,
@@ -105,6 +105,8 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'fileManager.cwdCacheTtlMs': { applyScope: 'immediate', writeOnly: false },
   'fileManager.gitQuickTimeoutMs': { applyScope: 'immediate', writeOnly: false, constraints: ms(GIT_TIMEOUT_MS_MIN, GIT_TIMEOUT_MS_MAX) },
   'fileManager.gitTimeoutMs': { applyScope: 'immediate', writeOnly: false, constraints: ms(GIT_TIMEOUT_MS_MIN, GIT_TIMEOUT_MS_MAX) },
+  // SEC-FOP-003 AC-1: the file service reads it on every read request.
+  'fileManager.allowOutsideSessionFiles': { applyScope: 'immediate', writeOnly: false },
   'resourceLimits.headless.pendingOutputMaxBytes': { applyScope: 'new_sessions', writeOnly: false, constraints: bytes(1024, 268435456) },
   'resourceLimits.headless.pendingOutputMaxChunks': { applyScope: 'new_sessions', writeOnly: false, constraints: count(1, 65536) },
   'resourceLimits.headless.writeLagWarnMs': { applyScope: 'new_sessions', writeOnly: false, constraints: ms(1, 60000) },
@@ -143,11 +145,10 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'stabilityModes.headlessQueueMode': { applyScope: 'new_sessions', writeOnly: false },
   'stabilityModes.wsSendMode': { applyScope: 'immediate', writeOnly: false },
   'stabilityModes.frontendRuntimeResidency': { applyScope: 'immediate', writeOnly: false },
-  // FR-MEM-011 AC-5: read when a replacement request is made.
-  'sessionRoles.approvalTimeoutSeconds': { applyScope: 'immediate', writeOnly: false, constraints: { min: 15, max: 600, step: 1 } },
-  'sessionRoles.replacedLead': { applyScope: 'immediate', writeOnly: false },
   // FR-MEM-023 AC-1: the memory tools and the search worker follow it at once.
   'memory.enabled': { applyScope: 'immediate', writeOnly: false },
+  // OBS-BGSTAB-012 AC-8: the telemetry and the report route read it on every window and report.
+  'diagnostics.inputLatencyLog': { applyScope: 'immediate', writeOnly: false },
 };
 
 const RESERVED_WAVE6_SETTING_REASON = 'Reserved outside the selected Wave6 Settings field set';
@@ -1384,6 +1385,9 @@ export class RuntimeConfigStore {
     if (patch.fileManager?.gitTimeoutMs !== undefined) {
       next.fileManager.gitTimeoutMs = patch.fileManager.gitTimeoutMs;
     }
+    if (patch.fileManager?.allowOutsideSessionFiles !== undefined) {
+      next.fileManager.allowOutsideSessionFiles = patch.fileManager.allowOutsideSessionFiles;
+    }
 
     if (patch.resourceLimits !== undefined) {
       next.resourceLimits = mergeResourceLimits(next.resourceLimits, patch.resourceLimits);
@@ -1396,12 +1400,12 @@ export class RuntimeConfigStore {
       });
     }
 
-    if (patch.sessionRoles !== undefined) {
-      next.sessionRoles = sessionRolesSchema.parse({ ...next.sessionRoles, ...patch.sessionRoles });
-    }
-
     if (patch.memory !== undefined) {
       next.memory = memorySchema.parse({ ...next.memory, ...patch.memory });
+    }
+
+    if (patch.diagnostics !== undefined) {
+      next.diagnostics = diagnosticsSchema.parse({ ...next.diagnostics, ...patch.diagnostics });
     }
 
     return next;
@@ -1487,11 +1491,12 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
       cwdCacheTtlMs: source.fileManager?.cwdCacheTtlMs ?? fileManagerDefaults.cwdCacheTtlMs,
       gitQuickTimeoutMs: source.fileManager?.gitQuickTimeoutMs ?? fileManagerDefaults.gitQuickTimeoutMs,
       gitTimeoutMs: source.fileManager?.gitTimeoutMs ?? fileManagerDefaults.gitTimeoutMs,
+      allowOutsideSessionFiles: source.fileManager?.allowOutsideSessionFiles ?? fileManagerDefaults.allowOutsideSessionFiles,
     },
     resourceLimits,
     stabilityModes,
-    sessionRoles: sessionRolesSchema.parse(source.sessionRoles),
     memory: memorySchema.parse(source.memory),
+    diagnostics: diagnosticsSchema.parse(source.diagnostics),
   };
 }
 
@@ -1538,11 +1543,6 @@ function buildFieldCapabilities(platform: NodeJS.Platform): Record<EditableSetti
   capabilities['resourceLimits.terminal.hiddenOutputPolicy'] = {
     ...capabilities['resourceLimits.terminal.hiddenOutputPolicy'],
     options: ['write-hidden', 'snapshot-restore', 'debug-tail'],
-  };
-
-  capabilities['sessionRoles.replacedLead'] = {
-    ...capabilities['sessionRoles.replacedLead'],
-    options: ['regular', 'coordinator'],
   };
 
   capabilities['stabilityModes.headlessQueueMode'] = {

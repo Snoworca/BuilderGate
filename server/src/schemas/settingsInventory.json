@@ -204,6 +204,24 @@
       ]
     },
     {
+      "path": "fileManager.allowOutsideSessionFiles",
+      "classification": "user-visible",
+      "reason": "SEC-FOP-003 AC-1: the switch for reading files outside the session folder read-only, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; FileService reads it on every read request, so a save applies at once.",
+      "editableInSettings": true,
+      "consumers": [
+        {
+          "module": "frontend/src/components/Settings/SettingsPage.tsx",
+          "symbol": "SettingsPage",
+          "match": "dotted-path"
+        },
+        {
+          "module": "server/src/services/SettingsService.ts",
+          "symbol": "getFileManagerConfig",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "fileManager.maxDirectoryEntries",
       "classification": "user-visible",
       "reason": "Offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES and applied through the Settings save/apply flow.",
@@ -401,6 +419,19 @@
         {
           "module": "server/src/services/SessionManager.ts",
           "symbol": "reason",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
+      "path": "pty.bundledConpty",
+      "classification": "reserved",
+      "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",
+      "editableInSettings": false,
+      "consumers": [
+        {
+          "module": "server/src/services/SessionManager.ts",
+          "symbol": "spawnSessionPty",
           "match": "dotted-path"
         }
       ]
@@ -1230,6 +1261,19 @@
       ]
     },
     {
+      "path": "session.claudeFullscreenTui",
+      "classification": "reserved",
+      "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",
+      "editableInSettings": false,
+      "consumers": [
+        {
+          "module": "server/src/services/SessionManager.ts",
+          "symbol": "initialStabilityModes",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "session.codexTuiSuppression",
       "classification": "reserved",
       "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",
@@ -1358,42 +1402,6 @@
       ]
     },
     {
-      "path": "sessionRoles.approvalTimeoutSeconds",
-      "classification": "user-visible",
-      "reason": "FR-MEM-011 AC-2: lead replacement approval timeout offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; read when a replacement request is made, so a save applies to the next request.",
-      "editableInSettings": true,
-      "consumers": [
-        {
-          "module": "frontend/src/components/Settings/SettingsPage.tsx",
-          "symbol": "SettingsPage",
-          "match": "dotted-path"
-        },
-        {
-          "module": "server/src/services/SettingsService.ts",
-          "symbol": "leadReplacementSettingsOf",
-          "match": "dotted-path"
-        }
-      ]
-    },
-    {
-      "path": "sessionRoles.replacedLead",
-      "classification": "user-visible",
-      "reason": "FR-MEM-011 AC-2: what a replaced lead becomes, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; read when a replacement request is made, so a save applies to the next request.",
-      "editableInSettings": true,
-      "consumers": [
-        {
-          "module": "frontend/src/components/Settings/SettingsPage.tsx",
-          "symbol": "SettingsPage",
-          "match": "dotted-path"
-        },
-        {
-          "module": "server/src/services/SettingsService.ts",
-          "symbol": "leadReplacementSettingsOf",
-          "match": "dotted-path"
-        }
-      ]
-    },
-    {
       "path": "memory.enabled",
       "classification": "user-visible",
       "reason": "FR-MEM-023 AC-1: the memory feature switch, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; a save hides or shows the four memory tools and stops or allows the search worker at once.",
@@ -1407,6 +1415,24 @@
         {
           "module": "server/src/services/SettingsService.ts",
           "symbol": "memorySettingsOf",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
+      "path": "diagnostics.inputLatencyLog",
+      "classification": "user-visible",
+      "reason": "OBS-BGSTAB-012 AC-8: the switch for the [InputLatency] log lines (#330), off by default, offered as an editable Settings field by RuntimeConfigStore FIELD_SCOPES; a save starts or stops the server's input latency telemetry and the browser report logging at once.",
+      "editableInSettings": true,
+      "consumers": [
+        {
+          "module": "frontend/src/components/Settings/SettingsPage.tsx",
+          "symbol": "SettingsPage",
+          "match": "dotted-path"
+        },
+        {
+          "module": "server/src/services/SettingsService.ts",
+          "symbol": "diagnosticsSettingsOf",
           "match": "dotted-path"
         }
       ]

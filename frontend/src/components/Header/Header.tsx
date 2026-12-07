@@ -72,16 +72,51 @@ interface HeaderProps {
   messengerButton?: ReactNode;
   /** The to-do panel button, beside the messenger. @req FR-TODO-002 */
   todoButton?: ReactNode;
+  /** The decision requests button, beside the messenger; left out in the mobile layout. @req FR-DEC-009 AC-1 AC-2 */
+  decisionButton?: ReactNode;
+  /** Tools › Decision requests. @req FR-DEC-009 AC-3 */
+  onOpenDecisionList?: () => void;
   /** The memory index indicator, first in the right-hand group; left out in the mobile layout. @req FR-MEM-022 AC-7 */
   memoryIndexIndicator?: ReactNode;
   /** Phone only: the workspace name opens this list as a sheet. @req FR-UIDS-023 AC-3 */
   workspaceSwitcherItems?: ContextMenuItem[];
+  /**
+   * Phone only: redraws the terminal in front. Absent when no terminal is showing, and then the
+   * button is not drawn.
+   * @req FR-UIDS-031 AC-1 AC-2
+   */
+  onRedrawScreen?: () => void;
 }
 
 function truncateText(value: string, maxLen: number): string {
   if (value.length <= maxLen) return value;
   if (maxLen <= 3) return value.slice(0, maxLen);
   return `${value.slice(0, maxLen - 3)}...`;
+}
+
+/**
+ * The phone's redraw button. It counts its own presses, so a button drawn again -- after the
+ * settings screen, a workspace with no tab, or a turn to the desktop layout -- starts still; each
+ * press mounts a fresh glyph, so the turn starts again.
+ * A plain button rather than IconButton, because of that remount.
+ * @req FR-UIDS-031 AC-1 AC-2 AC-3
+ */
+function RedrawScreenButton({ onRedraw }: { onRedraw: () => void }) {
+  const [presses, setPresses] = useState(0);
+  return (
+    <button
+      type="button"
+      className="icon-button icon-button-md header-action-button header-redraw-button"
+      aria-label={t('header.redrawScreen')}
+      title={t('header.redrawScreen')}
+      onClick={() => {
+        setPresses((count) => count + 1);
+        onRedraw();
+      }}
+    >
+      <Icon key={presses} name="refresh" size={18} className={presses > 0 ? 'is-spinning' : undefined} />
+    </button>
+  );
 }
 
 export function Header({
@@ -109,8 +144,11 @@ export function Header({
   onSessionRestore,
   messengerButton,
   todoButton,
+  decisionButton,
+  onOpenDecisionList,
   memoryIndexIndicator,
   workspaceSwitcherItems,
+  onRedrawScreen,
 }: HeaderProps) {
   const [toolsMenuPosition, setToolsMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const [sessionMenuPosition, setSessionMenuPosition] = useState<{ x: number; y: number } | null>(null);
@@ -141,13 +179,18 @@ export function Header({
       label: t('header.tools.mcp'),
       onClick: () => onOpenMcpControlManager?.(),
     }] : []),
+    // @req FR-DEC-009 AC-3
+    ...(onOpenDecisionList ? [{
+      label: t('header.tools.decisions'),
+      onClick: () => onOpenDecisionList?.(),
+    }] : []),
     // FR-LOOP-006 AC-1: below a separator, with the number of loops that are on.
     ...(onOpenLoopManager ? [{ separator: true as const }, {
       label: t('header.tools.loop'),
       shortcut: loopEnabledCount > 0 ? tn('header.tools.loop.enabledCount', loopEnabledCount) : undefined,
       onClick: () => onOpenLoopManager?.(),
     }] : []),
-  ], [onOpenCommandPresetManager, onOpenMcpControlManager, onOpenAgentCommandManager, onOpenTerminalShortcutManager, onOpenLoopManager, loopEnabledCount]);
+  ], [onOpenCommandPresetManager, onOpenMcpControlManager, onOpenAgentCommandManager, onOpenTerminalShortcutManager, onOpenDecisionList, onOpenLoopManager, loopEnabledCount]);
 
   return (
     <header className="header">
@@ -202,6 +245,8 @@ export function Header({
         // `icon-button-md` gives the face, and `header-action-button` stays
         // because selectors outside this file find the header's buttons by it.
         <div className="header-right">
+          {/* @req FR-UIDS-031 AC-1 AC-2: first in the group, beside the workspace name. */}
+          {isMobile && onRedrawScreen && <RedrawScreenButton onRedraw={onRedrawScreen} />}
           {/* FR-UIDS-011: a phone header has no room for it. */}
           {!isMobile && memoryIndexIndicator}
           {onOpenFileExplorer && (
@@ -248,6 +293,8 @@ export function Header({
           )}
           {todoButton}
           {messengerButton}
+          {/* @req FR-DEC-009 AC-1 AC-2: a phone header has no room for it; the drawer carries it. */}
+          {!isMobile && decisionButton}
           {onToggleViewMode && !isMobile && (
             // The drawing and the name say where the press goes, not where the
             // view is now.

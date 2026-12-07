@@ -1,8 +1,9 @@
-// FR-MSG-002 AC-3 (contract §2): the messenger's files under data/messenger/. Writes to one file
+// FR-MSG-002 AC-3 (contract §2): the messenger's files under data/messenger/; @req FR-MSG-030 AC-13: the room logs under <logsDir>/rooms. Writes to one file
 // are chained so two saves never interleave; nothing here blocks a thread.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+import { MESSENGER_SETTINGS_DEFAULTS, readMessengerSettings, type MessengerSettings } from './messengerSettings.js';
 import type { ContactLetter, DirectoryRequest, JoinCard, JoinContacts, JoinMode, Room, RoomMessage } from './types.js';
 
 export const DEFAULT_MESSENGER_DIR = './data/messenger';
@@ -43,9 +44,17 @@ export interface RoomMeta {
   settled?: string[];
   /** Local sessions that got the entrance notice. */
   greeted: string[];
+  /**
+   * @req FR-MSG-010 AC-6: local session key → the keeping PC's number at which that session came into the room. What is numbered
+   * up to it is never pasted into the session. A session without an entry (in the room from its start here, or a file written
+   * before this was kept) gets every message.
+   */
+  sessionJoinSeq?: Record<string, number>;
   pendingInvites: PendingInvite[];
   /** This server left, or was removed from, the room. */
   left?: boolean;
+  /** FR-MSG-023: left while the storage PC could not be reached; it is told when it can be reached again. */
+  leavePending?: boolean;
   /** FR-MSG-002 AC-4: receipts the host did not get (it was off); sent again after a sync. */
   pendingReceipts?: Array<{ seq: number; pasted: string[]; skipped: string[]; skippedReasons?: Record<string, string> }>;
   /** FR-MSG-012 AC-1 (host): times members saw this host unreachable, last 7 days. */
@@ -174,10 +183,6 @@ function isStoredDirectoryEntry(value: unknown): value is DirectoryEntry {
     && typeof entry.name === 'string' && typeof entry.people === 'number' && (entry.joinMode === 'open' || entry.joinMode === 'approve');
 }
 
-export interface MessengerSettings {
-  webhookUrl?: string;
-}
-
 export interface MessengerState {
   rooms: RoomRecord[];
   invites: Invite[];
@@ -185,8 +190,10 @@ export interface MessengerState {
 }
 
 export interface RoomStore {
-  load(): Promise<MessengerState & { settings: MessengerSettings }>;
+  /** @req FR-MSG-030 AC-15: settingsUnreadable when settings.json exists and neither it nor its .bak can be read. */
+  load(): Promise<MessengerState & { settings: MessengerSettings; settingsUnreadable: boolean }>;
   saveState(state: MessengerState): Promise<void>;
+  /** @req FR-MSG-026 AC-3: the whole file, written by RoomService.patchSettings only. */
   saveSettings(settings: MessengerSettings): Promise<void>;
   readLog(roomId: string): Promise<RoomMessage[]>;
   appendLog(roomId: string, messages: RoomMessage[]): Promise<void>;
@@ -200,6 +207,13 @@ export interface RoomStore {
   writeDirectory(entries: DirectoryEntry[]): Promise<void>;
   /** FR-MSG-017 AC-4: ids of the rooms that have a log, whether or not rooms.json lists them. */
   listLogRooms(): Promise<string[]>;
+  /** @req FR-MSG-030 AC-13: logs, outboxes and receipts live under <logsRoot>/rooms from now on. */
+  setLogsRoot(dir: string): void;
+  /** @req FR-MSG-030 AC-4: a room-file write that starts now waits on its room chain until openLogs(). */
+  closeLogs(): void;
+  openLogs(): void;
+  /** Resolves when every room-file write that was running has settled. */
+  logsSettled(): Promise<void>;
 }
 
 const ROOM_ID = /^rm_[A-Za-z0-9]{1,64}$/;
@@ -208,18 +222,64 @@ function checkRoomId(roomId: string): void {
   if (!ROOM_ID.test(roomId)) throw new Error(`ROOM_ID_INVALID: ${roomId}`);
 }
 
-export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomStore {
+/**
+ * @req FR-MSG-030 AC-4: the gate of a move. While closed, a room-file write waits for it; writes already past it are
+ * counted so the move can wait for them. No lock: the gate promise is replaced by reference.
+ */
+function createLogsGate() {
+  let gate: { opened: Promise<void>; open: () => void } | null = null;
+  const running = new Set<Promise<unknown>>();
+  return {
+    close() {
+      if (gate) return;
+      let open!: () => void;
+      const opened = new Promise<void>((resolve) => { open = resolve; });
+      gate = { opened, open };
+    },
+    open() {
+      const current = gate;
+      gate = null;
+      current?.open();
+    },
+    async pass<T>(work: () => Promise<T>): Promise<T> {
+      while (gate) await gate.opened;
+      const run = work();
+      running.add(run);
+      try {
+        return await run;
+      } finally {
+        running.delete(run);
+      }
+    },
+    async settled() {
+      while (running.size > 0) await Promise.allSettled([...running]);
+    },
+  };
+}
+
+export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR, options: { logsRoot?: string } = {}): RoomStore {
   const root = path.resolve(dir);
+  // @req FR-MSG-030 AC-13: the conversation directory; rooms.json and the other state files stay in root.
+  let logsRoot = path.resolve(options.logsRoot ?? dir);
+  const logsGate = createLogsGate();
   const chains = new Map<string, Promise<unknown>>();
   const unreadable = new Set<string>();
+  /** @req FR-MSG-030 AC-15: state files that existed and could be read neither from themselves nor from their .bak. */
+  const lostFiles = new Set<string>();
   const serial = <T>(file: string, work: () => Promise<T>): Promise<T> => {
     const next = (chains.get(file) ?? Promise.resolve()).then(work, work);
     chains.set(file, next.catch(() => undefined));
     return next;
   };
-  const roomFile = (roomId: string, suffix: string) => {
+  const roomName = (roomId: string, suffix: string) => {
     checkRoomId(roomId);
-    return path.join(root, 'rooms', `${roomId}${suffix}`);
+    return `${roomId}${suffix}`;
+  };
+  const roomFile = (roomId: string, suffix: string) => path.join(logsRoot, 'rooms', roomName(roomId, suffix));
+  /** A write of one room file, on that file's chain, behind the gate of a move; the path is taken after the gate. */
+  const roomWrite = (roomId: string, suffix: string, work: (file: string) => Promise<void>) => {
+    const name = roomName(roomId, suffix);
+    return serial(`room:${name}`, () => logsGate.pass(() => work(path.join(logsRoot, 'rooms', name))));
   };
   const readJson = async <T>(file: string, fallback: T): Promise<T> => {
     const text = await fs.readFile(file, 'utf8').catch(() => null);
@@ -231,12 +291,25 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
       return fallback;
     }
   };
+  /**
+   * @req FR-MSG-030 AC-15: a file kept aside as unreadable stays lost at a later start while neither the file nor its .bak
+   * was written since, so a restart never takes the defaults for it.
+   */
+  const keptAsUnreadable = async (file: string): Promise<boolean> => {
+    const prefix = `${path.basename(file)}.corrupt-`;
+    const names = await fs.readdir(path.dirname(file)).catch(() => [] as string[]);
+    return names.some((name) => name.startsWith(prefix));
+  };
   /** FR-MSG-017 AC-3: an unreadable state file is kept as <name>.corrupt-<time> and the .bak is read instead. */
   const readState = async <T>(file: string, fallback: T): Promise<T> => {
     const text = await fs.readFile(file, 'utf8').catch(() => null);
     if (text !== null) {
       try {
-        return JSON.parse(text) as T;
+        const value = JSON.parse(text) as T;
+        // @req FR-MSG-030 AC-15 AC-16: a file repaired on disk is readable again, so trying again can succeed.
+        unreadable.delete(file);
+        lostFiles.delete(file);
+        return value;
       } catch {
         unreadable.add(file);
         const kept = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
@@ -245,13 +318,19 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
       }
     }
     const backup = await fs.readFile(`${file}.bak`, 'utf8').catch(() => null);
-    if (backup === null) return fallback;
+    if (backup === null) {
+      if (text !== null || await keptAsUnreadable(file)) lostFiles.add(file);
+      return fallback;
+    }
     try {
       const value = JSON.parse(backup) as T;
+      // @req FR-MSG-030 AC-15 AC-16: the .bak was read, so the state is not lost any more.
+      lostFiles.delete(file);
       if (text !== null) console.warn(`[Messenger] Restored ${path.basename(file)} from ${path.basename(file)}.bak`);
       return value;
     } catch {
       console.warn(`[Messenger] ${path.basename(file)}.bak is unreadable too; starting ${path.basename(file)} empty`);
+      if (text !== null || await keptAsUnreadable(file)) lostFiles.add(file);
       return fallback;
     }
   };
@@ -271,6 +350,8 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
   };
   const toLines = (messages: RoomMessage[]) => messages.map((message) => `${JSON.stringify(message)}\n`).join('');
   const publish = (file: string, contents: string) => serial(file, () => publishStoreAtomically(file, contents, { writeBackup: false, ensureDirectory: true }));
+  const publishRoom = (roomId: string, suffix: string, contents: string) =>
+    roomWrite(roomId, suffix, (file) => publishStoreAtomically(file, contents, { writeBackup: false, ensureDirectory: true }));
   /**
    * FR-MSG-017 AC-2: the three state files keep the previous save as .bak — except right after a
    * load found the file unreadable: if moving it aside failed (Windows refuses a rename of an open
@@ -280,18 +361,22 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     const writeBackup = !unreadable.has(file);
     await publishStoreAtomically(file, contents, { writeBackup, ensureDirectory: true });
     unreadable.delete(file);
+    lostFiles.delete(file);
   });
 
   return {
     async load() {
       const state = await readState<Partial<MessengerState>>(path.join(root, 'rooms.json'), {});
       const invites = await readState<Partial<MessengerState>>(path.join(root, 'invites.json'), {});
-      const settings = await readState<MessengerSettings>(path.join(root, 'settings.json'), {});
+      // @req FR-MSG-026 AC-1 AC-8 FR-MSG-017 AC-6: every key, from the file or its .bak, read by the settings owner.
+      const settingsFile = path.join(root, 'settings.json');
+      const settings = await readState<unknown>(settingsFile, {});
       return {
         rooms: Array.isArray(state.rooms) ? state.rooms : [],
         invites: Array.isArray(invites.invites) ? invites.invites : [],
         approvals: Array.isArray(invites.approvals) ? invites.approvals : [],
-        settings: typeof settings.webhookUrl === 'string' ? { webhookUrl: settings.webhookUrl } : {},
+        settings: readMessengerSettings(settings),
+        settingsUnreadable: lostFiles.has(settingsFile),
       };
     },
     async saveState(state) {
@@ -302,22 +387,18 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     },
     saveSettings: (settings) => publishState(path.join(root, 'settings.json'), JSON.stringify(settings, null, 2)),
     readLog: async (roomId) => readLines(roomFile(roomId, '.jsonl')),
-    appendLog: async (roomId, messages) => {
-      const file = roomFile(roomId, '.jsonl');
-      await serial(file, async () => {
-        await fs.mkdir(path.dirname(file), { recursive: true });
-        await fs.appendFile(file, toLines(messages), 'utf8');
-      });
-    },
-    writeLog: async (roomId, messages) => publish(roomFile(roomId, '.jsonl'), toLines(messages)),
+    appendLog: async (roomId, messages) => roomWrite(roomId, '.jsonl', async (file) => {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.appendFile(file, toLines(messages), 'utf8');
+    }),
+    writeLog: async (roomId, messages) => publishRoom(roomId, '.jsonl', toLines(messages)),
     readOutbox: async (roomId) => readLines(roomFile(roomId, '.outbox.jsonl')),
     writeOutbox: async (roomId, messages) => {
-      const file = roomFile(roomId, '.outbox.jsonl');
-      if (messages.length > 0) return publish(file, toLines(messages));
-      await serial(file, () => fs.rm(file, { force: true }));
+      if (messages.length > 0) return publishRoom(roomId, '.outbox.jsonl', toLines(messages));
+      await roomWrite(roomId, '.outbox.jsonl', (file) => fs.rm(file, { force: true }));
     },
     readReceipts: async (roomId) => readJson<Record<string, ReceiptEntry>>(roomFile(roomId, '.receipts.json'), {}),
-    writeReceipts: async (roomId, receipts) => publish(roomFile(roomId, '.receipts.json'), JSON.stringify(receipts)),
+    writeReceipts: async (roomId, receipts) => publishRoom(roomId, '.receipts.json', JSON.stringify(receipts)),
     readDirectory: async () => {
       const stored = await readJson<{ entries?: unknown }>(path.join(root, 'directory.json'), {});
       // A damaged entry (no room id or storage PC) is dropped here: every directory lookup reads those fields as strings.
@@ -325,12 +406,16 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
     },
     writeDirectory: (entries) => publish(path.join(root, 'directory.json'), JSON.stringify({ entries }, null, 2)),
     listLogRooms: async () => {
-      const names = await fs.readdir(path.join(root, 'rooms')).catch(() => [] as string[]);
+      const names = await fs.readdir(path.join(logsRoot, 'rooms')).catch(() => [] as string[]);
       return names.filter((name) => name.endsWith('.jsonl') && !name.endsWith('.outbox.jsonl'))
         .map((name) => name.slice(0, -'.jsonl'.length))
         .filter((roomId) => ROOM_ID.test(roomId))
         .sort();
     },
+    setLogsRoot: (next) => { logsRoot = path.resolve(next); },
+    closeLogs: () => logsGate.close(),
+    openLogs: () => logsGate.open(),
+    logsSettled: () => logsGate.settled(),
   };
 }
 
@@ -338,27 +423,33 @@ export function createFileRoomStore(dir: string = DEFAULT_MESSENGER_DIR): RoomSt
 export function createMemoryRoomStore(): RoomStore {
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
   let state: MessengerState = { rooms: [], invites: [], approvals: [] };
-  let settings: MessengerSettings = {};
+  let settings: MessengerSettings = MESSENGER_SETTINGS_DEFAULTS;
   const logs = new Map<string, RoomMessage[]>();
   const outboxes = new Map<string, RoomMessage[]>();
   const receipts = new Map<string, Record<string, ReceiptEntry>>();
   let directory: DirectoryEntry[] = [];
+  const logsGate = createLogsGate();
   return {
-    load: async () => copy({ ...state, settings }),
+    load: async () => ({ ...copy(state), settings: readMessengerSettings(copy(settings)), settingsUnreadable: false }),
     saveState: async (next) => { state = copy(next); },
     saveSettings: async (next) => { settings = copy(next); },
     readLog: async (roomId) => copy(logs.get(roomId) ?? []),
     appendLog: async (roomId, messages) => {
       checkRoomId(roomId);
-      logs.set(roomId, [...(logs.get(roomId) ?? []), ...copy(messages)]);
+      const added = copy(messages);
+      await logsGate.pass(async () => { logs.set(roomId, [...(logs.get(roomId) ?? []), ...added]); });
     },
-    writeLog: async (roomId, messages) => { logs.set(roomId, copy(messages)); },
+    writeLog: (roomId, messages) => logsGate.pass(async () => { logs.set(roomId, copy(messages)); }),
     readOutbox: async (roomId) => copy(outboxes.get(roomId) ?? []),
-    writeOutbox: async (roomId, messages) => { outboxes.set(roomId, copy(messages)); },
+    writeOutbox: (roomId, messages) => logsGate.pass(async () => { outboxes.set(roomId, copy(messages)); }),
     readReceipts: async (roomId) => copy(receipts.get(roomId) ?? {}),
-    writeReceipts: async (roomId, value) => { receipts.set(roomId, copy(value)); },
+    writeReceipts: (roomId, value) => logsGate.pass(async () => { receipts.set(roomId, copy(value)); }),
     readDirectory: async () => copy(directory),
     writeDirectory: async (entries) => { directory = copy(entries); },
     listLogRooms: async () => [...logs.keys()].sort(),
+    setLogsRoot: () => undefined,
+    closeLogs: () => logsGate.close(),
+    openLogs: () => logsGate.open(),
+    logsSettled: () => logsGate.settled(),
   };
 }

@@ -1,0 +1,677 @@
+{
+  "round": 3,
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "memoryDatabase.ts:110-152 (openMemoryDatabase/prepareSchema: busy_timeout 2000 at :134, user_version guard :135-141, WAL :143) and unavailable() :104 returning {ok:false,code,reason}; inTransaction at nodeSqlite.ts:35. Pattern exists."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Columns of design §6.2 exist as listed, but decision_explanations has one answer_path per question row; see conflict with D-095."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Folder layout matches design §6.2."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "TodoService.ts exists as the precedent."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Matches C-009."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "§6.3 also includes waiting -> pending (D-068); consistent."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "Applies to first submit only; Decide again (D-103) needs its own conditional update (see conflict)."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "WorkspaceService.ts:177-179 onTabsRemoved is a multi-listener array (push), so a second listener is allowed."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "memoryFeature.ts exists as precedent."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "apiError.DECISION_MISMATCH exists at messages.en.json:19 / messages.ko.json:19 (file-job code, fileJobRoutes.ts:33); new DECISION_* keys do not collide."
+    },
+    {
+      "id": "D-115",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "index.ts:528,1695 already broadcast via app.get('wsRouter').broadcastAll; WsRouter.ts:7721 broadcastAll is generic; WebSocketContext.tsx:1119-1124 routes any type to app handlers."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ".gitignore:68-70 lists server/data/memory.db*."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "McpTodoTools.ts:9-88 has names/schemas/descriptions/isMcpTodoTool/callMcpTodoTool; dispatch precedent McpToolService.ts:971-973."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-019",
+      "verdict": "contradicts-existing",
+      "note": "McpSecurityContract.ts:90-135 confirmed. Claimed sessions get DEFAULT scopes (McpToolService.ts:1051-1056), so D-021 holds. But a second exact-list assertion exists that the item does not name."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "McpFederation.ts:29-41 LOCAL_ONLY_TOOLS, spreads MCP_MEMORY_TOOL_NAMES; same spread works for decision names."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Implementable. Pure fixed-key actors lack decision scopes (FIXED list McpSecurityContract.ts:116-135), so the session-key check must run before the scope check to return DECISION_REQUESTER_REQUIRED rather than a scope error."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-117",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "openClients can be read from WsRouter.getObservabilitySnapshot().connectedClients (WsRouter.ts:6646-6669) without editing the sealed WsRouter."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "index.ts:227 PORT and McpToolService.ts:922-923 mcpOrigin confirmed."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "McpToolService.ts:976-981 memory audit precedent confirmed."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Matches C-003."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-037",
+      "verdict": "contradicts-existing",
+      "note": "Build step and asset glob are correct (server/package.json:9, tools/build-daemon-exe.js:173-182), but the exact pkg asset list is pinned by a test the item does not name."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "Paths verified: ../../mcp-skills from src|dist/services/decision resolves to src|dist/mcp-skills; ../dist/mcp-skills from server/dist-pkg; __dirname guard precedent searchAssets.ts:43-46."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "MCP_SERVER_INSTRUCTIONS at McpToolService.ts:180-204 with alias suffix at :220-226; no existing length test, the item adds one."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "WindowDialogProps at dialog/types.ts:23-40; popout prop WindowDialog.tsx:73; popoutStore.ts exists."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "react-markdown ^9.1.0 and remark-gfm ^4.0.1 are in frontend/package.json:78,82."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "mermaid 11.17.2: render() calls processAndSetConfigs -> reset() + addDirective(frontmatter) (mermaid.esm.mjs:1459-1464), so per-diagram config does not leak into the editor. Notes: use dynamic import like mermaid-render.ts:108 (a static import evaluates mermaid before window load and registers contentLoaded with default startOnLoad, mermaid.esm.mjs:1942-1952); merge with frontmatter the agent already wrote instead of prepending a second block."
+    },
+    {
+      "id": "D-114",
+      "verdict": "implementable",
+      "note": "Round-2 fix applied; consistent with D-051 and C-005."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "suppressErrorRendering is in the secure list (chunk-AHS5MEEA.mjs:5204-5211); parse(…,{suppressErrors}) exists (mermaid.esm.mjs:1466-1474)."
+    },
+    {
+      "id": "D-118",
+      "verdict": "implementable",
+      "note": "Line pointer drift: mermaid-render.ts:116-119 is the theme/themeVariables lines; the finally block that removes the element is :126-133."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "After D-068 returns the request to pending, the read-only state should lift; wording only."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "useServerFeed.ts:9-40 and registerAppEventHandler (WebSocketContext.tsx:1562) confirmed; precedent useTodos.ts:48."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Korean frame text lives in server code; C-007 guard (i18nGuards.test.ts:13,90) scans frontend/src only, and server/src already has Hangul literals, so no violation."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "createMessengerPaster at index.ts:681-715 confirmed; buildRoomPaste (pasteFrame.ts:19-25) returns AGENT_NOT_READY when bracketed is off, consistent with D-064. A new gateway source is not an agent source (SessionInputGateway.ts:213-214), so no Enter-policy change is needed."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Foreground signal exists (index.ts:665-673 foregroundAppId); replay state via readMcpReplayState index.ts:746."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Round-2 fix applied (Cancel and edit listed)."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "onTabUpdated is a single-slot setter (WorkspaceService.ts:938-940), registered once at index.ts:2537-2543; editing its body needs reseal per I-001."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-068",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-069",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-070",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-071",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-072",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-073",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-074",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-075",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-076",
+      "verdict": "implementable",
+      "note": "Header.tsx:72-74 props and :283-284 render without mobile guard; App.tsx:1280-1282 passes both buttons unconditionally, so the decision button must be withheld by the parent on mobile."
+    },
+    {
+      "id": "D-077",
+      "verdict": "implementable",
+      "note": "toolsMenuItems at Header.tsx:159-182; Tools menu is desktop-only (Header.tsx:309)."
+    },
+    {
+      "id": "D-078",
+      "verdict": "implementable",
+      "note": "mobileDrawerMenuModel.ts and MobileDrawerMenu.tsx exist under components/Workspace/."
+    },
+    {
+      "id": "D-079",
+      "verdict": "implementable",
+      "note": "Choice-wait mark is .workspace-tab-awaiting using var(--attention) (WorkspaceTabBar.css:238-245), rendered at WorkspaceTabBar.tsx:259."
+    },
+    {
+      "id": "D-080",
+      "verdict": "implementable",
+      "note": "No existing document.title writer in frontend/src."
+    },
+    {
+      "id": "D-081",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-082",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-083",
+      "verdict": "implementable",
+      "note": "No existing query parsing or replaceState in frontend/src; new module."
+    },
+    {
+      "id": "D-084",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-085",
+      "verdict": "implementable",
+      "note": "editorTheme.ts:6-35 shape confirmed."
+    },
+    {
+      "id": "D-086",
+      "verdict": "implementable",
+      "note": "subscribeAppliedTheme at appTheme.ts:102 confirmed."
+    },
+    {
+      "id": "D-087",
+      "verdict": "implementable",
+      "note": "popoutDocument.ts:8 mirrors only data-theme and lang; attribute on the surface element travels with it."
+    },
+    {
+      "id": "D-088",
+      "verdict": "implementable",
+      "note": "tokens.css:26-27 (dark block with editor override) and :405 (light block) confirmed; same pattern as data-editor-theme."
+    },
+    {
+      "id": "D-089",
+      "verdict": "implementable",
+      "note": "iconGlyphs.ts has no sun/moon glyph; item now says add them."
+    },
+    {
+      "id": "D-090",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-091",
+      "verdict": "implementable",
+      "note": "frontend/tests/unit/lightThemeTokens.test.ts exists."
+    },
+    {
+      "id": "D-092",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-116",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-093",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-094",
+      "verdict": "implementable",
+      "note": "answers/<Q>.md naming collides with D-095 second answer to the same Q; see conflict."
+    },
+    {
+      "id": "D-095",
+      "verdict": "implementable",
+      "note": "See conflict with D-002/D-094."
+    },
+    {
+      "id": "D-096",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-097",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-098",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-099",
+      "verdict": "implementable",
+      "note": "Round-2 fix applied (uiLang)."
+    },
+    {
+      "id": "D-100",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-101",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-102",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-103",
+      "verdict": "implementable",
+      "note": "No route or service operation for re-deciding is named; see conflict with D-008."
+    },
+    {
+      "id": "D-104",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-105",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-106",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-107",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-108",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-109",
+      "verdict": "implementable",
+      "note": "McpToolService.ts:2369 (legacy initialize capabilities) and :2590-2598 (modern server/discover) confirmed."
+    },
+    {
+      "id": "D-110",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-111",
+      "verdict": "implementable",
+      "note": "MODERN_CLAIM_BOOTSTRAP_OPERATIONS includes server/discover (McpToolService.ts:231), so discover still answers during bootstrap; skills/list, skills/get and resources/read are outside that set and are refused, which satisfies the item. Implementable; consider whether discover should omit the extension during bootstrap."
+    },
+    {
+      "id": "D-112",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "D-113",
+      "verdict": "implementable",
+      "note": "McpModernProtocol.test.ts exists (discover test at :68-85)."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "tools/wave3/terminal-resource-consumer-manifest-reseal.ts and npm run check:consumer-manifest (package.json:51) exist."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    },
+    {
+      "id": "I-005",
+      "verdict": "implementable",
+      "note": "docs/spec/55 is the next free number (54.agent-memory.srs.md is highest)."
+    },
+    {
+      "id": "I-006",
+      "verdict": "implementable",
+      "note": "No contradiction found; consistent with PRD, design §9 decisions and intake answers."
+    }
+  ],
+  "open_questions_unresolved": [],
+  "constraint_violations": [],
+  "cross_item_conflicts": [
+    {
+      "ids": [
+        "D-002",
+        "D-094",
+        "D-095"
+      ],
+      "why": "D-002 fixes the schema at design §6.2 \"so #346 needs no migration\", where decision_explanations has one row per question id (Q-n) with a single answer_path, answered_at and answered_by_* column. D-095 (A18) stores a further answer to the same question as another file, keeping the earlier one, and D-094 names the file answers/<Q>.md, so a second answer has neither a row nor a free file name without a migration or overwriting the first.",
+      "fix": "D-002: add a fourth table decision_explanation_answers (request_id, question_id, seq, answer_path, answered_at, answered_by_session_key, answered_by_alias) in the first schema version, leaving answer columns of decision_explanations as the latest-answer summary. D-094: store answers as data/decisions/<id>/answers/<Q>-<seq>.md (seq from 1). D-095: \"A further answer to an answered question MUST be stored as the next seq of that question, keeping the earlier one (A18).\""
+    },
+    {
+      "ids": [
+        "D-008",
+        "D-103"
+      ],
+      "why": "D-008 defines submit as one conditional update WHERE status='pending', and D-005/D-014/D-072 name no other operation that writes a decided result. D-103 (Decide again) acts on a request whose status is already decided, so through the only submit path it is always refused, and no route or concurrency rule is given for two screens correcting at once.",
+      "fix": "D-103: \"... recording a correction revision through a conditional update WHERE status='decided' AND revision=<the revision the screen read> (POST /api/decisions/:id/submit with expectedRevision), so of two concurrent corrections exactly one succeeds ...\""
+    }
+  ],
+  "uncovered_prd": [],
+  "findings": [
+    {
+      "id": "F-1",
+      "item": "D-095",
+      "kind": "conflict",
+      "evidence": "docs/design/2026-12-02.decision-request.html §6.2 (decision_explanations: one answer_path per Q row); docs/research/decision-request/design/00.design.md D-002, D-094, D-095",
+      "fix": "Add decision_explanation_answers table to the first schema (D-002), name files answers/<Q>-<seq>.md (D-094), and store a further answer as the next seq (D-095)."
+    },
+    {
+      "id": "F-2",
+      "item": "D-103",
+      "kind": "conflict",
+      "evidence": "docs/research/decision-request/design/00.design.md D-008 (submit WHERE status='pending') vs D-103",
+      "fix": "D-103: correction goes through a conditional update WHERE status='decided' AND revision=<expected>, via submit with expectedRevision."
+    },
+    {
+      "id": "F-3",
+      "item": "D-019",
+      "kind": "contradicts-existing",
+      "evidence": "server/src/test-runner.ts:6338-6362 (expectedDefaultMcpScopes exact list) asserted by deepEqual at server/src/test-runner.ts:12144-12145",
+      "fix": "D-019: \"... with the exact-list assertions in McpManagementTools.test.ts:296-322 and expectedDefaultMcpScopes in server/src/test-runner.ts:6338-6362 updated.\""
+    },
+    {
+      "id": "F-4",
+      "item": "D-037",
+      "kind": "contradicts-existing",
+      "evidence": "tools/daemon/build-daemon-exe.test.js:312-325 (OPS-BGSTAB-017 AC-6 deepEqual of config.assets without an mcp-skills glob)",
+      "fix": "D-037: append \"and add server/dist/mcp-skills/**/* to the asset list asserted in tools/daemon/build-daemon-exe.test.js (OPS-BGSTAB-017 AC-6)\"."
+    }
+  ]
+}

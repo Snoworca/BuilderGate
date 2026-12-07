@@ -67,6 +67,7 @@ function createFixture(): Config {
       workspaceRuntime: { maxLiveWorkspaces: 1, maxLiveTerminals: 1, hiddenRuntimeTtlMs: 1_000 },
     }),
     stabilityModes: { headlessQueueMode: 'observe', wsSendMode: 'direct', frontendRuntimeResidency: 'bounded' },
+    realtime: { wsTransportMode: 'unified', terminalWireFormat: 'binary' },
   };
 }
 

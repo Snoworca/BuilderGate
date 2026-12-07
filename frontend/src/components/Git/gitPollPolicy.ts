@@ -16,6 +16,11 @@ export interface GitDemand {
   mode: 'chip' | 'window' | 'menu';
   /** The session's shell is WSL: each git call also starts wsl.exe. */
   wsl?: boolean;
+  /**
+   * Drawn in a separate browser window (FR-GIT-014 AC-5): its `visible` already says whether that
+   * window is, so the main tab being hidden does not silence it.
+   */
+  detached?: boolean;
 }
 
 export interface PollState { lastDurationMs: number; sameCount: number }

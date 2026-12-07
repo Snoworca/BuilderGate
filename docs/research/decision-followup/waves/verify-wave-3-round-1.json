@@ -1,0 +1,63 @@
+{
+  "wave": "wave-3",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "V3-D1",
+      "reason": "IR-DEC-002 AC-14: a fence the count is not sure of is still counted as markdown, so a real fenced block can be refused (probe: background '2. ```sh\\n   > > > > > > > > > x\\n   ```' answers DECISION_TOO_LARGE limit 8 with a real depth of 1; same after a multi-line HTML comment or <pre>). Not kept: needs an exotic opening (ordered marker other than 1 on the fence line, open-ended HTML earlier) together with nine markers on a code line; D-033/C-019 put 'never below the real depth' first, the old code refused the same input, and the refusal names its cause. Common shapes (top-level, in a quote, indented into an item, tab-indented, after a closed HTML block, unclosed) are accepted in the probe."
+    },
+    {
+      "id": "V3-D2",
+      "reason": "Differential fuzz against mdast-util-from-markdown (two generators, 937,548 documents, 83,139 with a real container depth of 9 or more): none accepted, so no under-count found. 92 of 428,416 random documents with real depth <= 8 were accepted by the old check and are refused now; all are marker noise (e.g. '     ~~~\\n   1. ````\\n    x\\n     2. 2. \\n ...'), none a shape an agent writes. Over-count only, not kept."
+    },
+    {
+      "id": "V3-D3",
+      "reason": "FR-DEC-003 AC-16 with IR-DEC-001 AC-8: every change is saved as a draft at once, so while an IME composes past a full text item the over-limit text is sent and the server answers DECISION_TEXT_TOO_LONG; the error shows until the composition ends, when the cut text is saved and the error clears. Transient, accurate wording, same pattern the note limit already had; no AC forbids it. Not a functional defect."
+    },
+    {
+      "id": "V3-D4",
+      "reason": "FR-DEC-007 AC-8 on the 390 px surface: the details do not scroll there (max-height none), so with many answers the preview can sit below the first screen of the summary step. Layout cannot be measured without a browser (jsdom has no layout, browser not allowed in this round); the markup position and the six-line box match D-027 and are asserted. No red test possible, dropped."
+    },
+    {
+      "id": "V3-D5",
+      "reason": "limitCodePoints is exported from decisionModel.ts and used only by its test (the window uses limitInsertedCodePoints). Dead export, no behaviour."
+    },
+    {
+      "id": "V3-D6",
+      "reason": "Lines inside a fenced block that sits in a list item add no depth for the item's indentation (only quote markers of the prefix count), so their structure weight is lower than D-032 words it. Depth is still bounded by the marker lines that opened the item, the line limits still apply, and plain indented lines were weighed the same way before. Record precision only."
+    }
+  ],
+  "residual": [
+    "A fenced block opened on the line of an ordered marker other than 1, after open-ended HTML (<!-- over several lines, <pre>, <script>, <style>, <textarea>) or with code lines indented less than its fence is counted as markdown; nine markers on one of its lines are refused (V3-D1).",
+    "A text item at its limit shows DECISION_TEXT_TOO_LONG for the time an IME composes one more character (V3-D3).",
+    "The 390 px and 1280 px position of the preview was checked by markup and CSS rule only, not in a browser (V3-D4)."
+  ],
+  "checks": {
+    "acs": {
+      "FR-DEC-012 AC-14": "pass - holdReason + REASON_LABEL import; decisionExplanationHold.test.ts renders the thread and asserts first reason, none when delivered/answered/failed/withdrawn, one table",
+      "FR-DEC-007 AC-8": "pass - preview moved after .decision-summary-details in DecisionSummary.tsx, six-line box in CSS; decisionSummaryPreview.test.ts asserts sibling order, editable and read-only",
+      "FR-DEC-003 AC-16": "pass - codePointLength / limitInsertedCodePoints / useLimitedInput, no native maxlength; decisionModel.test.ts asserts 40 astral fit, 41st cut, nothing cut during composition, note 2,000",
+      "IR-DEC-001 AC-8": "pass - checkDraft refuses with DECISION_TEXT_TOO_LONG, HTTP 400, catalog key in en and ko; DecisionService.test.ts and decisionRoutes.test.ts cover draft, submit, correction, correction preview, astral, unreadable document",
+      "IR-DEC-002 AC-14": "pass - fence tracking in fitMarkdownShape; 9 cited tests in McpDecisionTools.test.ts; differential fuzz found no under-count",
+      "DR-DEC-001 AC-11": "pass - .gitignore line 79 server/data/ right after server/data/totp.secret, all earlier lines kept; git check-ignore matches new files; git ls-files server/data is empty"
+    },
+    "integration": {
+      "I-004": "both new test files are in frontend/tsconfig.test.json and in the test:unit:decision list",
+      "I-006": "TerminalResourcePolicy.test.ts run here: 21 pass, 0 fail; i18nGuards, lightThemeTokens, decision* in the host verify.sh run",
+      "I-011": "apiErrorMessages.test.ts and decisionRoutes.test.ts are in the host verify.sh run"
+    },
+    "constraints": "No sealed or pinned path in the diff (C-001, C-002); no decisionId / DecisionRequest type added (C-003); no frontend/src/editor change (C-005, PRD-7); new CSS uses tokens (C-017); no SRS edit by the worker (C-025).",
+    "commands": [
+      "cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx <scratch>/fuzz.ts 7  -> n=509132 deepN=42958 bad=[]",
+      "cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx <scratch>/fuzz2.ts 99 -> n=428416 deepN=40181 bad=[] regress=92",
+      "cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 src/services/TerminalResourcePolicy.test.ts -> pass 21 fail 0"
+    ]
+  },
+  "regression": {
+    "command": "bash docs/research/decision-followup/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

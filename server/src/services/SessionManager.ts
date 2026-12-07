@@ -28,6 +28,8 @@ import { config } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 import { takeFromFront } from '../utils/arrayFront.js';
 import { createCloseSignal, type CloseSignal } from '../utils/closeSignal.js';
+import { shouldUseBundledConpty } from '../utils/ptyPlatformPolicy.js';
+import { createStartupDa1Responder, guardBundledConptyLifecycle } from '../utils/bundledConptyLifecycle.js';
 import {
   createHeadlessTerminalState,
   compareRetainedHeadlessCheckpointRoundTrip,
@@ -136,6 +138,12 @@ import { HermesForegroundDetector } from './HermesForegroundDetector.js';
 import { AgentOutputHintTracker } from './agentSession/agentOutputHints.js';
 import { listProcesses } from './agentSession/processList.js';
 import {
+  createInputEchoTracker,
+  serverInputLatencyTelemetry,
+  type InputEchoTracker,
+  type InputLatencyTelemetry,
+} from './inputLatencyTelemetry.js';
+import {
   closeEditorWait,
   type CloseEditorWaitResult,
   type EditorWait,
@@ -210,6 +218,8 @@ interface SessionScreenSnapshot {
   authorityRevision?: number;
   parserComplete?: boolean;
   pendingEscapeTailAnsi?: string;
+  coversThroughSourceSeq?: string;
+  coversStreamEpoch?: string;
 }
 
 export type AtomicRestoreSnapshotResult =
@@ -229,6 +239,17 @@ export type AtomicRestoreSnapshotResult =
         generatedAt: number;
         health: 'healthy';
         windowsPty?: WindowsPtyInfo;
+        /**
+         * The sourceSeq of the last output the snapshot holds. Terminal-authority output
+         * is sent in sourceSeq order behind earlier sends, so outputs already in the model
+         * can be sent after this snapshot; the browser skips those at or below this value.
+         * Absent when the parser is inside an escape sequence: the browser does not apply
+         * that partial sequence, so the output that finishes it must still be sent. Absent
+         * when the snapshot carries no data, which the router replays as a fallback.
+         */
+        coversThroughSourceSeq?: string;
+        /** The retained stream epoch `coversThroughSourceSeq` is counted in; present with it. */
+        coversStreamEpoch?: string;
       };
     };
 
@@ -292,6 +313,8 @@ const MAX_DEBUG_CAPTURE_EVENTS = 400;
 const DEBUG_CAPTURE_PREVIEW_CHARS = 320;
 const DEBUG_INPUT_CORRELATION_WINDOW_MS = 500;
 const DEBUG_INPUT_SAMPLE_LIMIT = 8;
+/** FR-BGSTAB-045 AC-2: how long after session start the typed cwd hook is written. */
+const CWD_HOOK_DELAY_MS = 500;
 const MAX_RESIZE_REPLAY_DELAY_MS = 400;
 const RESIZE_REPLAY_QUIET_WINDOW_MS = 120;
 const SCREEN_REPAIR_HEADLESS_DRAIN_TIMEOUT_MS = 250;
@@ -445,7 +468,11 @@ interface SessionManagerDeps {
    */
   isCommandAvailableFn?: (cmd: string) => boolean;
   platform?: NodeJS.Platform;
+  /** REL-BGSTAB-062: the OS release (os.release()) that decides the ConPTY build. */
+  osRelease?: string;
   spawnPty?: typeof pty.spawn;
+  /** OBS-BGSTAB-012: where input latency is recorded; production uses the process-wide one. */
+  inputLatencyTelemetry?: InputLatencyTelemetry;
   /**
    * REL-BGSTAB-030: true in the pkg-built executable. There process.execPath is BuilderGate.exe,
    * and `execPath -e <script>` boots a second full server instead of running the script.
@@ -696,6 +723,13 @@ interface PendingRestoreInput {
   input: string;
   guard?: () => boolean;
   queuedAt: number;
+}
+
+/** @req FR-BGSTAB-045 AC-1: the cwd hook still to be typed, and the input that waits for it. */
+interface PendingCwdHook {
+  timer: NodeJS.Timeout;
+  script: string;
+  heldInputs: string[];
 }
 
 type RetainedProjectionAxis = 'match' | 'mismatch' | 'unavailable';
@@ -1044,11 +1078,19 @@ interface SessionData {
   /** FR-AITUI-011 AC-4: the command line the running agent was launched with. */
   agentLaunchCommand?: string;
   startupReady: boolean;
+  /** @req FR-AITUI-014 AC-10 */
+  shellPromptSeen?: boolean;
+  /** @req FR-AITUI-014 AC-10 */
+  typedAheadRestoreCommand?: string;
   startupReadyTimer: NodeJS.Timeout | null;
   pendingRestoreInputs: PendingRestoreInput[];
+  /** @req FR-BGSTAB-045 AC-1: present until the typed cwd hook is written. */
+  pendingCwdHook?: PendingCwdHook;
 
   // === Step 9: Idle Detection ===
   echoTracker: EchoTracker;
+  /** OBS-BGSTAB-012: when the first input still waiting for output was taken in. */
+  inputEcho: InputEchoTracker;
   detectionMode: DetectionMode;
   oscDetector: OscDetector;
   terminalTitleDetector: TerminalTitleDetector;
@@ -1317,6 +1359,14 @@ const HOST_AGENT_ENV_NAMES: readonly string[] = ['AI_AGENT'];
 const HOST_AGENT_ENV_KEPT_NAMES: readonly string[] = ['CLAUDE_CODE_EXPERIMENTAL_CODE_MODE'];
 
 /**
+ * Claude Code reads this as `/tui fullscreen`, and reads it ahead of its own reasons for leaving
+ * the fullscreen renderer off (a recorded failed start, Windows under SSH) and of the `tui`
+ * setting. The server's own value never arrives: it is under the host-agent prefix above.
+ * @req FR-BGSTAB-043
+ */
+const CLAUDE_FULLSCREEN_TUI_ENV = 'CLAUDE_CODE_NO_FLICKER';
+
+/**
  * Copies an environment, leaving behind the host process's coding-agent
  * identity.
  *
@@ -1399,6 +1449,7 @@ export class SessionManager {
     runningDelayMs: number;
     processCleanup: SessionProcessCleanupConfig;
     codexTuiSuppression: boolean;
+    claudeFullscreenTui: boolean;
   };
   private runtimeHeadlessQueueConfig: RuntimeHeadlessQueueConfig;
   private readonly execFileFn: typeof execFile;
@@ -1406,7 +1457,9 @@ export class SessionManager {
   private readonly existsSyncFn: (path: string) => boolean;
   private readonly injectedIsCommandAvailable: ((cmd: string) => boolean) | null;
   private readonly platform: NodeJS.Platform;
+  private readonly osRelease: string;
   private readonly spawnPty: typeof pty.spawn;
+  private readonly inputLatency: InputLatencyTelemetry;
   private readonly isPackaged: () => boolean;
   private readonly processInspector: SessionProcessInspector;
   private readonly processTreeTerminator: ProcessTreeTerminator;
@@ -1462,6 +1515,7 @@ export class SessionManager {
   });
   private sessionFinalizedCallback: ((event: SessionFinalizedEvent) => void) | null = null;
   private readonly sessionFinalizedListeners = new Set<(event: SessionFinalizedEvent) => void>();
+  private readonly shellStartListeners = new Set<(launch: { command: string; args: readonly string[] }) => void>();
   private commandSubmittedCallback: ((event: SessionCommandSubmittedEvent) => void | Promise<void>) | null = null;
   private observability: Omit<SessionManagerObservability, 'totalSessions' | 'healthySessions' | 'degradedSessions' | 'headlessOutput' | 'cleanup' | 'eventLoopDelay' | 'processCpuPercentOfOneCore' | 'memory'> = {
     snapshotRequests: 0,
@@ -1490,6 +1544,7 @@ export class SessionManager {
     deps: SessionManagerDeps = {},
   ) {
     this.platform = deps.platform ?? process.platform;
+    this.osRelease = deps.osRelease ?? os.release();
     this.effectiveResourceLimits = structuredClone(initialConfig.resourceLimits ?? config.resourceLimits!);
     this.compiledTerminalResourcePolicy = compileTerminalResourcePolicy({
       ...(initialConfig.provenance ? { provenance: initialConfig.provenance } : {}),
@@ -1512,6 +1567,7 @@ export class SessionManager {
       runningDelayMs: initialConfig.session.runningDelayMs ?? DEFAULT_RUNNING_DELAY_MS,
       processCleanup: normalizeSessionProcessCleanupConfig(initialConfig.session.processCleanup),
       codexTuiSuppression: (initialConfig.session as { codexTuiSuppression?: boolean }).codexTuiSuppression ?? false,
+      claudeFullscreenTui: (initialConfig.session as { claudeFullscreenTui?: boolean }).claudeFullscreenTui ?? true,
     };
     this.runtimeHeadlessQueueConfig = {
       mode: initialStabilityModes.headlessQueueMode,
@@ -1523,6 +1579,7 @@ export class SessionManager {
     this.existsSyncFn = deps.existsSyncFn ?? existsSync;
     this.injectedIsCommandAvailable = deps.isCommandAvailableFn ?? null;
     this.spawnPty = deps.spawnPty ?? pty.spawn;
+    this.inputLatency = deps.inputLatencyTelemetry ?? serverInputLatencyTelemetry;
     if (!deps.spawnPty) {
       // OPS-BGSTAB-017 AC-7: node-pty's macOS spawn-helper is not executable as
       // shipped (and lives in the pkg snapshot when packaged). Keyed to the real
@@ -1579,7 +1636,7 @@ export class SessionManager {
     const cols = this.runtimePtyConfig.defaultCols;
     const rows = this.runtimePtyConfig.defaultRows;
 
-    const ptyProcess = this.spawnPty(shellCmd, shellArgs, {
+    const { pty: ptyProcess, bundledConpty } = this.spawnSessionPty(id, shellCmd, shellArgs, {
       name: this.runtimePtyConfig.termName,
       cols,
       rows,
@@ -1680,6 +1737,7 @@ export class SessionManager {
         lastInputWasControlInterrupt: false,
         recentInputs: [],
       },
+      inputEcho: createInputEchoTracker(),
       detectionMode: 'heuristic',
       oscDetector,
       terminalTitleDetector,
@@ -1692,6 +1750,13 @@ export class SessionManager {
     };
 
     this.sessions.set(id, sessionData);
+    for (const listener of this.shellStartListeners) {
+      try {
+        listener({ command: processMetadata.shellCommand, args: processMetadata.shellArgs });
+      } catch (error) {
+        console.warn('[SessionManager] shell start listener failed:', error);
+      }
+    }
     this.scheduleProcessStartIdentityCapture(id, sessionData);
     this.initializeHeadlessState(id, sessionData);
     this.captureDebugEvent(id, 'pty', 'backend_resolved', {
@@ -1736,17 +1801,27 @@ export class SessionManager {
     });
 
     // Inject CWD tracking hook based on shell type
-    this.injectCwdHook(id, sessionData, ptyProcess, shellType);
+    this.injectCwdHook(id, sessionData, shellType);
     this.scheduleStartupReadyFallback(id, shellType);
 
     // Handle PTY output (Step 9: Phase 3 통합 최종 버전)
+    // @req REL-BGSTAB-062 AC-7
+    const answerStartupDa1 = bundledConpty
+      ? createStartupDa1Responder((reply) => ptyProcess.write(reply))
+      : null;
     ptyProcess.onData((rawData: string) => {
       const current = this.sessions.get(id);
       if (current !== sessionData) {
         this.recordRetainedTerminalLateMessage(id, sessionData.authorityEpoch, 'late-pty-output');
         return;
       }
+      if (answerStartupDa1) {
+        rawData = answerStartupDa1(rawData);
+        if (rawData.length === 0) return;
+      }
       const sData = sessionData;
+      // @req OBS-BGSTAB-012 AC-2
+      this.inputLatency.noteOutput(sData.inputEcho, rawData);
       // FR-AITUI-024 AC-2: schedules one read of the screen once this output settles.
       this.awaitingInputTracker.noteOutput(id);
 
@@ -2005,6 +2080,34 @@ export class SessionManager {
     });
 
     return this.toDTO(session);
+  }
+
+  // @req REL-BGSTAB-062 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
+  private spawnSessionPty(
+    id: string,
+    file: string,
+    args: string[],
+    options: pty.IWindowsPtyForkOptions,
+  ): { pty: pty.IPty; bundledConpty: boolean } {
+    const mode = this.runtimePtyConfig.bundledConpty ?? 'auto';
+    if (!options.useConpty || !shouldUseBundledConpty(mode, this.platform, this.osRelease)) {
+      return { pty: this.spawnPty(file, args, options), bundledConpty: false };
+    }
+    let spawned: pty.IPty;
+    try {
+      spawned = this.spawnPty(file, args, { ...options, useConptyDll: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Only failures of the bundled dll path: dll or conpty.node lookup, or OpenConsole.exe
+      // that could not start (blocked by AppLocker or antivirus, or a partial unpack).
+      if (!/conpty\.dll|conpty\.node|Cannot launch conpty/i.test(message)) throw error;
+      console.warn(`[SessionManager] bundled conpty.dll unavailable for session ${id}; using the inbox ConPTY: ${message}`);
+      return { pty: this.spawnPty(file, args, options), bundledConpty: false };
+    }
+    if (!guardBundledConptyLifecycle(spawned)) {
+      console.warn(`[SessionManager] node-pty internals for the bundled conpty.dll were not found for session ${id}; its conout worker is not released on close`);
+    }
+    return { pty: spawned, bundledConpty: true };
   }
 
   private scheduleIdleTransition(id: string): void {
@@ -2367,6 +2470,34 @@ export class SessionManager {
       delete state.detectorId;
     });
     this.scheduleIdleTransition(id);
+  }
+
+  private armForegroundAppHint(data: SessionData, submittedCommand: string, hintedAppId: ForegroundAppId | null): void {
+    if (hintedAppId) {
+      data.pendingForegroundAppHint = hintedAppId;
+      data.agentLaunchCommand = submittedCommand;
+      data.aiTuiLaunchAttempt = {
+        appId: hintedAppId,
+        command: submittedCommand,
+        executable: getCommandExecutableToken(submittedCommand) ?? hintedAppId,
+        startedAt: Date.now(),
+      };
+    } else {
+      delete data.pendingForegroundAppHint;
+      delete data.aiTuiLaunchAttempt;
+    }
+  }
+
+  // @req FR-AITUI-014 AC-10
+  private rearmTypedAheadRestoreCommand(id: string, data: SessionData): void {
+    const command = data.typedAheadRestoreCommand;
+    delete data.typedAheadRestoreCommand;
+    if (!command) return;
+    const hintedAppId = detectForegroundAppHint(command, this.agentAliasResolver);
+    if (!isInteractiveAiAppId(hintedAppId)) return;
+    data.lastSubmittedCommand = command;
+    this.armForegroundAppHint(data, command, hintedAppId);
+    this.beginForegroundActivity(id, 'waiting_input', `typed_ahead_restore_${hintedAppId}`);
   }
 
   private markAiTuiLaunchSucceeded(data: SessionData): void {
@@ -3867,10 +3998,23 @@ export class SessionManager {
     inputSequence?: { inputSeqStart?: number; inputSeqEnd?: number },
     retainedIdentity?: RetainedTerminalMutationIdentity,
   ): boolean {
-    return this.writeInputDetailed(id, input, clientMetadata, inputSequence, retainedIdentity).ok;
+    return this.writeInputFrom('injected', id, input, clientMetadata, inputSequence, retainedIdentity).ok;
   }
 
+  // OBS-BGSTAB-012 AC-2: WsRouter writes the browser's typing through this method, and only
+  // this input is timed; MCP, agents and restore write through writeInput() and are counted apart.
   writeInputDetailed(
+    id: string,
+    input: string,
+    clientMetadata?: InputDebugMetadata,
+    inputSequence?: { inputSeqStart?: number; inputSeqEnd?: number },
+    retainedIdentity?: RetainedTerminalMutationIdentity,
+  ): WriteInputDetailedResult {
+    return this.writeInputFrom('user', id, input, clientMetadata, inputSequence, retainedIdentity);
+  }
+
+  private writeInputFrom(
+    source: 'user' | 'injected',
     id: string,
     input: string,
     clientMetadata?: InputDebugMetadata,
@@ -3885,6 +4029,8 @@ export class SessionManager {
     if (!this.acceptRetainedTerminalMutationIdentity(data, retainedIdentity)) {
       return { ok: false, denialReason: 'mutation-identity-stale' };
     }
+    // @req OBS-BGSTAB-012 AC-2
+    const inputLatencyStartMs = this.inputLatency.now();
     // PERF-BGSTAB-032 AC-1: only debug capture reads these, and building them (grapheme
     // segmentation above all) was about half of this function's time per key press.
     const shouldCaptureInputDebug = this.isDebugCaptureEnabled(id);
@@ -3916,19 +4062,7 @@ export class SessionManager {
     if (submittedCommand) {
       data.lastSubmittedCommand = submittedCommand;
       if (!isAiForeground) {
-        if (hintedAppId) {
-          data.pendingForegroundAppHint = hintedAppId;
-          data.agentLaunchCommand = submittedCommand;
-          data.aiTuiLaunchAttempt = {
-            appId: hintedAppId,
-            command: submittedCommand,
-            executable: getCommandExecutableToken(submittedCommand) ?? hintedAppId,
-            startedAt: Date.now(),
-          };
-        } else {
-          delete data.pendingForegroundAppHint;
-          delete data.aiTuiLaunchAttempt;
-        }
+        this.armForegroundAppHint(data, submittedCommand, hintedAppId);
       }
     }
     const inputAt = Date.now();
@@ -4001,7 +4135,12 @@ export class SessionManager {
     // FR-BGSTAB-020: Codex 감지 명령에 한해 tui 억제 -c 설정을 주입한다 (감지/추적은 원본 명령 기준 유지).
     const inputToWrite = this.maybeInjectCodexTuiSuppression(input, submittedCommand, hintedAppId, hasEnter);
     try {
-      data.pty.write(inputToWrite);
+      // @req FR-BGSTAB-045 AC-1 AC-3 AC-5
+      if (data.pendingCwdHook) data.pendingCwdHook.heldInputs.push(inputToWrite);
+      else data.pty.write(inputToWrite);
+      // @req OBS-BGSTAB-012 AC-2
+      if (source === 'user') this.inputLatency.noteInputWritten(data.inputEcho, inputLatencyStartMs, input);
+      else this.inputLatency.noteInjectedInput();
       // FR-AITUI-024 AC-3: an answering key clears the waiting mark at once.
       this.awaitingInputTracker.noteInput(id, input);
       if (submittedCommand && !isAiForeground) {
@@ -4374,6 +4513,11 @@ export class SessionManager {
     return this.sessions.get(sessionId)?.processMetadata.shellCommand ?? null;
   }
 
+  /** How each live session's shell was started, so usage can tell which WSL distribution is held. @req FR-USAGE-005 AC-5 */
+  listShellLaunches(): Array<{ command: string; args: readonly string[] }> {
+    return Array.from(this.sessions.values(), (data) => ({ command: data.processMetadata.shellCommand, args: data.processMetadata.shellArgs }));
+  }
+
   getCwdFilePath(sessionId: string): string | null {
     const data = this.sessions.get(sessionId);
     return data?.cwdFilePath ?? null;
@@ -4421,6 +4565,12 @@ export class SessionManager {
   addSessionFinalizedListener(cb: (event: SessionFinalizedEvent) => void): () => void {
     this.sessionFinalizedListeners.add(cb);
     return () => this.sessionFinalizedListeners.delete(cb);
+  }
+
+  /** Called with how each new session's shell was started. @req FR-USAGE-005 AC-5 */
+  addShellStartListener(cb: (launch: { command: string; args: readonly string[] }) => void): () => void {
+    this.shellStartListeners.add(cb);
+    return () => this.shellStartListeners.delete(cb);
   }
 
   /** Register a callback to be invoked when a shell-level command is submitted. */
@@ -4526,6 +4676,10 @@ export class SessionManager {
     if (!written) {
       this.recordRestoreInputFailure(sessionId, 'restore_write_failed', data);
       return;
+    }
+    // @req FR-AITUI-014 AC-10
+    if (!data.shellPromptSeen && data.lastSubmittedCommand && /[\r\n]/.test(pending.input)) {
+      data.typedAheadRestoreCommand = data.lastSubmittedCommand;
     }
     this.captureDebugEvent(sessionId, 'pty', 'restore_input_written', {
       queuedMs: Date.now() - pending.queuedAt,
@@ -4751,10 +4905,17 @@ export class SessionManager {
     if (this.platform !== 'win32' && !baseEnv['LC_ALL'] && !baseEnv['LC_CTYPE'] && !baseEnv['LANG']) {
       baseEnv['LANG'] = this.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
     }
+    // @req FR-BGSTAB-043 AC-1 AC-2 AC-4
+    const forwardedToWsl = ['COLORTERM'];
+    if (this.runtimeSessionConfig.claudeFullscreenTui) {
+      baseEnv[CLAUDE_FULLSCREEN_TUI_ENV] = '1';
+      forwardedToWsl.push(CLAUDE_FULLSCREEN_TUI_ENV);
+    }
     if (this.platform === 'win32') {
       const wslEnv = (baseEnv['WSLENV'] ?? '').split(':').filter(Boolean);
-      if (!wslEnv.some((entry) => entry.split('/')[0] === 'COLORTERM')) {
-        baseEnv['WSLENV'] = [...wslEnv, 'COLORTERM'].join(':');
+      const missing = forwardedToWsl.filter((name) => !wslEnv.some((entry) => entry.split('/')[0] === name));
+      if (missing.length > 0) {
+        baseEnv['WSLENV'] = [...wslEnv, ...missing].join(':');
       }
     }
 
@@ -5683,6 +5844,44 @@ export class SessionManager {
     ].join('');
   }
 
+  private handleCwdFilePrompt(id: string, fileMtime: number): void {
+    const data = this.sessions.get(id);
+    const derivedState = data ? this.ensureDerivedState(data) : null;
+    const ignoreStaleForegroundPrompt = Boolean(
+      data &&
+      derivedState?.ownership === 'foreground_app' &&
+      data.foregroundStartedAt !== undefined &&
+      fileMtime <= (data.foregroundStartedAt + 5),
+    );
+    if (!ignoreStaleForegroundPrompt) {
+      this.transitionToShellPrompt(id, 'cwd_prompt_refresh');
+    }
+    if (data && !data.shellPromptSeen) {
+      data.shellPromptSeen = true;
+      if (ignoreStaleForegroundPrompt) {
+        delete data.typedAheadRestoreCommand;
+      } else {
+        this.rearmTypedAheadRestoreCommand(id, data);
+      }
+    }
+  }
+
+  // @req FR-BGSTAB-045 AC-1 AC-2
+  private scheduleCwdHook(data: SessionData, script: string): void {
+    const timer = setTimeout(() => this.typePendingCwdHook(data), CWD_HOOK_DELAY_MS);
+    data.pendingCwdHook = { timer, script, heldInputs: [] };
+  }
+
+  // @req FR-BGSTAB-045 AC-1 AC-2
+  private typePendingCwdHook(data: SessionData): void {
+    const pending = data.pendingCwdHook;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    delete data.pendingCwdHook;
+    data.pty.write(pending.script);
+    for (const input of pending.heldInputs) data.pty.write(input);
+  }
+
   /**
    * Inject CWD tracking hook into the shell session.
    * - PowerShell / cmd: override prompt function to write $PWD to temp file
@@ -5691,7 +5890,6 @@ export class SessionManager {
   private injectCwdHook(
     id: string,
     sessionData: SessionData,
-    ptyProcess: pty.IPty,
     shellType: 'powershell' | 'bash' | 'zsh' | 'sh' | 'cmd'
   ): void {
     const cwdFile = sessionData.cwdFilePath ?? this.getCwdTrackingFilePath(id);
@@ -5702,9 +5900,7 @@ export class SessionManager {
     } else if (shellType === 'cmd') {
       const escapedPath = cwdFile.replace(/\\/g, '\\\\');
       const hookScript = `$Global:__OrigPrompt = $function:prompt; function Global:prompt { $pwd.Path | Out-File -FilePath '${escapedPath}' -Encoding utf8 -NoNewline; if ($Global:__OrigPrompt) { & $Global:__OrigPrompt } else { "PS $($pwd.Path)> " } }\r`;
-      setTimeout(() => {
-        ptyProcess.write(hookScript);
-      }, 500);
+      this.scheduleCwdHook(sessionData, hookScript);
     } else {
       // Bash / zsh / sh / WSL: CWD tracking hook
       // Convert Windows temp path to WSL path if needed
@@ -5727,10 +5923,7 @@ export class SessionManager {
         hookScript = ` PROMPT_COMMAND='printf "%s" "$PWD" > "${wslPath}"'\r`;
       }
       if (hookScript !== null) {
-        const script = hookScript;
-        setTimeout(() => {
-          ptyProcess.write(script);
-        }, 500);
+        this.scheduleCwdHook(sessionData, hookScript);
       }
     }
 
@@ -5743,17 +5936,8 @@ export class SessionManager {
         const raw = await readFile(cwdFile, 'utf8');
         const cwd = sanitizeCwd(raw);
         const currentData = this.sessions.get(id);
-        const derivedState = currentData ? this.ensureDerivedState(currentData) : null;
         const fileMtime = (await stat(cwdFile)).mtimeMs;
-        const ignoreStaleForegroundPrompt = Boolean(
-          currentData &&
-          derivedState?.ownership === 'foreground_app' &&
-          currentData.foregroundStartedAt !== undefined &&
-          fileMtime <= (currentData.foregroundStartedAt + 5),
-        );
-        if (!ignoreStaleForegroundPrompt) {
-          this.transitionToShellPrompt(id, 'cwd_prompt_refresh');
-        }
+        this.handleCwdFilePrompt(id, fileMtime);
         if (cwd && currentData) {
           this.markSessionStartupReady(id, currentData, 'cwd_file_ready');
         }
@@ -7115,6 +7299,13 @@ export class SessionManager {
       const snapshotSeq = data.screenSeq;
       const parserComplete = data.parserComplete;
       const pendingEscapeTailAnsi = data.pendingEscapeTailAnsi;
+      // @req FR-BGSTAB-022
+      // Advanced in the same synchronous step that ends a model write
+      // (`applyHeadlessOutput` -> `commitRetainedTerminalOutput`), so with no write
+      // applying it names exactly the outputs the model holds, never a queued one.
+      const retained = this.ensureRetainedTerminalSessionState(data);
+      const coversThroughSourceSeq = retained.sourceSeq;
+      const coversStreamEpoch = retained.streamEpoch;
       try {
         const serialized = this.serializeRetainedRestoreSnapshot(headless);
         if (
@@ -7127,6 +7318,8 @@ export class SessionManager {
           || data.screenSeq !== snapshotSeq
           || data.parserComplete !== parserComplete
           || data.pendingEscapeTailAnsi !== pendingEscapeTailAnsi
+          || retained.sourceSeq !== coversThroughSourceSeq
+          || retained.streamEpoch !== coversStreamEpoch
         ) {
           continue;
         }
@@ -7145,6 +7338,10 @@ export class SessionManager {
             generatedAt: Date.now(),
             health: 'healthy',
             windowsPty: data.windowsPty,
+            ...(parserComplete && pendingEscapeTailAnsi === ''
+              && !(serialized.truncated && serialized.data.length === 0)
+              ? { coversThroughSourceSeq, coversStreamEpoch }
+              : {}),
           },
         };
       } catch {
@@ -7610,6 +7807,11 @@ export class SessionManager {
       data.startupReadyTimer = null;
     }
     data.pendingRestoreInputs = [];
+    // @req FR-BGSTAB-045 AC-4
+    if (data.pendingCwdHook) {
+      clearTimeout(data.pendingCwdHook.timer);
+      delete data.pendingCwdHook;
+    }
     this.cancelPendingRunningTransition(data);
     this.clearDeferredBareUnsubmittedPrintableEcho(data);
 
@@ -7857,6 +8059,11 @@ export class SessionManager {
 
   getReplayQueueLimit(): number {
     return Math.min(this.runtimePtyConfig.maxSnapshotBytes, 262_144);
+  }
+
+  // @req FR-BGSTAB-016 AC-7
+  getMaxSnapshotBytes(): number {
+    return this.runtimePtyConfig.maxSnapshotBytes;
   }
 
   // @req REL-BGSTAB-008
@@ -9895,6 +10102,7 @@ function clonePtyConfig(source: PTYConfig): PTYConfig {
     defaultCols: source.defaultCols,
     defaultRows: source.defaultRows,
     useConpty: source.useConpty,
+    bundledConpty: source.bundledConpty ?? 'auto',
     windowsPowerShellBackend: source.windowsPowerShellBackend ?? 'inherit',
     scrollbackLines: source.scrollbackLines,
     maxSnapshotBytes: source.maxSnapshotBytes,

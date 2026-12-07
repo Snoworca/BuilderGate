@@ -1,0 +1,1279 @@
+[Config] All passwords already encrypted
+[Config] Configuration loaded successfully
+PASS Config bootstrap applies OS-aware PTY defaults when creating config text
+PASS Config normalization neutralizes stale Windows PTY fields on non-Windows
+PASS Config normalization preserves invalid PTY shapes for schema validation
+[Config] config.json5 not found — created from built-in bootstrap template
+[Config] Initial administrator password must be configured in the browser bootstrap flow.
+[Config] All passwords already encrypted
+[Config] Configuration loaded successfully
+PASS Config loader bootstraps missing config files with platform-aware PTY defaults
+[Config] config.json5 not found — created from built-in bootstrap template
+[Config] Initial administrator password must be configured in the browser bootstrap flow.
+[Config] All passwords already encrypted
+[Config] Configuration loaded successfully
+PASS Config loader bootstraps missing config files without copying config.json5.example
+[Config] Backup created: /tmp/buildergate-config-legacy-conpty-7XAVIi/config-win.json5.bak
+[Config] auth.password encrypted
+[Config] Passwords encrypted and saved to config file
+[Config] Configuration loaded successfully
+[Config] Backup created: /tmp/buildergate-config-legacy-conpty-7XAVIi/config-linux.json5.bak
+[Config] auth.password encrypted
+[Config] Passwords encrypted and saved to config file
+[Config] Configuration loaded successfully
+PASS Config loader defaults legacy Windows configs without useConpty to ConPTY
+[Config] Backup created: /tmp/buildergate-config-native-perf-UEdram/config.json5.bak
+[Config] auth.password encrypted
+[Config] Passwords encrypted and saved to config file
+[Config] Configuration loaded successfully
+PASS Config loader resolves enforce cleanup and visible flush budget overrides without changing schema defaults
+[Config] All passwords already encrypted
+[Config] Passwords encryption skipped: ZodError: [
+  {
+    "expected": "object",
+    "code": "invalid_type",
+    "path": [
+      "pty"
+    ],
+    "message": "Invalid input: expected object, received array"
+  }
+]
+    at loadConfigFromPath (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/utils/config.ts:238:44)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:1468:13)
+    at getActual (node:assert:611:5)
+    at strict.throws (node:assert:759:24)
+    at Object.testLoadConfigFromPathRejectsInvalidPtyShape (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:1467:12)
+    at async main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:7)
+[Config] Configuration validation failed:
+[
+  {
+    "expected": "object",
+    "code": "invalid_type",
+    "path": [
+      "pty"
+    ],
+    "message": "Invalid input: expected object, received array"
+  }
+]
+PASS Config loader rejects invalid PTY section shapes
+[Config] Backup created: /tmp/buildergate-config-normalize-EVJ7t8/config.json5.bak
+[Config] auth.password encrypted
+[Config] Passwords encrypted and saved to config file
+[Config] Configuration loaded successfully
+PASS Config loader normalizes stale Windows PTY fields on non-Windows hosts
+[Config] All passwords already encrypted
+[Config] Configuration loaded successfully
+[Config] All passwords already encrypted
+[Config] Configuration loaded successfully
+PASS Config loader canonicalizes empty-password bootstrap state from null or missing input
+[Config] Backup created: /tmp/buildergate-config-password-encrypt-e0qFQE/config.json5.bak
+[Config] auth.password encrypted
+[Config] Passwords encrypted and saved to config file
+[Config] Configuration loaded successfully
+PASS Config loader still encrypts non-empty plaintext passwords on load
+PASS Config path honors BUILDERGATE_CONFIG_PATH for packaged launchers
+PASS Input reliability mode defaults to observe and warns on unsupported env values
+PASS Strict config loader rejects invalid existing config without defaults
+[Config] config.json5 not found — created from built-in bootstrap template
+[Config] Initial administrator password must be configured in the browser bootstrap flow.
+PASS Strict config loader bootstraps missing config without fallback defaults
+PASS RuntimeConfigStore builds a redacted editable snapshot
+PASS RuntimeConfigStore marks platform capabilities and merges patches
+PASS RuntimeConfigStore normalizes platform-specific PTY values in editable snapshots
+PASS RuntimeConfigStore marks selected Wave6 resource limits as settings-applied
+PASS server startup wires Wave4 limits into WsRouter construction
+PASS server startup passes the configured terminal wire format into WsRouter construction
+PASS BoundedByteDeque enforces UTF-8 byte caps
+PASS BoundedByteDeque enforces chunk caps
+PASS BoundedByteDeque preserves FIFO dequeue without hot-path array copying
+PASS HeadlessOutputQueue reports overflow telemetry and degrade decisions
+PASS SessionManager consumes headless queue limits without flipping defaults
+[WS] WebSocket router initialized
+[WS] WebSocket router initialized
+PASS WsRouter consumes send limits without flipping defaults
+PASS SessionManager resolves PowerShell backend override without changing non-PowerShell behavior
+PASS SessionManager rejects explicit winpty runtime config when probe fails
+PASS SessionManager retries winpty probe after a previous failure
+PASS SessionManager.createSession uses resolved backend for PowerShell sessions
+PASS SessionManager.createSession normalizes Windows-only shells on non-Windows hosts
+PASS SessionManager.createSession falls back when a configured host shell is unavailable
+PASS SessionManager snapshot metadata stays truthful across backend combinations
+PASS SessionManager non-Windows runtime validation matches the settings contract
+PASS Password policy enforces FR-AUTH-015 length and character contract
+[Auth] AuthService initialized
+PASS SettingsService hides winpty option after capability probe failure
+[Auth] AuthService initialized
+PASS SettingsService rejects winpty saves immediately after capability probe failure
+[Auth] AuthService initialized
+PASS SettingsService rejects useConpty=false saves immediately when winpty is unavailable
+[Auth] AuthService initialized
+[Auth] Token issued: jti=e2dc6540-89bb-408e-aa12-2da961ef3d16
+PASS AuthService.updateRuntimeConfig updates password validation and token duration
+[Auth] AuthService initialized
+PASS SettingsService rejects unsupported settings keys
+[Auth] AuthService initialized
+PASS SettingsService shell options follow detected host capabilities
+[Auth] AuthService initialized
+PASS SettingsService shell options include WSL-backed bash and sh on Windows hosts
+[Auth] AuthService initialized
+PASS SettingsService persists editable values and applies runtime updates
+[Auth] AuthService initialized
+PASS SettingsService applies Wave4 headless runtime settings for later sessions
+[Auth] AuthService initialized
+[WS] WebSocket router initialized
+PASS SettingsService applies Wave4 WebSocket runtime settings to the live router
+[Auth] AuthService initialized
+PASS SettingsService persists editable values against a legacy pty.maxBufferSize config
+PASS ConfigFileRepository can insert useConpty into legacy config text
+PASS ConfigFileRepository can insert missing PTY section for legacy config text
+PASS ConfigFileRepository persists generated JWT secrets
+[Auth] AuthService initialized
+PASS SettingsService preserves hidden Windows PTY values on non-Windows unrelated saves
+[Auth] AuthService initialized
+PASS SettingsService reconfigures TOTP runtime and returns warnings on hot apply
+[Auth] AuthService initialized
+PASS SettingsService does not reconfigure TOTP runtime when config persistence fails
+[Auth] AuthService initialized
+[SettingsService] TOTP runtime refresh failed after save: Error: simulated runtime callback failure
+    at Object.updateTwoFactorRuntime (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:2078:13)
+    at SettingsService.applyTwoFactorRuntime (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/SettingsService.ts:425:24)
+    at SettingsService.savePatch (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/SettingsService.ts:319:34)
+    at Object.testSettingsServiceTwoFactorRuntimeCallbackFailureWarning (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:2083:44)
+    at async main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:7)
+PASS SettingsService converts post-save TOTP runtime callback throws into warnings
+[Auth] AuthService initialized
+PASS SettingsService blocks password rotation without current password
+[Auth] AuthService initialized
+PASS SettingsService rotates password for later logins and persists encrypted secret
+[Auth] AuthService initialized
+PASS SettingsService rolls back runtime state when apply fails
+PASS SessionManager.updateRuntimeConfig affects later idle timers and cached snapshots
+PASS SessionManager WSL shell preserves default bootstrap args
+PASS SessionManager bash shell env keeps BASH_ENV bootstrap on Windows hosts
+PASS bash OSC133 hook stays BASH_ENV based and avoids rcfile bootstrap
+PASS SessionManager records observe-mode cleanup telemetry on delete
+PASS SessionManager finalizes natural process exit once
+PASS SessionManager finalizer is idempotent across delete and late process-exit
+PASS SessionManager default cleanup inspector skips unverified observations
+PASS SessionManager records unverified cleanup skips without extra kills
+PASS SessionManager bounds recent cleanup telemetry results
+PASS ProcessTreeTerminator skips termination without root identity
+PASS ProcessTreeTerminator rejects PID start identity mismatch
+PASS ProcessTreeTerminator skips POSIX termination when cwd is unavailable
+PASS ProcessTreeTerminator skips POSIX termination when cwd mismatches
+PASS ProcessTreeTerminator kills the Windows tree by PID without shell
+PASS ProcessTreeTerminator reports a failed Windows tree kill without throwing
+PASS ProcessTreeTerminator skips WSL backend without Linux process identity
+PASS ProcessTreeTerminator avoids POSIX process-group kill when PGID is unverified
+PASS ProcessTreeTerminator does not use POSIX process-group kill with root PGID alone
+PASS ProcessTreeTerminator force-kills only verified remaining POSIX root
+PASS ProcessTreeTerminator reports sampled child that survives root exit
+PASS SessionManager terminateSession awaits enforce process-tree termination
+PASS SessionManager terminateSession merges process exit race into explicit cleanup
+PASS SessionManager.createSession does not synchronously read process start identity on Windows
+PASS SessionManager ignores rejected asynchronous process start identity capture
+PASS SessionManager retries asynchronous process start identity capture after a transient failure
+PASS readProcessStartIdentity returns null when Windows process identity probe times out
+PASS SessionManager stores asynchronous process start identity when capture resolves
+PASS SessionManager treats termination before async start identity capture as unverified cleanup
+PASS SessionManager updates process metadata cwd from verified cwd hook
+[SessionManager] Process-tree termination failed: Error: terminator failed
+    at Object.terminate (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:3666:13)
+    at SessionManager.terminateSession (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/SessionManager.ts:3827:57)
+    at Object.testSessionManagerTerminateSessionFinalizesWhenTerminatorThrows (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:3677:40)
+    at main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:22)
+PASS SessionManager terminateSession finalizes when enforce terminator throws
+PASS SessionManager terminateMultipleSessions reports mixed missing sessions
+PASS SessionManager terminateAllSessions reports deterministic batch result
+PASS SessionManager terminateAllSessions records enforce override when runtime cleanup is legacy
+PASS SessionManager keeps Hermes submit idle in bash heuristic mode
+PASS SessionManager keeps Codex submit idle in bash heuristic mode
+PASS SessionManager injects Codex tui suppression flags when config enabled (FR-BGSTAB-020 AC-1)
+PASS SessionManager gates Codex tui suppression injection by config (FR-BGSTAB-020 AC-2)
+PASS SessionManager positions Codex tui suppression flags and guards partial keystrokes (FR-BGSTAB-020)
+PASS SessionManager keeps Claude submit idle in bash heuristic mode
+PASS SessionManager keeps Codex typing idle after a prior running misclassification
+PASS SessionManager keeps delayed Codex draft redraw idle when prompt prefixes the local echo
+PASS SessionManager marks substantive Codex output running while draft input is pending
+PASS SessionManager keeps a delayed Codex draft echo idle
+PASS SessionManager marks delayed short Codex output running after a stale Ctrl+C repaint window
+PASS SessionManager marks substantive shell output running while draft input is pending
+PASS SessionManager marks delayed short shell output running while draft input is pending
+PASS SessionManager keeps delayed prompt-prefixed shell draft echo idle
+PASS SessionManager keeps immediate shell Ctrl+C repaint idle
+PASS SessionManager keeps delayed shell Ctrl+C prompt return idle
+PASS SessionManager keeps delayed PowerShell-shaped Ctrl+C prompt return idle when shell metadata is stale
+PASS SessionManager marks substantive shell output running after a stale Ctrl+C repaint window
+PASS SessionManager keeps Codex foreground when internal submit resembles AI command
+PASS SessionManager keeps custom recovery foreground input idle
+[PTY] Failed to write input to session d6c4403b-686f-45bd-893c-f67ecade62bc: Error: simulated write failure
+    at Object.testSessionManagerCommandSubmittedCallbackRequiresSuccessfulWrite (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:4281:17)
+    at main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:22)
+PASS SessionManager does not emit submitted command callback when PTY input write fails
+PASS SessionManager queues restore input until shell startup readiness
+[SessionManager] Recovery restore input skipped for session b7993ba4-df6a-4099-bf7e-27e514dc5385: restore_guard_cancelled
+PASS SessionManager cancels scheduled restore input when guard fails
+PASS SessionManager delays Codex semantic output before promoting to running
+PASS SessionManager treats prompt-prefixed Codex semantic output as running candidate
+[AgentDetect] 2026-12-02T22:46:12.758Z session=c8c91d79-6107-4701-8395-e28a0add95b1 agent=codex cleared reason=heuristic_ai_tui_launch_failure
+PASS SessionManager returns idle and clears hints after Codex launch failure
+PASS SessionManager does not treat later Codex file-not-found output as launch failure
+[AgentDetect] 2026-12-02T22:46:12.928Z session=c806caf0-20af-4644-9eec-fa435f4cb4b9 agent=codex cleared reason=heuristic_ai_tui_launch_failure
+PASS SessionManager keeps idle when split shell prompt follows Codex launch failure
+[AgentDetect] 2026-12-02T22:46:13.027Z session=772628b8-03c8-40aa-8c4f-bf4b95e8c973 agent=codex cleared reason=heuristic_ai_tui_shell_prompt_return
+PASS SessionManager returns to shell prompt after Codex exits before ordinary command
+PASS SessionManager keeps echoed Hermes command idle while bootstrapping in bash heuristic mode
+PASS SessionManager keeps Hermes bootstrap output idle in bash heuristic mode
+PASS SessionManager delays Hermes detector semantic output before promoting to running
+[AgentDetect] 2026-12-02T22:46:13.341Z session=3dbe74e4-f84a-4523-a98c-20ad35bfea91 agent=hermes cleared reason=heuristic_ai_tui_launch_failure
+PASS SessionManager returns idle and clears hints when Hermes launch fails in bash heuristic mode
+PASS SessionManager keeps ordinary bash commands on the existing running to idle path
+PASS SessionManager keeps Hermes submit idle in zsh heuristic mode
+PASS SessionManager ignores stale cwd prompt refresh while Hermes foreground launch is active
+[AgentDetect] 2026-12-02T22:46:15.740Z session=cb24ec37-2354-43e4-8a23-c6507dacbbd6 agent=hermes cleared reason=cwd_prompt_refresh
+PASS SessionManager returns to shell prompt idle after Hermes zsh session completes
+PASS PERF-BGSTAB-005 non-target foreground detector inspect returns null before string processing
+PASS PERF-BGSTAB-005 hermes attach decision is unchanged by a non-target appHint prelude
+PASS PERF-BGSTAB-006 raw output debug details are skipped when debug capture is disabled
+PASS PERF-BGSTAB-006 raw output debug capture is unchanged when debug capture is enabled
+PASS PERF-BGSTAB-007 AI TUI output classification identity is preserved across strip sharing
+PASS PERF-BGSTAB-007 AI TUI classifiers use the shared precomputed strip result
+PASS SessionManager keeps PowerShell prompt redraw idle in heuristic mode
+PASS SessionManager no-op resize skips PTY resize and replay refresh
+PASS SessionManager resize replay refresh fires after sustained pending output settles
+PASS SessionManager resize replay refresh waits for quiet window before settling headless writes
+PASS SessionManager resize replay refresh waits for headless drain after noisy redraw deadline
+PASS SessionManager resize replay refresh clamps near-deadline rearm to the remaining deadline window
+PASS SessionManager resize replay refresh shortens post-deadline rearm to drain cadence
+PASS SessionManager returns cached authoritative snapshots
+PASS SessionManager reports snapshot observability counters
+PASS OBS-BGSTAB-003 red: telemetry exposes event loop delay, CPU%, headless write metrics
+PASS OBS-BGSTAB-003 red: telemetry metrics distinguish loop saturation from CPU headroom
+PASS OBS-BGSTAB-003 impl: telemetry exposes event loop delay, CPU%, headless write metrics
+PASS OBS-BGSTAB-003 impl: telemetry metrics distinguish loop saturation from CPU headroom
+PASS SessionManager powershell shell bootstrap avoids delayed prompt-hook injection
+PASS SessionManager input debug capture records safe metadata without leaking printable input
+PASS debug capture localhost guard rejects non-loopback requests
+PASS debug capture missing-session guard returns 404
+PASS internal shutdown route is disabled outside production daemon app child
+PASS internal shutdown route rejects missing token and forwarded-loopback spoofing
+PASS internal shutdown route flushes and returns structured shutdown result
+[Shutdown] Internal shutdown failed: flush failed
+PASS internal shutdown route returns 500 when graceful shutdown fails
+PASS MCP security contract SEC-MCP-001 AC-1: defaults bind loopback and reject non-loopback dispatch
+PASS MCP security contract SEC-MCP-001 AC-2: whitelist mode accepts plain HTTP
+PASS MCP security contract SEC-MCP-001 AC-3: forwarded IP is trusted only from HTTPS trusted proxies
+PASS MCP security contract SEC-MCP-001 AC-4: denials expose stable code and audit id without secrets
+PASS MCP security contract SEC-MCP-001 AC-5: listener rebind swaps MCP listener without app restart
+PASS MCP security contract SEC-MCP-001 AC-6: failed rebind rolls back listener and persisted config
+PASS MCP security contract SEC-MCP-002 AC-1: scoped session token claims and rejection cases
+PASS MCP security contract SEC-MCP-002 AC-2: default session actor scopes are least privilege
+PASS MCP security contract SEC-MCP-002 AC-3: close-self and close-other grants stay distinct
+PASS MCP security contract SEC-MCP-002 AC-4: browser JWT is rejected as MCP or webhook credential
+PASS MCP security contract SEC-MCP-002 AC-5: Origin policy composes with transport and credential checks
+PASS MCP security contract SEC-MCP-002 AC-6: empty whitelist mode is rejected
+PASS MCP security contract SEC-MCP-002 AC-7: webhook secrets use entropy, hashes, and one-time exposure
+PASS MCP security contract SEC-MCP-002 AC-8: webhook bindings constrain target, profile, mode, and scope
+PASS MCP security contract SEC-MCP-002 AC-9: policy denials use stable MCP codes
+PASS MCP security contract SEC-MCP-002 AC-10: fixed access key is hashed and least-privilege
+PASS MCP fixed access key Bearer resolves to a limited non-session actor
+PASS MCP HTTP initialize authenticates fixed keys and rejects browser or missing credentials
+PASS MCP fixed access key hash persists across config updates without plaintext
+PASS MCP claim code issuance expires and prunes bounded records
+PASS MCP security contract IR-MCP-005 AC-1: whitelist empty and nonmatch codes take precedence
+PASS MCP security contract IR-MCP-005 AC-2: promptPreview is redacted, normalized, and bounded
+PASS MCP security contract IR-MCP-005 AC-3: recent audit status is bounded and redacted
+PASS MCP security contract IR-MCP-005 AC-5: webhook full secret exposure is create-or-rotate only
+PASS MCP security contract IR-MCP-005 AC-6: agentStatus wire enum rejects arbitrary values
+PASS MCP security contract IR-MCP-005 AC-7: bindingLifecycle wire enum rejects legacy active value
+PASS MCP security contract IR-MCP-005 AC-8: replay pending denial code is not substituted
+PASS MCP security contract IR-MCP-005 AC-9: close confirmation shape is mandatory
+PASS MCP security contract IR-MCP-005 AC-10: non-create webhook surfaces remain masked
+PASS MCP registry contract FR-MCP-001 AC-1: creates stable sessionKey with UUID currentSessionId
+PASS MCP registry contract FR-MCP-001 AC-2: updates currentSessionId generation without changing sessionKey
+PASS MCP registry contract FR-MCP-001 AC-3: rejects stale sessionId targets
+PASS MCP registry contract FR-MCP-001 AC-4: accepts current sessionId targets
+PASS MCP registry contract FR-MCP-001 AC-5: preserves sessionKey through restart recovery
+PASS MCP registry contract FR-MCP-001 AC-6: startup reconcile indexes live workspace tabs
+PASS MCP registry contract FR-MCP-001 AC-7: backfills legacy workspace tabs
+PASS MCP registry contract FR-MCP-006 AC-6: reconcile repairs duplicate session keys
+PASS MCP alias contract FR-MCP-006 AC-1: list excludes self by default
+PASS MCP alias contract FR-MCP-006 AC-2: list includes self when includeSelf is true
+PASS MCP alias contract FR-MCP-006 AC-3: list surfaces user alias and current session binding
+PASS MCP alias contract FR-MCP-006 AC-4: exact alias search ranks before partial matches
+PASS MCP alias contract FR-MCP-001 AC-7: search ranks user aliases before weaker fields
+PASS MCP alias contract FR-MCP-001 AC-7: search matches session keys and ids
+PASS MCP alias contract FR-MCP-001 AC-7: search reports zero and ambiguous matches
+PASS MCP alias contract FR-MCP-006 AC-5: alias update persists WorkspaceTab user name
+PASS MCP alias contract FR-MCP-006 AC-6: alias update broadcasts tab metadata
+PASS MCP input gateway FR-MCP-002 AC-1: all ingress paths route through SessionInputGateway
+PASS MCP input gateway FR-MCP-002 AC-2: replay pending rejection uses stable code
+PASS MCP input gateway FR-MCP-002 AC-3: paste-only delivery rejects submit and newlines without scope
+PASS MCP input gateway FR-MCP-002 AC-4: stale or non-live targets reject before PTY write
+PASS MCP input gateway FR-MCP-002 AC-5: AI TUI user/input repaint events preserve idle
+PASS MCP input gateway FR-MCP-002 AC-6: reply_to_leader resolves live leader or preserves follower
+PASS MCP input gateway IR-MCP-004 AC-1: webhook create/rotate secret material stays out of input audit
+PASS MCP input gateway IR-MCP-004 AC-2: webhook header credentials share redacted gateway path
+PASS MCP input gateway IR-MCP-004 AC-3: webhook rate limit denies before PTY write
+PASS MCP input gateway IR-MCP-004 AC-4: webhook stable denial codes precede dispatch
+PASS MCP input gateway IR-MCP-004 AC-5: revoked webhook keys do not reactivate delivery
+PASS MCP input gateway IR-MCP-004 AC-6: session list self targeting defaults remain explicit
+PASS MCP input gateway IR-MCP-004 AC-7: alias target ambiguity rejects before PTY write
+PASS MCP input gateway IR-MCP-004 AC-8: close_self failure notification uses gateway
+PASS MCP input gateway IR-MCP-004 AC-9: replay code is INPUT_REJECTED_REPLAY_PENDING
+PASS MCP input gateway IR-MCP-004 AC-10: close confirmation rejects before side effects
+PASS MCP input gateway IR-MCP-005 AC-1: whitelist denial precedence blocks dispatch
+PASS MCP input gateway IR-MCP-005 AC-2: prompt preview redaction precedes audit/status
+PASS MCP input gateway IR-MCP-005 AC-3: recent audit events are bounded and redacted
+PASS MCP input gateway IR-MCP-005 AC-4: forbidden webhook headers reject before gateway write
+PASS MCP input gateway IR-MCP-005 AC-5: webhook create or rotate is the only full-secret surface
+PASS MCP input gateway IR-MCP-005 AC-6: invalid agentStatus rejects before delivery
+PASS MCP input gateway IR-MCP-005 AC-7: legacy bindingLifecycle cannot reach delivery
+PASS MCP input gateway IR-MCP-005 AC-8: final replay precedence uses exact stable code
+PASS MCP input gateway IR-MCP-005 AC-9: final close confirmation shape precedes lifecycle
+PASS MCP input gateway IR-MCP-005 AC-10: non-create webhook surfaces remain masked
+PASS MCP transport/tool IR-MCP-001 AC-1: tools/list exposes stable ASCII schemas
+PASS MCP transport/tool IR-MCP-001 AC-2: whoami returns current session binding
+PASS MCP transport/tool IR-MCP-001 AC-3: claim mints token once and rejects reuse
+PASS MCP transport/tool IR-MCP-001 AC-4: validation and policy failures use stable codes
+PASS MCP transport/tool IR-MCP-001 AC-5: Streamable HTTP JSON stays UTF-8 with ASCII tool names
+PASS MCP Claude Code compatibility: bootstrap session claims before protected tools
+PASS MCP transport/tool OBS-MCP-001 AC-1: tool calls emit redacted audit events
+PASS MCP transport/tool OBS-MCP-001 AC-2: logs and status omit secrets and raw prompts
+PASS MCP transport/tool OBS-MCP-001 AC-3: listener status exposes health and reject counters
+PASS MCP transport/tool OBS-MCP-001 AC-4: live session status omits secret tokens
+PASS MCP transport/tool OBS-MCP-001 AC-5: assignment status remains queryable
+PASS MCP transport/tool OBS-MCP-001 AC-6: coverage manifest names required verification lanes
+PASS MCP transport/tool OBS-MCP-001 AC-7: skipped validation is explicit
+PASS MCP transport/tool SEC-MCP-001 AC-1: default listener is loopback only
+PASS MCP transport/tool SEC-MCP-001 AC-2: whitelist mode over plain HTTP validates
+PASS MCP transport/tool SEC-MCP-001 AC-3: forwarded IP trust requires HTTPS trusted proxy
+PASS MCP transport/tool SEC-MCP-001 AC-4: denied requests include redacted error and audit id
+PASS MCP transport/tool SEC-MCP-001 AC-5: successful rebind swaps only MCP listener
+[SSL] No certificate configured, generating self-signed certificate...
+[SSL] Generated self-signed certificate:
+  - Certificate: /tmp/buildergate-mcp-direct-tls-RkXFJL/certs/self-signed.crt
+  - Private key: /tmp/buildergate-mcp-direct-tls-RkXFJL/certs/self-signed.key
+  - Valid for: 365 days
+  - SAN: localhost, 127.0.0.1, ::1
+PASS MCP transport/tool SEC-MCP-001 AC-6: failed rebind rolls back listener and config
+PASS MCP agent lifecycle FR-MCP-003 AC-1: profiles use dedicated store
+PASS MCP agent lifecycle FR-MCP-003 AC-2: open_agent preallocates binding before tab spawn
+PASS MCP agent lifecycle FR-MCP-003 AC-3: spawn-time MCP config is injected
+PASS MCP agent lifecycle FR-MCP-003 AC-4: manual mode exposes claim code
+PASS MCP agent lifecycle FR-MCP-003 AC-5: agent command uses SessionInputGateway
+PASS MCP agent lifecycle FR-MCP-003 AC-6: readiness gates kickoff prompt
+PASS MCP agent lifecycle FR-MCP-003 AC-7: update_status refreshes live registry
+PASS MCP agent lifecycle REL-MCP-001 AC-1: pre-tab launch failure compensates
+PASS MCP agent lifecycle REL-MCP-001 AC-2: post-tab launch failure deletes tab once
+PASS MCP agent lifecycle REL-MCP-001 AC-3: readiness timeout leaves session open
+PASS MCP agent lifecycle REL-MCP-001 AC-4: close uses WorkspaceService.deleteTab
+PASS MCP agent lifecycle REL-MCP-001 AC-5: close_self denies sessions without leader
+PASS MCP agent lifecycle REL-MCP-001 AC-6: close_self is deferred after response
+PASS MCP agent lifecycle REL-MCP-001 AC-7: close outcomes remain observable
+PASS MCP agent lifecycle regression: PH-005 tools require scopes before delegation
+PASS MCP agent lifecycle regression: gateway rejection triggers launch cleanup
+PASS MCP agent lifecycle regression: close_self resolves leader from registry
+PASS MCP agent lifecycle regression: env mode does not create secret config file
+[WebhookInvocationService] Failed to persist webhook usage metadata: Error: persist failed
+    at Object.persistWebhookRecords (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:10508:15)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/WebhookInvocationService.ts:58:18)
+[WebhookInvocationService] Failed to persist webhook usage metadata: Error: persist failed
+    at Object.persistWebhookRecords (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:10508:15)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/WebhookInvocationService.ts:58:18)
+PASS MCP webhook/control FR-MCP-004 AC-1: create exposes full key once and stores hash only
+PASS MCP webhook/control FR-MCP-004 AC-2: query prompt limit rejects oversized GET
+PASS MCP webhook/control FR-MCP-004 AC-3: invalid webhook rejects before side effects
+PASS MCP webhook/control FR-MCP-004 AC-4: webhook assignment records source 0
+PASS MCP webhook/control FR-MCP-004 AC-5: target alias uses MCP search semantics
+PASS MCP webhook/control FR-MCP-004 AC-6: no target uses enabled default agent
+[WebhookInvocationService] Failed to persist webhook usage metadata: Error: persist failed
+    at Object.persistWebhookRecords (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:10508:15)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/WebhookInvocationService.ts:58:18)
+PASS MCP webhook/control FR-MCP-004 AC-7: webhook audit and list redacts secrets
+PASS MCP webhook/control IR-MCP-002 AC-1: config REST is UI-auth only
+PASS MCP webhook/control IR-MCP-002 AC-2: agent REST schema is stable
+PASS MCP webhook/control IR-MCP-002 AC-3: agent validation returns field errors
+PASS MCP webhook/control IR-MCP-002 AC-4: webhook create rotate delete mask correctly
+PASS MCP webhook/control IR-MCP-002 AC-5: live session list and alias are redacted
+PASS MCP webhook/control IR-MCP-002 AC-6: reply and close reuse MCP policy services
+PASS MCP webhook/control IR-MCP-002 AC-7: REST errors are stable and redacted
+PASS MCP webhook/control IR-MCP-002 AC-8: one-time webhook URL is not retained
+PASS MCP webhook/control IR-MCP-003 AC-1: sessions query uses MCP search semantics
+PASS MCP webhook/control IR-MCP-003 AC-2: search-test is read-only
+PASS MCP webhook/control IR-MCP-003 AC-3: reply-test routes through SessionInputGateway
+PASS MCP webhook/control IR-MCP-003 AC-4: close endpoint requires confirmation
+PASS MCP webhook/control IR-MCP-003 AC-5: webhook list is masked
+PASS MCP webhook/control IR-MCP-003 AC-6: displayName validation permits duplicate labels by id
+PASS MCP webhook/control IR-MCP-003 AC-7: profile validation redacts secret material
+PASS MCP webhook/control IR-MCP-003 AC-8: header-only webhook key is accepted
+PASS MCP webhook/control IR-MCP-003 AC-9: query/header key conflict rejects
+PASS MCP webhook/control IR-MCP-003 AC-10: agentStatus enum is consistent
+PASS MCP manual client claim code is UI-auth only and bound to a live session
+PASS MCP fixed access key rotation is UI-auth only and one-time
+PASS MCP webhook/control IR-MCP-004 AC-1: create/rotate are only full secret surfaces
+PASS MCP webhook/control IR-MCP-004 AC-2: webhook header defaults and custom names validate
+PASS MCP webhook/control IR-MCP-004 AC-3: rate limit is per key and client IP
+PASS MCP webhook/control IR-MCP-004 AC-4: webhook denials use stable codes
+PASS MCP webhook/control IR-MCP-004 AC-5: revoke is durable and idempotent
+PASS MCP webhook/control IR-MCP-004 AC-6: session list includeSelf defaults true
+PASS MCP webhook/control IR-MCP-004 AC-7: session search covers extended fields
+PASS MCP webhook/control IR-MCP-004 AC-8: deferred close_self failure notifies leader
+PASS MCP webhook/control IR-MCP-004 AC-9: webhook replay denial uses stable code
+PASS MCP webhook/control IR-MCP-004 AC-10: close confirmation shape precedes side effects
+PASS performGracefulShutdown flushes workspace JSON lastUpdated and tab lastCwd
+PASS performGracefulShutdown terminates sessions after first workspace flush and final flushes
+PASS performGracefulShutdown degrades timed out session cleanup and still final flushes
+PASS sessionRoutes accepts shells surfaced by GET /api/sessions/shells
+PASS REL-BGSTAB-030 packaged winpty probe runs in-process, never spawning process.execPath
+PASS REL-BGSTAB-030 packaged winpty probe failure is cached and never spawns
+[SessionManager] Headless terminal degraded (serialize) for session session-kj5n1evhpyc: serialize failed
+PASS SessionManager marks sessions degraded when snapshot serialization fails
+[SessionManager] Headless terminal degraded (serialize) for session session-ttjoqsiq8nj: serialize failed
+PASS SessionManager preserves unsnapshotted healthy output when degrading
+[SessionManager] Headless terminal degraded (resize) for session session-iggz144t5ve: resize failed
+PASS SessionManager preserves queued output when degradation happens before headless writes flush
+[SessionManager] Headless terminal degraded (resize) for session session-lr4whrcq5u: resize failed
+PASS SessionManager does not duplicate flushed output when later queued output is still pending at degradation time
+[SessionManager] Headless terminal degraded (write) for session session-5rmpc5vt4bn: write failed
+PASS SessionManager does not duplicate queued output on direct write failure
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-ow92h8sejtf: Headless output queue overflow (bounded): chunk-limit
+PASS SessionManager bounded headless queue degrades on delayed chunk cap overflow
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-25h15v1noum: Headless output queue overflow (bounded): byte-limit
+PASS SessionManager bounded headless queue degrades on delayed byte cap overflow
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-6finqdc4bw: Headless output queue overflow (bounded): byte-limit
+PASS SessionManager bounded headless queue counts multibyte output as UTF-8 bytes
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-rsp3bt2usd: Headless output queue overflow (bounded): byte-limit
+PASS SessionManager bounded headless overflow clears queue telemetry
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-3aa1ah02i5b: Headless output queue overflow (observe): byte-limit
+PASS SessionManager observe headless queue overflow degrades without unbounded pending output
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-v4xf3s0pmw: Headless output queue overflow (observe): byte-limit
+PASS SessionManager observe headless queue preserves bounded pending output on degradation
+[WS] WebSocket router initialized
+[SessionManager] Headless terminal degraded (queue-overflow) for session session-u29klqge9l: Headless output queue overflow (bounded): byte-limit
+[WS] Client disconnected: client-1
+PASS SessionManager degraded overflow starts ready-subscriber fallback recovery
+PASS SessionManager routes bounded output only after headless write commit
+PASS SessionManager bounded headless implementation removes pendingOutputChunks hot paths
+PASS SessionManager rejects oversized authoritative snapshots without unbounded growth
+PASS SessionManager authoritative snapshot preserves current alt-screen state
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS SessionManager sends recoverable degraded fallback output
+PASS Headless snapshot serialization is deterministic for a normal screen
+PASS Headless snapshot serialization reflects resize geometry
+PASS Headless snapshot serialization preserves alternate-screen state and exit restore
+PASS Headless snapshot serialization handles an empty screen
+PASS Headless snapshot serialization refuses truncated authoritative payloads
+PASS Headless snapshot serialization is viewport-only and byte-bounded
+PASS Headless screen repair serializes viewport only
+PASS Headless screen repair preserves SGR and cursor metadata
+PASS Headless screen repair preserves hidden cursor state
+PASS SessionManager screen repair debug byteLength uses UTF-8 bytes
+PASS SessionManager screen repair follows a moving headless write tail until quiescent
+PASS SessionManager screen repair bounds a permanently stuck headless tail
+PASS SessionManager screen repair allows a queued headless write tail
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter keeps a transiently busy screen repair on the current connection
+PASS SessionManager screen repair reports degradation while draining
+PASS SessionManager screen repair rejects alternate buffer mismatch
+PASS SessionManager screen repair rejects degraded headless
+PASS Terminal payload truncation skips partial CSI sequences
+PASS Terminal payload truncation skips partial OSC sequences
+PASS Terminal payload truncation drops incomplete trailing CSI sequences
+PASS Terminal payload truncation drops incomplete trailing OSC sequences
+PASS Terminal payload truncation removes incomplete trailing escape suffixes
+PASS Terminal payload truncation enforces UTF-8 byte caps
+PASS TerminalTitleDetector emits OSC 0 and OSC 2 titles
+PASS TerminalTitleDetector ignores unsupported and empty titles
+PASS TerminalTitleDetector handles chunk-split title sequences
+PASS TerminalTitleDetector sanitizes and bounds titles
+PASS TerminalTitleDetector identifies absolute path titles
+PASS TerminalTitleDetector caps unterminated payloads and recovers
+PASS TerminalTitleDetector releases normal output after an over-cap sequence terminates
+PASS SessionManager emits terminal title events without changing status
+PASS SessionManager detects terminal titles from raw OSC133-mode output
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter sends screen snapshot before flushing queued live output
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter queues input while replay is pending and flushes after ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter observe mode queues replay-pending input and flushes after ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter fences input and output while atomic restore authority retries
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects fenced input and reconnects when restore authority stays unavailable
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter does not revive provisional restore after queue overflow reconnect
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter routes screen-repair input barriers through SessionInputGateway
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter preserves queued input across replay refresh
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter does not flush queued input for stale ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects expired replay input on ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects expired replay input on timeout
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects Enter input on replay timeout
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects safe input on replay timeout without ready
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter exposes replay input queue overflow
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects invalid input payload
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects invalid input sequence range
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter sanitizes client input metadata
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter emits input:rejected for server reject scenarios
+[WS] WebSocket router initialized
+[WS] PTY input write failed: Error: simulated write failure
+    at Object.writeInputDetailed (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:15276:15)
+    at Object.writeInput (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/ws/WsRouter.ts:5343:46)
+    at writeLowLevelInput (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/SessionInputGateway.ts:243:23)
+    at submitInputThroughGateway (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/SessionInputGateway.ts:170:25)
+    at Object.submitInput (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/SessionInputGateway.ts:85:40)
+    at WsRouter.submitWebSocketInputThroughGateway (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/ws/WsRouter.ts:5372:28)
+    at WsRouter.handleInput (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/ws/WsRouter.ts:3679:28)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:16204:21)
+    at getActual (node:assert:611:5)
+    at strict.doesNotThrow (node:assert:779:32)
+[WS] Client disconnected: client-1
+PASS WsRouter converts PTY input write failures into server-error rejects
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter exposes per-session replay state for MCP input gateway
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter reports replay observability counters
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter still emits a replay start for degraded sessions
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter still emits a replay start for oversized snapshots
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter sends retained-range snapshots on subscribe and resubscribe
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter duplicate subscribe does not replay screen snapshot twice
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter ignores stale replay tokens
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter refreshes replay snapshots on resize while pending
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter preserves queued output across fallback replay refresh
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter discards queued output and reconnects on replay ACK timeout
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter discards snapshot-covered output on refresh timeout
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter does not treat fallback substring matches as covered output
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter does not duplicate fallback-covered output on ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter preserves fallback-covered output across repeated refresh ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter discards fallback-covered output on refresh timeout
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter replay timeout fails closed after UTF-8 bounded queue accounting
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter suppresses unchanged empty fallback replay refresh
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send enforce queues output over high-water
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send retry timer drains queued output
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send enforce closes hard-limit slow clients
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send closes on send callback errors
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send prioritizes independent control over output backlog
+PASS WsRouter screen repair transport cancellation preserves unrelated order and byte counters
+PASS WsRouter recovery transport cancellation matches the exact replay token
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send drops a superseded replay tail without losing normal live output
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send drops a superseded direct repair tail by exact repair token
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send queues output on projected high-water pressure
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send closes clients on projected hard-limit pressure
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send preserves output queued during in-flight send
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send preserves same-session lifecycle ordering
+[WS] WebSocket router initialized
+[WS] WebSocket send callback failed: Error: simulated direct send failure
+    at Object.testWsRouterDirectSendCallbackErrorDoesNotClose (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:17574:27)
+    at main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:22)
+[WS] Client disconnected: client-1
+PASS WsRouter direct send callback errors do not enforce close
+[WS] WebSocket router initialized
+[WS] WebSocket send callback failed: Error: simulated observe send failure
+    at Object.testWsRouterObserveSendCallbackErrorDoesNotClose (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:17593:27)
+    at main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:22)
+[WS] Client disconnected: client-1
+PASS WsRouter observe send callback errors do not enforce close
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send rollback flushes queued output without enforce close
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send coalesces queued output
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send preserves exact-once output identity boundaries
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send respects output coalesce window
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send closes instead of dropping control messages
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send observe records pressure without queueing
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send preserves replay flush ordering under pressure
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send preserves fallback replay flush ordering under pressure
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter safe-send preserves screen repair flush ordering under pressure
+PASS SessionManager broadcasts through WsRouter send policy
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter sends screen repair and queues output until ACK
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter screen repair sent telemetry byteLength uses UTF-8 bytes
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter queues output while screen repair is generating
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter ignores stale screen repair generation after unsubscribe
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter flushes output newer than screen repair snapshot seq
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter ignores stale screen repair token
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter rejects screen repair during replay pending
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter allows multibyte screen repair output within byte cap
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS Repair queue·protocol RED 계약 — AC-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS Repair queue·protocol RED 계약 — AC-3
+[WS] WebSocket router initialized
+[WS] WebSocket router initialized
+[WS] WebSocket router initialized
+[WS] WebSocket router initialized
+[WS] WebSocket router initialized
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] Client disconnected: client-1
+[WS] Client disconnected: client-1
+[WS] Client disconnected: client-1
+[WS] Client disconnected: client-1
+[WS] Client disconnected: client-1
+PASS Repair queue·protocol RED 계약 — AC-5
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] Client disconnected: client-2
+PASS Repair queue·protocol RED 계약 — AC-7
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+[WS] WebSocket router initialized
+[WS] Client connected: 9f4f0d97-dd75-4ec8-861a-df63217d460a
+[WS] Client disconnected: client-1
+[WS] Client disconnected: 9f4f0d97-dd75-4ec8-861a-df63217d460a
+PASS Repair queue·protocol RED 계약 — AC-10
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter starts repair replay without geometry change
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter queues output during repair replay until ACK
+[WS] WebSocket router initialized
+[SessionManager] Headless terminal degraded (resize) for session session-vb4ly4hjq2j: resize failed
+[WS] Client disconnected: client-1
+PASS WsRouter does not duplicate deferred degraded payload after fallback snapshot ack
+[WS] WebSocket router initialized
+[WS] Client disconnected: client-1
+PASS WsRouter clears replay state when a session is removed
+PASS WorkspaceService restartTab invalidates old session lineage and preserves lastCwd
+PASS WorkspaceService restartTab persists replacement lifecycle before deleting old session
+PASS WorkspaceService restartTab preserves old session when replacement save fails
+PASS WorkspaceService restartTab preserves the old session when replacement creation fails
+PASS WorkspaceService deleteWorkspace clears workspace sessions in bulk
+PASS WorkspaceService deleteWorkspace pre-marks tabs non-recoverable before session cleanup
+PASS WorkspaceService deleteWorkspace does not terminate sessions when pre-delete save fails
+PASS WorkspaceService deleteTab ignores tab-delete finalizer callback after pre-marking
+PASS WorkspaceService deleteTab does not terminate session when pre-delete save fails
+PASS WorkspaceService moveTab preserves live session and reindexes source and target
+PASS WorkspaceService moveTab appends moved tab to target workspace
+PASS WorkspaceService moveTab rejects a full target
+PASS FR-ARCH-019 AC-2: WorkspaceService moveTab moves a stopped tab or one without a live session
+PASS WorkspaceService moveTab restores state when save fails
+PASS WorkspaceService rejects invalid reorder payloads
+PASS WorkspaceService passes session cleanup reasons
+[Workspace] Orphan tab "Terminal 1" recovered: orphan-session → session-1 (cwd: /saved-cwd)
+PASS WorkspaceService orphan recovery recreates fresh session ids with saved cwd
+PASS WorkspaceService orphan recovery skips stopped or non-recoverable tabs
+PASS WorkspaceService MCP registry excludes active tabs without live runtime sessions
+[WorkspaceService] Duplicate MCP sessionKey detected for tab tab-2; regenerated stable key
+PASS WorkspaceService MCP registry regenerates duplicate persisted session keys
+PASS WorkspaceService MCP search preserves zero and ambiguous result metadata
+PASS WorkspaceService restart does not schedule restore when replacement save fails
+PASS sessionRoutes direct delete marks workspace-owned tab stopped non-recoverable
+[SessionRoutes] Failed to delete session: Error: persist failed
+    at WorkspaceService.workspaceService.save (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:20221:11)
+    at WorkspaceService.markSessionLifecycleStopped (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/WorkspaceService.ts:1184:18)
+    at WorkspaceService.markSessionStoppedByDirectDelete (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/WorkspaceService.ts:873:17)
+    at Object.onSessionDeleting (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:20239:58)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/routes/sessionRoutes.ts:69:21)
+    at Layer.handle [as handle_request] (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/node_modules/express/lib/router/layer.js:95:5)
+    at next (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/node_modules/express/lib/router/route.js:149:13)
+    at Route.dispatch (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/node_modules/express/lib/router/route.js:119:3)
+    at Layer.handle [as handle_request] (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/node_modules/express/lib/router/layer.js:95:5)
+    at /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/node_modules/express/lib/router/index.js:284:15
+PASS sessionRoutes direct delete does not terminate session when pre-delete workspace save fails
+PASS WorkspaceService infers tab name source for default and legacy names
+PASS WorkspaceService applies terminal titles and broadcasts tab metadata changes
+PASS WorkspaceService ignores absolute path terminal titles
+PASS WorkspaceService preserves user tab names from terminal titles
+PASS WorkspaceService debounces rapid terminal titles to the final value
+PASS FR-BGSTAB-026 WorkspaceService applies parsed title timing and option precedence
+PASS FR-BGSTAB-026 WorkspaceService applies parsed restore timing and option precedence
+PASS FR-BGSTAB-026 capacity CAP-01 exposes detached limits without changing state
+PASS FR-BGSTAB-026 capacity CAP-02 GET returns service limits without persistence
+PASS FR-BGSTAB-026 capacity CAP-02 retains authenticated route registration
+PASS FR-BGSTAB-026 capacity CAP-06 enforces default limits
+PASS FR-BGSTAB-031 capacity CAP-06 enforces a lower per-Workspace tab limit
+PASS FR-BGSTAB-031 capacity CAP-06 enforces a higher per-Workspace tab limit
+PASS FR-BGSTAB-031 capacity CAP-06 preserves a fractional per-Workspace tab limit
+PASS FR-BGSTAB-031 no Workspace-count or total-session cap
+PASS WorkspaceService absolute path terminal title cancels pending debounce
+PASS WorkspaceService manual rename cancels pending terminal title updates
+PASS WorkspaceService restart cancels pending old-session terminal titles
+PASS workspace tab rename route broadcasts normalized tab metadata
+PASS workspace tab move route broadcasts moved tab state
+PASS CommandPresetService persists CRUD operations and per-kind reorder
+PASS CommandPresetService serializes concurrent mutations
+PASS command preset routes expose CRUD and reject invalid order payloads
+PASS recoveryCommand extracts executable through env assignments and paths
+PASS recoveryCommand quotes restore arguments per shell
+[Auth] AuthService initialized
+[Auth] Token issued: jti=c822c849-ef3b-4e01-86cf-d6b7363ab04c
+PASS recovery option routes expose authenticated CRUD and reject unauthenticated requests
+[TerminalShortcutService] Failed to load terminal-shortcuts.json: Expected property name or '}' in JSON at position 2 (line 1 column 3)
+[TerminalShortcutService] Recovered from backup
+PASS TerminalShortcutService persists CRUD operations and validates reserved shortcuts
+PASS TerminalShortcutService serializes concurrent binding creates
+[Auth] AuthService initialized
+[Auth] Token issued: jti=2ca0a40e-7eef-4dd7-bdac-9196c6200b33
+PASS terminal shortcut routes expose authenticated CRUD and reject unauthenticated requests
+PASS FileService.updateConfig applies new limits to later operations
+PASS twoFactorSchema accepts TOTP-only config
+PASS twoFactorSchema accepts disabled 2FA with no methods configured
+PASS authSchema applies localhostPasswordOnly default false
+PASS TOTPService.verifyTOTP rejects unregistered service
+PASS TOTPService.verifyTOTP rejects after 3 attempts
+PASS TOTPService.verifyTOTP accepts valid code
+[TOTP] Code replay detected or invalid
+PASS TOTPService.verifyTOTP rejects replayed code (NFR-105)
+PASS TOTPService.isRegistered returns false before initialize
+PASS TOTPService.verifyTOTP increments attempts on invalid code (NFR-104)
+PASS TOTPService.createPendingAuth returns tempToken (Phase 3)
+PASS TOTPService.getOTPData returns stored data (Phase 3)
+PASS TOTPService.invalidatePendingAuth removes entry (Phase 3)
+[Auth] AuthService initialized
+PASS AuthService.getLocalhostPasswordOnly defaults false (Phase 3)
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for Test | Account: test
+[TOTP] The enrolment QR is not written to this log. Set BUILDERGATE_PRINT_TOTP_QR=1 to print it, or read it from the settings UI.
+PASS TOTPService.initialize() generates secret on first start (FR-201)
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for PkgRuntime | Account: admin
+[TOTP] Google Authenticator QR Code:
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █ ▀▀▄ ▄▀█▀ ██▄█ ▄▀▄▀███ ▄▄▄▄▄ █
+█ █   █ ███ ▄▄ ▀█ ▄ █▄ █ ▀  ▀██ █   █ █
+█ █▄▄▄█ █ ▄▄ █▄ █▀▄▀▄█▄▀█▄█▄█▀█ █▄▄▄█ █
+█▄▄▄▄▄▄▄█ █ ▀ █ ▀▄█ █ █ █ █ █ █▄▄▄▄▄▄▄█
+█ ▄ ▀▀ ▄█   ███▀ ▀▄█ █ █ ▀▀█ ▀ ▄ ▄▀█  █
+█▄     ▄ ▀▀ ▄██▄▄███▄▄█▄▄▀▄▀ ▄▄ ▀█ ▄▀▄█
+█▀█ ▄▀▀▄█▄▀█▄ ▀ ▀ ▄▀▄▀▄▀  ██▄▀▀  █▄▀▀ █
+██▄▀▄█▀▄ █▄▀▀ ▄▀  ▄▄ ▄█  ▄▄▀ ▀▀▄█▀▄▄▀▄█
+█  ▀ ██▄▀█▄▄█▄▄▀ ▄ ██ ▄█ ▀▀   █  ██▀▄ █
+█▄▀▄▀  ▄ █▀▄▄▀▄▄ ▀██▄▄▄  ██▄ ██▀▄▄▄██▄█
+█▀▄█  ▀▄▄▀▄▄  ▀█▄ █ █▀ █  ██▀ ▀ ▀▄ ▀  █
+██▀ ██▄▄▀██ ▄▀█  ▀█  ▄▄ ▄▀▄ ▄▄█▄▀▀███▄█
+███ █▀ ▄▀█▀█▀ ███  ██ █   ██▄▀█ ▄█ ▀▀ █
+█▄▄█▄ ▀▄▀█▄▄▄██▀ ▄▄▄ ▀██ █▄█ ▄ █▄▄▀█▀ █
+█▄▄▄▄██▄█▀▀▀▀ ▄▀▄ ▄█▄  █ ▀▀█▀ ▄▄▄ ▀██▀█
+█ ▄▄▄▄▄ █▀█▄▄ █▄  ▄  █▄  ▀▄▀█ █▄█  ▄█▄█
+█ █   █ ██▀▄ ▀█▀█  ██  █▀█▀█ ▄ ▄   ▀█ █
+█ █▄▄▄█ █ ▄▄  ▄▀▄ █▀▄ ██  ▄ █  ▀█▄▀██▄█
+█▄▄▄▄▄▄▄█▄███▄██▄▄▄█▄▄▄██▄███▄█▄█▄███▄█
+
+PASS TOTPService.initialize() generates secret when Web Crypto global is absent
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for BuilderGate | Account: admin
+[TOTP] The enrolment QR is not written to this log. Set BUILDERGATE_PRINT_TOTP_QR=1 to print it, or read it from the settings UI.
+[TOTP] Two-factor is configured for BuilderGate | Account: admin
+[TOTP] The enrolment QR is not written to this log. Set BUILDERGATE_PRINT_TOTP_QR=1 to print it, or read it from the settings UI.
+PASS TOTPService.initialize() loads existing secret from file (FR-202)
+[TOTP] TOTP secret file is corrupted or cannot be decrypted.
+[TOTP] Delete data/totp.secret and restart to re-register.
+PASS TOTPService.initialize() throws on corrupted secret file (FR-204)
+PASS TOTPService.initialize() suppresses console QR while preserving secret and QR API
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for BrokenQR | Account: admin
+[TOTP] Google Authenticator QR Code:
+[TOTP] Two-factor is configured for BrokenQR | Account: admin
+[TOTP] Google Authenticator QR Code:
+PASS TOTPService.initialize() surfaces QR rendering failures as startup failures
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for Boot | Account: admin
+[TOTP] The enrolment QR is not written to this log. Set BUILDERGATE_PRINT_TOTP_QR=1 to print it, or read it from the settings UI.
+[TOTP] Two-factor is configured for Boot | Account: admin
+[TOTP] The enrolment QR is not written to this log. Set BUILDERGATE_PRINT_TOTP_QR=1 to print it, or read it from the settings UI.
+PASS reconcileTotpRuntime initializes TOTP on startup when 2FA is enabled
+[TOTP] TOTP secret file is corrupted or cannot be decrypted.
+[TOTP] Delete data/totp.secret and restart to re-register.
+[TOTP] Failed to initialize TOTPService: AppError: Decryption failed: Invalid encrypted format
+    at CryptoService.decrypt (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/CryptoService.ts:158:13)
+    at TOTPService.loadSecret (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/TOTPService.ts:154:42)
+    at TOTPService.initialize (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/TOTPService.ts:92:14)
+    at reconcileTotpRuntime (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/twoFactorRuntime.ts:53:17)
+    at Object.testReconcileTotpRuntimeKeepsPreviousService (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:21884:20)
+    at async main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:7) {
+  code: 'DECRYPTION_ERROR',
+  statusCode: 500,
+  details: undefined,
+  timestamp: '2026-12-02T22:46:22.545Z'
+}
+PASS reconcileTotpRuntime keeps the previous registered service on hot-apply failure
+PASS reconcileTotpRuntime uses daemon env secret path and suppresses app child QR output
+[TOTP] TOTP secret file is corrupted or cannot be decrypted.
+[TOTP] Delete data/totp.secret and restart to re-register.
+[TOTP] Failed to initialize TOTPService: AppError: Decryption failed: Invalid encrypted format
+    at CryptoService.decrypt (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/CryptoService.ts:158:13)
+    at TOTPService.loadSecret (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/TOTPService.ts:154:42)
+    at TOTPService.initialize (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/TOTPService.ts:92:14)
+    at reconcileTotpRuntime (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/services/twoFactorRuntime.ts:53:17)
+    at <anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:21965:13)
+    at getActual (node:assert:611:5)
+    at strict.throws (node:assert:759:24)
+    at Object.testReconcileTotpRuntimeInitialStartupFailureThrows (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:21964:12)
+    at async main (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server/src/test-runner.ts:667:7) {
+  code: 'DECRYPTION_ERROR',
+  statusCode: 500,
+  details: undefined,
+  timestamp: '2026-12-02T22:46:22.583Z'
+}
+PASS reconcileTotpRuntime throws on initial startup TOTP failure
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for PreflightIssuer | Account: preflight-admin
+[TOTP] Google Authenticator QR Code:
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █ ▄▄ ▄█▄▄ ▄▀▀▀▀█▄█ ▄▄ █ ▀██ ▄▄▄▄▄ █
+█ █   █ █ ▀ █▄▄▀  ▄ ██▄█▀ █  █▄██ █ █   █ █
+█ █▄▄▄█ █▀▄ ▀▀ ▄██▀ ▀▀▄▄▄█ █▄▀▀█ ██ █▄▄▄█ █
+█▄▄▄▄▄▄▄█▄▀ ▀ █▄█ ▀▄█ ▀ █▄█ █ ▀▄▀▄█▄▄▄▄▄▄▄█
+█▄▄▀█▄▄▄█▀▀▀▀█▀▀▀▀▄▀██▄ ▀▄▀█  ▄▀█▄▀▀ ▀   ▄█
+█▄ █▀█ ▄  ▄█ ██▀ █▀ ▀█ █ ▄▄ ▄▀  ▀█▀ █ ▀██ █
+█▄█▄ ▀█▄▀ ▄█▄▄▄▄  ▄▀█▄▄▄ █ ██▀▀█ ▄▄█▄▀ ▀  █
+█▀▄█▄▄▄▄▀  ▄█▀█  █  ▀▀ ▀ ▄▄█▄▀ ▄▀█▀ ▄█ ▄▀ █
+██ █ █▀▄▄▄▄█ ██▀▀█ ▀▄▀█▄ ▄▀▄▀ ▄▀▄█▄▀█▀   ▀█
+█  ▄  ▀▄█▀ ▄▄▄ ▄ ▄ █▀█ █ ▀▄▀▄▀ ▄██▀ █  █  █
+██▀▄▀█▀▄█ ▄▀█▀▄▀▀▀▄█▄▄   ▄▄▀▀▄▀█ █ █  ▀█ ▀█
+█▄█ ▄▄▄▄█▀▀█ ▄█▀ █▀▄█  ▄▄▀▄█ ▄ ▀▀ ███▄ ▄█▄█
+██▄▀  █▄▀▄  ▀▄▀▀▀ ▄▀▄█▄ ▀▄▄█  ▄▀ █ ▀█▀█   █
+█▀▀▄▀▀▄▄ ▄▀▀  █▀   ▄█ ▀ ▄▀▄  ▀▀ ▀  ▀   ██ █
+█▀▀▀▄▄ ▄▄██▄█▄▄▄  ▀▀▄▄▄▀▀  ▀▄▀██▀▄ █  ▀█▄▀█
+███▄▀ █▄ ▄▄▄█▀▄▄▄▀ ▄▀█▀▄▄▀██▄█▀ █▀▀ ██▀▄█ █
+█▄▄▄▄▄█▄▄    ▄█▄▀▀ ▀▄▄  ▀▄▀██▀▄▀  ▄▄▄ ▄ ▄ █
+█ ▄▄▄▄▄ █▀▀ ▄▄ ▄▄█ ▀█  █  ▄  ▄▀█▄ █▄█ ▀█▀▄█
+█ █   █ █▄ ▄█▀▄▀▀  █▄██ ██ ▀█  ▄   ▄ ▄ █▀▀█
+█ █▄▄▄█ █▀▄  ▄▄ ▄▀ ▀██▀▄ ▀▄█▄  █▀▀█▀ █ █▀ █
+█▄▄▄▄▄▄▄█▄█▄██████▄█▄█▄▄▄▄███▄▄█▄▄█▄███▄▄██
+
+PASS daemon TOTP preflight prints QR and manual key before detach
+[TOTP] No secret file found. Generating new secret...
+[TOTP] New secret generated and saved.
+[TOTP] Two-factor is configured for SentinelIssuer | Account: sentinel-admin
+[TOTP] Google Authenticator QR Code:
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █▄▄█  █▄█▀█▀▀▀ ▄▄▀▄██▀▄▀▀▀█ ▄▄▄▄▄ █
+█ █   █ ██  ▀ ██ ▄▀█▀   ▀█▄▄▄█▀▀▀▄█ █   █ █
+█ █▄▄▄█ ██▀     ▄█ ████ ▀█▀▄█▀ ████ █▄▄▄█ █
+█▄▄▄▄▄▄▄█ ▀▄▀ ▀ █▄█ ▀▄█ █▄▀ █ █ █ █▄▄▄▄▄▄▄█
+█▄ ▀ ▄█▄▀▀ ▀▀▀██ ▄▄▀▀█▀█▀▄██ ▄▄▀ █▀▄▀▀█▀█ █
+██▄ ▄▄ ▄▄▀▄▀▀▀█ ▄▄▀▄█▀▄▄ █▄▀▄▄ ▀█▀ ▄██▀▄███
+█▄ ▄▄▄▀▄█  ██▄▄▄█ ▀█▄▄▄▀ ▄▄█ █ ▀ ▄▀▄  ▄▀  █
+█▄▀ ▄█▄▄█▄ ▄ ▄█▄▀▄█▄▄▄█▄███▀▄██▄ ▀█ ▄   █ █
+█▄  ▀██▄▄████▀ ▀▀█▀▀▀ █▄▄▄█▀▀▄█▀▀ ██ ▀▄▄█▀█
+██▀▄▀██▄ █▄ ▄▄█▀▄ █▄▄▀█  ▄▀  █▄▀▄▀▀ ▀██ ▀ █
+█  ▄ ▄ ▄ ██▄█▀▄ ▄▀ █ ██▀ █▄ ▄▄▀▀▄██   █▄ ▄█
+█▄  █▀▀▄  ▀▀ ▀▄ ▄ ▀▀▀ ██▄▀▄ ▄ ▀▀██▀▄█ ▀█▀██
+█▄ ▄█▀▄▄▄▀▄▄ █▀▀  █▀███▀ ▄█▀ ▀█▀▀█▀ ▄▀▄ ███
+█ ▄▀▀▄ ▄██▀███▄█▄▀██ ▀▄██▀▄█ ▀█▄ ▄▀▀██▀▀█ █
+█ █▄▀▄▀▄▄  █ ▄█ ▄█▀▀  █ ██▄▄▄█ ▀▄  ██  ▀█▄█
+█  ▄█▀█▄ █  ▀▄ █▀ ▄█ ▀▄▀ ▀ █ ▀▄█ ██▄ ▀▄ ▀▄█
+█▄▄▄███▄█    ▄▀ ▀▄▄▀▀ ▀▀▀▄█ ▀█ ▀▄ ▄▄▄  ▀▄▀█
+█ ▄▄▄▄▄ ██ ▄▄  █▄▄ █▀▄█  ▄▄█▄  ▄▄ █▄█ ▀▄▀▀█
+█ █   █ █ ▄▄▄▀ ▀█▄▀█▄▄█▀ ██▀█  ▀   ▄ ▄▄▀▀▀█
+█ █▄▄▄█ █▀▄▀█▀██  █▀▄█▄██▀█ ▄▄█▀ ██▀█ ▀▀█ █
+█▄▄▄▄▄▄▄█▄▄█▄█▄█▄██▄███▄██▄███▄██▄▄▄▄█▄▄███
+
+PASS daemon TOTP preflight can suppress QR output for sentinel restarts
+[TOTP] TOTP secret file is corrupted or cannot be decrypted.
+[TOTP] Delete data/totp.secret and restart to re-register.
+[TOTP] TOTP secret file is corrupted or cannot be decrypted.
+[TOTP] Delete data/totp.secret and restart to re-register.
+PASS daemon TOTP preflight fails on corrupted and invalid BASE32 secrets
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+PASS authRoutes bootstrap-status returns setup-required for localhost when password is missing
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+PASS authRoutes bootstrap-status denies remote IPs by default
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+PASS authRoutes bootstrap-status allows remote IPs from env allowlist
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+PASS authRoutes bootstrap-status normalizes IPv4-mapped IPv6 request addresses against allowlists
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+[Auth] Token issued: jti=088e70a5-b0c7-4213-a9de-264bfadcc19b
+[Bootstrap] Initial administrator password configured from ::ffff:127.0.0.1 (localhost)
+PASS authRoutes bootstrap-password persists encrypted password and issues JWT
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: VALIDATION_ERROR
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: VALIDATION_ERROR
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: VALIDATION_ERROR
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: VALIDATION_ERROR
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: VALIDATION_ERROR
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: VALIDATION_ERROR
+[Auth] Token issued: jti=94a95ceb-5753-4735-b3cf-74b883981c4f
+[Bootstrap] Initial administrator password configured from ::ffff:127.0.0.1 (localhost)
+PASS authRoutes bootstrap-password enforces FR-AUTH-015 policy and preserves exact max input
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+[Auth] Token issued: jti=cc389a1d-514e-4882-a6ef-5c06ef977463
+[Bootstrap] Initial administrator password configured from ::ffff:127.0.0.1 (localhost)
+PASS authRoutes bootstrap-password inserts an auth section when legacy config omits it
+[Auth] No password configured - authentication will fail
+[Auth] AuthService initialized
+[Auth] Token issued: jti=ee85266f-1fa7-4cb3-bb4e-478266cc2746
+[Bootstrap] Initial administrator password configured from ::ffff:127.0.0.1 (localhost)
+[Bootstrap] Rejected password bootstrap from ::ffff:127.0.0.1: already configured
+[Auth] Bootstrap password rejected from ::ffff:127.0.0.1: BOOTSTRAP_NOT_REQUIRED
+PASS authRoutes bootstrap-password closes once a password is configured
+[Auth] AuthService initialized
+[Auth] TOTP login initiated
+PASS authRoutes COMBO-3: TOTP-only login returns 202 with nextStage totp (Phase 4)
+[Auth] AuthService initialized
+[TOTP] Login blocked: TOTP is enabled but secret is not registered.
+PASS authRoutes FR-401: TOTP enabled but unregistered returns 503 (Phase 4)
+[Auth] AuthService initialized
+PASS authRoutes FR-802: stage mismatch returns 400 (Phase 4)
+[Auth] AuthService initialized
+[Auth] Token issued: jti=100e8a0b-1eca-4ec9-8876-157e91096aa3
+[Auth] Login successful from undefined
+PASS authRoutes COMBO-1: 2FA disabled returns JWT directly (Phase 4)
+[Auth] AuthService initialized
+[Auth] Token issued: jti=0a5004e3-7ccf-4436-aa25-df5b5a975ddb
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+PASS authRoutes localhostPasswordOnly: localhost bypass returns JWT (Phase 4)
+[Auth] AuthService initialized
+[Auth] Token issued: jti=bef07042-6609-4597-ac11-08ba4ddf6d8a
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+[Auth] Token issued: jti=604d71c6-27ed-447f-a9f1-5ffec2f6fc74
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+[Auth] Token issued: jti=aaf7ddd6-eeb2-4992-b65b-eb4f43237f78
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+[Auth] Token issued: jti=fddda067-75af-46cd-bdfc-0ef1d08b85a8
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+[Auth] Token issued: jti=a3f2ab5c-cf9a-480a-a03b-2b3efb69ea60
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+[Auth] Token issued: jti=41cdebf2-f194-473b-92f6-79302f55e7a4
+[Auth] Login successful (localhostPasswordOnly) from 127.0.0.1
+PASS authRoutes loopback login helper is reusable within one process (#48)
+[Auth] AuthService initialized
+[Auth] Token issued: jti=a3efe957-20b8-4d28-8da4-976aa6a811b3
+[Auth] Login successful (twoFactor.externalOnly) from 127.0.0.1
+PASS authRoutes twoFactor.externalOnly: localhost bypass skips TOTP (bugfix)
+[Auth] AuthService initialized
+[Auth] TOTP login initiated
+PASS authRoutes twoFactor.externalOnly=false: external-only disabled still requires TOTP
+[Auth] AuthService initialized
+[Auth] TOTP login initiated
+[Auth] Token issued: jti=6d9bb6d8-8093-41f4-ae82-d0cf57899326
+[Auth] TOTP verification successful from undefined
+PASS authRoutes TOTP verify success issues JWT (Phase 4)
+[Auth] AuthService initialized
+[Auth] TOTP login initiated
+PASS authRoutes TOTP max attempts returns attemptsRemaining 0 (Phase 4)
+[Auth] AuthService initialized
+[Auth] Token issued: jti=59fc6a35-dfbc-4e84-9473-9a61ea7bde6e
+PASS authRoutes totp-qr reads the latest TOTP runtime instance
+
+533 test(s) passed
+✔ FR-DEC-001 AC-1 DR-DEC-001 AC-4 the same draft, submit and dismiss through REST and through DecisionService leave the same stored state, with no docPath (246.512865ms)
+✔ FR-DEC-001 AC-1 DR-DEC-001 AC-4 GET lists and reads through DecisionService, with no docPath (57.883143ms)
+✔ FR-DEC-001 AC-1 AC-10 the routes answer the service outcome: 404 unknown, 409 with the current state, 400 invalid (77.69371ms)
+✔ FR-DEC-001 AC-9 the routes answer 503 DECISION_STORE_UNAVAILABLE while the decision store is off (3.914861ms)
+✔ FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL answers DECISION_DOCUMENT_UNAVAILABLE as JSON, and a refused submit leaves it pending (100.179199ms)
+✔ FR-DEC-005 AC-2 AC-6 IR-DEC-001 AC-3 PUT draft answers previewText in the uiLang the client sent, the same text the submitted decision formats to (57.541238ms)
+✔ FR-DEC-005 AC-2 the uiLang sent with POST submit frames the result of a request without lang (52.706207ms)
+[Auth] AuthService initialized
+[Auth] Token issued: jti=86f2fe40-e5de-446c-9619-26648e4fbcde
+✔ FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery and drive Insert now, Retry, Choose another session, Record only and Cancel and edit (96.966668ms)
+✔ IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes answer 401 without a valid token and are served with one (87.26058ms)
+✔ IR-DEC-001 AC-2 every error code a decision route answers has an apiError key in both catalogs, and none is DECISION_MISMATCH (69.3679ms)
+✔ IR-DEC-001 AC-4 PUT draft and POST submit refuse a note longer than 2,000 characters and an answer that does not fit its item, and store nothing (48.178414ms)
+✔ FR-MCP-007/008: tools/list advertises the management tools with schemas (3.706455ms)
+✔ FR-MCP-007 AC-1: workspace.list returns every workspace in sort order with counts (2.393564ms)
+✔ FR-MCP-007 AC-2: workspace.create creates and returns the workspace (0.360832ms)
+✔ FR-MCP-007 AC-3: rename addresses a workspace by id or by name (0.72444ms)
+✔ FR-MCP-007 AC-3: unknown, ambiguous and contradictory workspace addresses are rejected (0.784087ms)
+✔ FR-MCP-007 AC-4: workspace.delete requires confirm (0.602882ms)
+✔ FR-MCP-007 AC-4: a service error such as LAST_WORKSPACE surfaces as its code (0.421583ms)
+✔ FR-MCP-008 AC-1: terminal.list lists one workspace or all (0.724847ms)
+✔ FR-MCP-008 AC-2: terminal.create adds a terminal to the named workspace (0.639765ms)
+✔ FR-MCP-008 AC-3: terminal addressed by id, or by name inside a workspace (1.483177ms)
+✔ FR-MCP-008 AC-4: terminal.exec submits the command and returns screen text after the wait (1.382058ms)
+✔ FR-MCP-008 AC-4: exec bounds, no-wait mode and empty command (0.512105ms)
+✔ FR-MCP-008 AC-4: a rejected delivery is returned without reading output (0.245365ms)
+✔ FR-MCP-007 AC-5 / FR-MCP-008 AC-5: each tool checks its own scope (0.996734ms)
+✔ FR-MCP-007/008: without a workspace control the tools report unavailable (0.291514ms)
+✔ SEC-MCP-004 AC-1: fixed access key carries the management scopes (0.082853ms)
+✔ SEC-MCP-004 AC-2: session actors get read-only management scopes (0.091694ms)
+✔ FR-MCP-009 AC-1: terminal.read returns the last lines and writes nothing (0.433928ms)
+✔ FR-MCP-009 AC-2: lines defaults to 40 and is clamped to 1..200 (0.552379ms)
+✔ FR-MCP-009 AC-3: reading needs mcp:terminals.exec, which session actors do not hold (0.387978ms)
+✔ FR-MCP-009 AC-4: a terminal without a live server terminal and bad addresses are reported (0.571713ms)
+✔ FR-MCP-009 AC-5: tools/list advertises terminal.read with a schema (0.513106ms)
+✔ FR-DEC-001 AC-2 DecisionService runs on an in-memory database, which is also its body store, through the clock, paster, notifier and session directory it is given (5.711296ms)
+✔ FR-DEC-001 AC-3 of two concurrent submits for one pending request exactly one succeeds and the other gets the current state (3.672623ms)
+✔ FR-DEC-001 AC-3 a submit whose request was decided by another screen after it started still loses: the update itself carries WHERE status=pending (2.249071ms)
+✔ FR-DEC-001 AC-3 a submit whose answers cannot be written leaves the request pending: status and answers change in one transaction (4.624823ms)
+✔ FR-DEC-001 AC-4 a selection, own text or note is stored as the draft in decision_answers revision 0, merged per item, last write wins (3.240725ms)
+✔ FR-DEC-001 AC-4 a draft naming an item the request does not have is refused and stores nothing (1.619838ms)
+✔ FR-DEC-001 AC-5 closing a pending request without deciding dismisses it, supersedes its waiting questions and types nothing (11.941506ms)
+✔ FR-DEC-001 AC-6 a requester uploading the body of its own pending request gets that id as duplicateOf and no new request (2.101757ms)
+✔ FR-DEC-001 AC-6 another requester, another body or a request no longer pending makes a new request (2.636616ms)
+✔ FR-DEC-001 AC-6 a body that is not a JSON request is refused with DECISION_INVALID and stores nothing (0.939888ms)
+✔ FR-DEC-001 AC-7 a pending request older than 24 hours is flagged stale in the list and kept (2.969745ms)
+✔ FR-DEC-001 AC-7 the list filters by state, pending by default, longest wait first, and carries no request body (2.194635ms)
+✔ FR-DEC-001 AC-8 when the requester tab closes its requests are kept and reported with requesterAlive false (1.739484ms)
+✔ FR-DEC-001 AC-10 the status transitions are exactly those of design 6.3 (0.108156ms)
+✔ FR-DEC-001 AC-10 pending goes to decided, cancelled or dismissed; each closed request refuses every further change with its current state (4.298253ms)
+✔ FR-DEC-001 AC-10 a decided request returns to pending only by cancel and edit of a waiting delivery, keeping its answers as the draft (3.540249ms)
+✔ FR-DEC-001 AC-10 after cancel and edit the request is decided again: the edited answers become revision 1 and the cancelled ones are gone (2.596445ms)
+✔ FR-DEC-001 AC-10 a decided request whose delivery is no longer waiting stays decided (1.478569ms)
+✔ FR-DEC-001 AC-10 an unknown id answers DECISION_NOT_FOUND for every operation (4.118649ms)
+✔ FR-DEC-001 AC-5 AC-10 cancel closes a pending request and supersedes its waiting questions (1.355686ms)
+✔ FR-DEC-001 AC-1 AC-7 an unknown list filter is refused by the service with DECISION_INVALID, so REST and MCP answer alike (1.093443ms)
+✔ FR-DEC-001 AC-6 a body that cannot be stored as written (a lone surrogate) is refused with DECISION_INVALID instead of throwing (0.657325ms)
+✔ FR-DEC-001 AC-10 a change to a closed request answers its current state even when the change itself is malformed (1.090194ms)
+✔ FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL or cut short answers DECISION_DOCUMENT_UNAVAILABLE from get instead of throwing, and stays in the list (1.269339ms)
+✔ FR-DEC-001 AC-1 AC-6 AC-10 DR-DEC-001 AC-4 a change to a request whose request_json is NULL is refused with DECISION_DOCUMENT_UNAVAILABLE and changes nothing (1.649779ms)
+✔ FR-DEC-001 AC-5 AC-10 DR-DEC-001 AC-4 a pending request whose request_json is NULL or cut short can still be dismissed or cancelled, and the answer reports the body (2.778678ms)
+✔ FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-4 AC-7 a stored request_json that is a JSON array is unavailable on get, and dismiss still closes it (1.265997ms)
+✔ FR-DEC-001 AC-10 DR-DEC-001 AC-4 a draft or submit on a closed request whose request_json is NULL answers its current state, not DECISION_DOCUMENT_UNAVAILABLE (3.970511ms)
+✔ FR-DEC-001 AC-10 DR-DEC-001 AC-4 cancelDelivery on a request whose request_json is NULL answers its current state unless the cancel itself would be allowed (3.978862ms)
+✔ FR-DEC-001 AC-3 AC-10 DR-DEC-001 AC-4 a submit answers the state it committed even when request_json is lost during the commit (1.610988ms)
+✔ FR-DEC-005 AC-6 the preview of a draft and the text of the submitted decision are the same text from the one formatter (3.026774ms)
+✔ FR-DEC-005 AC-1 the result text counts the explanation requests stored for the request (1.604557ms)
+✔ FR-DEC-005 AC-1 the result text of an unknown id or a lost request body is an answer, not an exception (1.278831ms)
+✔ FR-DEC-005 AC-2 a request without lang is framed in the uiLang of the latest draft or submit call, kept for the delivery (2.998929ms)
+✔ IR-DEC-001 AC-4 an answer that does not fit its item form type or names an option key the item lacks is refused with DECISION_ANSWER_INVALID through draft and submit, and nothing is stored (4.039565ms)
+✔ IR-DEC-001 AC-4 answers that fit their items are kept: an option, own text where allowed, up to max options, free text and a deferred empty answer (2.233262ms)
+✔ IR-DEC-001 AC-4 an item note or the overall note longer than 2,000 characters is refused with DECISION_NOTE_TOO_LONG through draft and submit, and nothing is stored (2.142531ms)
+✔ IR-DEC-001 AC-4 an option key stored as a number is answered by its text, the key the result text names (1.736657ms)
+✔ IR-DEC-001 AC-4 notes of exactly 2,000 characters are kept, counted as characters and not UTF-16 code units (2.125124ms)
+✔ FR-DEC-006 AC-9 IR-DEC-001 AC-2 Retry on a delivery that failed because its session closed answers DECISION_TARGET_GONE, not DECISION_STATE_CONFLICT, and changes nothing (3.752463ms)
+✔ DR-DEC-001 AC-1 AC-4: the database lives under data/ of the server working directory and no documents folder is named (2.591928ms)
+✔ DR-DEC-001 AC-1: a new decisions.db is created in WAL mode with busy_timeout 2000 and the schema (73.443023ms)
+✔ DR-DEC-001 AC-2: a decisions.db written by a newer schema is left unchanged and reported, not thrown (50.927166ms)
+✔ DR-DEC-001 AC-2: a file that is not a database is reported unavailable instead of throwing (1.855209ms)
+✔ DR-DEC-001 AC-3: schema version 1 creates the four decision tables (1.135901ms)
+✔ DR-DEC-001 AC-3: decision_explanation_answers has exactly request_id, question_id, seq, body TEXT, answered_at, answered_by_session_key and answered_by_alias (1.028366ms)
+✔ DR-DEC-001 AC-3: the request, answer and explanation tables carry the columns of design section 6.2, request_json instead of doc_path and no answer_path (1.897475ms)
+✔ DR-DEC-001 AC-4: a registration whose row cannot be written stores no row and no body (1.821623ms)
+✔ DR-DEC-001 AC-4: registering stores the body verbatim in request_json with its sha256 in doc_hash, and item text in no other column (1.725181ms)
+✔ DR-DEC-001 AC-4: the row and its body are written by one INSERT, so no moment holds a row without its body (1.290289ms)
+✔ DR-DEC-001 AC-4: a failure after the row is inserted rolls the row and its body back together (1.182142ms)
+✔ DR-DEC-001 AC-4: a body that is not well-formed Unicode is refused and nothing is stored (0.711491ms)
+✔ DR-DEC-001 AC-4: the body reader answers the column, null for a lost body and undefined for an unknown id (0.892299ms)
+✔ DR-DEC-001 AC-4: registering in a real data folder writes decisions.db only, no data/decisions/<id>/ file (66.625765ms)
+✔ DR-DEC-001 AC-5: ids are server-sequential DR-<n> padded to at least four digits, so the 42nd is DR-0042 (7.522566ms)
+✔ DR-DEC-001 AC-5: numbering goes on by number past DR-9999, not by the text order of the ids (1.284716ms)
+✔ DR-DEC-001 AC-6: a new row is pending with delivery state none, held in separate columns (0.956649ms)
+✔ DR-DEC-001 AC-6: status takes only pending, decided, cancelled, dismissed or superseded (2.794282ms)
+✔ DR-DEC-001 AC-6: delivery state takes only none, waiting, delivered, failed or recorded, independent of status (1.656137ms)
+✔ DR-DEC-001 AC-7: a registered request, its body read back from request_json, its status and its answers are the same after a restart (120.989391ms)
+✔ DR-DEC-001 AC-7: saving an item again in the same revision replaces that item only (1.809165ms)
+✔ DR-DEC-001 AC-8: .gitignore lists decisions.db* beside the memory.db entries and no server/data/decisions/ folder (0.585872ms)
+✔ DR-DEC-001 AC-9: the form type of every item is stored as the form_types summary of the request (0.866572ms)
+✔ DR-DEC-001 AC-9: each answered item is stored with its form_type (1.213707ms)
+✔ DR-DEC-001 AC-9: an answer for an item the request does not have is refused and nothing is stored (1.345704ms)
+✔ FR-DEC-006 AC-1 a multi-line result is typed as one paste of the whole server-built text into the requester terminal (8.146655ms)
+✔ FR-DEC-006 AC-1 the decision paster goes through the trusted paster with the decision source, the text unframed so buildRoomPaste frames it once (0.415746ms)
+✔ FR-DEC-006 AC-1 AC-8 AC-11 index.ts factors the trusted paster out of createMessengerPaster, gives decisions their own source and retries from the one onTabUpdated callback (1.227667ms)
+✔ FR-DEC-006 AC-2 no Enter by default; with Press Enter too on, Enter is asked for as its own write after the paste (6.955733ms)
+✔ FR-DEC-006 AC-3 each signal that the agent is not ready holds the delivery and reports its reason and the elapsed wait (13.772888ms)
+✔ FR-DEC-006 AC-3 the signals read from the tab, the session and the input gateway map onto the hold predicate (0.303802ms)
+✔ FR-DEC-006 AC-8 only a change of awaitingInput to false names a session to retry (0.129908ms)
+✔ FR-DEC-006 AC-4 a delivery held for another reason offers Insert now, emphasised after 60 seconds, and is never pushed in by itself (3.644421ms)
+✔ FR-DEC-006 AC-5 with bracketed paste off only Copy text, Choose another session, Record only and Cancel and edit are offered and nothing is ever typed (3.181495ms)
+✔ FR-DEC-006 AC-5 a paste refused because bracketed paste went off meanwhile stays waiting with that reason, never failed or joined (2.101955ms)
+✔ FR-DEC-006 AC-6 deliveries to one session run first-in first-out, one after the other, and other sessions do not wait (15.05882ms)
+✔ FR-DEC-006 AC-7 a delivery waiting when the server stops keeps waiting from the stored delivery columns and is typed after the restart (3.411143ms)
+✔ FR-DEC-006 AC-8 awaitingInput turning false retries the held deliveries of that session only, through sessionReady (3.33767ms)
+✔ FR-DEC-006 AC-9 a delivery that cannot happen fails with a one-line reason, the decision stays saved, and Retry, Choose another session and Copy text are offered (9.222886ms)
+✔ FR-DEC-006 AC-9 Retry and Choose another session put a failed delivery back in the queue (4.822036ms)
+✔ FR-DEC-006 AC-10 Cancel and edit returns a waiting delivery to pending with its answers as the draft, and the queued delivery drops itself (9.76482ms)
+✔ FR-DEC-006 AC-10 a cancel that comes while the result is being typed loses and receives the current state (2.290735ms)
+✔ FR-DEC-006 AC-11 a messenger paste and decision pastes to one session each reach the terminal as one whole bracketed paste (0.354324ms)
+✔ DR-DEC-001 AC-1 AC-4 FR-DEC-001 AC-1 the feature opens data/decisions.db under the server working directory and keeps the body in it, writing no data/decisions/ file (81.338042ms)
+✔ FR-DEC-001 AC-1 every change is announced to the browsers as decisions:changed with the id and the pending count (65.364502ms)
+✔ FR-DEC-001 AC-8 closing the requester tab keeps its request and reports requesterAlive false through onTabsRemoved (65.121345ms)
+✔ FR-DEC-001 AC-9 a data folder that cannot hold decisions.db turns only the decision feature off with MCP_DECISION_STORE_UNAVAILABLE (1.782758ms)
+✔ FR-DEC-001 AC-9 a decisions.db that is not a database turns the feature off instead of throwing (1.983041ms)
+✔ FR-DEC-006 AC-7 AC-8 the feature resumes the deliveries left waiting when it starts and retries held ones on a slow backstop tick (125.463666ms)
+✔ FR-DEC-006 AC-7 closing the feature while a result is being typed waits for it, so the restart does not type it a second time (95.884174ms)
+✔ IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing and each delivery state change broadcast decisions:changed with the id and the pending count (173.615115ms)
+✔ FR-DEC-005 AC-1 the result text has the header with the DR id, every item with its chosen options, own text, notes, deferred and recommended-fill marks, the overall note, the explanation count and a closing decision.get line (2.7974ms)
+✔ FR-DEC-005 AC-1 the last line names buildergate.decision.get with the id and the text carries no file path (0.533961ms)
+✔ FR-DEC-005 AC-1 an item with no answer reads as not answered and is not counted as decided; no explanation line without explanation requests (0.381753ms)
+✔ FR-DEC-005 AC-1 one explanation request names its single item (0.391746ms)
+✔ FR-DEC-005 AC-2 the frame follows the request lang over the uiLang of the draft or submit call (0.481456ms)
+✔ FR-DEC-005 AC-2 without a usable request lang the frame follows the uiLang the client sent, else English (0.420318ms)
+✔ FR-DEC-005 AC-2 the ko and en frame strings come from one server-side table with the same entries (1.182766ms)
+✔ FR-DEC-005 AC-3 ESC, every other C0 control except LF and paste markers are stripped from text (0.110461ms)
+✔ FR-DEC-005 AC-3 user and agent text in the result carry no control sequence and no paste marker (0.301857ms)
+✔ FR-DEC-005 AC-4 the result text never starts with [from:, whatever the title or language (0.437403ms)
+✔ FR-DEC-005 AC-5 above 4,000 characters user notes are cut to 300 characters per item with a decision.get pointer, option labels kept whole (0.676903ms)
+✔ FR-DEC-005 AC-5 a result of at most 4,000 characters keeps every note whole (0.220203ms)
+✔ FR-DEC-005 AC-5 the cut uses the frame language of the result (0.440515ms)
+✔ FR-DEC-005 AC-5 the limits are 4,000 characters for the result and 300 characters per note (0.151245ms)
+✔ FR-DEC-005 AC-5 a result of exactly 4,000 characters keeps its notes, one of 4,001 characters cuts them (0.454499ms)
+✔ FR-DEC-005 AC-1 a multiple item filled with the recommendation carries the mark after its count (0.275458ms)
+✔ FR-DEC-005 AC-3 DEL, C1 controls (8-bit CSI included) and nested paste markers leave no control in the text (0.270594ms)
+ℹ tests 141
+ℹ suites 0
+ℹ pass 141
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1251.318999
+✔ guard 1 (NFR-I18N-001 AC-1): every catalog has en's base keys and its own CLDR plural categories (38.611504ms)
+✔ guard 2 (NFR-I18N-001 AC-2): every en key (plural families by base) is used as a literal in src (99.615593ms)
+✔ guard 3 (FR-I18N-003 AC-1): no Hangul in string, template, JSX text or regex literals under src (97.169071ms)
+✔ guard 4 (FR-I18N-002 AC-4): t()/tn() are never evaluated during module load (60.902573ms)
+✔ NFR-I18N-001: every catalog value is a non-empty string (a null renders as the key name) (1.815477ms)
+✔ guard 5 (NFR-I18N-001 AC-4): no Hangul left in English values (0.831936ms)
+✔ FR-I18N-005 AC-1: the ko catalog writes Workspace, never the transliteration (0.84946ms)
+✔ FR-UIDS-023 AC-1: the drawer lists a tools group and a session/app group, each with an icon (2.120619ms)
+✔ FR-UIDS-023 AC-1: tapping an entry closes the drawer and opens the desktop counterpart (0.422494ms)
+✔ FR-UIDS-023 AC-1: entries without a handler are left out, and save follows the desktop disabled rule (0.189854ms)
+✔ FR-UIDS-023 AC-1: the drawer component draws ≥48 px rows and the sidebar draws it only when given (0.738938ms)
+✔ FR-UIDS-023 AC-2 AC-6: the phone header drops save, settings and logout; the desktop keeps them (0.252245ms)
+✔ FR-UIDS-023 AC-3: the workspace switcher lists every workspace, marks the current one and offers a new one (0.277725ms)
+✔ FR-UIDS-023 AC-3: the workspace name in the phone header is a real button that opens the switcher (0.284657ms)
+✔ FR-UIDS-023 AC-4: logout from the drawer goes through the desktop confirm (0.182646ms)
+✔ FR-UIDS-023 AC-5: the sheet title comes from the caller and the session menu names itself (0.480705ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1347.035218

@@ -1,0 +1,57 @@
+{
+ "run_id": "2026-12-02.BuilderGate.decision-request",
+ "wave": "wave-8",
+ "unit_id": "2026-12-02.BuilderGate.decision-request-wave-8",
+ "stage": 7,
+ "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-8",
+ "target": "decision-request",
+ "requirements": [
+  "FR-DEC-011",
+  "NFR-DEC-001"
+ ],
+ "base_sha": "05871d647938702fa2167d19b5438e8d93f1916b",
+ "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-8",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-8",
+ "write_set": [
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  "frontend/src/components/decision/DecisionList.tsx",
+  "frontend/src/components/decision/DecisionMarkdown.tsx",
+  "frontend/src/components/decision/DecisionWindow.tsx",
+  "frontend/src/components/decision/decisionTheme.ts",
+  "frontend/src/components/decision/useDecisionTheme.ts",
+  "frontend/src/editor/core/mermaid-render.ts",
+  "frontend/src/styles/tokens.css",
+  "frontend/tests/unit/decisionLightTheme.test.ts",
+  "frontend/tests/unit/decisionTheme.test.ts",
+  "frontend/tsconfig.test.json"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-8/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-8/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/stage-7/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/00.design.1.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-02.decision-request.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [
+  "A theme change must redraw already drawn mermaid diagrams (design D-090); wave-5 left it undone"
+ ],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

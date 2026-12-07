@@ -105,7 +105,7 @@ test('CON-MEM-001 AC-5: rows written before a restart are there after it', async
     const file = path.join(dir, 'memory.db');
     const first = await openOrFail(file);
     insertItem(first, 'global', '', 'kept');
-    first.prepare("INSERT INTO role_registry (session_key, role, registered_by_session_key, registered_at) VALUES ('k1', 'lead', 'k2', ?)").run(NOW);
+    first.prepare("INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at) VALUES ('k1', 'lead', 'session', 'k2', ?)").run(NOW);
     first.close();
     const second = await openOrFail(file);
     try {
@@ -159,40 +159,93 @@ test('FR-MEM-001 AC-4: the unique index refuses the same content hash twice in o
   }
 });
 
-test('DR-MEM-002 AC-2/AC-3: one role per sessionKey and one lead for the whole server', async () => {
+test('DR-MEM-002 AC-2/AC-3/AC-7: one role per sessionKey, one lead for the whole server, and who registered it', async () => {
   const db = await openOrFail(':memory:');
-  const add = (key: string, role: string) => db.prepare(
-    'INSERT INTO role_registry (session_key, role, registered_by_session_key, registered_at) VALUES (?, ?, ?, ?)',
-  ).run(key, role, 'by', NOW);
+  const add = (key: string, role: string, kind: string | null = 'session', by: string | null = 'by') => db.prepare(
+    'INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(key, role, kind, by, NOW);
   try {
     add('a', 'lead');
     assert.throws(() => add('a', 'coordinator'), /UNIQUE|PRIMARY/);
     assert.throws(() => add('b', 'lead'), /UNIQUE/);
     add('b', 'coordinator');
-    add('c', 'coordinator');
+    // AC-7: the browser user registers without a session.
+    add('c', 'coordinator', 'user', null);
     assert.throws(() => add('d', 'director'), /CHECK/);
-    assert.throws(() => db.prepare("INSERT INTO role_registry (session_key, role, registered_at) VALUES ('e', 'coordinator', ?)").run(NOW), /NOT NULL/);
+    assert.throws(() => add('e', 'coordinator', null), /NOT NULL/);
+    assert.throws(() => add('f', 'coordinator', 'robot'), /CHECK/);
   } finally {
     db.close();
   }
 });
 
-test('DR-MEM-002 AC-5: history events are limited to the listed kinds', async () => {
+test('DR-MEM-002 AC-8/AC-10: new history events include demoted and deduplicated; the old replace-* rows still fit', async () => {
   const db = await openOrFail(':memory:');
   const add = (event: string, actorKind = 'session') => db.prepare(
     'INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
   ).run('a', 'lead', event, actorKind, actorKind === 'session' ? 'b' : null, null, NOW);
   try {
-    for (const event of ['registered', 'converted', 'replaced', 'unregistered', 'swept', 'replace-requested',
-      'replace-approved', 'replace-rejected', 'replace-expired', 'replace-stale']) add(event);
+    for (const event of ['registered', 'converted', 'replaced', 'unregistered', 'swept', 'demoted', 'deduplicated',
+      'replace-requested', 'replace-approved', 'replace-rejected', 'replace-expired', 'replace-stale']) add(event);
     assert.throws(() => add('deleted'), /CHECK/);
-    // A browser decision has no session: actor_kind 'user' and no actor sessionKey.
-    add('replace-approved', 'user');
-    add('swept', 'system');
+    add('registered', 'user');
+    add('deduplicated', 'system');
     assert.throws(() => add('swept', 'robot'), /CHECK/);
   } finally {
     db.close();
   }
+});
+
+// The version 2 schema as an older server wrote it (#287), for the upgrade test below.
+const ROLE_TABLES_V2 = `
+CREATE TABLE memory_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, workspace_id TEXT NOT NULL, content TEXT NOT NULL,
+  content_units INTEGER NOT NULL, content_hash TEXT NOT NULL, author_session_key TEXT NOT NULL, author_alias TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by_session_key TEXT NOT NULL, search_terms TEXT, search_analyzer TEXT
+);
+CREATE TABLE role_registry (
+  session_key TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('lead', 'coordinator')),
+  registered_by_session_key TEXT NOT NULL, registered_at TEXT NOT NULL,
+  alias TEXT NOT NULL DEFAULT '', registered_by_alias TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX role_registry_one_lead ON role_registry (role) WHERE role = 'lead';
+CREATE TABLE role_registry_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, session_key TEXT NOT NULL, role TEXT NOT NULL,
+  event TEXT NOT NULL CHECK (event IN ('registered', 'converted', 'replaced', 'unregistered', 'swept',
+    'replace-requested', 'replace-approved', 'replace-rejected', 'replace-expired', 'replace-stale')),
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('session', 'user', 'system')), actor_session_key TEXT, approval_id TEXT, at TEXT NOT NULL
+);
+CREATE INDEX role_registry_history_approval ON role_registry_history (approval_id);
+PRAGMA user_version = 2;
+`;
+
+test('DR-MEM-002 AC-7/AC-10: a version 2 file keeps its roles (registered by a session) and its old history', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'memory.db');
+    const sqlite = await loadSqlite();
+    const old = new sqlite!.DatabaseSync(file);
+    old.exec(ROLE_TABLES_V2);
+    old.prepare("INSERT INTO role_registry (session_key, role, registered_by_session_key, registered_at, alias, registered_by_alias) VALUES ('k1', 'lead', 'k2', ?, 'One', 'Two')").run(NOW);
+    old.prepare("INSERT INTO role_registry (session_key, role, registered_by_session_key, registered_at) VALUES ('k3', 'coordinator', 'k3', ?)").run(NOW);
+    old.prepare("INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at) VALUES ('k1', 'lead', 'replace-requested', 'session', 'k2', 'ap-1', ?)").run(NOW);
+    old.prepare("INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at) VALUES ('k1', 'lead', 'replace-approved', 'user', NULL, 'ap-1', ?)").run(NOW);
+    old.close();
+    const db = await openOrFail(file);
+    try {
+      assert.equal((db.prepare('PRAGMA user_version').get() as Row).user_version, MEMORY_SCHEMA_VERSION);
+      const roles = db.prepare('SELECT session_key, role, registered_by_kind, registered_by_session_key, alias, registered_by_alias FROM role_registry ORDER BY session_key').all().map((row) => ({ ...(row as Row) }));
+      assert.deepEqual(roles, [
+        { session_key: 'k1', role: 'lead', registered_by_kind: 'session', registered_by_session_key: 'k2', alias: 'One', registered_by_alias: 'Two' },
+        { session_key: 'k3', role: 'coordinator', registered_by_kind: 'session', registered_by_session_key: 'k3', alias: '', registered_by_alias: '' },
+      ]);
+      const events = db.prepare('SELECT event, approval_id FROM role_registry_history ORDER BY id').all().map((row) => ({ ...(row as Row) }));
+      assert.deepEqual(events, [{ event: 'replace-requested', approval_id: 'ap-1' }, { event: 'replace-approved', approval_id: 'ap-1' }]);
+      db.prepare("INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at) VALUES ('k3', 'coordinator', 'demoted', 'system', NULL, NULL, ?)").run(NOW);
+      assert.throws(() => db.prepare("INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at) VALUES ('k4', 'lead', 'user', NULL, ?)").run(NOW), /UNIQUE/);
+    } finally {
+      db.close();
+    }
+  });
 });
 
 test('CON-MEM-001 AC-6 (review H-1): a corrupt file turns the feature off instead of throwing', async () => {

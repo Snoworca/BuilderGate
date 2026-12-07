@@ -1,0 +1,45 @@
+{
+  "wave": "wave-4",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-D01",
+      "reason": "buildergate.decision.guide answers DECISION_REQUESTER_REQUIRED to an actor without a sessionKey, so an unclaimed fixed-key client cannot read the guide through the tool. SEC-DEC-001 AC-2 requires exactly this for every decision tool, and SEC-DEC-001 AC-1 puts guide among them. This is required behaviour, not a defect, so no red test is possible."
+    },
+    {
+      "id": "P1-D02",
+      "reason": "decisionSkillCandidates(here) returns two expressions for the three locations FR-DEC-002 AC-2 names. Together they cover all three: src/mcp-skills under tsx, dist/mcp-skills when compiled, and ../dist/mcp-skills from server/dist-pkg/index.cjs (SERVER_PACKAGED_ENTRY in tools/build-daemon-exe.js). The FR-DEC-002 AC-2 test asserts every case and passes. No failing command."
+    },
+    {
+      "id": "P1-D03",
+      "reason": "readFrontmatter in McpSkillsExtension.ts parses one scalar key: value per line, with no YAML parser. FR-DEC-002 AC-1 limits the front matter to two scalars, name and description, and the shipped SKILL.md parses correctly (the IR-DEC-005 AC-3 tests pass). A failure needs a front matter that this AC forbids. No red test for any shipped input."
+    },
+    {
+      "id": "P1-D04",
+      "reason": "The exact SEP-2640 field layout of a skills/list entry (frontmatter/resources/digest) is not in the facts this verifier was given (the SRS AC names only the URI, digest, size, resultType, ttlMs and cacheScope, and all of these pass over HTTP in McpModernProtocol.test.ts). This is a guess about an outside beta spec, so it gives no red test."
+    },
+    {
+      "id": "P1-D05",
+      "reason": "The 2026-07-28 path now answers resources/list and resources/read, which returned 404 / -32601 before. The extension requires the resources capability (IR-DEC-005 AC-1). The legacy path is unchanged: the IR-DEC-005 AC-2 test drives initialize and the skills methods on a legacy revision and passes. This is an intended change, not a regression."
+    }
+  ],
+  "residual": [],
+  "checks": {
+    "ac_citations": "all 15 ACs (FR-DEC-002 AC-1..6, IR-DEC-005 AC-1..7, OPS-DEC-001 AC-1..2) are cited by at least one *.test.* file (grep -rlF)",
+    "extra_suites": {
+      "server: npx tsx --test src/services/McpModernProtocol.test.ts": "pass 15 / fail 0",
+      "server: npx tsx --test src/services/McpServerInstructionsLength.test.ts": "pass 2 / fail 0",
+      "server: npx tsx --test src/services/McpSkillsExtension.test.ts": "pass 5 / fail 0",
+      "root: node --test tools/daemon/build-daemon-exe.test.js": "pass 54 / fail 0",
+      "root: npm run check:consumer-manifest": "exit 0 (C-002 / I-001 reseal after the McpToolService.ts edit holds)"
+    },
+    "constraints": "C-001 no sealed source in the diff; C-002 consumer manifest resealed (f7355f9c) and the check is green; C-003 no added DecisionRequest type or decisionId; C-009 the skill tests inject the reader (the OPS-DEC-001 AC-1 test uses a tmpdir for a build-step copy); C-011 no resourceLimits reads and no index.ts or frontend edits",
+    "exclusions": "PRD-43..46: the guide and the skills extension add no waiting-for-answer tool, no expiry, no decide-for-user tool and none of the PRD-46 items; PRD-47: SKILL.md states the original is kept only on the server and no file is written"
+  },
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}

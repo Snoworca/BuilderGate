@@ -1,0 +1,156 @@
+{
+  "run_id": "2026-12-03.buildergate.self-r3-0556",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-02T20:56:38.279Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--keep-clean-code",
+    "--no-pipeline-emit",
+    "--req-filter DR-DEC-001,FR-DEC-001"
+  ],
+  "phase": "8",
+  "finding_queue": [],
+  "fix_iter": 0,
+  "recheck_iter": 0,
+  "clean_code_round": 1,
+  "clean_code_dismissed": [
+    {
+      "id": "R1-CC-005",
+      "principle": "error code naming in decisionFeature",
+      "location": "server/src/services/decision/decisionFeature.ts",
+      "reason": "FR-DEC-001 AC-9 names MCP_DECISION_STORE_UNAVAILABLE explicitly; MCP layer is a later wave (dismissed in previous run)"
+    },
+    {
+      "id": "R3-1-CC03",
+      "principle": "No duplicated rule",
+      "location": "server/src/services/decision/decisionDatabase.ts:244-251, 361-362 (and DecisionService.ts 405-407, 418-427)",
+      "reason": "The decisionDatabase checks are defensive invariant guards of the storage layer (they throw), while the service checks answer values to callers; merging them would move validation ownership or remove a guard for little gain. Low value under the repository speed policy."
+    },
+    {
+      "id": "R3-1-CC04",
+      "principle": "Mixed responsibilities / layer boundary",
+      "location": "server/src/services/decision/DecisionService.ts:154-156, 191-193, 207, 220, 245-250, 274, 283-285, 304-306, 316",
+      "reason": "Fixing means moving the service SQL into decisionDatabase.ts, a broad cross-file refactor beyond surgical change; the codebase follows the same pattern elsewhere (memory service). Not worth it in this lane."
+    },
+    {
+      "id": "R3-1-CC05",
+      "principle": "No duplicated code (tests)",
+      "location": "server/src/services/decision/DecisionService.test.ts:34-50 (and decisionDatabase.test.ts 52-71)",
+      "reason": "Test-only duplication of a small fake; extracting a shared test helper adds a file for little benefit and is cosmetic under the repository speed policy."
+    },
+    {
+      "id": "R3-CC2-01",
+      "principle": "죽은 코드 / 한 개념에 진입점 하나(§10.1) — R1-CC-004 미해결",
+      "location": "server/src/services/decision/decisionDatabase.ts:326-343",
+      "reason": "HEAD 에서 지적 자체는 사실이다(saveDecisionAnswers 의 호출자는 decisionDatabase.test.ts 의 7곳뿐). 하지만 제안된 수정은 export 된 심볼 saveDecisionAnswers 를 지우고 기존 테스트 7곳을 고쳐 써야 한다. 둘 다 clean-code 수정에서 금지된 변경이다. writeDecisionAnswers 의 주석 문구만 다듬는 것은 원칙 위반을 해소하지 못하므로 따로 하지 않는다."
+    },
+    {
+      "id": "R3-4-CC01",
+      "principle": "같은 책임을 두 곳이 나눠 갖지 않는다 (§10.2) — the hash rule is named \"the one rule\" but its use is still split across the store boundary",
+      "location": "server/src/services/decision/decisionDocuments.ts:18, 22-25, 51 (with DecisionService.ts 157 and decisionDatabase.ts 274-275)",
+      "reason": "The fix removes hash from StoredDecisionDocument and changes what DecisionDocumentStore.writeRequest returns, which changes an exported interface. The only real store already uses decisionBodyHash, so doc_hash and duplicate detection share one rule in production; the restated sha256 is only in the test fake. Marginal for the cost."
+    },
+    {
+      "id": "R3-4-CC03",
+      "principle": "Module cohesion — text validation helper placed in the document store module",
+      "location": "server/src/services/decision/decisionDocuments.ts:27-30",
+      "reason": "Not valid as stated. isWellFormedUnicode is used by both the document store (writeRequest, decisionDocuments.ts:48) and the service (requestBodyProblem, DecisionService.ts:451). The store module is the dependency both share, so the predicate belongs there. isJsonObject is used only by the service, so keeping it in the service is consistent. Moving either would add churn for no gain."
+    },
+    {
+      "id": "R4-1-CC01",
+      "principle": "이름이 곧 설명이어야 한다 (§10.1) — names still say \"document\" after the document store was removed (PRD-47)",
+      "location": "server/src/services/decision/DecisionService.ts:118, 130-147, 165, 221, 305, 321, 329-395 (and server/src/routes/decisionRoutes.ts 11, 18)",
+      "reason": "Renaming DECISION_DOCUMENT_UNAVAILABLE changes the exported DecisionFailure/DecisionRegistration types and the route status map (exported signature change); the rest is a cosmetic wide rename overlapping the previously dismissed R1-CC-005 error-code naming remark. Project prefers speed over cosmetic renames."
+    },
+    {
+      "id": "R4-1-CC02",
+      "principle": "Use the standard library instead of re-implementing it",
+      "location": "server/src/services/decision/decisionDatabase.ts:127-131",
+      "reason": "server/tsconfig.json targets ES2022 with no lib override, so String.prototype.isWellFormed (lib.es2024.string) is not typed; using it needs a tsconfig lib change or a cast. The gain (one buffer copy per register) is marginal."
+    }
+  ],
+  "clean_code_skip": false,
+  "guarantee_scope": "Server-side decision request storage in decisions.db (request bodies in request_json, answers) and DecisionService/decisionFeature/REST routes for DR-DEC-001 and FR-DEC-001 as wired in server/src/index.ts; MCP tools, terminal delivery, explanations flow and frontend are later waves and out of scope.",
+  "declared_limits": [
+    {
+      "id": "R1-001",
+      "reason": "consumer manifest reseal is host-only",
+      "evidence": "check:consumer-manifest drift on server/src/index.ts"
+    },
+    {
+      "id": "R1-003",
+      "reason": "unwritable data folder: call path arrives with IR-DEC-002",
+      "evidence": "previous run PROBE-B"
+    },
+    {
+      "id": "R4-101",
+      "reason": "Kept and reproduced by probe, but register() has no real call path in this wave: decisionRoutes.ts exposes only list/get/draft/submit/dismiss (no register route), and the MCP register tool is a later wave. request_json becomes NULL only through an outside edit of decisions.db (the DB-only design never writes NULL). No data loss: the row and its answers stay intact and dismiss/cancel still close it",
+      "evidence": "Probe __probe_r4.test.ts (copy in scratchpad probes-2026-12-03.buildergate.self-r3-0556-r1): register, set request_json NULL, register same body -> {ok:false, code:DECISION_DOCUMENT_UNAVAILABLE, id:DR-0001, reason:'the request body is missing'}, request count 1. DecisionService.ts 164-166 returns the readDocument failure in the duplicate branch. grep '.register(' in server/src non-test finds no de"
+    }
+  ],
+  "out_of_lane": [
+    "R1-005 later waves",
+    "R1-006 dropped",
+    "R1-007 wave-9",
+    "R1-001 host reseal"
+  ],
+  "limits": {
+    "round_cap": 5,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "6363c604823dd86ed26f0fcae0df9baf720dc957",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        ".gitignore",
+        "server/src/index.ts",
+        "server/src/routes/decisionRoutes.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.test.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionFeature.test.ts",
+        "server/src/services/decision/decisionFeature.ts"
+      ],
+      "tokens_used": 285993,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "R4-101",
+          "tier": "record",
+          "family": "duplicate-register-with-lost-request-body",
+          "introduced_by_round": null
+        }
+      ]
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+  "regression_pass": true,
+  "failed": false,
+  "self_scope": {
+    "source": "base-head",
+    "commit_range": "dd2b5534b1b83069168e636081f3289581b5984f..HEAD",
+    "files": [
+      ".gitignore",
+      "server/src/index.ts",
+      "server/src/routes/decisionRoutes.test.ts",
+      "server/src/routes/decisionRoutes.ts",
+      "server/src/services/decision/DecisionService.test.ts",
+      "server/src/services/decision/DecisionService.ts",
+      "server/src/services/decision/decisionDatabase.test.ts",
+      "server/src/services/decision/decisionDatabase.ts",
+      "server/src/services/decision/decisionFeature.test.ts",
+      "server/src/services/decision/decisionFeature.ts"
+    ],
+    "excluded_prose": [],
+    "refused_artifacts": [],
+    "unclassified_files": []
+  }
+}

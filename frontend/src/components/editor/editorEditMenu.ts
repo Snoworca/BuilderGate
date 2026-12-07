@@ -4,13 +4,15 @@
 //
 // The commands act on the CodeMirror view reached from the editor's content
 // DOM, so the vendored editor needs no new handle method. A paste is dispatched
-// as an ordinary transaction, which is what the line-ending filter
-// (FR-MDE-015) rewrites.
+// as an ordinary transaction, which CodeMirror splits on every line-break kind,
+// and a copy is joined with the file's own kind like the editor's Ctrl+C
+// (FR-MDE-015).
 // @req FR-MDE-022
 import { t } from '../../i18n/i18n.ts';
 import { EditorView } from '@codemirror/view';
 import type { EditorState, TransactionSpec } from '@codemirror/state';
 import type { ContextMenuItem } from '../ContextMenu/index.ts';
+import { clipboardText } from '../../editor/lineEndings.ts';
 
 export type EditorEditCommand = 'selectAll' | 'copy' | 'cut' | 'paste';
 
@@ -51,10 +53,10 @@ export function editorViewFromContent(content: HTMLElement | null): EditorView |
 }
 
 function selectedText(state: EditorState): string {
-  return state.selection.ranges
+  return clipboardText(state.selection.ranges
     .filter(range => !range.empty)
     .map(range => state.sliceDoc(range.from, range.to))
-    .join(state.lineBreak);
+    .join(state.lineBreak), state);
 }
 
 export function hasEditorSelection(state: EditorState): boolean {

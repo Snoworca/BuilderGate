@@ -1,6 +1,6 @@
 // FR-MSG-004, FR-MSG-006: what this server pastes into its own sessions (contract §6). Pure:
 // the caller pastes the plan and remembers the clientMsgIds as pasted.
-import { sameNode, type Room, type RoomMessage } from './types.js';
+import { sameNode, type Attachment, type Room, type RoomMessage } from './types.js';
 
 export const TRUNCATE_AT = 2_000;
 export const BACKLOG_COUNT = 5;
@@ -62,12 +62,61 @@ function truncate(raw: string): string {
   return text.length > TRUNCATE_AT ? `${text.slice(0, TRUNCATE_AT)}${TRUNCATED_SUFFIX}` : text;
 }
 
+/** @req FR-MSG-032 AC-11: the pasted line of a message with files is at most this long, before " 외 k개". */
+export const ATTACHMENT_LINE_MAX = 500;
+/** @req FR-MSG-037 AC-6: how an agent gets the files; after the list and its cut. */
+const ATTACHMENT_SAVE_HINT = ' — buildergate.room.file.save 로 받으세요';
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1_048_576) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1_073_741_824) return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  return `${(bytes / 1_073_741_824).toFixed(1)} GB`;
+}
+
+/**
+ * @req FR-MSG-032 AC-11 FR-MSG-037 AC-6: "(첨부 N개: <name> <size>, …) — buildergate.room.file.save 로 받으세요", the names without
+ * controls, the list cut at 500 characters with " 외 k개".
+ */
+export function attachmentLine(files: readonly Pick<Attachment, 'name' | 'size'>[]): string {
+  const head = `(첨부 ${files.length}개: `;
+  let body = '';
+  let listed = 0;
+  for (const file of files) {
+    const item = `${stripControls(file.name).replace(/[\t\n]/gu, ' ')} ${formatSize(file.size)}`;
+    const next = listed === 0 ? item : `${body}, ${item}`;
+    if (head.length + next.length + 1 > ATTACHMENT_LINE_MAX) break;
+    body = next;
+    listed += 1;
+  }
+  if (listed === 0) return `(첨부 ${files.length}개)${ATTACHMENT_SAVE_HINT}`;
+  const more = files.length - listed;
+  return `${head}${body}${more > 0 ? ` 외 ${more}개` : ''})${ATTACHMENT_SAVE_HINT}`;
+}
+
+/** @req FR-MSG-032 AC-11: the line goes after the cut text, so the cut never reaches it. */
+function pasteBody(message: RoomMessage): string {
+  const text = truncate(message.text);
+  const files = message.attachments ?? [];
+  if (files.length === 0) return text;
+  return text === '' ? attachmentLine(files) : `${text} ${attachmentLine(files)}`;
+}
+
 /** Whether `message` is for the local session `sessionId` (FR-MSG-003 AC-2/AC-4, FR-MSG-004 AC-1). FR-MSG-016: held is ignored. */
 export function isForSession(message: RoomMessage, sessionId: string): boolean {
   if (message.from.kind === 'system') return false;
   if (message.from.sessionKey && `${message.from.node}::${message.from.sessionKey}` === sessionId) return false;
   if (message.to.length === 0) return true;
   return message.to.includes(sessionId);
+}
+
+/**
+ * @req FR-MSG-010 AC-6
+ * Whether the host numbered `message` after `joinSeq`, the number at which a session came into the room. A session with no
+ * such number was in the room from its start here; a message with no number yet is new.
+ */
+export function numberedSinceJoin(message: RoomMessage, joinSeq: number | undefined): boolean {
+  return joinSeq === undefined || message.seq === null || message.seq > joinSeq;
 }
 
 function hhmm(iso: string): string {
@@ -83,13 +132,16 @@ export function planDelivery(input: {
   now: Date;
   /** Security: sessions this server may paste into (an agent runs there). Default: all. */
   canPaste?: (sessionKey: string) => boolean;
+  /** @req FR-MSG-010 AC-6: the host's number at which a local session came into the room. Default: none, so every message counts. */
+  joinSeq?: (sessionKey: string) => number | undefined;
 }): PasteJob[] {
   const { room, selfNode, pasted, now } = input;
   const jobs: PasteJob[] = [];
   for (const session of room.sessions) {
     if (!sameNode(session.node, selfNode)) continue;
     if (input.canPaste && !input.canPaste(session.sessionKey)) continue;
-    const mine = input.messages.filter((message) => !pasted.has(message.clientMsgId) && isForSession(message, session.id));
+    const joinSeq = input.joinSeq?.(session.sessionKey);
+    const mine = input.messages.filter((message) => !pasted.has(message.clientMsgId) && isForSession(message, session.id) && numberedSinceJoin(message, joinSeq));
     if (mine.length === 0) continue;
     const oldest = Math.min(...mine.map((message) => Date.parse(message.at)));
     const backlog = mine.length > BACKLOG_COUNT || now.getTime() - oldest > BACKLOG_AGE_MS;
@@ -109,7 +161,7 @@ export function planDelivery(input: {
         sessionKey: session.sessionKey,
         submit: session.enter,
         clientMsgIds: [message.clientMsgId],
-        text: `${formatPrefix(room, message, selfNode)}${truncate(message.text)}`,
+        text: `${formatPrefix(room, message, selfNode)}${pasteBody(message)}`,
       });
     }
   }

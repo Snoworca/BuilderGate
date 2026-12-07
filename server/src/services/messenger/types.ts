@@ -1,4 +1,7 @@
 // FR-MSG-001..015: the shapes of docs/design/messenger.contract.md §2. Plain data, no behaviour.
+import type { Attachment } from './attachments.js';
+
+export type { Attachment } from './attachments.js';
 
 export type InvitePolicy = 'auto' | 'approve';
 /** FR-MSG-020 AC-1: public rooms are announced to the storage PC's contacts; hidden ones only to invited people. */
@@ -11,7 +14,9 @@ export type PersonState = 'joined' | 'invited' | 'approval';
 export type SenderKind = 'human' | 'agent' | 'system';
 export type SystemEvent =
   | 'joined' | 'left' | 'removed' | 'invited' | 'declined'
-  | 'session-added' | 'session-removed' | 'host-moved' | 'continued';
+  | 'session-added' | 'session-removed' | 'host-moved' | 'continued'
+  // @req FR-MSG-035 AC-7: the keeping PC's file store removed files this room refers to (system.files).
+  | 'files-removed';
 
 export interface RoomPerson {
   node: string;
@@ -73,7 +78,11 @@ export interface RoomMessage {
   localReceipt?: { pasted: number; skipped?: number; skippedReasons?: Record<string, number> };
   /** FR-MSG-002 AC-4: set by the host once numbered — receiving sessions, servers that acked, sessions pasted. */
   receipts?: { targets: number; delivered: number; pasted: number; skipped?: number; skippedReasons?: Record<string, number> };
-  system?: { event: SystemEvent; actor?: string; subject?: string };
+  system?: { event: SystemEvent; actor?: string; subject?: string; files?: string[] };
+  /** @req FR-MSG-031 AC-8: on an outbox message, the keeping PC refused it; it is not offered again. */
+  failed?: { code: string; limitBytes?: number };
+  /** @req FR-MSG-032 AC-1: the files of the message; the bytes stay in the store of the PC that took the upload. */
+  attachments?: Attachment[];
 }
 
 export const DEFAULT_HOLD_LIMIT = 20;

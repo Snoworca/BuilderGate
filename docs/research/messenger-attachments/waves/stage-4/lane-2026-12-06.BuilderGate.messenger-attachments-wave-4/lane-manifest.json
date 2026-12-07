@@ -1,0 +1,236 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-4",
+  "head_sha": "e57b163e4a9da9a67f7516d52bbc442265721a4d",
+  "commits": [
+    "b378d3c174d199c686a415772c9bd37e4ef13974",
+    "dc125d94e951d6dea709342934b3210b80e4555c",
+    "a8b08119e572211029cb36b8d9b1d42d88c35ac0",
+    "9d9c8bd045bd9f2a312b49107ac187ffeb7c4c34",
+    "958a88582eaf3c2b67cd4f42e9470ab12f17ae63",
+    "1a4ab5191ccf0125228c435cec9d3f8cd4a57db5",
+    "48a6abd79c06722e6885cffd212ec94fc20c07d8",
+    "478bda4b3d6f92bf15985662c8f1987de2736422",
+    "76d2a4c2721f4a5eb95eac2a8bd666d92f1e8e04",
+    "c15eb470fa9bece0b705c1689b07a3cbbde856a5",
+    "6148c8406a0b6231c0d02c2f46947aaaf7a60d57",
+    "792ac3d3e62c42b0ee53b053e6a5d1c51cced94b",
+    "406d098c2f46a6773a8460abe9b888f9aa7c1060",
+    "6d6690476ec60c268afbb0f2c9f6468bcb45d414",
+    "70c7a0b93c2940dffce7c53dfe7e62414609d7a6",
+    "966fd2c4f9494621224356f110dc5cd39a244fb0",
+    "6ab6b8204031e923f0990512e852f729d5a1c753",
+    "e46348c9a8b39fb87c2b2f82fcdbec70fbf6f752",
+    "68adbde5f8ec44ea25bbd24a9829ba8cbdbe0ddb",
+    "eaaafdefe124a9c390d2c1d37b5610c3f2ad05ce",
+    "b9f187facf3c6f4133b41dd808957ea5e2581292",
+    "17d7adef3fe2a6d9275a608b8eb0c5ff54aaac27",
+    "2cc0a368f1c08f9eb79d47dc10e3bbfa2b66146e",
+    "120b5baaaa193072762c4ea3438338560a38c647",
+    "d442f0cd61607ffac0a84ae62c748bfe45d4daa0",
+    "182d09be6d0f0dd2c9818a37e643818681c12201",
+    "fd741024c5e42db7b7e58241f3e6f934dbf28c98",
+    "0df8610eceffaec77d19c03443f96ba7d56ed4a1",
+    "bb2b576cffecde3a162f60b457671d51b30c75d1",
+    "b52d8998dbf308d28d30afcaa6e35ac39bbe586c",
+    "64db5138083b94fdcf5ea36275e847dff02720cb",
+    "460cebc7d7e01f0e04029a31ca75168d43c1a425",
+    "ca0b32bffe34686941b51dcd92aaf1586cd78aff",
+    "94e37436064fd380a0a8a034c05473300de30711",
+    "b380ab9b27c46e9edb32fb6cb5b0c439cced3737",
+    "e57b163e4a9da9a67f7516d52bbc442265721a4d"
+  ],
+  "requirements": {
+    "landed": [
+      "FR-MSG-031",
+      "FR-MSG-032",
+      "FR-MSG-033",
+      "FR-MSG-034",
+      "FR-MSG-035",
+      "SEC-MSG-001"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": [],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/messenger/attachments.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND attachments.ts (validator, sniffer, name cleaning not yet written)"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomServiceAttachments.test.ts",
+      "failure": "attachments dropped / FILE_TOO_LARGE_FOR_ROOM not answered before the room service carried files"
+    },
+    {
+      "test_id": "server/src/routes/messengerFileRoutes.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND messengerFileRoutes.ts"
+    },
+    {
+      "test_id": "server/src/services/messenger/messengerSettings.test.ts FR-MSG-034 AC-1",
+      "failure": "photoResize undefined !== true"
+    },
+    {
+      "test_id": "frontend/tests/unit/photoResize.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND photoResize.ts"
+    },
+    {
+      "test_id": "frontend/tests/unit/attachmentStaging.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND attachmentModel.ts"
+    },
+    {
+      "test_id": "frontend/tests/unit/attachmentTransport.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND attachmentTransport.ts"
+    },
+    {
+      "test_id": "frontend/tests/unit/attachmentView.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND attachmentView.ts"
+    },
+    {
+      "test_id": "frontend/tests/unit/msgrAttachmentsDom.test.ts",
+      "failure": "no .msgr-att-grid img / .msgr-att-card rendered (5 fail)"
+    },
+    {
+      "test_id": "frontend/tests/unit/roomSendQueueFiles.test.ts",
+      "failure": "row.files undefined; send got no attachments (4 fail)"
+    },
+    {
+      "test_id": "frontend/tests/unit/msgrComposerFilesDom.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND messengerSettingsLink.ts, then dispatchEvent type error until the window Event was used"
+    },
+    {
+      "test_id": "frontend/tests/unit/messengerSettingsCardDom.test.ts FR-MSG-034 AC-1",
+      "failure": "unset means on: undefined !== true (no switch)"
+    },
+    {
+      "test_id": "review FND-001 attachmentStaging.test.ts",
+      "failure": "does not provide an export named 'uploadedFiles'"
+    },
+    {
+      "test_id": "review FND-002 roomServiceAttachments.test.ts",
+      "failure": "expected 'application/octet-stream', got 'image/png'"
+    },
+    {
+      "test_id": "review FND-003 msgrComposerFilesDom.test.ts",
+      "failure": "no storage notice beside an uploaded file — 1 !== 0"
+    },
+    {
+      "test_id": "review FND-004 msgrComposerFilesDom.test.ts FR-MSG-033 AC-8 FR-MSG-034 AC-2",
+      "failure": "ReferenceError: createImageBitmap is not defined — the rejected photo preparation was unhandled and the chip stayed uploading"
+    },
+    {
+      "test_id": "review FND-005 msgrComposerFilesDom.test.ts FR-MSG-033 AC-3",
+      "failure": "a paste with text/plain staged its image rendition (photo preparation ran) instead of leaving the text paste"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "kept_findings": [
+      {
+        "id": "FND-001",
+        "tier": "block",
+        "state": "fixed",
+        "note": "same bytes staged twice sent one id twice and the server refused the send; client now sends each id once"
+      },
+      {
+        "id": "FND-002",
+        "tier": "block",
+        "state": "fixed",
+        "note": "SEC-MSG-001: served mime/kind now come from sniffing the stored bytes, not a peer claim"
+      },
+      {
+        "id": "FND-003",
+        "tier": "block",
+        "state": "fixed",
+        "note": "storage notice now clears after a successful upload"
+      },
+      {
+        "id": "FND-004",
+        "tier": "block",
+        "state": "fixed",
+        "note": "team lead decision: a rejected photo preparation now marks the chip failed (code PREPARE_FAILED) with retry (uploads the original) and remove"
+      },
+      {
+        "id": "FND-005",
+        "tier": "block",
+        "state": "fixed",
+        "note": "team lead decision: a paste whose clipboard has non-empty text/plain keeps the default text paste and stages nothing; files are staged only when text/plain is empty"
+      },
+      {
+        "id": "FND-006",
+        "tier": "recorded",
+        "state": "declared-limit",
+        "note": "team lead decision: not fixed this wave. Ids of discarded outbox rows and left rooms stay in the index until the oldest-first sweep over the storage limit collects them; storage only, no user-visible defect"
+      }
+    ],
+    "clean_code": {
+      "fixed": [
+        "CC-002",
+        "CC-003",
+        "CC-005"
+      ],
+      "unresolved": [
+        "CC-001 markUploadAgain/upload-again kept (tested model rule, the queue implements AC-13)",
+        "CC-004 double cast of openRoomFile result",
+        "CC-006 roomService.ts size",
+        "CC-007 size formatting in server and web"
+      ]
+    },
+    "process_notes": "One review round. Reviewer and fixer were separate subagents run one at a time; the lead classified the findings itself instead of spawning a classifier subagent; coverage rows carry one or two anchors per file, not one per distinct hunk. FND-004/005 were fixed test-first after the team lead decision (no second review round, per the one-round policy); verify.sh re-run exit 0 (frontend messenger DOM 10/10)."
+  },
+  "intentionally_empty": null,
+  "design_refuted": [
+    "AC-12 \"finish the uploads first\": the composer enables Send only after every staged file is uploaded (AC-7), so uploads finish before the queue POSTs; the queue itself does not wait on uploads.",
+    "FR-MSG-033 AC-13 upload-again: done inside roomSendQueue.retry with the kept file bytes (FILE_NOT_FOUND fileId from the refusal body), not in the staging row.",
+    "Carried finding (2): the messenger has no Settings link, so a window event (messengerSettingsLink.ts) asks App.tsx to show Settings; the composer reads /api/messenger/settings when files are added, not on room open."
+  ],
+  "srs_deltas": [],
+  "out_of_lease_paths": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/App.tsx",
+    "frontend/src/components/Messenger/AttachmentCard.tsx",
+    "frontend/src/components/Messenger/MessageItem.tsx",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/PhotoGrid.tsx",
+    "frontend/src/components/Messenger/RoomView.tsx",
+    "frontend/src/components/Messenger/attachmentModel.ts",
+    "frontend/src/components/Messenger/attachmentTransport.ts",
+    "frontend/src/components/Messenger/attachmentUpload.ts",
+    "frontend/src/components/Messenger/attachmentView.ts",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/Messenger/messengerModel.ts",
+    "frontend/src/components/Messenger/messengerSettingsLink.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/src/components/Messenger/photoResize.ts",
+    "frontend/src/components/Messenger/roomSendQueue.ts",
+    "frontend/tests/unit/attachmentStaging.test.ts",
+    "frontend/tests/unit/attachmentTransport.test.ts",
+    "frontend/tests/unit/attachmentView.test.ts",
+    "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+    "frontend/tests/unit/msgrAttachmentsDom.test.ts",
+    "frontend/tests/unit/msgrComposerFilesDom.test.ts",
+    "frontend/tests/unit/roomSendQueueFiles.test.ts",
+    "server/src/routes/downloadRoutes.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "server/src/services/messenger/attachments.test.ts",
+    "server/src/services/messenger/delivery.test.ts",
+    "server/src/services/messenger/delivery.ts",
+    "server/src/services/messenger/messengerSettings.test.ts",
+    "server/src/services/messenger/messengerSettings.ts",
+    "server/src/services/messenger/roomFiles.test.ts",
+    "server/src/services/messenger/roomFiles.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServiceAttachments.test.ts",
+    "server/src/services/messenger/roomStore.test.ts",
+    "server/src/services/messenger/testHarness.ts"
+  ],
+  "notes": [
+    "server/src/index.ts changed (in lease); TerminalResourcePolicy.test.ts fails 2 tests until the host reseals the consumer manifest for index.ts.",
+    "server/src/routes/messengerFileRoutes.ts refusals go through a local refusal() helper so the FR-I18N-007 REST code table guard stays exact."
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0
+  }
+}

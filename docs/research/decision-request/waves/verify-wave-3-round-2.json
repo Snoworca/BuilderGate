@@ -1,0 +1,41 @@
+{
+  "wave": "wave-3",
+  "round": 2,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "V3R2-D01",
+      "reason": "Round-1 kept V3R1-001 (IR-DEC-002 AC-13 uncited) is resolved by c9580114: the six shape-limit tests now read \"IR-DEC-002 AC-4 AC-13\" and pass (verify.sh log lines 1129-1134). MCP check_test_sufficiency {ids:[IR-DEC-002,IR-DEC-003,SEC-DEC-001]} -> passed:true, gaps []. No failing command remains."
+    },
+    {
+      "id": "V3R2-D02",
+      "reason": "Round-1 kept V3R1-002 (SEC-DEC-001 AC-6 uncited) is resolved by c9580114: new test \"SEC-DEC-001 AC-6: a caller whose session is gone can still use decision.get, decision.list and decision.cancel\" (get/list/cancel ok, then request -> DECISION_REQUESTER_REQUIRED, stored count unchanged) passes; the refusal test is retitled \"SEC-DEC-001 AC-3 AC-6\"."
+    },
+    {
+      "id": "V3R2-D03",
+      "reason": "IR-DEC-002 AC-13 depth check, differential fuzz (scratch fuzz-depth.ts, 20,000 random container lines mixing >, -, *, +, 1., 10), spaces and tabs, compared with the mdast container depth from mdast-util-from-markdown with inline constructs off): 0 cases where real depth > 8 was accepted. 3,954 cases over-count (refusal at real depth <= 8), mostly lines inside 4-space indented code or after a closed list. AC-13 defines the count textually (\"list and quote markers, tabs to 4-column stops\", one linear scan before parsing), so the over-count matches its wording. No AC states an acceptance guarantee for such lines, so no red test against an AC."
+    },
+    {
+      "id": "V3R2-D04",
+      "reason": "IR-DEC-003 AC-3 \"close ... undelivered input\": cancel supersedes every explanation in state asked, delivered or not (asserted at McpDecisionTools.test.ts:1001-1030). No code in server/src delivers explanation questions yet (grep decision_explanations outside tests: only DecisionService list/explanations/supersede and the schema), so no path types an input after cancel. Nothing to make red."
+    },
+    {
+      "id": "V3R2-D05",
+      "reason": "IR-DEC-002 AC-7 \"never the MCP listener origin\": the origin is recorded only by rememberAuthenticatedOrigin around the web authMiddleware. The MCP listener is a separate node HTTP listener (createMcpNodeHttpListener, index.ts:2094), and app.all(\"/mcp\") on the web app (index.ts:928) has no auth middleware, so an MCP request cannot move the remembered origin. No failing case."
+    },
+    {
+      "id": "V3R2-D06",
+      "reason": "IR-DEC-003 AC-2 \"longest wait first\": listDecisionRequests orders by created_at, id (oldest first) for every filter, which is longest wait first; covered by the test at McpDecisionTools.test.ts:922."
+    },
+    {
+      "id": "V3R2-D07",
+      "reason": "Constraints and exclusions checked with no failing case: C-002 npm run check:consumer-manifest exit 0 at dc91df0b; C-003 the added lines in server/src and frontend/src hold no type DecisionRequest and no decisionId (the only hits are the AC-11 guard test and docPath assertions); PRD-43/45 grep for decision.wait, decision.update and decision.decide in non-test server code -> no hit; PRD-47 no docPath in any answer (asserted at tests 719-731 and 916), the body is stored only through DecisionService.register."
+    }
+  ],
+  "residual": [],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0
+  }
+}

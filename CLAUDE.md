@@ -65,7 +65,7 @@ frontend/src/
 
 ## Rules
 
-- 현재 사용자 지시와 `AGENTS.md`의 프로젝트 목표·SRS·strict TDD·독립 리뷰·provenance·보존 규칙을 따른다. 진행 상태는 `docs/plan/2026-09-08.remaining-work-autonomous.plan.md`의 Resume를 읽는다. editor branch의 과거 실행 기록은 통합 상태의 검증 증거가 아니다.
+- 현재 사용자 지시와 `AGENTS.md`의 프로젝트 목표·SRS·strict TDD·독립 리뷰·provenance·보존 규칙을 따른다. 진행 상태는 GitHub 이슈와 라벨(`진행중`·`구현완료`)로 확인한다. `docs/plan/2026-09-08.remaining-work-autonomous.plan.md` 는 2026-09 시점의 기록으로만 남는다(#43). editor branch의 과거 실행 기록은 통합 상태의 검증 증거가 아니다.
 - 실제 검증은 `start.bat --port 2222`와 `https://localhost:2222`를 사용한다. 임의 포트 병렬 레인 예외는 없다. TCP2001/2002 서버는 종료하거나 테스트에 사용하지 않는다.
 - **TCP2002 는 이 프로젝트가 이 시스템에 실제로 배포되어 운영 중인 포트다. 2002 포트를 점유한 프로세스를 어떠한 경우에도 종료하지 않는다.** `stop.bat`·`stop.js`·내부 shutdown 엔드포인트·OS 수준 종료 모두 금지이며, 2002 를 멈춰야 검증이 진행되는 상황이라면 멈추지 말고 그 사실을 사용자에게 보고하고 지시를 기다린다. 2001 도 같은 프로세스가 함께 점유하므로(2026-09-10 실측: 하나의 PID 가 2001·2002 를 동시에 LISTENING) 2001 을 내리는 것이 곧 운영 중단이다 — 위 줄의 2001/2002 종료 금지는 그대로 유효하다. `tools/start-runtime.js` 는 다른 데몬이 떠 있으면 "A different BuilderGate daemon is already running" 을 내며 2222 로 뜨지 않는데, 그때 2002 를 내리는 것은 해결책이 아니다. 데몬을 거치지 않고 이 체크아웃의 `server/dist/index.js` 를 `NODE_ENV=production PORT=2222` 로 직접 띄우면 데몬 상태 파일을 건드리지 않고 검증할 수 있다. 그때 상속된 `BUILDERGATE_*` 는 설치본을 가리키므로 자식 환경에서 전부 제거하되 `NODE_ENV` 는 남긴다.
 - 종료는 `stop.bat`를 우선하되 **범위를 명시한다**: `stop.bat --port 2222`. 포트를 대지 않으면 상속된 `BUILDERGATE_ROOT` 가 대상을 고르며, 그것이 설치본을 가리키면 운영 데몬(2001/2002)이 멈춘다(#50). 이 체크아웃 밖의 root 가 상속된 경우 `stop` 은 이제 거부하며, 정말 그 대상이면 `--root <dir>` 또는 `--allow-foreign-root` 로 말해야 한다. 정상 종료가 불가능한 TCP2222의 BuilderGate listener만 OS의 실제 owning PID, 실행 파일과 명령줄이 이 checkout 소유인지 검증한 후 그 PID 하나를 종료할 수 있다. 전체 Node 종료, process tree 종료, wrapper 취소/신호, 다른 node.exe 종료는 금지다. 포트가 이미 비었으면 잔여 프로세스를 종료하지 않는다.

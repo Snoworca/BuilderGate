@@ -1,0 +1,246 @@
+{
+  "run_id": "2026-12-03.buildergate.self-r2-0515",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-02T20:15:19.572Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--keep-clean-code",
+    "--no-pipeline-emit",
+    "--req-filter DR-DEC-001,FR-DEC-001"
+  ],
+  "phase": "8",
+  "finding_queue": [],
+  "fix_iter": 2,
+  "recheck_iter": 2,
+  "clean_code_round": 3,
+  "clean_code_dismissed": [
+    {
+      "id": "R1-CC-005",
+      "principle": "error code naming in decisionFeature",
+      "location": "server/src/services/decision/decisionFeature.ts",
+      "reason": "FR-DEC-001 AC-9 names MCP_DECISION_STORE_UNAVAILABLE explicitly; MCP layer is a later wave (dismissed in previous run)"
+    },
+    {
+      "id": "R3-1-CC03",
+      "principle": "No duplicated rule",
+      "location": "server/src/services/decision/decisionDatabase.ts:244-251, 361-362 (and DecisionService.ts 405-407, 418-427)",
+      "reason": "The decisionDatabase checks are defensive invariant guards of the storage layer (they throw), while the service checks answer values to callers; merging them would move validation ownership or remove a guard for little gain. Low value under the repository speed policy."
+    },
+    {
+      "id": "R3-1-CC04",
+      "principle": "Mixed responsibilities / layer boundary",
+      "location": "server/src/services/decision/DecisionService.ts:154-156, 191-193, 207, 220, 245-250, 274, 283-285, 304-306, 316",
+      "reason": "Fixing means moving the service SQL into decisionDatabase.ts, a broad cross-file refactor beyond surgical change; the codebase follows the same pattern elsewhere (memory service). Not worth it in this lane."
+    },
+    {
+      "id": "R3-1-CC05",
+      "principle": "No duplicated code (tests)",
+      "location": "server/src/services/decision/DecisionService.test.ts:34-50 (and decisionDatabase.test.ts 52-71)",
+      "reason": "Test-only duplication of a small fake; extracting a shared test helper adds a file for little benefit and is cosmetic under the repository speed policy."
+    },
+    {
+      "id": "R3-CC2-01",
+      "principle": "죽은 코드 / 한 개념에 진입점 하나(§10.1) — R1-CC-004 미해결",
+      "location": "server/src/services/decision/decisionDatabase.ts:326-343",
+      "reason": "HEAD 에서 지적 자체는 사실이다(saveDecisionAnswers 의 호출자는 decisionDatabase.test.ts 의 7곳뿐). 하지만 제안된 수정은 export 된 심볼 saveDecisionAnswers 를 지우고 기존 테스트 7곳을 고쳐 써야 한다. 둘 다 clean-code 수정에서 금지된 변경이다. writeDecisionAnswers 의 주석 문구만 다듬는 것은 원칙 위반을 해소하지 못하므로 따로 하지 않는다."
+    },
+    {
+      "id": "R3-4-CC01",
+      "principle": "같은 책임을 두 곳이 나눠 갖지 않는다 (§10.2) — the hash rule is named \"the one rule\" but its use is still split across the store boundary",
+      "location": "server/src/services/decision/decisionDocuments.ts:18, 22-25, 51 (with DecisionService.ts 157 and decisionDatabase.ts 274-275)",
+      "reason": "The fix removes hash from StoredDecisionDocument and changes what DecisionDocumentStore.writeRequest returns, which changes an exported interface. The only real store already uses decisionBodyHash, so doc_hash and duplicate detection share one rule in production; the restated sha256 is only in the test fake. Marginal for the cost."
+    },
+    {
+      "id": "R3-4-CC03",
+      "principle": "Module cohesion — text validation helper placed in the document store module",
+      "location": "server/src/services/decision/decisionDocuments.ts:27-30",
+      "reason": "Not valid as stated. isWellFormedUnicode is used by both the document store (writeRequest, decisionDocuments.ts:48) and the service (requestBodyProblem, DecisionService.ts:451). The store module is the dependency both share, so the predicate belongs there. isJsonObject is used only by the service, so keeping it in the service is consistent. Moving either would add churn for no gain."
+    }
+  ],
+  "clean_code_skip": false,
+  "guarantee_scope": "Server-side decision request storage (decisions.db, request.json documents) and DecisionService/decisionFeature/REST routes for DR-DEC-001 and FR-DEC-001 as wired in server/src/index.ts; MCP tools, terminal delivery and frontend are later waves and out of scope.",
+  "declared_limits": [
+    {
+      "id": "R1-001",
+      "reason": "consumer manifest reseal is host-only (dispatch card); host reseals after merge",
+      "evidence": "check:consumer-manifest source hash drift on server/src/index.ts; TerminalResourcePolicy.test.ts 2 fail source-hash-mismatch"
+    },
+    {
+      "id": "R1-003",
+      "reason": "call path arrives with IR-DEC-002 in a later wave",
+      "evidence": "unwritable data/decisions: feature ok, register throws ENOTDIR (previous run PROBE-B)"
+    },
+    {
+      "id": "R3-101",
+      "reason": "Real defect in insertDecisionRequest number allocation: hasRequest checks only <id>/request.json, so a stray non-folder entry named DR-<n> makes every later register throw EEXIST on the same number. But DecisionService.register has no production caller in this lane: decisionRoutes.ts exposes list/get/draft/submit/dismiss only, and registration arrives through the MCP tools of a later wave. The tri",
+      "evidence": "review_round1.json R3-101 probe: outcomes [\"THREW:EEXIST\",\"THREW:EEXIST\",\"THREW:EEXIST\"]. grep of server/src (non-test) finds no caller of DecisionService.register; decisionRoutes.ts lines 49-65 have no register route."
+    }
+  ],
+  "out_of_lane": [
+    {
+      "id": "R1-005",
+      "decision": "carried to later waves"
+    },
+    {
+      "id": "R1-006",
+      "decision": "dropped by user"
+    },
+    {
+      "id": "R1-007",
+      "decision": "carried to wave-9"
+    },
+    {
+      "id": "R1-001",
+      "decision": "host reseals consumer manifest"
+    }
+  ],
+  "limits": {
+    "round_cap": 5,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "61aa4b591854b9be06b4b74d1e0e4bbd59c26918",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        ".gitignore",
+        "server/src/index.ts",
+        "server/src/routes/decisionRoutes.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.test.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionDocuments.ts",
+        "server/src/services/decision/decisionFeature.test.ts",
+        "server/src/services/decision/decisionFeature.ts"
+      ],
+      "tokens_used": 332513,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "R3-102",
+          "tier": "block",
+          "family": "state-conflict-answer-consistency",
+          "introduced_by_round": null
+        },
+        {
+          "id": "R3-101",
+          "tier": "record",
+          "family": "decision-id-allocation-on-document-failure",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tree_sha": "924b4d1f4296d57997deb4566664dfab6a7d5c63",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts"
+      ],
+      "tokens_used": 236407,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "R3-201",
+          "tier": "block",
+          "family": "state-conflict-answer-consistency",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tree_sha": "983e5fb0caa87ed6ab81e1985c0cde48ed92c594",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts"
+      ],
+      "tokens_used": 132113,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": []
+    },
+    {
+      "round": 4,
+      "tree_sha": "dbcbfaa9a75b8e6dc0f75f7c7c3c8a747c8dda16",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionDocuments.ts"
+      ],
+      "tokens_used": 264511,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "R3-401",
+          "tier": "block",
+          "family": "untested-behaviour-change-in-refactor",
+          "introduced_by_round": 3
+        }
+      ]
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+  "regression_pass": true,
+  "pr_responded": false,
+  "failed": false,
+  "self_scope": {
+    "source": "base-head",
+    "commit_range": "dd2b5534b1b83069168e636081f3289581b5984f..HEAD",
+    "files": [
+      ".gitignore",
+      "server/src/index.ts",
+      "server/src/routes/decisionRoutes.test.ts",
+      "server/src/routes/decisionRoutes.ts",
+      "server/src/services/decision/DecisionService.test.ts",
+      "server/src/services/decision/DecisionService.ts",
+      "server/src/services/decision/decisionDatabase.test.ts",
+      "server/src/services/decision/decisionDatabase.ts",
+      "server/src/services/decision/decisionDocuments.ts",
+      "server/src/services/decision/decisionFeature.test.ts",
+      "server/src/services/decision/decisionFeature.ts"
+    ],
+    "excluded_prose": [],
+    "refused_artifacts": [],
+    "unclassified_files": []
+  },
+  "dismissed_this_run": [
+    {
+      "id": "R3-1-CC03",
+      "decision": "dismissed",
+      "reason": "The decisionDatabase checks are defensive invariant guards of the storage layer (they throw), while the service checks answer values to callers; merging them would move validation ownership or remove a guard for little gain. Low value under the repository speed policy."
+    },
+    {
+      "id": "R3-1-CC04",
+      "decision": "dismissed",
+      "reason": "Fixing means moving the service SQL into decisionDatabase.ts, a broad cross-file refactor beyond surgical change; the codebase follows the same pattern elsewhere (memory service). Not worth it in this lane."
+    },
+    {
+      "id": "R3-1-CC05",
+      "decision": "dismissed",
+      "reason": "Test-only duplication of a small fake; extracting a shared test helper adds a file for little benefit and is cosmetic under the repository speed policy."
+    }
+  ],
+  "test_sufficiency": {
+    "passed": true,
+    "expired": 0
+  },
+  "final_verdict": "NEEDS_USER",
+  "final_reason": "check_review_round round 4: earlier-fix-majority (R3-401, a test-only gap introduced by the clean-code refactor 930f5c71, is the only block of round 4; fixed by 363a0e28 with mutation red evidence after the verdict-bearing round was recorded)"
+}

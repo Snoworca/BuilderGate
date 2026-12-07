@@ -1,0 +1,270 @@
+{
+  "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+  "mode": "--auto: every default below is adopted unless the user says otherwise",
+  "scope_note": "The run contract lists issues #361 and #362; this investigation also covers #363 as asked. Add #363 to the contract options.",
+  "goals": [
+    "#363: a room message appears at once and is answered without waiting for agent pastes",
+    "#362: the move suggestion can be switched off for this PC",
+    "#361: files and photos in rooms, with storage settings, limits, agent tools"
+  ],
+  "open_questions": [
+    {
+      "q": "PRD-34: what does \"shared by an HTTP address\" mean?",
+      "default": "The PC that has the file serves it over HTTP (own browser: main origin with a one-use link; other servers: LAN listener with a signed 10-minute grant). No permanent public link in v1."
+    },
+    {
+      "q": "Does room.send keep returning real paste counts?",
+      "default": "No. delivery in the answer is the planned count (pasted 0, waiting n); final state is in receipts and history. Tests that assert sent.delivery are rewritten, not weakened: they assert the same facts on receipts."
+    },
+    {
+      "q": "How long does a member wait for the keeping PC before answering waiting-host?",
+      "default": "1 s (injected)."
+    },
+    {
+      "q": "PRD-35: agent download directory",
+      "default": "<session working directory>/downloads; setting agentDownloadDir overrides."
+    },
+    {
+      "q": "PRD-36: default limits",
+      "default": "25 MB per file, 1 GB storage, 10 files per message."
+    },
+    {
+      "q": "PRD-37: old directory after a move",
+      "default": "Left unchanged; the UI says so."
+    },
+    {
+      "q": "One directory setting or two?",
+      "default": "Two: files directory and conversation directory."
+    },
+    {
+      "q": "What moves with the conversation directory?",
+      "default": "Only rooms/ (logs, outboxes, receipts). rooms.json, invites, keys, contacts, lan.json, settings.json stay."
+    },
+    {
+      "q": "Does the storage limit count logs?",
+      "default": "No, files only; logs are never removed automatically."
+    },
+    {
+      "q": "Where do messenger settings live?",
+      "default": "data/messenger/settings.json + /api/messenger/settings, shown as a self-saving card in the Settings page; config.json5 and its inventory are not touched."
+    },
+    {
+      "q": "What does the keeping PC show after automatic removal?",
+      "default": "A system event; the card stays with its preview and says \"removed file\"."
+    },
+    {
+      "q": "Manual deletion by uploader or room creator (mock-up §13)?",
+      "default": "Out of v1; noted as follow-up."
+    },
+    {
+      "q": "Grant lifetime and chunk size",
+      "default": "10 minutes; 512 KiB."
+    },
+    {
+      "q": "Which types are shown inline?",
+      "default": "PNG, JPEG, GIF, WebP by first bytes. Everything else is a card with save only; HTML only in the isolated view."
+    },
+    {
+      "q": "Is persist()/receipts coalescing part of #363?",
+      "default": "Only if small; otherwise one line in the report."
+    }
+  ],
+  "waves": [
+    {
+      "wave": 1,
+      "name": "Send speed",
+      "issue": "#363",
+      "requirements": [
+        "FR-MSG-024",
+        "FR-MSG-025"
+      ],
+      "depends_on_waves": [],
+      "files": [
+        "server/src/services/messenger/roomService.ts",
+        "server/src/routes/messengerRoutes.ts",
+        "server/src/services/messenger/roomService.test.ts",
+        "server/src/services/messenger/roomServicePasteRefusal.test.ts",
+        "server/src/services/messenger/testHarness.ts",
+        "frontend/src/components/Messenger/Composer.tsx",
+        "RoomView.tsx",
+        "MessageItem.tsx",
+        "messengerModel.ts",
+        "frontend/src/services/api.ts",
+        "frontend/public/locales/messages.{en,ko}.json",
+        "docs/design/messenger.contract.md"
+      ],
+      "verify": "harness tests: answer before a slow paste ends; two rooms with one dead host; idempotent clientMsgId; model tests for the pending row",
+      "note": "Changes the meaning of delivery in the send answer."
+    },
+    {
+      "wave": 2,
+      "name": "Notice opt-out and messenger settings base",
+      "issue": "#362",
+      "requirements": [
+        "FR-MSG-026",
+        "FR-MSG-027"
+      ],
+      "depends_on_waves": [],
+      "files": [
+        "server/src/services/messenger/roomStore.ts",
+        "roomService.ts (setWebhook, state)",
+        "server/src/routes/messengerRoutes.ts",
+        "frontend/src/components/Settings/SettingsPage.tsx + new MessengerCard.tsx",
+        "settingsCardLayout.ts",
+        "settingsSearch.ts",
+        "frontend/src/components/Messenger/RoomView.tsx",
+        "messengerModel.ts",
+        "messengerTypes.ts",
+        "ContactsDialog.tsx",
+        "frontend/src/services/api.ts",
+        "locales"
+      ],
+      "verify": "store test: webhook save keeps other keys; model test: hidden flag removes the banner; i18n guard",
+      "note": "Independent of wave 1; both touch roomService.ts and RoomView.tsx, so they run in order."
+    },
+    {
+      "wave": 3,
+      "name": "File store and storage settings",
+      "issue": "#361",
+      "requirements": [
+        "FR-MSG-028",
+        "FR-MSG-029",
+        "FR-MSG-030"
+      ],
+      "depends_on_waves": [
+        2
+      ],
+      "files": [
+        "new server/src/services/messenger/blobStore.ts",
+        "new blobFs.ts (file-system port)",
+        "new storageMove.ts",
+        "roomStore.ts (logs root)",
+        "roomRebuild.ts",
+        "roomService.ts (settings keys, move call)",
+        "messengerRoutes.ts",
+        "server/src/index.ts (wiring)",
+        "MessengerCard.tsx",
+        "locales"
+      ],
+      "verify": "in-memory file-system port + clock: layout, dedupe, removal order, staging cleanup, move with a failure at each step",
+      "note": "No user-visible file feature yet; the conversation directory setting is usable alone."
+    },
+    {
+      "wave": 4,
+      "name": "Attachments on one server",
+      "issue": "#361",
+      "requirements": [
+        "FR-MSG-031",
+        "FR-MSG-032",
+        "FR-MSG-033",
+        "FR-MSG-034",
+        "FR-MSG-035",
+        "SEC-MSG-001"
+      ],
+      "depends_on_waves": [
+        1,
+        2,
+        3
+      ],
+      "files": [
+        "server/src/services/messenger/types.ts",
+        "new attachments.ts (validation, type detection)",
+        "roomService.ts (send with files, fromPeer, isMessage, room→ids index)",
+        "new server/src/routes/messengerFileRoutes.ts",
+        "server/src/middleware/requestBodyDeadline.ts",
+        "server/src/services/DownloadTokenStore.ts",
+        "frontend Messenger: Composer.tsx, new AttachmentStaging.tsx, AttachmentCard.tsx, PhotoGrid.tsx, photoResize.ts, attachmentUpload.ts, MessageItem.tsx, messengerTypes.ts, messengerModel.ts",
+        "api.ts",
+        "locales",
+        "messenger.contract.md"
+      ],
+      "verify": "route tests on a temp directory; validation tests; XhrLike upload tests; pure resize-decision tests",
+      "note": "Members on other servers see the card and preview; their bytes arrive with wave 5 (card state \"not on this PC yet\"). Do not release between 4 and 5."
+    },
+    {
+      "wave": 5,
+      "name": "Server-to-server transfer",
+      "issue": "#361",
+      "requirements": [
+        "IR-MSG-001",
+        "SEC-MSG-002",
+        "FR-MSG-036"
+      ],
+      "depends_on_waves": [
+        4
+      ],
+      "files": [
+        "new server/src/services/messenger/fileGrant.ts (signer)",
+        "new fileFetch.ts (HTTP then chunks)",
+        "new fileHttp.ts (LAN raw handler, streaming client)",
+        "roomPeerTools.ts",
+        "roomService.ts (keeping-PC copy, hostTransfer/peerAdopt, files-removed event, webhook text)",
+        "keys.ts",
+        "contactHttp.ts",
+        "lanListener.ts / index.ts wiring",
+        "roomRebuild.ts",
+        "frontend AttachmentCard.tsx states",
+        "locales",
+        "messenger.contract.md"
+      ],
+      "verify": "FakeNetwork + injected HTTP getter: HTTP path, fallback path, hash mismatch, expired/foreign token, holder off, transfer moves files",
+      "note": "Highest security weight."
+    },
+    {
+      "wave": 6,
+      "name": "Agent tools",
+      "issue": "#361",
+      "requirements": [
+        "FR-MSG-037",
+        "FR-MSG-038"
+      ],
+      "depends_on_waves": [
+        5
+      ],
+      "files": [
+        "server/src/services/McpRoomTools.ts",
+        "McpToolService.ts",
+        "McpFederation.ts",
+        "roomService.ts (postFromSession with files, historyForSession, saveFileForSession)",
+        "delivery.ts (attachment line)",
+        "FileService.ts (use only)",
+        "MessengerCard.tsx (download directory)",
+        "locales"
+      ],
+      "verify": "tool tests with the memory store and file-system port: path rules, limits, no overwrite, holder off",
+      "note": ""
+    },
+    {
+      "wave": 7,
+      "name": "Decision HTML in a room",
+      "issue": "#361",
+      "requirements": [
+        "FR-MSG-039"
+      ],
+      "depends_on_waves": [
+        4
+      ],
+      "files": [
+        "server/src/routes/htmlViewRoutes.ts (blob source)",
+        "frontend AttachmentCard.tsx / new DecisionFileCard.tsx",
+        "frontend/src/components/decision/DecisionImportPanel.tsx, decisionExportModel.ts",
+        "locales"
+      ],
+      "verify": "route test: sandbox and CSP headers on a blob-fed view; model test: result goes back as an attachment",
+      "note": "Smallest wave; can be dropped from the run without touching the others."
+    }
+  ],
+  "dependency_rule_check": "Every requirement depends only on requirements in its own wave or an earlier one: 24-25 none; 26-27 none; 28-30 on 26; 31-35 and SEC-MSG-001 on 24, 26, 28, 29; IR-MSG-001, SEC-MSG-002, FR-MSG-036 on 28, 32; 37-38 on 32, 36; 39 on 32, 35.",
+  "risks": [
+    "Send answer no longer carries real paste counts: contract change for agents and for tests that pin it (FR-MSG-004/007/011).",
+    "Moving append-only logs and files on a running server: the barrier, the commit point, Windows renames, and keeping tickets/keys out of the moved set.",
+    "Server-to-server HTTP: token handling, TLS pinning, one-way reachability; automatic removal on the keeping PC can make a file gone for the whole room; room transfer sends the whole log in one 1 MiB frame."
+  ],
+  "out_of_scope": [
+    "server-side image processing (PRD-38)",
+    "sender identity verification (PRD-39)",
+    "permanent public links",
+    "manual file deletion",
+    "changing the Enter delay"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+ "run_id": "2026-12-02.BuilderGate.decision-request",
+ "wave": "wave-4",
+ "unit_id": "2026-12-02.BuilderGate.decision-request-wave-4",
+ "stage": 4,
+ "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-4",
+ "target": "decision-request",
+ "requirements": [
+  "FR-DEC-002",
+  "IR-DEC-005",
+  "OPS-DEC-001"
+ ],
+ "base_sha": "40f18f3988722b899d414f9dfa4429f497975760",
+ "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-4",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-4",
+ "write_set": [
+  "server/package.json",
+  "server/src/mcp-skills/decision-request/SKILL.md",
+  "server/src/services/McpDecisionTools.test.ts",
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/McpModernProtocol.test.ts",
+  "server/src/services/McpServerInstructionsLength.test.ts",
+  "server/src/services/McpSkillsExtension.test.ts",
+  "server/src/services/McpSkillsExtension.ts",
+  "server/src/services/McpToolService.ts",
+  "server/src/services/decision/decisionSkill.ts",
+  "tools/build-daemon-exe.js"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-4/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-4/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/stage-4/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/00.design.1.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-02.decision-request.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

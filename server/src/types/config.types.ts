@@ -78,6 +78,8 @@ export interface PTYConfig {
   defaultCols: number;
   defaultRows: number;
   useConpty: boolean;
+  /** REL-BGSTAB-062: run ConPTY sessions on node-pty's bundled conpty.dll ('auto' = only where the inbox ConPTY drops mouse requests). */
+  bundledConpty?: 'auto' | 'always' | 'never';
   windowsPowerShellBackend?: WindowsPowerShellBackend;
   scrollbackLines: number;
   maxSnapshotBytes: number;
@@ -246,21 +248,22 @@ export interface FileManagerConfig {
   /** Extraction limits (FR-FOP-007 AC-4). Absent means 10 GiB and 100,000 entries. */
   maxExtractBytes?: number;
   maxExtractEntries?: number;
+  /** SEC-FOP-003 AC-1: read files outside the session folder read-only. Absent means off. */
+  allowOutsideSessionFiles?: boolean;
 }
 
 // ============================================================================
 // Full Configuration Interface
 // ============================================================================
 
-/** FR-MEM-011: the lead replacement approval. */
-export interface SessionRolesConfig {
-  approvalTimeoutSeconds: number;
-  replacedLead: 'regular' | 'coordinator';
-}
-
 /** FR-MEM-023 */
 export interface MemoryConfig {
   enabled: boolean;
+}
+
+/** OBS-BGSTAB-012 AC-8 */
+export interface DiagnosticsConfig {
+  inputLatencyLog: boolean;
 }
 
 export interface Config {
@@ -271,10 +274,10 @@ export interface Config {
   resourceLimits?: ResourceLimitsConfig;
   stabilityModes?: StabilityModesConfig;
   terminalAuthority?: TerminalAuthorityConfig;
-  /** FR-MEM-011 */
-  sessionRoles?: SessionRolesConfig;
   /** FR-MEM-023 */
   memory?: MemoryConfig;
+  /** OBS-BGSTAB-012 AC-8 */
+  diagnostics?: DiagnosticsConfig;
   ssl?: SSLConfig;
   security?: SecurityConfig;
   twoFactor?: TwoFactorConfig;

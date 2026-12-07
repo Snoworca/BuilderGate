@@ -10,6 +10,9 @@ import {
 
 export type WsTransportMessageKind = 'output' | 'terminal-bulk' | 'control' | 'terminal-control';
 
+// @req FR-BGSTAB-016 AC-8
+export type WsNegotiationReplyKind = 'terminal-checkpoint' | 'terminal-binary';
+
 export interface WsOutputSourceSegment {
   byteStart: number;
   byteEnd: number;
@@ -54,6 +57,9 @@ export interface WsTransportMessage {
     lane: 'control' | 'terminal';
     bindingId: string;
   };
+  // Set on a reply to a client negotiation, which the reply to the next negotiation replaces.
+  // @req FR-BGSTAB-016 AC-8
+  negotiationReply?: WsNegotiationReplyKind;
   onSettled?: (error?: Error) => void;
 }
 
@@ -64,6 +70,7 @@ export interface WsTransportQueueState {
   terminalHead: number;
   outputBytes: number;
   controlBytes: number;
+  recoveryBytes: number;
   sending: boolean;
   flushTimer: NodeJS.Timeout | null;
 }
@@ -76,6 +83,7 @@ export function createWsTransportQueueState(): WsTransportQueueState {
     terminalHead: 0,
     outputBytes: 0,
     controlBytes: 0,
+    recoveryBytes: 0,
     sending: false,
     flushTimer: null,
   };
@@ -242,8 +250,9 @@ export function removeTransportMessages(
   const removedControlBytes = removed
     .filter(message => !isOutputBudgetMessage(message))
     .reduce((total, message) => total + message.byteLength, 0);
-  state.outputBytes = Math.max(0, state.outputBytes - removedOutputBytes);
-  state.controlBytes = Math.max(0, state.controlBytes - removedControlBytes);
+  for (const message of removed) {
+    releaseTransportMessageBytes(state, message);
+  }
 
   return {
     removedCount: removed.length,
@@ -518,6 +527,49 @@ function getControlMessageKind(message: object): Exclude<WsTransportMessageKind,
 
 export function isOutputBudgetMessage(message: Pick<WsTransportMessage, 'kind'>): boolean {
   return message.kind === 'output' || message.kind === 'terminal-bulk';
+}
+
+// @req FR-BGSTAB-016 AC-7
+export function isRecoverySnapshotMessage(message: Pick<WsTransportMessage, 'type'>): boolean {
+  return message.type === 'screen-snapshot' || message.type === 'screen-repair';
+}
+
+function getTransportBudgetCounter(
+  message: Pick<WsTransportMessage, 'kind' | 'type'>,
+): 'outputBytes' | 'recoveryBytes' | 'controlBytes' {
+  if (isOutputBudgetMessage(message)) {
+    return 'outputBytes';
+  }
+  return isRecoverySnapshotMessage(message) ? 'recoveryBytes' : 'controlBytes';
+}
+
+// screen-snapshot and screen-repair have no binary frame, and JSON.stringify writes a control byte such as ESC as \u001b: one byte becomes six.
+// @req FR-BGSTAB-016 AC-7
+export const RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION = 6;
+
+// A snapshot can still be queued for a session the socket has just left, so the budget keeps one
+// session, and it never falls below the control budget the snapshots used to share.
+// @req FR-BGSTAB-016 AC-7
+export function getRecoverySnapshotQueueMaxBytes(input: {
+  subscribedSessionCount: number;
+  maxSnapshotBytes: number;
+  controlQueueMaxBytes: number;
+}): number {
+  return Math.max(
+    input.controlQueueMaxBytes,
+    Math.max(1, input.subscribedSessionCount) * input.maxSnapshotBytes * RECOVERY_SNAPSHOT_JSON_WORST_CASE_EXPANSION,
+  );
+}
+
+// @req FR-BGSTAB-016 AC-7
+export function chargeTransportMessageBytes(state: WsTransportQueueState, message: WsTransportMessage): void {
+  state[getTransportBudgetCounter(message)] += message.byteLength;
+}
+
+// @req FR-BGSTAB-016 AC-7
+export function releaseTransportMessageBytes(state: WsTransportQueueState, message: WsTransportMessage): void {
+  const counter = getTransportBudgetCounter(message);
+  state[counter] = Math.max(0, state[counter] - message.byteLength);
 }
 
 function isTerminalOrderedControlMessage(record: Record<string, unknown>, type: string): boolean {

@@ -1,0 +1,206 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "tool": "speckiwi 5.8.0 CLI (search/show, --root .), read only",
+  "active_target": "decision-request (24 requirements, all verified, all evolving)",
+  "target_note": "New ACs are appended to each requirement in its own target; appending does not move a requirement. FR-MCP-011 lives in target mcp-management-tools (Status implemented, Stability stable -- appending is allowed, record a Change Note). FR-UIDS-018 lives in ui-design-system, FR-UIDS-028 in popout-window, FR-BGSTAB-015 and FR-MCP-002 in 0.5.5-buildergate-stability. Any new requirement for #356 goes to decision-request. Pass --target explicitly on every summary (CLAUDE.md SpecKiwi pitfall 4).",
+  "candidate_matches": [
+    {
+      "issue": "#355",
+      "requirement": "FR-MCP-011",
+      "relation": "potential-update",
+      "ac": "append AC-9",
+      "why": "Closest requirement (sender tag, reply path); AC-1..AC-8 cover the tag, instructions (AC-5) and description (AC-7) but nothing tells the SENDER that the reply arrives later as input in its own terminal, to end its turn and wait, or the receiver to answer with deliveryMode submit. User chose an appended AC (PRD-10). Proposed: \"WHEN message.send delivers, THE SYSTEM SHALL say in the result and in the message.send description (and in the server instructions) that the reply arrives later as input in the sender's terminal tagged [from: ...], that the sender should end its turn and wait instead of looking for it, and that an answer to a message is sent with deliveryMode submit; a paste delivery says the receiver acts only after it is entered.\""
+    },
+    {
+      "issue": "#355",
+      "requirement": "FR-MCP-002",
+      "relation": "related",
+      "ac": "AC-3, AC-7, AC-9",
+      "why": "Paste writes without Enter and submit presses Enter after a wait; AC-9 instructions sentence about submit. Default paste is kept (PRD-9), so no change."
+    },
+    {
+      "issue": "#355",
+      "requirement": "FR-MCP-023",
+      "relation": "related",
+      "ac": "AC-6",
+      "why": "Description/instructions split between terminal.input and message.send must stay intact."
+    },
+    {
+      "issue": "#355",
+      "requirement": "FR-MSG-007",
+      "relation": "related",
+      "ac": "AC-4",
+      "why": "Precedent: room.send description tells the agent what to do on waiting-host (do not wait, carry on)."
+    },
+    {
+      "issue": "#355",
+      "requirement": "FR-DEC-002",
+      "relation": "related",
+      "ac": "AC-5",
+      "why": "Instructions stay within 4,096 characters (McpServerInstructionsLength.test.ts)."
+    },
+    {
+      "issue": "#356",
+      "requirement": "(new) FR-DEC-<next>",
+      "relation": "potential-update",
+      "ac": "new requirement in decision-request",
+      "why": "No requirement describes zoom/pan/reset/new window for diagrams (search \"mermaid zoom pan 확대 축소 이동\" found only FR-MDE-018, the editor image viewer). See intent A356-3."
+    },
+    {
+      "issue": "#356",
+      "requirement": "SEC-DEC-002",
+      "relation": "potential-update",
+      "ac": "append AC-9",
+      "why": "AC-1..AC-8 cover rendering in the window; the new window must show only the SVG secured by secureDiagram, load no external resource and run no script."
+    },
+    {
+      "issue": "#356",
+      "requirement": "FR-DEC-011",
+      "relation": "potential-update",
+      "ac": "append AC-11",
+      "why": "AC-5 sets data-decision-theme on every decision surface and AC-10 re-renders mermaid in the theme; the diagram window is a new surface that must follow the decision theme live."
+    },
+    {
+      "issue": "#356",
+      "requirement": "FR-UIDS-028",
+      "relation": "related",
+      "ac": "AC-1, AC-3, AC-5, AC-7",
+      "why": "Reused infrastructure (popout.html, preparePopupDocument, popup-blocked notice, close on tab unload). AC-1 hides window pop-out on touch devices; the diagram window is a different control and is not bound by it -- state that in the new requirement to avoid a reading conflict."
+    },
+    {
+      "issue": "#356",
+      "requirement": "FR-DEC-003",
+      "relation": "related",
+      "ac": "AC-13",
+      "why": "Window strings come from both catalogs."
+    },
+    {
+      "issue": "#356",
+      "requirement": "FR-UIDS-018",
+      "relation": "related",
+      "ac": "AC-4, AC-10",
+      "why": "Viewer CSS must use tokens; decisionMermaid.ts stays the only NOT_SCANNED decision file."
+    },
+    {
+      "issue": "#356",
+      "requirement": "FR-MDE-005",
+      "relation": "related",
+      "ac": "-",
+      "why": "Vendored editor is not edited (PRD-7); editor preview mermaid only reported."
+    },
+    {
+      "issue": "#357",
+      "requirement": "FR-DEC-012",
+      "relation": "potential-update",
+      "ac": "append AC-14",
+      "why": "AC-5/AC-6 define holding of explanation prompts; the window shows only \"not delivered yet\". New AC: a held question shows its first hold reason in the delivery banner's words."
+    },
+    {
+      "issue": "#357",
+      "requirement": "FR-DEC-007",
+      "relation": "potential-update",
+      "ac": "append AC-8",
+      "why": "AC-1 defines the preview content; new AC: the preview's first lines are visible without scrolling inside the summary, at desktop and 390 px."
+    },
+    {
+      "issue": "#357",
+      "requirement": "FR-DEC-003",
+      "relation": "potential-update",
+      "ac": "append AC-16",
+      "why": "AC-4 has the window honour maxLength; new AC: the window counts text and note lengths in code points, as the server does. AC-2 (summary order) is related: the summary stays small (CSS comment cites it); A357-1 keeps the order."
+    },
+    {
+      "issue": "#357",
+      "requirement": "IR-DEC-001",
+      "relation": "potential-update",
+      "ac": "append AC-8",
+      "why": "AC-4 rejects long notes only; new AC: a draft, submit or correction whose text answer is longer than the item maxLength (code points) is refused with DECISION_TEXT_TOO_LONG and nothing stored. AC-2 requires the catalog key."
+    },
+    {
+      "issue": "#357",
+      "requirement": "IR-DEC-002",
+      "relation": "potential-update",
+      "ac": "append AC-14 (AC-13 related)",
+      "why": "AC-13 counts \"list and quote markers\" per line; lines inside a fenced code block are not containers, but the scan counts them. New AC: markers inside a fenced code block do not count toward depth, and the counted depth is never below the real container depth."
+    },
+    {
+      "issue": "#357",
+      "requirement": "DR-DEC-001",
+      "relation": "potential-update",
+      "ac": "append AC-11 (AC-8 related)",
+      "why": "AC-8 keeps decisions.db out of git status via server/data/decisions.db*; new AC: .gitignore lists server/data/ so no runtime file there shows in git status. AC-8 stays true (the old line is kept), so no conflict."
+    },
+    {
+      "issue": "#358",
+      "requirement": "FR-UIDS-018",
+      "relation": "related",
+      "ac": "AC-4",
+      "why": "Existing AC already demands the token; the fix makes its red test green. No SRS change; add verification evidence."
+    },
+    {
+      "issue": "#358",
+      "requirement": "FR-USAGE-007",
+      "relation": "related",
+      "ac": "AC-1",
+      "why": "The Claude mark colour in the usage strip; in the light theme it becomes the designed --agent-claude light value (#c15f3c)."
+    },
+    {
+      "issue": "#358",
+      "requirement": "FR-BGSTAB-015",
+      "relation": "related",
+      "ac": "AC-6",
+      "why": "Replay input TTL setting; the test has no requirement tag and no requirement fixes the 3 s constant. Test-only change, product behaviour unchanged: no SRS update."
+    },
+    {
+      "issue": "#358",
+      "requirement": "REL-BGSTAB-004",
+      "relation": "related",
+      "ac": "-",
+      "why": "Neighbouring replay-preservation requirement (output, not input); listed only so nobody attaches the test to it by mistake."
+    }
+  ],
+  "scopes": [
+    {
+      "scope": "DEC",
+      "file": "docs/spec/55.decision-request.srs.md",
+      "target": "decision-request",
+      "requirements": [
+        "SEC-DEC-002",
+        "FR-DEC-003",
+        "FR-DEC-007",
+        "FR-DEC-011",
+        "FR-DEC-012",
+        "IR-DEC-001",
+        "IR-DEC-002",
+        "DR-DEC-001",
+        "(new FR-DEC for #356)"
+      ]
+    },
+    {
+      "scope": "MCP",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "target": "mcp-management-tools",
+      "requirements": [
+        "FR-MCP-011"
+      ]
+    },
+    {
+      "scope": "UIDS",
+      "file": "docs/spec/44.ui-design-system.srs.md",
+      "target": "ui-design-system / popout-window",
+      "requirements": [
+        "FR-UIDS-018 (related)",
+        "FR-UIDS-028 (related)"
+      ]
+    },
+    {
+      "scope": "BGSTAB",
+      "file": "docs/spec/30.buildergate-stability.srs.md",
+      "target": "0.5.5-buildergate-stability",
+      "requirements": [
+        "FR-BGSTAB-015 (related only)"
+      ]
+    }
+  ],
+  "potential_update_count": 10
+}

@@ -1,0 +1,59 @@
+{
+  "wave": "wave-3",
+  "round": 1,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "W3R1-K1",
+      "ac": "FR-MSG-028 AC-4 (also C-020 \"a removed file is shown as removed, never as a broken link\", FR-MSG-029 AC-4)",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "blobStore.put of bytes equal to a stored file runs settle() on the id chain: index.has(id) is true, so it awaits fs.unlink(staging). If a limit removal (another put finishing, or a storageLimitBytes change, FR-MSG-029 AC-9) picks that id in this window, removeEntries deletes the index entry and queues unlink(blobPath) on the same id chain behind settle. settle then resumes, finds no entry and calls index.set(id, {storedAt: now}); the queued unlink then deletes the only stored copy. Result: put answers {ok:true,id}, the index holds the id, usedBytes counts it, open() answers ok, and the file is gone from disk (a read fails with ENOENT instead of FILE_REMOVED). Scratch test (run: cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 /tmp/claude-1000/s/622358901341/scratchpad/w3r1-race.test.ts) fails with: {\"answer\":{\"ok\":true,\"id\":\"492acf7a…\"},\"inIndex\":true,\"onDisk\":false} / AssertionError: the index and the disk agree about the re-uploaded file (true !== false). Code:\n\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport path from 'node:path';\nimport { createHash } from 'node:crypto';\nimport { createMemoryBlobFs } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/blobFsMemory.ts';\nimport { blobPath, createBlobStore } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/blobStore.ts';\nimport type { BlobFs } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/blobFs.ts';\n\nconst ROOT = path.resolve('/data/messenger/files');\nconst HOUR = 3_600_000;\nasync function* chunks(...parts: string[]) { for (const p of parts) yield Buffer.from(p); }\n\ntest('FR-MSG-028 AC-4: a re-upload of equal bytes keeps the one stored copy even when a limit removal picks it meanwhile', async () => {\n  let clock = Date.parse('2026-12-06T00:00:00Z');\n  const mem = createMemoryBlobFs({ now: () => clock });\n  let holdStagingUnlink: Promise<void> | null = null;\n  let stagingUnlinkStarted!: () => void;\n  const started = new Promise<void>((r) => { stagingUnlinkStarted = r; });\n  const fs: BlobFs = { ...mem, async unlink(file) {\n    if (holdStagingUnlink && file.includes(path.sep + '.staging' + path.sep)) { stagingUnlinkStarted(); await holdStagingUnlink; }\n    return mem.unlink(file);\n  } };\n  let limit = 1_000_000;\n  const store = createBlobStore({ fs, root: ROOT, now: () => clock, storageLimitBytes: () => limit,\n    references: { ready: () => true, isReferenced: () => false }, schedule: () => () => undefined });\n  const x = await store.put(chunks('old bytes X'), { limitBytes: 100 });\n  assert.equal(x.ok, true); if (!x.ok) return;\n  clock += 2 * HOUR;\n  await store.put(chunks('newer Y bytes'), { limitBytes: 100 });\n  let release!: () => void;\n  holdStagingUnlink = new Promise<void>((r) => { release = r; });\n  // The user uploads X again: equal bytes, so settle deletes the staging file (a disk op that takes time).\n  const again = store.put(chunks('old bytes X'), { limitBytes: 100 });\n  await started;\n  // Meanwhile another upload (or a lower storage limit, FR-MSG-029 AC-9) runs the limit removal: X is the oldest.\n  limit = 15;\n  const removing = store.enforceLimit();\n  release();\n  const answer = await again;\n  await removing;\n  assert.equal(answer.ok, true);\n  const inIndex = store.entry(x.id) !== undefined;\n  const onDisk = (await mem.lstat(blobPath(ROOT, x.id)))?.kind === 'file';\n  console.log(JSON.stringify({ answer, inIndex, onDisk }));\n  assert.equal(inIndex, onDisk, 'the index and the disk agree about the re-uploaded file');\n  if (inIndex) assert.equal(onDisk, true, 'the put answered ok and the index holds X, so its one stored copy must exist');\n});\n"
+      },
+      "fix_hint": "In settle(), decide on the entry after the async step, not before it: e.g. re-check index.has(staged.id) after unlinking the staging file and, if the entry was removed meanwhile, rename a kept staging file into place instead of deleting it (or rename first and unlink the staging copy only when the entry is still there); alternatively make removeEntries skip an id whose put is settling (a per-id \"settling\" set checked in the same synchronous pick step)."
+    },
+    {
+      "id": "W3R1-K2",
+      "ac": "FR-MSG-030 AC-15 (D-045, C-021 \"never a silent fall back to the default path\")",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "At the first start, roomStore.readState finds settings.json unreadable, renames it to settings.json.corrupt-<time> and, with no readable .bak, sets settingsUnreadable=true, so resolveStorage answers storage-unavailable (correct). But the rename removes settings.json: at the next start (a new process, e.g. the user restarts the server after seeing the error) load() finds no settings.json and no .bak, answers defaults with settingsUnreadable=false, and resolveStorage answers ready with the default files and logs paths. A messenger whose filesDir/logsDir had been moved then silently runs on the default directories, which still hold the old copy left by the move (FR-MSG-030 AC-8). A .bak is missing whenever settings.json was saved only once (e.g. a single move commit). Scratch test (run: cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 /tmp/claude-1000/s/622358901341/scratchpad/w3r1-settings.test.ts) fails with: data dir after the first load = [\"settings.json.corrupt-…\"], second start = {\"state\":\"ready\",\"dirs\":{\"filesDir\":\".../data/messenger/files\",...}} / AssertionError: second start must not fall back to the default path ('ready' !== 'storage-unavailable'). Code:\n\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport fs from 'node:fs/promises';\nimport path from 'node:path';\nimport os from 'node:os';\nimport { createFileRoomStore } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/roomStore.ts';\nimport { createNodeBlobFs } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/blobFs.ts';\nimport { resolveStorage } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/storageMove.ts';\n\ntest('FR-MSG-030 AC-15: an unreadable settings.json keeps the messenger storage-unavailable on the next start too', async () => {\n  const base = await fs.mkdtemp(path.join('/tmp/claude-1000/s/622358901341/scratchpad', 'w3r1-'));\n  const data = path.join(base, 'data', 'messenger');\n  const moved = path.join(base, 'moved-files');\n  await fs.mkdir(data, { recursive: true });\n  await fs.mkdir(moved, { recursive: true });\n  await fs.writeFile(path.join(moved, '.bg-store.json'), JSON.stringify({ storeId: 'st_abcd1234' }));\n  // settings.json named a moved files directory and then got damaged; it has no readable .bak.\n  await fs.writeFile(path.join(data, 'settings.json'), '{\"filesDir\": \"' + moved.replace(/\\\\/g, '/') + '\", \"filesStoreId\": \"st_abc');\n  const first = await createFileRoomStore(data).load();\n  const firstStatus = await resolveStorage(createNodeBlobFs(), { settings: first.settings, dataDir: data, settingsUnreadable: first.settingsUnreadable });\n  assert.equal(firstStatus.state, 'storage-unavailable', 'first start');\n  // The user restarts the server (a new process, a new store).\n  const second = await createFileRoomStore(data).load();\n  const secondStatus = await resolveStorage(createNodeBlobFs(), { settings: second.settings, dataDir: data, settingsUnreadable: second.settingsUnreadable });\n  console.log(JSON.stringify({ files: await fs.readdir(data), second: secondStatus }));\n  assert.equal(secondStatus.state, 'storage-unavailable', 'second start must not fall back to the default path');\n});\n"
+      },
+      "fix_hint": "Keep the unreadable state durable across starts: do not move settings.json aside when neither it nor its .bak can be read (nothing writes settings.json while storage-unavailable with SETTINGS_UNREADABLE, so leaving it in place is safe), or treat a settings.json.corrupt-* sibling with no readable settings.json/.bak as settingsUnreadable at load. Add a roomStore test that loads twice with two store instances."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "W3R1-D1",
+      "reason": "A storageLimitBytes change during a move runs enforceLimit while removal is paused, so it removes nothing and is not re-run on resume; D-031/FR-MSG-029 AC-3 forbid removal during a move and the next put enforces the limit. No AC violated, no user-visible failure shown."
+    },
+    {
+      "id": "W3R1-D2",
+      "reason": "index.ts wires references {ready: rooms started, isReferenced: false}, so a sweep would remove any stored file older than 1 hour; D-036 states that in W3 the port answers false and W4 wires the room index, and W3 has no upload route, so no user can store a file yet."
+    },
+    {
+      "id": "W3R1-D3",
+      "reason": "A logs target whose rooms/ folder equals a custom filesDir (e.g. filesDir=/x/rooms, logs to /x) passes checkMoveTarget; the AC-2 rule (\"not inside the rooms or files folder of the other directory\") is met literally and no red test shows lost or broken data (blob walk and room listing ignore each other's files)."
+    },
+    {
+      "id": "W3R1-D4",
+      "reason": "The card reads the move progress by polling GET /settings every 500 ms instead of listening to messenger:changed; the server does emit messenger:changed with {state, copiedBytes, totalBytes, error?} (roomServiceStorage tests) and the card draws a ProgressBar and result line, so FR-MSG-030 AC-12 holds."
+    },
+    {
+      "id": "W3R1-D5",
+      "reason": "retryStorageOnce clears storageProblem before files.start() and loadRooms() finish, leaving a short window where a send answers ROOM_NOT_FOUND; no red test written and it heals by itself, so it is dropped as speculative."
+    },
+    {
+      "id": "W3R1-D6",
+      "reason": "Test strength sample: every in-scope AC is cited (show.json cited_count >= 1); the sampled tests (blobStore AC-1..4, storageMove AC-2/3/4/5/8/9/10/14/15, roomStore AC-4/6/13/15, roomServiceStorage AC-11/12/16, card AC-8/12/15/16) assert observable outcomes (paths, bytes, codes, event order, DOM text) whose cheapest satisfaction is the behaviour itself; no vacuous citation found."
+    }
+  ],
+  "residual": [
+    "Design-level, not an AC violation: the refreshed storedAt of a second equal upload (FR-MSG-028 AC-4) and the ages of files copied by a files move live only in memory; at the next start the rebuild takes the file time (AC-5), and the BlobFs port of D-027 has no utimes, so after a restart a re-uploaded file regains its old age and files copied by a move all share the copy time for oldest-first removal."
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

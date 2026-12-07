@@ -1,0 +1,701 @@
+{
+ "schema_version": "2.0.0",
+ "run_id": "2026-12-02.BuilderGate.decision-request",
+ "title": "Decision request (#349): #339-#348",
+ "scope": {
+  "target": "decision-request"
+ },
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Decision storage and service",
+   "purpose": "decisions.db, request documents and the single DecisionService (#339)",
+   "acs": [
+    "DR-DEC-001 AC-1",
+    "DR-DEC-001 AC-2",
+    "DR-DEC-001 AC-3",
+    "DR-DEC-001 AC-4",
+    "DR-DEC-001 AC-5",
+    "DR-DEC-001 AC-6",
+    "DR-DEC-001 AC-7",
+    "DR-DEC-001 AC-8",
+    "DR-DEC-001 AC-9",
+    "FR-DEC-001 AC-1",
+    "FR-DEC-001 AC-2",
+    "FR-DEC-001 AC-3",
+    "FR-DEC-001 AC-4",
+    "FR-DEC-001 AC-5",
+    "FR-DEC-001 AC-6",
+    "FR-DEC-001 AC-7",
+    "FR-DEC-001 AC-8",
+    "FR-DEC-001 AC-9",
+    "FR-DEC-001 AC-10",
+    "DR-DEC-001 AC-10"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of DR-DEC-001, FR-DEC-001 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    ".gitignore",
+    "server/src/index.ts",
+    "server/src/routes/decisionRoutes.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionDocuments.ts",
+    "server/src/services/decision/decisionFeature.test.ts",
+    "server/src/services/decision/decisionFeature.ts"
+   ],
+   "description": "decisions.db, request documents and the single DecisionService (#339)",
+   "github_issues": [
+    339
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-2",
+   "title": "REST, change events, result text and terminal delivery",
+   "purpose": "REST API + decisions:changed, the result text and bracketed-paste delivery with hold rules (#339, #343)",
+   "acs": [
+    "FR-DEC-005 AC-1",
+    "FR-DEC-005 AC-2",
+    "FR-DEC-005 AC-3",
+    "FR-DEC-005 AC-4",
+    "FR-DEC-005 AC-5",
+    "FR-DEC-005 AC-6",
+    "FR-DEC-006 AC-1",
+    "FR-DEC-006 AC-2",
+    "FR-DEC-006 AC-3",
+    "FR-DEC-006 AC-4",
+    "FR-DEC-006 AC-5",
+    "FR-DEC-006 AC-6",
+    "FR-DEC-006 AC-7",
+    "FR-DEC-006 AC-8",
+    "FR-DEC-006 AC-9",
+    "FR-DEC-006 AC-10",
+    "FR-DEC-006 AC-11",
+    "IR-DEC-001 AC-1",
+    "IR-DEC-001 AC-2",
+    "IR-DEC-001 AC-3",
+    "IR-DEC-001 AC-4",
+    "IR-DEC-001 AC-5",
+    "FR-DEC-006 AC-12",
+    "FR-DEC-006 AC-13",
+    "IR-DEC-001 AC-6",
+    "IR-DEC-001 AC-7",
+    "FR-DEC-006 AC-14"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-005, FR-DEC-006, IR-DEC-001 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    ".gitignore",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionTargetPicker.tsx",
+    "frontend/src/components/decision/decisionTargetModel.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/e2e/decision-request.spec.ts",
+    "frontend/tests/unit/decisionTargetModel.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/index.ts",
+    "server/src/routes/decisionRoutes.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionDelivery.test.ts",
+    "server/src/services/decision/decisionDelivery.ts",
+    "server/src/services/decision/decisionDocuments.ts",
+    "server/src/services/decision/decisionFeature.test.ts",
+    "server/src/services/decision/decisionFeature.ts",
+    "server/src/services/decision/decisionTerminalText.test.ts",
+    "server/src/services/decision/decisionTerminalText.ts",
+    "server/src/services/messenger/pasteFrame.ts"
+   ],
+   "description": "REST API + decisions:changed, the result text and bracketed-paste delivery with hold rules (#339, #343)",
+   "github_issues": [
+    343,
+    339
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-3",
+   "title": "MCP request/get/list/cancel tools",
+   "purpose": "Agent-facing MCP tools with validation, scopes and local-only (#340)",
+   "acs": [
+    "IR-DEC-002 AC-1",
+    "IR-DEC-002 AC-2",
+    "IR-DEC-002 AC-3",
+    "IR-DEC-002 AC-4",
+    "IR-DEC-002 AC-5",
+    "IR-DEC-002 AC-6",
+    "IR-DEC-002 AC-7",
+    "IR-DEC-002 AC-8",
+    "IR-DEC-002 AC-9",
+    "IR-DEC-002 AC-10",
+    "IR-DEC-002 AC-11",
+    "IR-DEC-002 AC-12",
+    "IR-DEC-003 AC-1",
+    "IR-DEC-003 AC-2",
+    "IR-DEC-003 AC-3",
+    "IR-DEC-003 AC-4",
+    "SEC-DEC-001 AC-1",
+    "SEC-DEC-001 AC-2",
+    "SEC-DEC-001 AC-3",
+    "SEC-DEC-001 AC-4",
+    "SEC-DEC-001 AC-5",
+    "IR-DEC-002 AC-13",
+    "SEC-DEC-001 AC-6"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of IR-DEC-002, IR-DEC-003, SEC-DEC-001 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "server/src/index.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/McpFederation.ts",
+    "server/src/services/McpManagementTools.test.ts",
+    "server/src/services/McpSecurityContract.ts",
+    "server/src/services/McpToolService.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+   ],
+   "description": "Agent-facing MCP tools with validation, scopes and local-only (#340)",
+   "github_issues": [
+    340
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-4",
+   "title": "SKILL.md, guide tool, packaging and Skills over MCP",
+   "purpose": "Agents learn the request format from one SKILL.md; exe packaging; MCP skills extension (#341, #348)",
+   "acs": [
+    "FR-DEC-002 AC-1",
+    "FR-DEC-002 AC-2",
+    "FR-DEC-002 AC-3",
+    "FR-DEC-002 AC-4",
+    "FR-DEC-002 AC-5",
+    "FR-DEC-002 AC-6",
+    "IR-DEC-005 AC-1",
+    "IR-DEC-005 AC-2",
+    "IR-DEC-005 AC-3",
+    "IR-DEC-005 AC-4",
+    "IR-DEC-005 AC-5",
+    "IR-DEC-005 AC-6",
+    "IR-DEC-005 AC-7",
+    "OPS-DEC-001 AC-1",
+    "OPS-DEC-001 AC-2"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-002, IR-DEC-005, OPS-DEC-001 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "server/package.json",
+    "server/src/mcp-skills/decision-request/SKILL.md",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/McpModernProtocol.test.ts",
+    "server/src/services/McpServerInstructionsLength.test.ts",
+    "server/src/services/McpSkillsExtension.test.ts",
+    "server/src/services/McpSkillsExtension.ts",
+    "server/src/services/McpToolService.ts",
+    "server/src/services/decision/decisionSkill.ts",
+    "tools/build-daemon-exe.js"
+   ],
+   "description": "Agents learn the request format from one SKILL.md; exe packaging; MCP skills extension (#341, #348)",
+   "github_issues": [
+    341,
+    348
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-5",
+   "title": "Decision window",
+   "purpose": "The React decision window with markdown, mermaid and references (#342)",
+   "acs": [
+    "FR-DEC-003 AC-1",
+    "FR-DEC-003 AC-2",
+    "FR-DEC-003 AC-3",
+    "FR-DEC-003 AC-4",
+    "FR-DEC-003 AC-5",
+    "FR-DEC-003 AC-6",
+    "FR-DEC-003 AC-7",
+    "FR-DEC-003 AC-8",
+    "FR-DEC-003 AC-9",
+    "FR-DEC-003 AC-10",
+    "FR-DEC-003 AC-11",
+    "FR-DEC-003 AC-12",
+    "FR-DEC-003 AC-13",
+    "FR-DEC-003 AC-14",
+    "FR-DEC-003 AC-15",
+    "FR-DEC-004 AC-1",
+    "FR-DEC-004 AC-2",
+    "SEC-DEC-002 AC-1",
+    "SEC-DEC-002 AC-2",
+    "SEC-DEC-002 AC-3",
+    "SEC-DEC-002 AC-4",
+    "SEC-DEC-002 AC-5",
+    "SEC-DEC-002 AC-6",
+    "SEC-DEC-002 AC-7",
+    "SEC-DEC-002 AC-8"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-003, FR-DEC-004, SEC-DEC-002 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/package.json",
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/App.tsx",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionMarkdown.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/components/decision/decisionReferences.ts",
+    "frontend/src/components/decision/decisionWindowStore.ts",
+    "frontend/src/components/decision/useDecisions.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/e2e/decision-request.spec.ts",
+    "frontend/tests/unit/decisionMarkdown.test.ts",
+    "frontend/tests/unit/decisionModel.test.ts",
+    "frontend/tsconfig.test.json"
+   ],
+   "description": "The React decision window with markdown, mermaid and references (#342)",
+   "github_issues": [
+    342
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-6",
+   "title": "Summary, delivery banner, target picker, re-decide and fill",
+   "purpose": "Submit summary and delivery state, session picker, re-decide/replaces, fill with recommendations (#343, #347)",
+   "acs": [
+    "FR-DEC-007 AC-1",
+    "FR-DEC-007 AC-2",
+    "FR-DEC-007 AC-3",
+    "FR-DEC-007 AC-4",
+    "FR-DEC-007 AC-5",
+    "FR-DEC-007 AC-6",
+    "FR-DEC-007 AC-7",
+    "FR-DEC-013 AC-1",
+    "FR-DEC-013 AC-2",
+    "FR-DEC-013 AC-3",
+    "FR-DEC-013 AC-4",
+    "FR-DEC-013 AC-5",
+    "FR-DEC-013 AC-6",
+    "FR-DEC-014 AC-1",
+    "FR-DEC-014 AC-2",
+    "FR-DEC-014 AC-3",
+    "FR-DEC-014 AC-4",
+    "FR-DEC-014 AC-5",
+    "FR-DEC-013 AC-7"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-007, FR-DEC-013, FR-DEC-014 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionDeliveryBanner.tsx",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionTargetPicker.tsx",
+    "frontend/src/components/decision/DecisionToc.tsx",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionKeyboard.ts",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/components/decision/decisionTargetModel.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/e2e/decision-request.spec.ts",
+    "frontend/tests/unit/decisionKeyboard.test.ts",
+    "frontend/tests/unit/decisionModel.test.ts",
+    "frontend/tests/unit/decisionTargetModel.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/index.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDelivery.test.ts",
+    "server/src/services/decision/decisionDelivery.ts",
+    "server/src/services/decision/decisionRequestValidation.ts",
+    "server/src/services/decision/decisionTerminalText.test.ts",
+    "server/src/services/decision/decisionTerminalText.ts",
+    "server/src/services/messenger/pasteFrame.ts"
+   ],
+   "description": "Submit summary and delivery state, session picker, re-decide/replaces, fill with recommendations (#343, #347)",
+   "github_issues": [
+    343,
+    347
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-7",
+   "title": "Pending list, header badge, drawer, tab mark, URL open",
+   "purpose": "Users notice and reach pending requests from anywhere (#344)",
+   "acs": [
+    "FR-DEC-008 AC-1",
+    "FR-DEC-008 AC-2",
+    "FR-DEC-008 AC-3",
+    "FR-DEC-008 AC-4",
+    "FR-DEC-008 AC-5",
+    "FR-DEC-008 AC-6",
+    "FR-DEC-008 AC-7",
+    "FR-DEC-010 AC-1",
+    "FR-DEC-010 AC-2",
+    "FR-DEC-010 AC-3",
+    "FR-DEC-010 AC-4",
+    "FR-DEC-010 AC-5",
+    "FR-DEC-010 AC-6",
+    "FR-DEC-009 AC-1",
+    "FR-DEC-009 AC-2",
+    "FR-DEC-009 AC-3",
+    "FR-DEC-009 AC-4",
+    "FR-DEC-009 AC-5",
+    "FR-DEC-009 AC-6",
+    "FR-DEC-009 AC-7",
+    "FR-DEC-009 AC-8"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-008, FR-DEC-010, FR-DEC-009 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/App.tsx",
+    "frontend/src/components/Header/Header.tsx",
+    "frontend/src/components/Workspace/MobileDrawerMenu.tsx",
+    "frontend/src/components/Workspace/WorkspaceTabBar.tsx",
+    "frontend/src/components/Workspace/mobileDrawerMenuModel.ts",
+    "frontend/src/components/Workspace/terminalListModel.ts",
+    "frontend/src/components/decision/DecisionHeaderButton.tsx",
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/src/components/decision/DecisionNotice.tsx",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionAutoOpen.ts",
+    "frontend/src/components/decision/decisionDeepLink.ts",
+    "frontend/src/components/decision/decisionListModel.ts",
+    "frontend/tests/e2e/decision-request.spec.ts",
+    "frontend/tests/unit/decisionDeepLink.test.ts",
+    "frontend/tests/unit/decisionListModel.test.ts",
+    "frontend/tests/unit/mobileDrawerMenu.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/services/decision/DecisionService.ts"
+   ],
+   "description": "Users notice and reach pending requests from anywhere (#344)",
+   "github_issues": [
+    344
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-8",
+   "title": "Decision window theme",
+   "purpose": "Light/dark only for the decision window, remembered per device (#345)",
+   "acs": [
+    "FR-DEC-011 AC-1",
+    "FR-DEC-011 AC-2",
+    "FR-DEC-011 AC-3",
+    "FR-DEC-011 AC-4",
+    "FR-DEC-011 AC-5",
+    "FR-DEC-011 AC-6",
+    "FR-DEC-011 AC-7",
+    "FR-DEC-011 AC-8",
+    "FR-DEC-011 AC-9",
+    "FR-DEC-011 AC-10",
+    "NFR-DEC-001 AC-1",
+    "NFR-DEC-001 AC-2"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of FR-DEC-011, NFR-DEC-001 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/src/components/decision/DecisionMarkdown.tsx",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionTheme.ts",
+    "frontend/src/components/decision/useDecisionTheme.ts",
+    "frontend/src/editor/core/mermaid-render.ts",
+    "frontend/src/styles/tokens.css",
+    "frontend/tests/unit/decisionLightTheme.test.ts",
+    "frontend/tests/unit/decisionTheme.test.ts",
+    "frontend/tsconfig.test.json"
+   ],
+   "description": "Light/dark only for the decision window, remembered per device (#345)",
+   "github_issues": [
+    345
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-9",
+   "title": "Explain this item",
+   "purpose": "Per-item explanation requests and the explain tool (#346)",
+   "acs": [
+    "IR-DEC-004 AC-1",
+    "IR-DEC-004 AC-2",
+    "IR-DEC-004 AC-3",
+    "IR-DEC-004 AC-4",
+    "IR-DEC-004 AC-5",
+    "IR-DEC-004 AC-6",
+    "FR-DEC-012 AC-1",
+    "FR-DEC-012 AC-2",
+    "FR-DEC-012 AC-3",
+    "FR-DEC-012 AC-4",
+    "FR-DEC-012 AC-5",
+    "FR-DEC-012 AC-6",
+    "FR-DEC-012 AC-7",
+    "FR-DEC-012 AC-8",
+    "FR-DEC-012 AC-9",
+    "FR-DEC-012 AC-10",
+    "FR-DEC-012 AC-11",
+    "FR-DEC-012 AC-12",
+    "FR-DEC-012 AC-13"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of IR-DEC-004, FR-DEC-012 has a test citing \"<REQ-ID> AC-<n>\" and the test passes"
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionExplanationThread.tsx",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/services/api.ts",
+    "frontend/tests/e2e/decision-request.spec.ts",
+    "frontend/tests/unit/decisionModel.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/DecisionServiceExplain.test.ts",
+    "server/src/services/decision/decisionDelivery.ts",
+    "server/src/services/decision/decisionTerminalText.test.ts",
+    "server/src/services/decision/decisionTerminalText.ts"
+   ],
+   "description": "Per-item explanation requests and the explain tool (#346)",
+   "github_issues": [
+    346
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "on_complete": []
+  }
+ ],
+ "edges": [
+  {
+   "from": "wave-1",
+   "to": "wave-2",
+   "reason": "FR-DEC-005 depends on DR-DEC-001; FR-DEC-006 depends on FR-DEC-001; IR-DEC-001 depends on FR-DEC-001"
+  },
+  {
+   "from": "wave-1",
+   "to": "wave-3",
+   "reason": "IR-DEC-002 depends on FR-DEC-001; IR-DEC-003 depends on FR-DEC-001"
+  },
+  {
+   "from": "wave-1",
+   "to": "wave-9",
+   "reason": "IR-DEC-004 depends on DR-DEC-001"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-5",
+   "reason": "FR-DEC-003 depends on IR-DEC-001"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-6",
+   "reason": "FR-DEC-007 depends on FR-DEC-006; FR-DEC-013 depends on FR-DEC-006; FR-DEC-014 depends on FR-DEC-005"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-7",
+   "reason": "FR-DEC-008 depends on IR-DEC-001"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-9",
+   "reason": "FR-DEC-012 depends on FR-DEC-006"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-4",
+   "reason": "FR-DEC-002 depends on IR-DEC-002"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-6",
+   "reason": "FR-DEC-013 depends on IR-DEC-002"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-9",
+   "reason": "IR-DEC-004 depends on SEC-DEC-001"
+  },
+  {
+   "from": "wave-5",
+   "to": "wave-6",
+   "reason": "FR-DEC-007 depends on FR-DEC-003; FR-DEC-014 depends on FR-DEC-003"
+  },
+  {
+   "from": "wave-5",
+   "to": "wave-7",
+   "reason": "FR-DEC-008 depends on FR-DEC-003; FR-DEC-010 depends on FR-DEC-003"
+  },
+  {
+   "from": "wave-5",
+   "to": "wave-8",
+   "reason": "FR-DEC-011 depends on FR-DEC-003; FR-DEC-011 depends on SEC-DEC-002"
+  },
+  {
+   "from": "wave-6",
+   "to": "wave-9",
+   "reason": "FR-DEC-012 depends on FR-DEC-007"
+  }
+ ],
+ "prd": "docs/prd/2026-12-02.decision-request.prd.md"
+}

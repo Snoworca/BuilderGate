@@ -15,6 +15,7 @@ const {
   resolveRuntimePaths,
 } = require('./runtime-paths');
 const { runSentinelLoop } = require('./sentinel');
+const { reportStartFailure, startStartupConsole } = require('./startup-console');
 const {
   createFatalStateFromState,
   createRunningState,
@@ -630,6 +631,7 @@ async function startDaemon(port, source, bootstrapAllowedIps = [], paths = resol
 
   let appPid = null;
   let sentinelPid = null;
+  let startupConsole = null;
   try {
     await runPreSpawnHook(options.beforeSpawn, options.beforeSpawnFatalStage ?? 'app-startup', {
       paths,
@@ -638,12 +640,26 @@ async function startDaemon(port, source, bootstrapAllowedIps = [], paths = resol
       source,
       bootstrapAllowedIps,
     });
+    // @req FR-BGSTAB-044 AC-9
+    if (typeof options.daemonPreflight === 'function') {
+      console.log('[start] Checking TOTP setup...');
+    }
     await runPreSpawnHook(options.daemonPreflight, 'totp-preflight', {
       paths,
       state: startingState,
       port,
       source,
       bootstrapAllowedIps,
+    });
+
+    // @req FR-BGSTAB-044 AC-9
+    console.log(`[start] Starting BuilderGate daemon on port ${port} (${source})...`);
+    // @req FR-BGSTAB-044 AC-1 AC-2 AC-6
+    // Begun before the app is spawned, so the first line the app writes is already followed.
+    startupConsole = startStartupConsole({
+      logPath: paths.logPath,
+      write: (line) => console.log(line),
+      ...options.startupConsole,
     });
 
     const appLaunch = createDaemonAppLaunchOptions(port, bootstrapAllowedIps, startingState, paths, options);
@@ -661,7 +677,11 @@ async function startDaemon(port, source, bootstrapAllowedIps = [], paths = resol
       state: runningState,
       timeoutMs: options.readinessTimeoutMs ?? APP_READINESS_TIMEOUT_MS,
       intervalMs: options.readinessIntervalMs ?? 500,
+      // @req FR-BGSTAB-044 AC-3
+      isAppRunning: () => processExists(appPid),
     });
+    // @req FR-BGSTAB-044 AC-5
+    startupConsole.stop();
 
     if (!readiness.ok) {
       cleanupAttempt([sentinelPid, appPid], killProcessFn);
@@ -671,6 +691,13 @@ async function startDaemon(port, source, bootstrapAllowedIps = [], paths = resol
       });
       writeStateAtomic(paths.statePath, fatalState);
       appendLog(paths.logPath, `[daemon] readiness failed: ${fatalState.fatalReason}`);
+      // @req FR-BGSTAB-044 AC-3 AC-4
+      reportStartFailure({
+        reason: fatalState.fatalReason,
+        logPath: paths.logPath,
+        errorLines: startupConsole.lastErrorLines(),
+        write: (line) => console.error(line),
+      });
       return 1;
     }
 
@@ -678,8 +705,13 @@ async function startDaemon(port, source, bootstrapAllowedIps = [], paths = resol
     console.log(`[start] App PID: ${appPid}`);
     console.log(`[start] Sentinel PID: ${sentinelPid}`);
     console.log(`[start] Config: ${paths.configPath}`);
+    // @req FR-BGSTAB-044 AC-5
+    console.log(`[start] Log file: ${paths.logPath}`);
     return 0;
   } catch (error) {
+    if (startupConsole) {
+      startupConsole.stop();
+    }
     cleanupAttempt([sentinelPid, appPid], killProcessFn);
     const fatalStage = error?.fatalStage ?? 'app-startup';
     const fatalState = createFatalStateFromState(startingState, {
@@ -688,6 +720,13 @@ async function startDaemon(port, source, bootstrapAllowedIps = [], paths = resol
     });
     writeStateAtomic(paths.statePath, fatalState);
     appendLog(paths.logPath, `[daemon] startup failed: ${fatalState.fatalReason}`);
+    // @req FR-BGSTAB-044 AC-4
+    reportStartFailure({
+      reason: fatalState.fatalReason,
+      logPath: paths.logPath,
+      errorLines: startupConsole ? startupConsole.lastErrorLines() : [],
+      write: (line) => console.error(line),
+    });
     return 1;
   }
 }

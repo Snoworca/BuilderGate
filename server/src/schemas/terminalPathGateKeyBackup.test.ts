@@ -60,7 +60,7 @@ test('AC-1: explicit and non-default are independent axes, and wsTransportMode p
 
 test('AC-1 control: the other three combinations are reachable and distinct', () => {
   const state = measuredState();
-  state.wsSendMode = { effectiveValue: 'safe-send-enforce', explicit: true };   // explicit, non-default
+  state.wsSendMode = { effectiveValue: 'safe-send-observe', explicit: true };   // explicit, non-default
   state.hiddenOutputPolicy = { effectiveValue: 'write-hidden', explicit: false }; // implicit, non-default
   const backup = buildTerminalPathGateKeyBackup(state, PROVENANCE, new Date(0));
 

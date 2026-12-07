@@ -14,6 +14,7 @@
 import { t } from '../../i18n/i18n.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { rememberEditorView } from './editorViewMemory.ts';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import { htmlViewApi } from '../../services/api.ts';
 import {
   DRAFT_DEBOUNCE_MS,
@@ -124,15 +125,17 @@ export function HtmlFileTab({ filePath, tabId, resolveTabSession, initialView, d
   const [frameScale, setFrameScale] = useState<HtmlFrameScale>('fit');
   const [frameArea, setFrameArea] = useState({ width: 0, height: 0 });
   const frameAreaRef = useRef<HTMLDivElement | null>(null);
+  // @req FR-MDE-036 AC-4: the size observer of the window the tab is drawn in.
+  const owner = useOwnerDocument();
   useEffect(() => {
     const element = frameAreaRef.current;
-    if (element === null || typeof ResizeObserver === 'undefined') return undefined;
+    if (element === null || typeof owner.window.ResizeObserver === 'undefined') return undefined;
     const measure = () => setFrameArea({ width: element.clientWidth, height: element.clientHeight });
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new owner.window.ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [renderedOnce]);
+  }, [owner, renderedOnce]);
   const frameLayout = htmlFrameLayout(frameArea, frameScale);
   // FR-MDE-028 AC-11: the fitted page's own zoom and pan, kept inside the view as it resizes.
   const [frameView, setFrameView] = useState<HtmlFrameView>(HTML_FRAME_VIEW_RESET);
@@ -433,7 +436,7 @@ export function HtmlFileTab({ filePath, tabId, resolveTabSession, initialView, d
           title={t('editor.html.openTabHint')}
           disabled={token === null}
           // The token URL carries the same sandbox in its response headers (SEC-MDE-002 AC-3).
-          onClick={() => { if (token !== null) window.open(token.url, '_blank', 'noopener'); }}
+          onClick={() => { if (token !== null) owner.window.open(token.url, '_blank', 'noopener'); }}
         >
           {t('editor.html.openTab')}
         </button>

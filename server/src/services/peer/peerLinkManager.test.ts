@@ -7,6 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
 import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.js';
+import { ROOM_PEER, type RoomService } from '../messenger/roomService.js';
+import { callRoomPeerTool } from '../messenger/roomPeerTools.js';
 import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from './peerLinkSettings.js';
 
@@ -654,6 +656,36 @@ test('review H2/M4: a room link gives the other side room scope only, and the ac
   await azure.manager.call({ peer: 'corp', tool: 'buildergate.session.list', arguments: {}, scopes: ['mcp:sessions.list', 'mcp:room'] });
   assert.deepEqual(corp.calls[0]!.actor.scopes, ['mcp:room']);
   assert.deepEqual(corp.calls[0]!.actor.linkScopes, ['mcp:room']);
+});
+
+test('IR-MSG-001 AC-1: over a contact link this server dialed, the file calls of the other side reach the room service', async () => {
+  const clock = new FakeClock();
+  const azure = makeNode(clock, { name: 'azure' });
+  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, settings: { links: [{ ...LINK, kind: 'contact' }] } });
+  corp.manager.start();
+  await clock.advance(0);
+  const args = { roomId: 'rm_1', id: 'a'.repeat(64), offset: 0 };
+  await azure.manager.call({ peer: 'corp', tool: ROOM_PEER.fileGrant, arguments: args, scopes: ['mcp:room'] });
+  const actor = corp.calls[0]!.actor;
+  const reached: string[] = [];
+  const rooms = {
+    peerFileGrant: async () => { reached.push('fileGrant'); return { ok: true }; },
+    peerFileChunk: async () => { reached.push('fileChunk'); return { ok: true }; },
+  } as unknown as RoomService;
+  assert.deepEqual(await callRoomPeerTool(rooms, ROOM_PEER.fileGrant, args, actor), { ok: true }, JSON.stringify(actor));
+  assert.deepEqual(await callRoomPeerTool(rooms, ROOM_PEER.fileChunk, args, actor), { ok: true });
+  assert.deepEqual(reached, ['fileGrant', 'fileChunk']);
+});
+
+test('IR-MSG-001 AC-1: a dialed link that is not a messenger contact link gives the other side no room scope', async () => {
+  const clock = new FakeClock();
+  const azure = makeNode(clock, { name: 'azure' });
+  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, settings: { links: [LINK] } });
+  corp.manager.start();
+  await clock.advance(0);
+  await azure.manager.call({ peer: 'corp', tool: ROOM_PEER.fileGrant, arguments: {}, scopes: ['mcp:room'] });
+  assert.deepEqual(corp.calls[0]!.actor.scopes, []);
+  assert.deepEqual(await callRoomPeerTool({} as RoomService, ROOM_PEER.fileGrant, {}, corp.calls[0]!.actor), { ok: false, code: 'INVALID_SCOPE' });
 });
 
 // ---- #267 review: a hello never takes the place of a link this server dials (guards HEAD) ----

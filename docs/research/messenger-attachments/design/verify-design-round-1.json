@@ -1,0 +1,116 @@
+{
+  "run": "2026-12-06.BuilderGate.messenger-attachments",
+  "loop": "D",
+  "round": 1,
+  "verdict": "fail",
+  "summary": {
+    "critical": 0,
+    "high": 3,
+    "medium": 7,
+    "low": 4,
+    "format": "129 marked lines (D-001..D-115, I-001..I-014): one line each, consecutive, exactly one keyword, valid endings; no normative keyword outside marked lines (checked by script).",
+    "grounding": "Every PRD-1..PRD-39 is the ground of at least one item; PRD-38/39 are carried only as prohibitions (D-064, I-012, D-085). U-3/U-5 literals are met (D-028 path, D-037..D-043 two directories with copy, D-031..D-033 limit with oldest-first removal, D-034 per-file limit, D-061..D-063 originals and switchable resize, D-090..D-093 agent save without asking, D-001..D-016 send at once with a 12 px spinner) except the HTTP address of D-054 (F-09).",
+    "send_speed": "Cause confirmed in code: RoomService.send awaits the local paste outcome on the keeping PC (roomService.ts:1414), and on a member PC the peer post (30 s PEER_CALL_TIMEOUT_MS, peerLinkManager.ts:148) and then the local paste (:1427-1442); RoomView awaits the POST and room.reload() (RoomView.tsx:178-181) and Composer blocks on `sending` (Composer.tsx:37,49). The new contract keeps order (numbers only inside serial(roomId), strict seq+1 in applyFromHost :1794) and receipts (pastedInto→receiptFor→hostReceipt path :1502, :1810, :1819); late local paste after a sync is deduped by clientMsgId (deliverLocally :2586); a repeated clientMsgId is deduped by hostAppend (:1468-1477). FR-MSG-007 AC-2 replacement is named (D-108); the touched requirements are Status implemented / Stability evolving.",
+    "waves": "No wave uses a file or symbol of a later wave; W4 without W5 is safe (null fetcher, 409 FILE_NOT_ON_THIS_PC); tests are named per wave. Concurrency rules hold apart from F-03 and F-12."
+  },
+  "findings": [
+    {
+      "id": "F-01",
+      "severity": "high",
+      "item": "D-024, D-042, D-044 (and D-041)",
+      "problem": "A start with a configured directory that is missing, or with settings.json fallen back to defaults, runs the messenger on an empty or stale directory. Evidence: roomStore.ts readState falls back to {} (settings read at :291-296) and every publish uses ensureDirectory:true (:275, :283), so a missing logsDir/filesDir (unmounted drive, renamed folder) is silently created empty; RoomService.start() (roomService.ts:249-266) then loads rooms.json with empty logs. D-024 makes filesDir/logsDir fall back to the defaults when settings.json and its .bak are unreadable, and D-041 guarantees a stale copy sits exactly at the old (default) place, so the keeping PC would number new messages on top of an old log. The design has no rule for this (no marker, no check; grep of 00.design.md for marker/missing/realpath is empty).",
+      "proposal": "Replace D-024 with: \"- [D-024] A corrupt `settings.json` MUST fall back as FR-MSG-017 AC-3 says (the `.bak` copy, else the defaults) for every key of `MessengerSettings` except `filesDir` and `logsDir`, whose loss puts the messenger store into the state `storage-unavailable` of D-044a instead of the default directories. ← fills: PRD-33 / hole / FR-MSG-017 AC-2 and AC-3 were written when the file held one key\". Insert after D-044 (renumber): \"- [D-nnn] A move MUST write a marker file `.bg-store.json {storeId}` into the new directory before the commit point and record the same `storeId` in `settings.json`; at start a non-default `filesDir` or `logsDir` that does not exist, or whose marker differs, or a room whose log ends below the `lastSeq` of `rooms.json`, is never created or used as empty: the messenger starts in `storage-unavailable` (no append, no upload, no sweep, no limit removal), `settingsView()` reports the path and reason, and the card offers to choose the directory again. ← fills: PRD-7 / hole / a directory that is missing at start or an old copy left behind must not be taken for an empty or current store\". Add to D-045: \"start with a missing directory, a foreign marker and a log shorter than rooms.json: nothing created, nothing appended\"."
+    },
+    {
+      "id": "F-02",
+      "severity": "high",
+      "item": "D-036, D-052",
+      "problem": "`blobStore.sweep()` runs \"at start\" and removes every stored file older than 1 hour that `isReferenced` does not know, while the index of D-052 is \"built from logs and outboxes at start\". No order is stated: a sweep that runs before RoomService.start() (which reads the logs one room after another, roomService.ts:249-266, then rebuildUnlistedRooms) has finished sees an empty or partial index and deletes every attachment on the PC. The same happens for a room whose log could not be read. The line also reads as removing every staging file every 10 minutes, which would delete the .part file of an upload or fetch that is still running.",
+      "proposal": "Replace D-036 with: \"- [D-036] `blobStore.sweep()` MUST remove a staging file that no running `put` owns and a stored file that is older than 1 hour and that the injected `isReferenced(id)` port does not know, every 10 minutes on the injected scheduler and once at start; the start sweep and every later one run only after the port reports `ready` (all room logs and outboxes indexed without a read error), a sweep without `ready` removes orphan staging files only, and in W3 the port answers false and W4 wires it to the room index. ← PRD-23\". Add to D-045 and D-072: \"sweep before the index is ready removes no stored file; a running put keeps its staging file\"."
+    },
+    {
+      "id": "F-03",
+      "severity": "high",
+      "item": "D-038",
+      "problem": "The gate of the move is set \"at the end of the store's per-key chains\", but `blobStore.put` (D-029) has no key until the bytes are hashed: an upload or peer fetch that streams into `<old filesDir>/.staging` when the gate closes renames into the old root after the delta copy, or after the root switch, and its bytes are not in the new directory while the message that names them is. Limit removal (D-031) and the sweep (D-036) also keep deleting in the old root during the copy, so a file copied early can come back in the new place after its `files-removed` event was written. Rename across file systems (staging in the old root, target in the new one) is not covered either.",
+      "proposal": "Replace D-038 with: \"- [D-038] `moveStorage` in `storageMove.ts` MUST run on the working server in this order: pause `enforceLimit` and `sweep`; copy every file (temporary name, then rename); close the gate (new appends and new puts await one gate promise) and wait until every running `put` and append has settled; copy what changed since (size or time differs) and drop from the new place what the old place no longer has; publish `settings.json` atomically as the commit point; switch the store root with its `.staging` directory; open the gate and resume `enforceLimit` and `sweep`. ← PRD-7\". Add to D-045: \"a put that is streaming when the gate closes ends in the new place; a file removed during the copy is absent after the switch\"."
+    },
+    {
+      "id": "F-04",
+      "severity": "medium",
+      "item": "D-037, D-030",
+      "problem": "The target check compares paths as text (\"neither the present directory nor inside it nor around it\"). A symlink or junction to the present directory, or to data/messenger, passes it and the copy then writes into its own source. Nothing says how `filesDir` and `logsDir` relate to each other (filesDir = `<logsDir>/rooms` makes listLogRooms, roomStore.ts:329, read blob folders) and nothing limits the index rebuild, the sweep and the limit removal to blob-shaped regular files, so a chosen directory that already holds other files (or a 4-character symlink) can have foreign files counted, followed or removed.",
+      "proposal": "Replace D-037 with: \"- [D-037] `filesDir` (default `<data/messenger>/files`) and `logsDir` (default `<data/messenger>`, logs under `<logsDir>/rooms`) MUST be keys of `MessengerSettings` edited in the card, and a new value is refused with `VALIDATION_ERROR` and a reason code unless, after `realpath` of its nearest existing parent, it is absolute, can be created and written, is neither the present directory nor inside it nor around it, is not inside the other of the two directories' `rooms` or `files` folder, and has free space for the bytes to copy. ← PRD-6\". Append to D-030: \"; the rebuild, `sweep` and `enforceLimit` read with `lstat` and touch only regular files whose path matches `<4 hex>/<64 hex>` with the folder equal to the first 4 characters, never following a link\". Add both cases to D-045."
+    },
+    {
+      "id": "F-05",
+      "severity": "medium",
+      "item": "D-029, D-031, D-033",
+      "problem": "(a) When the same bytes are uploaded again D-029 deletes the staging file and keeps the old entry with its old `storedAt`; D-031 spares only \"the file just stored\", so the blob of a message sent a second ago is the oldest candidate and can be removed at once, turning the new message into \"removed to free space\". (b) Files uploaded for one message but not sent yet are unreferenced and are ordinary candidates: with the allowed `storageLimitBytes` 100 MiB and 10 files of 25 MiB, the first files are removed while the later ones upload, and the send answers `FILE_NOT_FOUND` (D-048) for a message the user never could send.",
+      "proposal": "In D-029 replace \"or delete it when a file with that id is already stored (equal bytes are kept once)\" with \"or delete it when a file with that id is already stored and set that entry's `storedAt` to now (equal bytes are kept once)\". In D-031 replace \"leaving out a file with `readers > 0` and the file just stored\" with \"leaving out a file with `readers > 0`, the file just stored and every file younger than 1 hour that `isReferenced` does not know (uploaded, not sent yet)\". Add both cases to D-045."
+    },
+    {
+      "id": "F-06",
+      "severity": "medium",
+      "item": "D-047",
+      "problem": "`parseAttachments(value, {maxFileBytes})` is the validator \"for the REST send, fromPeer, isMessage and the outbox\" and drops an entry whose size is above the limit. `maxFileBytes` is a per-PC setting (D-034, 1 MiB to 2 GiB), so a keeping PC with 25 MiB silently strips a 40 MiB attachment that a member PC with a larger limit sent; the keeping PC then numbers and pushes the message without it and the sender's own copy loses the file when it applies the numbered message (applyFromHost stores the host version, roomService.ts:1798-1803). No error is shown anywhere.",
+      "proposal": "In D-047 replace \"size from 1 to the limit\" with \"size from 1 to the limit on the REST send and from 1 to 2 GiB (the ceiling of `maxFileBytes`) where a peer message, a log line or an outbox line enters\". Append to D-079: \"; a file whose stated size is above this PC's `maxFileBytes` is not fetched and `ensureLocal` answers `too-large`, which the card shows as \\\"larger than this PC's file limit\\\"\" and add `FILE_TOO_LARGE_HERE` to D-071/D-084 states. Test in D-072: a peer entry above the local limit is kept."
+    },
+    {
+      "id": "F-07",
+      "severity": "medium",
+      "item": "D-082, D-057",
+      "problem": "`files-removed` is appended only when the keeping PC itself removes a file (D-057) or after a room transfer (D-083). When the uploader PC removes its only copy (limit removal, or the 7-day retry of D-082 never reached it) before the keeping PC copied it, the uploader answers `FILE_REMOVED` (D-073) and nothing records it: every card stays on \"the PC that has this file is off / retry\" for ever, which is the dead link the user decision behind D-057 forbids.",
+      "proposal": "Append to D-082: \", and when the uploader answers `FILE_REMOVED` for an id the keeping PC lacks, the keeping PC appends `files-removed` for it as D-057 does\". Add to D-086: \"uploader lost the file before the copy: removed event on every member\"."
+    },
+    {
+      "id": "F-08",
+      "severity": "medium",
+      "item": "D-075, D-077, D-078",
+      "problem": "The LAN listener defaults to plain http (lanListener.ts:279 `protocol: 'http'`), so in the default set-up the grant token and the file bytes cross the LAN unencrypted. The token is valid 10 minutes and D-077 checks it only \"against room, id and time\": the `node` field cannot be checked on an HTTP request, so anybody on an allow-listed address who sees the header can fetch the file again for 10 minutes. D-078 only says the request \"goes out under the LAN allow-list as contact requests do\".",
+      "proposal": "Replace the end of D-075 \"valid 10 minutes on the injected clock, compared in constant time, with the secret `fileGrantKey`…\" with \"valid 10 minutes on the injected clock, carrying a random `jti` that the issuing server accepts once (kept in a Map until `exp`), compared in constant time, with the secret `fileGrantKey`…\". In D-079 replace \"resuming with `Range` from the staged size\" with \"resuming with `Range` from the staged size under a new grant\". In D-112 add to SEC-MSG-002: \"a grant is spent by its first request; on an http listener bytes travel unencrypted on the LAN exactly as room messages do, and the card of the LAN setting says so\". Test in D-086: second use of one grant refused."
+    },
+    {
+      "id": "F-09",
+      "severity": "medium",
+      "item": "D-054, D-053",
+      "problem": "D-054 calls `/api/messenger/rooms/<room>/files/<id>` \"the link the message carries\" (PRD-34, and U-3 \"http 주소로 공유\"), but no item defines a GET on that address: D-053 defines only `POST …/files/:fileId/link` and `GET /api/messenger/file-links/:token`. The address in the message answers 404, so the literal reading \"받을 수 있는 HTTP 주소\" is not met.",
+      "proposal": "Replace D-053 with: \"- [D-053] `GET /api/messenger/rooms/:id/files/:fileId` MUST stream the file behind the login for an id in that room's index (the address of D-054), and because a browser link carries no login header `POST /api/messenger/rooms/:id/files/:fileId/link` issues a one-use 60 s token of `DownloadTokenStore` (new kind `room-file`) that `GET /api/messenger/file-links/:token` spends to stream the same file over HTTP. ← PRD-12\". Add to D-072: \"GET on the href with and without login\"."
+    },
+    {
+      "id": "F-10",
+      "severity": "medium",
+      "item": "D-096, D-097",
+      "problem": "D-096 says \"every HTML file is opened in the isolated window\" and D-097 issues a view token for \"that blob\" with no check of room index, name or type. PRD-28 covers decision HTML files only, and here the file comes from another person or agent: `HTML_VIEW_CSP` is `sandbox allow-scripts allow-forms allow-modals allow-popups; frame-ancestors 'self'` (htmlViewRoutes.ts:16-17) with no `default-src`, so any HTML a room member sends runs scripts that can call any address on the LAN or the internet and post forms out as soon as the receiver opens it. That is scope beyond PRD-28 and an avoidable exposure.",
+      "proposal": "Replace D-096 with: \"- [D-096] An attachment of kind `file` whose name matches `^DR-\\d+-.+\\.html?$` MUST be drawn by `DecisionFileCard.tsx` with a \\\"decide\\\" action that opens the isolated window; every other HTML file is a plain file card that can only be saved. ← PRD-1\". Replace D-097 with: \"- [D-097] `POST /api/messenger/rooms/:id/files/:fileId/html-view` MUST issue an `HtmlViewTokenStore` token only for an id in that room's index whose name matches the rule of D-096 (the token type gains a `{kind: 'blob', id}` source next to the session-file source), and `viewRouter` answers exactly that one document of at most 5 MiB with `nosniff` and `HTML_VIEW_CSP` plus `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'` for a blob source, any other path under the token being a 404. ← PRD-28\". Add to D-103: \"non-decision HTML gets no view token; blob view answer forbids network and form posts\"."
+    },
+    {
+      "id": "F-11",
+      "severity": "low",
+      "item": "D-006",
+      "problem": "A repeat is recognised by `clientMsgId` alone. hostAppend dedupes by id over the whole log (roomService.ts:1468-1477), so a browser-supplied id that equals another sender's stored message is answered as stored and, on a member PC, the keeping PC answers ok while the outbox row is never dropped (dropFromOutbox runs only for applied messages) and stays \"sending\" for ever.",
+      "proposal": "In D-006 replace \"answer a repeat whose id is already in the log or the outbox with the stored message, storing nothing new\" with \"answer a repeat whose id is already in the log or the outbox with the stored message when that message is from this PC with the same text, storing nothing new, and refuse any other match with `VALIDATION_ERROR`\". Add the case to D-017."
+    },
+    {
+      "id": "F-12",
+      "severity": "low",
+      "item": "D-031",
+      "problem": "`enforceLimit` picks a file with `readers` 0 and then awaits the unlink; a reader that opens between the pick and the unlink reads a file being deleted (EBUSY/EPERM on the Windows deployment). The per-key rule of D-030 is not applied to this step.",
+      "proposal": "Append to D-031: \"; the index entry is deleted in the same synchronous step that picks the file, so `open` answers removed before the unlink runs\"."
+    },
+    {
+      "id": "F-13",
+      "severity": "low",
+      "item": "D-070, D-068",
+      "problem": "\"a failure keeps the uploaded ids for the retry\", but an upload staged for more than 1 hour is swept (D-036) and the retry then answers `FILE_NOT_FOUND` every time; the row can never be sent.",
+      "proposal": "Append to D-070: \", except `FILE_NOT_FOUND`, which puts the named file back into the state \\\"upload again\\\" and uploads it before the retry\"."
+    },
+    {
+      "id": "F-14",
+      "severity": "low",
+      "item": "D-082 (SEC-MSG-002 in D-112)",
+      "problem": "The keeping PC copies every file of every member message at once. With one global limit and no per-room limit (C-025) one joined member can push all other rooms' files out of the keeping PC by sending about `storageLimitBytes` of data. This follows from U-3 (oldest first) and is not written down as an accepted limit.",
+      "proposal": "Add to D-112, SEC-MSG-002: \"accepted limit: a joined member can cause the keeping PC to remove older files of any room by sending new ones; an upload route is never open to another PC\". No behaviour change."
+    }
+  ]
+}

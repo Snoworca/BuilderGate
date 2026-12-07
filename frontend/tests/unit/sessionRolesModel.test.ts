@@ -1,50 +1,38 @@
-// FR-MEM-010, FR-MEM-013 .. FR-MEM-016: the role registry on the screen, as values. Who wears which
-// icon, how the lead replacement dialog moves between its states, and what it counts down. The
-// components only draw what these functions return (docs/design/lead-session-crown.html).
+// FR-MEM-013, FR-MEM-014, FR-MEM-025: the role registry on the screen, as values. Who wears which
+// icon, which role items a session's menu offers, and what the server's answer to a menu choice
+// means. The components only draw what these functions return (docs/design/session-roles-menu.html).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   ROLE_LEADING_WIDTH,
-  initialRoleState,
-  isLowTime,
-  readDecisionAnswer,
-  remainingRatio,
-  remainingSeconds,
+  newerSnapshot,
+  readRoleChangeAnswer,
+  readRoleSnapshot,
+  roleActionHolds,
+  roleAnnouncementKey,
+  roleChangeRequest,
   roleLeadingWidth,
+  roleMenuActions,
+  roleNoticeLines,
   roleOfSession,
-  roleReducer,
-  shortSessionKey,
-  shouldAnnounce,
-  takeoverDialogRect,
-  takeoverView,
 } from '../../src/components/SessionRoles/roleModel.ts';
-import type { PendingApproval, RoleItem, RoleSnapshot, SessionRef } from '../../src/components/SessionRoles/roleTypes.ts';
+import type { RoleMenuAction } from '../../src/components/SessionRoles/roleModel.ts';
+import type { RoleItem, RoleSnapshot } from '../../src/components/SessionRoles/roleTypes.ts';
 
-const ref = (sessionKey: string, alias: string, tabOpen = true): SessionRef => ({ sessionKey, alias, workspaceId: 'w1', workspaceName: 'Project A', tabOpen });
-const item = (sessionKey: string, role: 'lead' | 'coordinator'): RoleItem => ({
-  sessionKey, role, alias: sessionKey, currentSessionId: null, workspaceId: 'w1', workspaceName: 'Project A', tabOpen: true,
-  registeredBy: { sessionKey: 'k-reg', alias: 'reg' }, registeredAt: '2026-11-30T00:00:00.000Z',
+const item = (sessionKey: string, role: 'lead' | 'coordinator', workspaceId = 'w1'): RoleItem => ({
+  sessionKey, role, alias: sessionKey, currentSessionId: null, workspaceId, workspaceName: `Project ${workspaceId}`, tabOpen: true,
+  registeredBy: { kind: 'user', sessionKey: null, alias: null }, registeredAt: '2026-12-01T00:00:00.000Z',
 });
-const approval = (approvalId: string, remainingMs = 60_000): PendingApproval => ({
-  approvalId,
-  requestedBy: ref('k-coord-7f3a0000c21e', 'coord-api'),
-  candidate: ref('k-coord-7f3a0000c21e', 'coord-api'),
-  currentLead: ref('k-lead-a9d000004b17', 'orchestrator'),
-  reason: null,
-  replacedLead: 'regular',
-  createdAt: '2026-11-30T00:00:00.000Z',
-  expiresAt: '2026-11-30T00:01:00.000Z',
-  remainingMs,
+const snapshot = (lead: RoleItem | null, coordinators: RoleItem[] = []): RoleSnapshot => ({
+  lead, coordinators, serverTime: '2026-12-01T00:00:00.000Z',
 });
-const snapshot = (pendingApprovals: PendingApproval[], lead: RoleItem | null = item('k-lead', 'lead'), coordinators: RoleItem[] = []): RoleSnapshot => ({
-  lead, coordinators, pendingApprovals, serverTime: '2026-11-30T00:00:00.000Z',
-});
-const after = (...actions: Parameters<typeof roleReducer>[1][]) => actions.reduce(roleReducer, initialRoleState);
+const menu = (s: RoleSnapshot | null, sessionKey = 'k-me', workspaceId = 'w1') =>
+  roleMenuActions(s, sessionKey, workspaceId).map((entry) => (entry.endsCoordinator ? `${entry.action}+note` : entry.action));
 
 // @req FR-MEM-013 AC-4
 test('FR-MEM-013 AC-4: a session has the lead role, a coordinator role, or none; the lead wins a double entry', () => {
-  const s = snapshot([], item('k-lead', 'lead'), [item('k-coord', 'coordinator'), item('k-lead', 'coordinator')]);
+  const s = snapshot(item('k-lead', 'lead'), [item('k-coord', 'coordinator'), item('k-lead', 'coordinator')]);
   assert.equal(roleOfSession(s, 'k-lead'), 'lead');
   assert.equal(roleOfSession(s, 'k-coord'), 'coordinator');
   assert.equal(roleOfSession(s, 'k-other'), null);
@@ -60,184 +48,175 @@ test('FR-MEM-013 AC-7: the icon and its gap take 20px before the name, nothing w
   assert.equal(roleLeadingWidth(null), 0);
 });
 
-// @req FR-MEM-015 AC-2
-test('FR-MEM-015 AC-2: a card shows the first four and the last four characters of the session key', () => {
-  assert.equal(shortSessionKey('7f3a91d2-55aa-4c0e-b1f1-0d3e2a6bc21e'), '7f3a…c21e');
-  assert.equal(shortSessionKey('abcdefghi'), 'abcdefghi', 'nothing to hide in nine characters');
+// @req FR-MEM-014 AC-3 AC-5
+test('FR-MEM-014 AC-3 AC-5: a snapshot without pending approvals is read; anything else is not a snapshot', () => {
+  const s = snapshot(item('k-lead', 'lead'), [item('k-coord', 'coordinator', 'w2')]);
+  assert.deepEqual(readRoleSnapshot(structuredClone(s)), s);
+  assert.deepEqual(readRoleSnapshot(snapshot(null)), snapshot(null));
+  assert.equal(readRoleSnapshot(null), null);
+  assert.equal(readRoleSnapshot({ lead: null }), null, 'no coordinator list');
+  assert.equal(readRoleSnapshot({ lead: 'k-lead', coordinators: [] }), null, 'a lead that is not an item');
 });
 
-// @req FR-MEM-014 AC-1 AC-3
-test('FR-MEM-014 AC-1 AC-3: each snapshot replaces the roles the screen draws', () => {
-  const first = after({ type: 'snapshot', snapshot: snapshot([], item('k-a', 'lead')), at: 0 });
-  assert.equal(roleOfSession(first.snapshot, 'k-a'), 'lead');
-  const second = roleReducer(first, { type: 'snapshot', snapshot: snapshot([], item('k-b', 'lead'), [item('k-a', 'coordinator')]), at: 5 });
-  assert.equal(roleOfSession(second.snapshot, 'k-b'), 'lead');
-  assert.equal(roleOfSession(second.snapshot, 'k-a'), 'coordinator');
+// The decision table of docs/design/session-roles-menu.html ①: one test per row.
+// @req FR-MEM-025 AC-1 AC-4 AC-9
+test('FR-MEM-025 AC-1 AC-4 AC-9: no lead, no coordinator in the workspace - set lead first, then set coordinator (A)', () => {
+  assert.deepEqual(menu(snapshot(null)), ['set-lead', 'set-coordinator']);
 });
 
-// @req FR-MEM-010 AC-1 AC-4
-test('FR-MEM-010 AC-1 AC-4: a pending request opens the dialog with a deadline counted from when it arrived', () => {
-  assert.equal(takeoverView(initialRoleState), null);
-  const state = after({ type: 'snapshot', snapshot: snapshot([approval('a1', 52_000)]), at: 1_000 });
-  const view = takeoverView(state);
-  assert.ok(view);
-  assert.equal(view.approval.approvalId, 'a1');
-  assert.equal(view.phase, 'open');
-  assert.equal(view.deadline, 53_000);
-  assert.equal(view.totalMs, 60_000, 'the whole wait is expiresAt minus createdAt, both server times');
-  assert.equal(view.queuedCount, 0);
-  // A reconnect brings the same request with what is left of its time.
-  const again = roleReducer(state, { type: 'snapshot', snapshot: snapshot([approval('a1', 30_000)]), at: 25_000 });
-  assert.equal(takeoverView(again)?.deadline, 55_000);
+// @req FR-MEM-025 AC-5 AC-8 AC-16
+test('FR-MEM-025 AC-5 AC-8 AC-16: no lead, this session the coordinator - set lead with the note, then clear coordinator (D′)', () => {
+  assert.deepEqual(menu(snapshot(null, [item('k-me', 'coordinator')])), ['set-lead+note', 'clear-coordinator']);
 });
 
-// @req FR-MEM-015 AC-7
-test('FR-MEM-015 AC-7: one request at a time; the rest are counted and shown in order', () => {
-  const state = after({ type: 'snapshot', snapshot: snapshot([approval('a1'), approval('a2'), approval('a3')]), at: 0 });
-  assert.equal(takeoverView(state)?.approval.approvalId, 'a1');
-  assert.equal(takeoverView(state)?.queuedCount, 2);
-  const next = roleReducer(state, { type: 'closed', closed: { approvalId: 'a1', state: 'rejected', decidedAt: 'x' } });
-  assert.equal(takeoverView(next)?.approval.approvalId, 'a2');
-  assert.equal(takeoverView(next)?.queuedCount, 1);
+// @req FR-MEM-025 AC-1 AC-6
+test('FR-MEM-025 AC-1 AC-6: no lead, another coordinator in the workspace - set lead only (E′)', () => {
+  assert.deepEqual(menu(snapshot(null, [item('k-other', 'coordinator')])), ['set-lead']);
 });
 
-// @req FR-MEM-010 AC-3 FR-MEM-016 AC-3
-test('FR-MEM-010 AC-3 FR-MEM-016 AC-3: approved or rejected anywhere closes the dialog without a notice', () => {
-  for (const decided of ['approved', 'rejected'] as const) {
-    const state = after(
-      { type: 'snapshot', snapshot: snapshot([approval('a1')]), at: 0 },
-      { type: 'closed', closed: { approvalId: 'a1', state: decided, decidedAt: 'x' } },
-    );
-    assert.equal(takeoverView(state), null, decided);
+// @req FR-MEM-025 AC-3 AC-7
+test('FR-MEM-025 AC-3 AC-7: this session the lead, no coordinator - clear lead only (C)', () => {
+  assert.deepEqual(menu(snapshot(item('k-me', 'lead'))), ['clear-lead']);
+});
+
+// @req FR-MEM-025 AC-3 AC-7
+test('FR-MEM-025 AC-3 AC-7: this session the lead, another coordinator - clear lead only (C)', () => {
+  assert.deepEqual(menu(snapshot(item('k-me', 'lead'), [item('k-other', 'coordinator')])), ['clear-lead']);
+});
+
+// @req FR-MEM-025 AC-2 AC-4
+test('FR-MEM-025 AC-2 AC-4: another session the lead, no coordinator - set coordinator only (B)', () => {
+  assert.deepEqual(menu(snapshot(item('k-lead', 'lead', 'w9'))), ['set-coordinator'], 'a lead in another workspace too');
+  assert.deepEqual(menu(snapshot(item('k-lead', 'lead'))), ['set-coordinator'], 'a lead in this workspace');
+});
+
+// @req FR-MEM-025 AC-2 AC-5
+test('FR-MEM-025 AC-2 AC-5: another session the lead, this session the coordinator - clear coordinator only (D)', () => {
+  assert.deepEqual(menu(snapshot(item('k-lead', 'lead'), [item('k-me', 'coordinator')])), ['clear-coordinator']);
+});
+
+// @req FR-MEM-025 AC-2 AC-6
+test('FR-MEM-025 AC-2 AC-6: another lead and another coordinator in the workspace - no role items (E)', () => {
+  assert.deepEqual(menu(snapshot(item('k-lead', 'lead'), [item('k-other', 'coordinator')])), []);
+});
+
+// @req FR-MEM-025 AC-6
+test('FR-MEM-025 AC-6: a coordinator of another workspace leaves this workspace open', () => {
+  assert.deepEqual(menu(snapshot(item('k-lead', 'lead'), [item('k-other', 'coordinator', 'w2')])), ['set-coordinator']);
+});
+
+// @req FR-MEM-025 AC-1
+test('FR-MEM-025 AC-1: no registry or no session key - no role items', () => {
+  assert.deepEqual(menu(null), []);
+  assert.deepEqual(roleMenuActions(snapshot(null), undefined, 'w1'), []);
+});
+
+// @req FR-MEM-025 AC-14
+test('FR-MEM-025 AC-14: registering is POST /api/roles and releasing is DELETE, each with its role', () => {
+  const expected: Record<RoleMenuAction, ReturnType<typeof roleChangeRequest>> = {
+    'set-lead': { method: 'POST', role: 'lead' },
+    'clear-lead': { method: 'DELETE', role: 'lead' },
+    'set-coordinator': { method: 'POST', role: 'coordinator' },
+    'clear-coordinator': { method: 'DELETE', role: 'coordinator' },
+  };
+  for (const [action, request] of Object.entries(expected)) assert.deepEqual(roleChangeRequest(action as RoleMenuAction), request, action);
+});
+
+// @req FR-MEM-025 AC-14 AC-18
+test('FR-MEM-025 AC-14 AC-18: a 200 carries the new registry, which the screen draws at once', () => {
+  const s = snapshot(item('k-me', 'lead'));
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 200, s), { kind: 'changed', snapshot: s });
+  assert.deepEqual(readRoleChangeAnswer('clear-lead', 200, { nonsense: true }), { kind: 'changed', snapshot: null }, 'a 200 it cannot read is re-read');
+});
+
+// @req FR-MEM-025 AC-13
+test('FR-MEM-025 AC-13: ROLE_TAKEN names the session that holds the role', () => {
+  const body = { error: { code: 'ROLE_TAKEN', current: { sessionKey: 'k-main', alias: 'claude-main' } } };
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 409, body), {
+    kind: 'taken', role: 'lead', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null },
+  });
+  const withWorkspace = { error: { code: 'ROLE_TAKEN', current: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' } } };
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 409, withWorkspace), {
+    kind: 'taken', role: 'lead', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' },
+  });
+  assert.deepEqual(readRoleChangeAnswer('set-coordinator', 409, body), {
+    kind: 'taken', role: 'coordinator', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null },
+  });
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 409, { error: { code: 'ROLE_TAKEN' } }), { kind: 'failed' }, 'no holder to name');
+});
+
+// @req FR-MEM-025 AC-13 AC-14
+test('FR-MEM-025 AC-13 AC-14: a release already done answers 200, so a release refused is a failure', () => {
+  for (const action of ['clear-lead', 'clear-coordinator'] as const) {
+    assert.deepEqual(readRoleChangeAnswer(action, 404, { error: { code: 'TARGET_NOT_FOUND' } }), { kind: 'failed' }, action);
+    assert.deepEqual(readRoleChangeAnswer(action, 409, { error: { code: 'ROLE_NOT_ASSIGNED' } }), { kind: 'failed' }, action);
+    assert.deepEqual(readRoleChangeAnswer(action, 400, { error: { code: 'VALIDATION_ERROR' } }), { kind: 'failed' }, action);
   }
-  // A request closed while it waited behind another leaves the queue quietly.
-  const queued = after(
-    { type: 'snapshot', snapshot: snapshot([approval('a1'), approval('a2')]), at: 0 },
-    { type: 'closed', closed: { approvalId: 'a2', state: 'expired', decidedAt: 'x' } },
-  );
-  assert.equal(takeoverView(queued)?.approval.approvalId, 'a1');
-  assert.equal(takeoverView(queued)?.queuedCount, 0);
 });
 
-// @req FR-MEM-010 AC-3
-test('FR-MEM-010 AC-3: a snapshot fetched before a request closed does not bring it back', () => {
-  const state = after(
-    { type: 'snapshot', snapshot: snapshot([approval('a1')]), at: 0 },
-    { type: 'closed', closed: { approvalId: 'a1', state: 'approved', decidedAt: 'x' } },
-    { type: 'snapshot', snapshot: snapshot([approval('a1')]), at: 10 },
-  );
-  assert.equal(takeoverView(state), null);
+// @req FR-MEM-025 AC-14
+test('FR-MEM-025 AC-14: ROLE_ALREADY_ASSIGNED on a register is left to the registry to settle', () => {
+  assert.deepEqual(readRoleChangeAnswer('set-coordinator', 409, { error: { code: 'ROLE_ALREADY_ASSIGNED' } }), { kind: 'changed', snapshot: null });
 });
 
-// @req FR-MEM-010 AC-3
-test('FR-MEM-010 AC-3: an open request missing from a newer snapshot closes quietly', () => {
-  const state = after(
-    { type: 'snapshot', snapshot: snapshot([approval('a1'), approval('a2')]), at: 0 },
-    { type: 'snapshot', snapshot: snapshot([approval('a2')]), at: 10 },
-  );
-  assert.equal(takeoverView(state)?.approval.approvalId, 'a2');
+// @req FR-MEM-025 AC-14 AC-18
+test('FR-MEM-025 AC-14 AC-18: any other answer is a failure that changes nothing', () => {
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 404, { error: { code: 'TARGET_NOT_FOUND' } }), { kind: 'failed' }, 'the tab is gone');
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 400, { error: { code: 'VALIDATION_ERROR' } }), { kind: 'failed' });
+  assert.deepEqual(readRoleChangeAnswer('clear-lead', 500, null), { kind: 'failed' });
+  assert.deepEqual(readRoleChangeAnswer('set-lead', 401, null), { kind: 'failed' });
 });
 
-// @req FR-MEM-016 AC-4
-test('FR-MEM-016 AC-4: a request that went stale stays open in the stale state with its reason', () => {
-  for (const staleReason of ['candidate-closed', 'lead-changed'] as const) {
-    const state = after(
-      { type: 'snapshot', snapshot: snapshot([approval('a1')]), at: 0 },
-      { type: 'closed', closed: { approvalId: 'a1', state: 'stale', staleReason, decidedAt: 'x' } },
-      { type: 'snapshot', snapshot: snapshot([]), at: 10 },
-    );
-    const view = takeoverView(state);
-    assert.equal(view?.phase, 'stale', staleReason);
-    assert.equal(view?.staleReason, staleReason);
-    assert.equal(takeoverView(roleReducer(state, { type: 'acknowledge' })), null, 'OK closes it');
-  }
+// @req FR-MEM-025 AC-18
+test('FR-MEM-025 AC-18: the notice names the holder - the lead with its workspace, the coordinator by name', () => {
+  assert.deepEqual(roleNoticeLines({ kind: 'taken', role: 'lead', name: 'claude-main', workspace: 'web-front' }), {
+    title: 'sessionRole.taken.lead',
+    detail: { key: 'sessionRole.taken.currentLead', params: { name: 'claude-main', workspace: 'web-front' } },
+  });
+  assert.deepEqual(roleNoticeLines({ kind: 'taken', role: 'lead', name: 'claude-main', workspace: null }), {
+    title: 'sessionRole.taken.lead', detail: { key: 'sessionRole.taken.currentLeadName', params: { name: 'claude-main' } },
+  }, 'without a workspace the name is still given');
+  assert.deepEqual(roleNoticeLines({ kind: 'taken', role: 'coordinator', name: 'shell', workspace: null }), {
+    title: 'sessionRole.taken.coordinator',
+    detail: { key: 'sessionRole.taken.currentCoordinator', params: { name: 'shell' } },
+  });
+  assert.deepEqual(roleNoticeLines({ kind: 'failed' }), {
+    title: 'sessionRole.change.failed', detail: { key: 'sessionRole.change.retry', params: {} },
+  });
 });
 
-// @req FR-MEM-016 AC-5
-test('FR-MEM-016 AC-5: a request that timed out stays as a result until the user confirms it', () => {
-  const byServer = after(
-    { type: 'snapshot', snapshot: snapshot([approval('a1'), approval('a2')]), at: 0 },
-    { type: 'closed', closed: { approvalId: 'a1', state: 'expired', decidedAt: 'x' } },
-    { type: 'snapshot', snapshot: snapshot([approval('a2')]), at: 10 },
-  );
-  assert.equal(takeoverView(byServer)?.phase, 'expired');
-  assert.equal(takeoverView(byServer)?.approval.approvalId, 'a1');
-  assert.equal(takeoverView(byServer)?.queuedCount, 1);
-  const next = roleReducer(byServer, { type: 'acknowledge' });
-  assert.equal(takeoverView(next)?.approval.approvalId, 'a2', 'the next request follows the confirmation');
-  assert.equal(takeoverView(next)?.phase, 'open');
-  // The screen's own clock reaches the deadline before the server's message arrives.
-  const local = after({ type: 'snapshot', snapshot: snapshot([approval('a1', 5_000)]), at: 0 }, { type: 'tick', at: 4_999 });
-  assert.equal(takeoverView(local)?.phase, 'open');
-  assert.equal(takeoverView(roleReducer(local, { type: 'tick', at: 5_000 }))?.phase, 'expired');
-  // ...and when the server then says expired, the result stays as it is.
-  const both = roleReducer(roleReducer(local, { type: 'tick', at: 5_000 }), { type: 'closed', closed: { approvalId: 'a1', state: 'expired', decidedAt: 'x' } });
-  assert.equal(takeoverView(both)?.phase, 'expired');
-  // Confirmed before the server's message arrives (a dropped socket): the same request does not come back.
-  const confirmed = after(
-    { type: 'snapshot', snapshot: snapshot([approval('a1', 5_000), approval('a2')]), at: 0 },
-    { type: 'tick', at: 5_000 },
-    { type: 'acknowledge' },
-  );
-  assert.equal(takeoverView(confirmed)?.approval.approvalId, 'a2');
-  assert.equal(takeoverView(roleReducer(confirmed, { type: 'snapshot', snapshot: snapshot([approval('a1', 0), approval('a2')]), at: 6_000 }))?.approval.approvalId, 'a2');
+// @req FR-MEM-025 AC-18
+test('FR-MEM-025 AC-18: a screen reader hears one sentence for each change', () => {
+  assert.equal(roleAnnouncementKey('set-lead'), 'sessionRole.announce.leadSet');
+  assert.equal(roleAnnouncementKey('clear-lead'), 'sessionRole.announce.leadCleared');
+  assert.equal(roleAnnouncementKey('set-coordinator'), 'sessionRole.announce.coordinatorSet');
+  assert.equal(roleAnnouncementKey('clear-coordinator'), 'sessionRole.announce.coordinatorCleared');
 });
 
-// @req FR-MEM-016 AC-1 AC-2
-test('FR-MEM-016: a decision in flight disables the buttons; a failure is shown and lets the user try again', () => {
-  const open = after({ type: 'snapshot', snapshot: snapshot([approval('a1')]), at: 0 });
-  const busy = roleReducer(open, { type: 'deciding', approvalId: 'a1' });
-  assert.equal(takeoverView(busy)?.busy, true);
-  const failed = roleReducer(busy, { type: 'failed', approvalId: 'a1', message: 'network down' });
-  assert.equal(takeoverView(failed)?.busy, false);
-  assert.equal(takeoverView(failed)?.error, 'network down');
-  assert.equal(takeoverView(roleReducer(failed, { type: 'deciding', approvalId: 'a1' }))?.error, null, 'a new attempt clears the old error');
-  // A late answer about a request the dialog has moved past does not touch the one on screen.
-  assert.equal(roleReducer(open, { type: 'failed', approvalId: 'gone', message: 'late' }), open);
-  assert.equal(roleReducer(open, { type: 'deciding', approvalId: 'gone' }), open);
+// @req FR-MEM-025 AC-13 AC-14
+test('FR-MEM-025 AC-13 AC-14: a choice counts as done only when the registry now says so', () => {
+  const lead = snapshot(item('k-me', 'lead'));
+  const coord = snapshot(null, [item('k-me', 'coordinator')]);
+  const none = snapshot(null);
+  assert.equal(roleActionHolds('set-lead', lead, 'k-me'), true);
+  assert.equal(roleActionHolds('set-coordinator', coord, 'k-me'), true);
+  assert.equal(roleActionHolds('clear-lead', none, 'k-me'), true);
+  assert.equal(roleActionHolds('clear-coordinator', none, 'k-me'), true);
+  assert.equal(roleActionHolds('set-coordinator', lead, 'k-me'), false, 'became the lead elsewhere: not a coordinator');
+  assert.equal(roleActionHolds('clear-lead', lead, 'k-me'), false, 'still the lead');
+  assert.equal(roleActionHolds('set-lead', null, 'k-me'), false, 'no registry to tell');
 });
 
-// @req FR-MEM-015 AC-6
-test('FR-MEM-015 AC-6: whole seconds left, a warning at 10 or less, read aloud only at 30 and 10', () => {
-  assert.equal(remainingSeconds(10_000, 0), 10);
-  assert.equal(remainingSeconds(10_000, 1), 10, 'a started second still counts');
-  assert.equal(remainingSeconds(10_000, 9_001), 1);
-  assert.equal(remainingSeconds(10_000, 12_000), 0);
-  assert.equal(isLowTime(11), false);
-  assert.equal(isLowTime(10), true);
-  assert.deepEqual([60, 31, 30, 29, 11, 10, 9, 0].filter(shouldAnnounce), [30, 10]);
-  assert.equal(remainingRatio({ deadline: 30_000, totalMs: 60_000 }, 0), 0.5);
-  assert.equal(remainingRatio({ deadline: 30_000, totalMs: 60_000 }, 40_000), 0);
-  assert.equal(remainingRatio({ deadline: 90_000, totalMs: 60_000 }, 0), 1);
-});
-
-// @req FR-MEM-010 AC-2 FR-MEM-016 AC-4
-test('FR-MEM-010 AC-2: a late decision is answered 409 with the final state, which the dialog follows', () => {
-  assert.deepEqual(readDecisionAnswer(200, { ok: true, state: 'approved' }), { kind: 'decided', state: 'approved' });
-  assert.deepEqual(
-    readDecisionAnswer(409, { error: { code: 'APPROVAL_CLOSED', state: 'stale', staleReason: 'lead-changed' } }),
-    { kind: 'closed', state: 'stale', staleReason: 'lead-changed' },
-  );
-  assert.deepEqual(readDecisionAnswer(409, { error: { code: 'APPROVAL_CLOSED', state: 'rejected' } }), { kind: 'closed', state: 'rejected' });
-  assert.deepEqual(readDecisionAnswer(404, { error: { code: 'TARGET_NOT_FOUND' } }), { kind: 'failed' });
-  assert.deepEqual(readDecisionAnswer(409, { error: { code: 'SOMETHING_ELSE' } }), { kind: 'failed' });
-  assert.deepEqual(readDecisionAnswer(200, null), { kind: 'failed' });
-});
-
-// @req FR-MEM-015 AC-8
-test('FR-MEM-015 AC-8: on a phone the dialog is the screen width less 16px; elsewhere 500px, centred', () => {
-  // Whether the screen is a phone is the app's one layout rule (MOBILE_LAYOUT_QUERY), which also
-  // covers a phone on its side; the dialog asks it and passes the answer here.
-  assert.deepEqual(
-    { x: takeoverDialogRect({ width: 390, height: 800 }, true).x, width: takeoverDialogRect({ width: 390, height: 800 }, true).width },
-    { x: 8, width: 374 },
-  );
-  assert.equal(takeoverDialogRect({ width: 844, height: 390 }, true).width, 844 - 16, 'a phone on its side');
-  const desktop = takeoverDialogRect({ width: 1600, height: 900 }, false);
-  assert.equal(desktop.width, 500);
-  assert.equal(desktop.x, 550);
-  assert.equal(takeoverDialogRect({ width: 844, height: 390 }, false).width, 500, 'a short desktop window is not a phone');
-  assert.ok(takeoverDialogRect({ width: 390, height: 500 }, true).height <= 500 - 16, 'fits a short screen');
+// @req FR-MEM-014 AC-5
+test('FR-MEM-014 AC-5: an older registry never replaces a newer one, whichever way it came', () => {
+  const at = (time: string) => ({ ...snapshot(null), serverTime: time });
+  const newer = at('2026-12-01T00:00:02.000Z');
+  const older = at('2026-12-01T00:00:01.000Z');
+  assert.equal(newerSnapshot(null, older), older);
+  assert.equal(newerSnapshot(newer, older), newer, 'a late answer does not undo a broadcast');
+  assert.equal(newerSnapshot(older, newer), newer);
+  const same = at('2026-12-01T00:00:02.000Z');
+  assert.equal(newerSnapshot(newer, same), same, 'the same time: the one that came last');
 });
 
 const SRC = new URL('../../src/', import.meta.url);
@@ -253,13 +232,4 @@ test('FR-MEM-013 AC-2: --lead is #fde413 in the dark theme and #806f00 in the li
   const tokens = css('styles/tokens.css');
   assert.match(block(tokens, ':root'), /--lead:\s*#fde413;/);
   assert.match(block(tokens, ':root[data-theme="light"]'), /--lead:\s*#806f00;/);
-});
-
-// @req FR-MEM-015 AC-8
-test('FR-MEM-015 AC-8: on a phone the buttons are 44px tall and the cards hide the session key', () => {
-  const sheet = css('components/SessionRoles/SessionRoles.css');
-  const phone = sheet.slice(sheet.indexOf('@media (max-width: 767px)'));
-  assert.ok(sheet.includes('@media (max-width: 767px)'), 'a phone rule exists');
-  assert.match(block(phone, '.lead-takeover-button'), /min-height:\s*var\(--ctl-touch\)/);
-  assert.match(block(phone, '.lead-takeover-card-key'), /display:\s*none/);
 });

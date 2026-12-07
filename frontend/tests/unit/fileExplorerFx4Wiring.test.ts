@@ -67,7 +67,8 @@ test('[FR-FEX-007 AC-2] 창 모달은 마운트 시 shouldFocusWindowModalOnMoun
   const surface = between(modal, 'function WindowModalSurface(', '\n}\n', 'WindowModalSurface');
   const focusEffect = between(surface, /useEffect\(\(\)\s*=>\s*\{[^}]*?\bfocus\(/, '}, []);', 'focus-on-mount effect');
   has(focusEffect, /\bshouldFocusWindowModalOnMount\s*\(\s*entry\.kind\s*,/, 'the mount focus is not decided by shouldFocusWindowModalOnMount(entry.kind, ...)');
-  has(focusEffect, /\.contains\(\s*document\.activeElement\s*\)/, 'the mount focus does not check whether focus is already inside the host');
+  // FR-FEX-034 AC-4: the focus of the document the host is in, which is a separate window's when the explorer is out.
+  has(focusEffect, /\.contains\(\s*host\.ownerDocument\.activeElement\s*\)/, 'the mount focus does not check whether focus is already inside the host');
   lacks(focusEffect, /^\s*controls\(\)\[0\]\?\.focus\(\);/m, 'the first control is still focused unconditionally');
   // The Tab trap stays once focus is inside.
   has(surface, /event\.key\s*===\s*'Tab'[\s\S]*?nextFocusIndex\(/, 'the Tab trap is gone');
@@ -110,7 +111,7 @@ test('[FR-FEX-009 AC-2] 목록 요청 시점의 seq 를 sinceSeq 로 SYNC_LIST �
 });
 
 test('[FR-FEX-004 AC-6] useStageRect 는 비활성일 때 null 을 파생하고 effect 안에서 setRect(null) 을 부르지 않는다', () => {
-  const win = read('components/fileExplorer/FileExplorerWindow.tsx');
+  const win = read('hooks/useStageRect.ts');
   const hook = between(win, 'function useStageRect(', '\n}\n', 'useStageRect');
   lacks(hook, /setRect\(\s*null\s*\)/, 'useStageRect clears its state from the effect (react-hooks/set-state-in-effect)');
   has(hook, /return\s+active\s*\?\s*rect\s*:\s*null\s*;/, 'useStageRect does not derive null when inactive');

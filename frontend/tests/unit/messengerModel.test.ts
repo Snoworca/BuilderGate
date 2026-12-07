@@ -202,6 +202,30 @@ test('FR-MSG-002 AC-2: pages and the outbox merge once per clientMsgId, sequence
   assert.deepEqual(mergeRoomMessages([], [a], [pending]).map((m) => m.seq), [1, null]);
 });
 
+// FR-MSG-025 AC-4/AC-5: the rows shown at once merge with the stored ones without a duplicate.
+import { pendingMessage } from '../../src/components/Messenger/messengerModel.ts';
+
+// @req FR-MSG-025 AC-4 AC-5
+test('FR-MSG-025 AC-5: stored rows by seq, then the outbox, then pending rows in send order', () => {
+  const pending = (id: string, text: string) => pendingMessage({ clientMsgId: id, text, at: '2026-12-06T09:00:00Z', state: 'sending' }, 'room', 'me');
+  const merged = mergeRoomMessages([msg(2, 'human')], [msg(1, 'human'), msg(3, 'human')], [{ ...msg(null, 'human'), clientMsgId: 'out-1' }],
+    [pending('cm_p1', 'a'), pending('cm_p2', 'b')]);
+  assert.deepEqual(merged.map((m) => [m.clientMsgId, m.seq]), [
+    [msg(1, 'human').clientMsgId, 1], [msg(2, 'human').clientMsgId, 2], [msg(3, 'human').clientMsgId, 3], ['out-1', null], ['cm_p1', null], ['cm_p2', null],
+  ]);
+  assert.deepEqual(merged.at(-1)!.from, { node: 'me', kind: 'human' });
+  assert.deepEqual(merged.at(-1)!.pending, { state: 'sending' });
+});
+
+// @req FR-MSG-025 AC-4
+test('FR-MSG-025 AC-4: a pending row is dropped once a stored or outbox row has its clientMsgId', () => {
+  const pending = (id: string) => pendingMessage({ clientMsgId: id, text: 'x', at: '2026-12-06T09:00:00Z', state: 'sending' }, 'room', 'me');
+  const stored = { ...msg(4, 'human'), clientMsgId: 'cm_stored01' };
+  const queued = { ...msg(null, 'human'), clientMsgId: 'cm_queued01' };
+  const merged = mergeRoomMessages([], [stored], [queued], [pending('cm_stored01'), pending('cm_queued01'), pending('cm_new00001')]);
+  assert.deepEqual(merged.map((m) => [m.clientMsgId, m.pending === undefined]), [['cm_stored01', true], ['cm_queued01', true], ['cm_new00001', false]]);
+});
+
 // Security decision: room messages are pasted only into sessions with a detected AI agent.
 import { sessionAgentNote, sessionHasAgent } from '../../src/components/Messenger/messengerModel.ts';
 
@@ -546,4 +570,25 @@ test('FR-MSG-018 AC-17: every join contacts text is in both catalogs under the s
       if (key.startsWith('messenger.joinContacts.')) assert.doesNotMatch(value, /MCP/u, `${lang} ${key}: the contact scope is not MCP tools`);
     }
   }
+});
+
+import { codeRedeemedKey } from '../../src/components/Messenger/messengerModel.ts';
+import { readFileSync as readCatalogFile } from 'node:fs';
+
+const koMessages = JSON.parse(readCatalogFile(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+
+test('FR-MSG-008 AC-21 (#266): an auth failure, a refusal and a timeout each have their own line; the auth line says to re-add on both PCs', () => {
+  const now = new Date('2026-11-07T12:00:00Z');
+  const seen = '2026-11-07T09:00:00Z';
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_AUTH_FAILED', lastSeen: seen }, now), { key: 'messenger.contact.authFailed' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'CONNECTION_REFUSED', lastSeen: seen }, now), { key: 'messenger.contact.refused' });
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'LINK_AUTH_FAILED', lastSeen: seen }, now), { key: 'messenger.contact.authFailedPlain' });
+  assert.match(koMessages['messenger.contact.authFailed'] ?? '', /상대 PC에서도/);
+  assert.doesNotMatch(koMessages['messenger.contact.authFailedPlain'] ?? '상대 PC에서도', /상대 PC에서도/, 'only a messenger contact link gets the re-add hint');
+});
+
+test('FR-MSG-008 AC-22 (#266): a pasted connection code says it is connecting, not connected', () => {
+  assert.equal(codeRedeemedKey('contact'), 'messenger.contacts.codeConnecting');
+  assert.equal(codeRedeemedKey('invite'), 'messenger.contacts.inviteRedeemed');
+  assert.match(koMessages['messenger.contacts.codeConnecting'] ?? '', /연결하는 중/);
 });

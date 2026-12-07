@@ -1,8 +1,17 @@
 // Test harness: BuilderGate servers in one process, linked through a fake peer transport that
 // dispatches buildergate.room.peer.* exactly like the peer link does (actor 'mcp-peer').
 import { createMemoryRoomStore, type RoomStore } from './roomStore.js';
-import { createRoomService, type RoomService } from './roomService.js';
+import { createRoomService, HOST_ANSWER_WAIT_MS, type RoomService } from './roomService.js';
 import { callRoomPeerTool } from './roomPeerTools.js';
+import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
+import { createBlobStore, type BlobStore } from './blobStore.js';
+import type { RoomServiceDeps, RoomStoragePort } from './roomService.js';
+import { PEER_MAX_FRAME_BYTES } from '../peer/peerWsTransport.js';
+import { createFileGrants, type FileGrants } from './fileGrant.js';
+import { answerRoomFileRequest, type FileHttpGet } from './fileHttp.js';
+import path from 'node:path';
+import type { AgentFileHost } from './agentFiles.js';
+import { isPathBlocked } from '../../utils/pathValidator.js';
 
 type Rec = Record<string, unknown>;
 
@@ -30,6 +39,11 @@ export interface FakeServer {
   pasteMs: number;
   /** Every wait the service asked for through deps.sleep. */
   sleeps: number[];
+  /**
+   * FR-MSG-024 AC-4, AC-5: the member's wait for the keeping PC's answer (HOST_ANSWER_WAIT_MS) is held here until
+   * FakeNetwork.endHostWaits, so a post answers first, as on a working link; other waits end at once.
+   */
+  hostWaits: Array<() => void>;
   /** What ensureRoomLink answers (default ok). */
   roomLinkResult: Record<string, unknown>;
   /** LAN receiving: off means connectInfo() has no addresses. */
@@ -58,6 +72,25 @@ export interface FakeServer {
   withdrawn: string[];
   /** FR-MSG-018: nodes whose addParticipantContact is refused with this code (e.g. PEER_HAS_MCP_LINK), as contacts.ts does. */
   participantAddRefusals: Map<string, string>;
+  /** @req FR-MSG-031 FR-MSG-035: this server's file store, on a memory disk, when it was added with { files: true }. */
+  files?: BlobStore;
+  blobFs?: MemoryBlobFs;
+  /** @req SEC-MSG-002 AC-2: this server's file grants, on the shared clock. */
+  grants: FileGrants;
+  /** @req IR-MSG-001 AC-1: the LAN listener's protocol; with http the grant offers no address. */
+  lanProtocol: 'https' | 'http';
+  /** @req FR-MSG-029: the storage limit of this server's file store, read at each removal. */
+  storageLimitBytes: number;
+  /** @req FR-MSG-037 FR-MSG-038: session key → working folder on this server's memory disk (servers added with { files: true }). */
+  agentFolders: Map<string, string>;
+}
+
+/** @req SEC-MSG-002 AC-2 IR-MSG-001 AC-4: the file grants and HTTP getter of a test server that reaches no other server. */
+export function standaloneFileTransfer(now: () => number): Pick<RoomServiceDeps, 'grants' | 'httpGet'> {
+  return {
+    grants: createFileGrants({ secret: () => Buffer.alloc(32, 1), now }),
+    httpGet: async () => ({ ok: false, code: 'FILE_HTTP_UNREACHABLE' }),
+  };
 }
 
 export class FakeNetwork {
@@ -68,6 +101,32 @@ export class FakeNetwork {
   calls: Array<{ from: string; to: string; tool: string; args: Rec }> = [];
   /** Calls of these tools fail as if the link were down. */
   readonly dropTools = new Set<string>();
+  /** Calls of these tools are answered with this code, as a server on an older build answers UNKNOWN_TOOL. */
+  readonly refuseTools = new Map<string, string>();
+  /** @req IR-MSG-001 AC-4: the https addresses of these servers do not answer. */
+  readonly httpDown = new Set<string>();
+  /** @req IR-MSG-001 AC-4: every request of the injected HTTP getter, by asking server, address and offset. */
+  httpCalls: Array<{ from: string; to: string; url: string; offset: number }> = [];
+  /** FR-MSG-024: calls this picks wait, unanswered, until releaseHeld — a half-dead link. */
+  hold: ((call: { from: string; to: string; tool: string }) => boolean) | null = null;
+  private readonly heldCalls: Array<(answer: boolean) => void> = [];
+
+  /** How many picked calls are waiting now. */
+  get heldCount(): number {
+    return this.heldCalls.length;
+  }
+
+  /** Answers the waiting calls: true goes on as if nothing happened, false times out (PEER_CALL_TIMEOUT). */
+  releaseHeld(answer: boolean): void {
+    for (const resume of this.heldCalls.splice(0)) resume(answer);
+  }
+
+  /** Ends the member's wait for the keeping PC's answer on `name`; answers how many waits ended. */
+  endHostWaits(name: string): number {
+    const waits = this.servers.get(name)?.hostWaits.splice(0) ?? [];
+    for (const end of waits) end();
+    return waits.length;
+  }
   /** FR-MSG-018 AC-5: when each relay code stops working (shared clock), as the 20-second pairing token in keys.ts does. */
   readonly codeExpiry = new Map<string, number>();
 
@@ -90,16 +149,28 @@ export class FakeNetwork {
     this.link(a, b);
   }
 
-  async add(name: string, sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>, store = createMemoryRoomStore()): Promise<FakeServer> {
+  async add(
+    name: string,
+    sessions: Array<{ sessionKey: string; name: string; agent?: { kind: string; status: string } | null }>,
+    store = createMemoryRoomStore(),
+    options: { files?: boolean; agentFolders?: Record<string, string> } = {},
+  ): Promise<FakeServer> {
     const server: FakeServer = {
       name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
-      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
+      roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], hostWaits: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
       consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [], participantAddRefusals: new Map(),
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
       svc: undefined as unknown as RoomService,
+      grants: createFileGrants({ secret: () => Buffer.alloc(32, name.length + 1), now: () => this.clock }),
+      lanProtocol: 'https', storageLimitBytes: 1_073_741_824,
+      agentFolders: new Map(Object.entries(options.agentFolders ?? {}).map(([key, folder]) => [key, path.resolve(folder)])),
     };
     let ids = 0;
+    const storage = options.files ? await this.fileStorage(name, server) : undefined;
     server.svc = createRoomService({
+      ...(storage ? { storage, agentFiles: this.agentHost(server) } : {}),
+      grants: server.grants,
+      httpGet: this.httpGetFor(name),
       store,
       transport: {
         nodeName: () => name,
@@ -107,7 +178,15 @@ export class FakeNetwork {
         call: async (node, tool, args) => {
           this.calls.push({ from: name, to: node, tool, args: JSON.parse(JSON.stringify(args)) as Rec });
           if (!this.servers.has(node)) return { ok: false, code: 'PEER_NOT_FOUND', peer: node };
+          // FR-MSG-032 AC-8: the receiver closes a link that carries a frame over the bound, so the call is lost.
+          if (Buffer.byteLength(JSON.stringify(args)) > PEER_MAX_FRAME_BYTES) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
           if (!this.connected(name, node) || this.dropTools.has(tool)) return { ok: false, code: 'PEER_DISCONNECTED', peer: node };
+          const refusal = this.refuseTools.get(tool);
+          if (refusal !== undefined) return { ok: false, code: refusal };
+          if (this.hold?.({ from: name, to: node, tool })) {
+            const answer = await new Promise<boolean>((resume) => { this.heldCalls.push(resume); });
+            if (!answer) return { ok: false, code: 'PEER_CALL_TIMEOUT', peer: node };
+          }
           const target = this.servers.get(node)!;
           const actor = { type: 'mcp-peer', peer: name, scopes: ['mcp:room'] };
           return JSON.parse(JSON.stringify(await callRoomPeerTool(target.svc, tool, JSON.parse(JSON.stringify(args)) as Rec, actor))) as Rec;
@@ -129,7 +208,10 @@ export class FakeNetwork {
       notify: (change) => { server.notes.push(change); },
       webhook: async (_url, text) => { server.webhooks.push(text); },
       net: {
-        connectInfo: () => ({ urls: server.lanOn ? [`wss://${name}:3333/mcp/peer`] : [], fp: `fp-${name}` }),
+        connectInfo: () => ({
+          urls: server.lanOn ? [`${server.lanProtocol === 'https' ? 'wss' : 'ws'}://${name}:3333/mcp/peer`] : [],
+          fp: server.lanProtocol === 'https' ? `fp-${name}` : '',
+        }),
         ensureRoomLink: async (input) => {
           server.roomLinks.push({ hostNode: input.hostNode, token: input.token });
           if (server.roomLinkResult.ok === false) return server.roomLinkResult;
@@ -196,14 +278,74 @@ export class FakeNetwork {
       },
       now: () => new Date(this.clock + server.clockSkewMs),
       randomId: () => `${name}${String(++ids).padStart(4, '0')}`,
-      sleep: async (ms) => { server.sleeps.push(ms); },
+      sleep: (ms) => {
+        server.sleeps.push(ms);
+        return ms === HOST_ANSWER_WAIT_MS ? new Promise<void>((end) => { server.hostWaits.push(end); }) : Promise.resolve();
+      },
       log: (event) => { server.logs.push(event); },
     });
     await server.svc.start();
-    await server.svc.setWebhook('https://chat.example/hook');
+    await server.files?.start();
+    await server.svc.patchSettings({ webhookUrl: 'https://chat.example/hook' });
     this.servers.set(name, server);
     this.online.add(name);
     return server;
+  }
+
+  /**
+   * @req FR-MSG-037 AC-2: the session folders of a server, as index.ts binds them to FileService. Like resolveDownload it gives the
+   * real path of a regular file; unlike it, it does not hold the path to the folder, so the rule of agentFiles.ts is what a test sees.
+   */
+  private agentHost(server: FakeServer): AgentFileHost {
+    return {
+      folderOf: async (sessionKey) => server.agentFolders.get(sessionKey) ?? null,
+      // FR-MSG-038 AC-5: FileService's default blockedPaths (configTemplate).
+      isBlockedFolder: (folder) => isPathBlocked(folder, ['.ssh', '.gnupg', '.aws']),
+      resolveFile: async (sessionKey, filePath) => {
+        const folder = server.agentFolders.get(sessionKey);
+        if (!folder) return { ok: false, code: 'SESSION_NOT_FOUND' };
+        const real = await server.blobFs!.realpath(path.resolve(folder, filePath));
+        return real === null ? { ok: false, code: 'PATH_NOT_FOUND' } : { ok: true, path: real };
+      },
+    };
+  }
+
+  /** A memory file store whose references and removals go to the server's room service, as index.ts wires them. */
+  private async fileStorage(name: string, server: FakeServer): Promise<RoomStoragePort> {
+    const dataDir = `/data/${name}`;
+    const fs = createMemoryBlobFs({ now: () => this.clock });
+    await fs.mkdir(dataDir);
+    const files = createBlobStore({
+      fs, root: `${dataDir}/files`, storageLimitBytes: () => server.storageLimitBytes, now: () => this.clock, schedule: () => () => undefined,
+      references: { ready: () => server.svc.fileReferences().ready(), isReferenced: (id) => server.svc.fileReferences().isReferenced(id) },
+      onRemoved: (ids) => server.svc.onFilesRemoved(ids),
+    });
+    server.files = files;
+    server.blobFs = fs;
+    return { fs, dataDir, files, status: { state: 'ready', dirs: { filesDir: `${dataDir}/files`, logsDir: dataDir, roomsDir: `${dataDir}/rooms` } } };
+  }
+
+  /**
+   * @req IR-MSG-001 AC-3 AC-4: the HTTP getter of one server. An https address names the server by host; its certificate is
+   * fp-<name>, and the request is answered by that server's own grants and files through answerRoomFileRequest.
+   */
+  private httpGetFor(name: string): FileHttpGet {
+    return async (input) => {
+      const url = new URL(input.url);
+      const host = url.hostname;
+      this.httpCalls.push({ from: name, to: host, url: input.url, offset: input.offset });
+      if (url.protocol !== 'https:') return { ok: false, code: 'FILE_HTTP_INSECURE' };
+      const target = this.servers.get(host);
+      if (!target || this.httpDown.has(host) || !this.online.has(host)) return { ok: false, code: 'FILE_HTTP_UNREACHABLE' };
+      if (input.fp !== `fp-${host}`) return { ok: false, code: 'TLS_FINGERPRINT_CHANGED' };
+      const answer = await answerRoomFileRequest({ grants: target.grants, files: target.svc }, {
+        authorization: `BG-File ${input.token}`,
+        room: url.searchParams.get('room') ?? '',
+        id: url.searchParams.get('id') ?? '',
+        range: input.offset > 0 ? `bytes=${input.offset}-` : undefined,
+      });
+      return answer.ok ? { ok: true, status: answer.status, body: answer.body } : { ok: false, code: answer.code };
+    };
   }
 
   async idle(): Promise<void> {

@@ -167,7 +167,7 @@ function WindowModalSurface({ entry }: { entry: WindowModalEntry }) {
   // in it and the question may take it.
   useEffect(() => {
     const host = overlayRef.current?.parentElement ?? null;
-    const focusInHost = host !== null && host.contains(document.activeElement);
+    const focusInHost = host !== null && host.contains(host.ownerDocument.activeElement);
     if (shouldFocusWindowModalOnMount(entry.kind, focusInHost)) controls()[0]?.focus();
     // Decided once, when the question appears; later focus moves are the user's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,7 +180,7 @@ function WindowModalSurface({ entry }: { entry: WindowModalEntry }) {
     if (event.key === 'Tab') {
       event.preventDefault();
       const list = controls();
-      const index = nextFocusIndex(list.length, list.indexOf(document.activeElement as HTMLElement), event.shiftKey);
+      const index = nextFocusIndex(list.length, list.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLElement), event.shiftKey);
       list[index]?.focus();
       return;
     }

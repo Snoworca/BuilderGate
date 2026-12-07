@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-003",
+  "sds_path": null,
+  "target": "decision-request",
+  "req_ids": [
+    "IR-DEC-003"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-12-03T00:52:36.784Z",
+  "updated_at": "2026-12-03T01:03:44.804Z",
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "regression_baseline_ref": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+  "head_sha": "90d11421",
+  "mcp_call_log": [],
+  "pending_mutations": [],
+  "red_evidence": {
+    "command": "cd server && npx tsx --test src/services/McpDecisionTools.test.ts",
+    "exit_code": 1,
+    "captured_failure": "✖ IR-DEC-003 AC-1: decision.get returns the original request, status, revision, answers with via, the overall note, explanations with their answer bodies, the delivery state, the delivered text and urlPath to a session that did not register it (16.615471ms)\n✖ IR-DEC-003 AC-1: decision.get of a pending request has no answers and no explanations yet (5.037289ms)\n✖ IR-DEC-003 AC-2: decision.list filters by pending (default), decided, cancelled, dismissed, superseded or all, longest wait first (7.30929ms)\n✖ IR-DEC-003 AC-2: list rows carry requesterAlive, pendingQuestions and urlPath and no request body (12.509208ms)\n✖ IR-DEC-003 AC-3: a session-bound caller cancels a pending request it did not register; it turns cancelled, the cancelling session is recorded and its waiting questions and undelivered input close (3.673726ms)\n✖ IR-DEC-003 AC-3: a cancel from a connection tied to no session is refused and leaves the request pending (2.879766ms)\n✖ IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the current state and changes nothing (4.790113ms)",
+    "timestamp": "2026-12-03T00:57:10.245Z"
+  },
+  "green_evidence": {
+    "command": "cd server && npx tsx --test src/services/McpDecisionTools.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-12-03T01:03:44.804Z"
+  },
+  "regression_summary": {
+    "last_run_at": "2026-12-03T01:03:44.804Z",
+    "scope": "test-runner + Mcp*/decision* test files",
+    "runner": "533 passed exit 0",
+    "files": "30 files, 0 fail"
+  }
+}

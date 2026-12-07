@@ -356,7 +356,7 @@ test('OPS-BGSTAB-011 the schema walk refuses shapes it would silently mis-count'
 });
 
 // @req OPS-BGSTAB-011 AC-1
-test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () => {
+test('OPS-BGSTAB-011 the configuration schema still has exactly 101 leaves', () => {
   // The pin the inventory is sized against. It is asserted separately from the
   // coverage test so that a change in the schema's shape is distinguishable
   // from a change in the inventory.
@@ -404,5 +404,19 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 99 leaves', () =
   //
   // 98 -> 99 on 2026-11-30 (FR-MEM-023): memory.enabled, the memory feature switch, editable in
   // Settings and classified user-visible.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 99);
+  //
+  // 99 -> 97 on 2026-12-01 (FR-MEM-026 AC-4): sessionRoles.approvalTimeoutSeconds and
+  // sessionRoles.replacedLead removed with the lead replacement approval (#304).
+  //
+  // 97 -> 98 on 2026-12-01 (SEC-FOP-003 AC-1): fileManager.allowOutsideSessionFiles, the switch
+  // for reading files outside the session folder (#320), editable in Settings and classified
+  // user-visible.
+  //
+  // 98 -> 99 on 2026-12-01 (OBS-BGSTAB-012 AC-8): diagnostics.inputLatencyLog, the switch for the
+  // [InputLatency] log lines (#330), editable in Settings and classified user-visible.
+  // 99 -> 100 on 2026-12-02 (FR-BGSTAB-043): session.claudeFullscreenTui, operator-file only, like
+  // session.codexTuiSuppression.
+  // 100 -> 101 on 2026-12-04 (REL-BGSTAB-062): pty.bundledConpty, operator-file only, which
+  // ConPTY Windows sessions run on.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 101);
 });

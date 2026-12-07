@@ -17,6 +17,8 @@ import {
   splitVisibleOutputSourceSegments,
 } from '../../src/utils/visibleOutputRecovery.ts';
 import * as visibleOutputRecoveryModule from '../../src/utils/visibleOutputRecovery.ts';
+import { fromBinaryOutputFrame } from '../../src/utils/terminalOutputDelivery.ts';
+import { DATA_PLANE_OPCODE } from '../../src/utils/binaryFrameCodec.ts';
 import {
   beginRecovery,
   createRecordingRecoveryAdapter,
@@ -245,6 +247,349 @@ test('compatibility post-ACK convergence rejects duplicate and descending screen
   });
   assert.equal(laterGap.accepted, true);
   assert.equal(laterGap.state.lastAcceptedScreenSeq, 44);
+});
+
+test('FR-BGSTAB-022 compatibility post-ACK convergence holds an output that carries no screen sequence in arrival order', () => {
+  // #385. Output on the terminal-authority delivery path has no screen sequence, so
+  // there is nothing to compare with the snapshot. It is sent after the snapshot on
+  // the same socket, and the convergence keeps it in the order it arrived.
+  let state = createTerminalCompatibilityPostAckConvergence(
+    COMPATIBILITY_POST_ACK_IDENTITY,
+    { maxHeldBytes: 64, maxHeldChunks: 8 },
+  );
+  const snapshotSeq = COMPATIBILITY_POST_ACK_IDENTITY.snapshotSeq;
+  const unsequenced = (current: typeof state, outputId: string) => (
+    advanceTerminalCompatibilityPostAckConvergence(current, {
+      type: 'output-arrived',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+      byteLength: 4,
+    })
+  );
+
+  const first = unsequenced(state, 'live-1');
+  assert.equal(first.rejection, null);
+  assert.equal(first.accepted, true);
+  assert.equal(first.converged, false);
+  assert.deepEqual(first.state.pendingOutputIds, ['live-1']);
+  assert.equal(first.state.heldOutputBytes, 4);
+  assert.equal(first.state.lastAcceptedScreenSeq, snapshotSeq);
+  state = first.state;
+
+  // A numbered chunk still obeys the snapshot: at or below it is refused, above it is taken.
+  const covered = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    outputId: 'tail-covered',
+    screenSeq: snapshotSeq,
+    byteLength: 4,
+  });
+  assert.equal(covered.rejection, 'covered-screen-seq');
+  assert.equal(covered.state, state);
+  const numbered = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    outputId: 'tail-numbered',
+    screenSeq: snapshotSeq + 2,
+    byteLength: 4,
+  });
+  assert.equal(numbered.rejection, null);
+  state = numbered.state;
+  assert.equal(state.lastAcceptedScreenSeq, snapshotSeq + 2);
+
+  // An unnumbered chunk after a numbered one does not move the sequence back.
+  const second = unsequenced(state, 'live-2');
+  assert.equal(second.rejection, null);
+  state = second.state;
+  assert.equal(state.lastAcceptedScreenSeq, snapshotSeq + 2);
+  assert.deepEqual(state.pendingOutputIds, ['live-1', 'tail-numbered', 'live-2']);
+
+  // The same id is still refused, numbered or not.
+  assert.equal(unsequenced(state, 'live-2').rejection, 'duplicate-output-id');
+
+  state = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+  }).state;
+  let converged = false;
+  for (const outputId of ['live-1', 'tail-numbered', 'live-2']) {
+    const drained = advanceTerminalCompatibilityPostAckConvergence(state, {
+      type: 'output-drained',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+    });
+    assert.equal(drained.rejection, null);
+    state = drained.state;
+    converged = drained.converged;
+  }
+  assert.equal(converged, true);
+  assert.equal(state.heldOutputBytes, 0);
+});
+
+test('FR-BGSTAB-022 an authority-path binary frame that arrives after the snapshot is held, not refused as covered', () => {
+  // #385, as measured on the wire: snapshot seq 1227, then an OUTPUT frame whose
+  // header says sourceSeq 1219 and whose prologue says screenSeq 0 and chunkIdBase 0.
+  const identity = { ...COMPATIBILITY_POST_ACK_IDENTITY, snapshotSeq: 1227 };
+  const delivery = fromBinaryOutputFrame({
+    opcode: DATA_PLANE_OPCODE.OUTPUT,
+    flags: 0x000b,
+    channelId: 13,
+    streamEpoch: '1',
+    sourceSeq: '1219',
+    prologue: { screenSeq: '0', chunkIdBase: '0', authorityRevision: 0, authorityEpochIndex: 0 },
+    segments: [],
+    body: new TextEncoder().encode('r3 line 12 ..........\r\n'),
+  }, { replayToken: identity.replayToken });
+  assert.equal(delivery.chunks?.length, 1);
+  const chunk = delivery.chunks![0]!;
+
+  const arrival = advanceTerminalCompatibilityPostAckConvergence(
+    createTerminalCompatibilityPostAckConvergence(identity, { maxHeldBytes: 4096, maxHeldChunks: 8 }),
+    {
+      type: 'output-arrived',
+      ...identity,
+      outputId: 'connection-5:1',
+      screenSeq: chunk.screenSeq,
+      byteLength: chunk.byteLength,
+    },
+  );
+  assert.equal(arrival.rejection, null);
+  assert.equal(arrival.accepted, true);
+  assert.deepEqual(arrival.state.pendingOutputIds, ['connection-5:1']);
+});
+
+test('FR-BGSTAB-022 an unnumbered post-ACK output the snapshot already holds is skipped, neither written nor refused', () => {
+  // #385 HIGH-1. The server sends terminal-authority output one frame at a time, each
+  // waiting for the previous send callback. Outputs already written into the headless
+  // model can still wait in that chain when a reload takes the snapshot, so they are
+  // inside the snapshot and are sent to the new view after it. They carry a sourceSeq
+  // and no screenSeq; the snapshot names the last sourceSeq it holds.
+  const fresh = createTerminalCompatibilityPostAckConvergence(
+    COMPATIBILITY_POST_ACK_IDENTITY,
+    { maxHeldBytes: 64, maxHeldChunks: 8 },
+    { coversThroughSourceSeq: '100' },
+  );
+  const arrive = (state: typeof fresh, outputId: string, sourceSeq?: string, screenSeq?: number) => (
+    advanceTerminalCompatibilityPostAckConvergence(state, {
+      type: 'output-arrived',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+      byteLength: 4,
+      ...(sourceSeq === undefined ? {} : { sourceSeq }),
+      ...(screenSeq === undefined ? {} : { screenSeq }),
+    })
+  );
+
+  // At and below the covered value: skipped. '99' sorts after '100' as text, so a
+  // string comparison would hold it.
+  for (const [outputId, sourceSeq] of [['old-99', '99'], ['old-100', '100']] as const) {
+    const skipped = arrive(fresh, outputId, sourceSeq);
+    assert.equal(skipped.accepted, true, `${outputId}: a covered output closed the convergence`);
+    assert.equal(skipped.rejection, null, outputId);
+    assert.equal(skipped.converged, false, outputId);
+    assert.equal(skipped.coveredBySnapshot, true, `${outputId}: a covered output was not reported as covered`);
+    assert.equal(skipped.state, fresh, `${outputId}: a covered output was held or counted`);
+  }
+
+  // One above the covered value: held, in arrival order.
+  const boundary = arrive(fresh, 'new-101', '101');
+  assert.equal(boundary.rejection, null);
+  assert.notEqual(boundary.coveredBySnapshot, true, 'the first output after the snapshot was skipped');
+  assert.deepEqual(boundary.state.pendingOutputIds, ['new-101']);
+  assert.equal(boundary.state.heldOutputBytes, 4);
+
+  // The whole handoff: two covered outputs, then one new one. Only the new one waits
+  // for its write, and the convergence still converges.
+  let state = fresh;
+  for (const [outputId, sourceSeq] of [['old-99', '99'], ['old-100', '100'], ['new-101', '101']] as const) {
+    const arrival = arrive(state, outputId, sourceSeq);
+    assert.equal(arrival.accepted, true, outputId);
+    state = arrival.state;
+  }
+  assert.deepEqual(state.pendingOutputIds, ['new-101']);
+  state = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+  }).state;
+  assert.equal(state.currentViewTransactionReady, false);
+  const drained = advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-drained',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    outputId: 'new-101',
+  });
+  assert.equal(drained.converged, true);
+
+  // Only covered outputs arrived: nothing is pending, so the ready converges at once.
+  const onlyCovered = arrive(fresh, 'old-100', '100').state;
+  const ready = advanceTerminalCompatibilityPostAckConvergence(onlyCovered, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+  });
+  assert.equal(ready.converged, true);
+});
+
+test('FR-BGSTAB-022 the post-ACK convergence compares source sequences as 64-bit integers', () => {
+  // Number('9007199254740993') rounds to 9007199254740992, which would read the
+  // first output after the snapshot as covered and drop it.
+  const state = createTerminalCompatibilityPostAckConvergence(
+    COMPATIBILITY_POST_ACK_IDENTITY,
+    { maxHeldBytes: 64, maxHeldChunks: 8 },
+    { coversThroughSourceSeq: '9007199254740992' },
+  );
+  const arrive = (sourceSeq: string) => advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    outputId: `live-${sourceSeq}`,
+    sourceSeq,
+    byteLength: 4,
+  });
+  assert.equal(arrive('9007199254740992').coveredBySnapshot, true);
+  const next = arrive('9007199254740993');
+  assert.notEqual(next.coveredBySnapshot, true, 'an output past 2^53 was read as covered');
+  assert.deepEqual(next.state.pendingOutputIds, ['live-9007199254740993']);
+  assert.equal(arrive('18446744073709551615').state.pendingOutputIds.length, 1);
+});
+
+test('FR-BGSTAB-022 without a comparable source sequence the post-ACK convergence keeps the output', () => {
+  // A server that does not send coversThroughSourceSeq keeps today's behaviour, and
+  // nothing is skipped on a value that cannot be compared. Keeping can show an output
+  // twice; skipping a value it cannot compare could lose one.
+  const held = (
+    coverage: { coversThroughSourceSeq?: string } | undefined,
+    output: { sourceSeq?: string; screenSeq?: number },
+  ) => {
+    const state = createTerminalCompatibilityPostAckConvergence(
+      COMPATIBILITY_POST_ACK_IDENTITY,
+      { maxHeldBytes: 64, maxHeldChunks: 8 },
+      coverage,
+    );
+    const result = advanceTerminalCompatibilityPostAckConvergence(state, {
+      type: 'output-arrived',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId: 'live-1',
+      byteLength: 4,
+      ...output,
+    });
+    return result;
+  };
+  for (const [label, coverage, output] of [
+    ['no coverage field (older server)', undefined, { sourceSeq: '1' }],
+    ['empty coverage object', {}, { sourceSeq: '1' }],
+    ['output without a sourceSeq', { coversThroughSourceSeq: '100' }, {}],
+    ['coverage that is not a decimal ordinal', { coversThroughSourceSeq: '1e3' }, { sourceSeq: '5' }],
+    ['coverage with a sign', { coversThroughSourceSeq: '-1' }, { sourceSeq: '0' }],
+    ['output sourceSeq that is not a decimal ordinal', { coversThroughSourceSeq: '100' }, { sourceSeq: '0x10' }],
+  ] as const) {
+    const result = held(coverage, output);
+    assert.equal(result.accepted, true, label);
+    assert.notEqual(result.coveredBySnapshot, true, `${label}: the output was skipped`);
+    assert.deepEqual(result.state.pendingOutputIds, ['live-1'], `${label}: the output was not held`);
+  }
+
+  // A numbered output is judged by its screen sequence, as before: above the snapshot it
+  // is held even if its sourceSeq is at or below the covered value, at the snapshot it is
+  // still refused as covered.
+  const numberedAbove = held({ coversThroughSourceSeq: '100' }, { sourceSeq: '50', screenSeq: 41 });
+  assert.notEqual(numberedAbove.coveredBySnapshot, true);
+  assert.deepEqual(numberedAbove.state.pendingOutputIds, ['live-1']);
+  const numberedAt = held({ coversThroughSourceSeq: '100' }, { sourceSeq: '50', screenSeq: 40 });
+  assert.equal(numberedAt.rejection, 'covered-screen-seq');
+});
+
+test('FR-BGSTAB-022 AC-8 compatibility post-ACK convergence names the condition that refused an event', () => {
+  const fresh = createTerminalCompatibilityPostAckConvergence(
+    COMPATIBILITY_POST_ACK_IDENTITY,
+    { maxHeldBytes: 32, maxHeldChunks: 2 },
+  );
+  const arrive = (
+    state: typeof fresh,
+    output: { outputId: string; screenSeq: number; byteLength?: number; replayToken?: string },
+  ) => advanceTerminalCompatibilityPostAckConvergence(state, {
+    type: 'output-arrived',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    byteLength: 4,
+    ...output,
+  });
+  const drain = (state: typeof fresh, outputId: string) => (
+    advanceTerminalCompatibilityPostAckConvergence(state, {
+      type: 'output-drained',
+      ...COMPATIBILITY_POST_ACK_IDENTITY,
+      outputId,
+    })
+  );
+  const accepted = arrive(fresh, { outputId: 'tail-a', screenSeq: 41 });
+  assert.equal(accepted.accepted, true);
+  assert.equal(accepted.rejection, null, 'FR-BGSTAB-022 AC-8: an accepted event carries no rejection');
+  const oneHeld = accepted.state;
+  const twoHeld = arrive(oneHeld, { outputId: 'tail-b', screenSeq: 42 }).state;
+  const oneWritten = drain(oneHeld, 'tail-a').state;
+  const twoWritten = drain(drain(twoHeld, 'tail-a').state, 'tail-b').state;
+  const converged = advanceTerminalCompatibilityPostAckConvergence(fresh, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+  }).state;
+  assert.equal(converged.currentViewTransactionReady, true);
+
+  const refusedOutputs = [
+    ['already-converged', converged, { outputId: 'tail-late', screenSeq: 41 }],
+    ['identity-mismatch', fresh, { outputId: 'tail-a', screenSeq: 41, replayToken: 'stale-replay' }],
+    ['invalid-output-id', fresh, { outputId: '', screenSeq: 41 }],
+    ['invalid-screen-seq', fresh, { outputId: 'tail-a', screenSeq: 41.5 }],
+    ['covered-screen-seq', fresh, { outputId: 'tail-covered', screenSeq: 40 }],
+    ['covered-screen-seq', oneHeld, { outputId: 'tail-repeated-seq', screenSeq: 41 }],
+    ['invalid-byte-length', fresh, { outputId: 'tail-a', screenSeq: 41, byteLength: -1 }],
+    ['held-byte-cap', oneHeld, { outputId: 'tail-b', screenSeq: 42, byteLength: 29 }],
+    ['pending-chunk-cap', twoHeld, { outputId: 'tail-c', screenSeq: 43 }],
+    ['seen-chunk-cap', twoWritten, { outputId: 'tail-c', screenSeq: 43 }],
+    ['duplicate-output-id', oneWritten, { outputId: 'tail-a', screenSeq: 42 }],
+  ] as const;
+  for (const [expected, state, output] of refusedOutputs) {
+    const result = arrive(state, output);
+    assert.equal(result.accepted, false, expected);
+    assert.equal(result.rejection, expected, `FR-BGSTAB-022 AC-8: ${expected} was reported as another condition`);
+    assert.equal(result.converged, false, expected);
+    assert.equal(result.state, state, expected);
+  }
+  const conditionsNamedByTheRequirement = [
+    'identity-mismatch',
+    'covered-screen-seq',
+    'held-byte-cap',
+    'pending-chunk-cap',
+    'seen-chunk-cap',
+    'duplicate-output-id',
+  ] as const;
+  assert.equal(new Set(conditionsNamedByTheRequirement).size, 6);
+  for (const condition of conditionsNamedByTheRequirement) {
+    assert.ok(
+      refusedOutputs.some(([expected]) => expected === condition),
+      `FR-BGSTAB-022 AC-8: no refused output exercises ${condition}`,
+    );
+  }
+
+  const strayDrain = drain(oneHeld, 'tail-never-arrived');
+  assert.equal(strayDrain.accepted, false);
+  assert.equal(strayDrain.rejection, 'output-not-pending');
+  const staleReady = advanceTerminalCompatibilityPostAckConvergence(fresh, {
+    type: 'server-ready-latched',
+    ...COMPATIBILITY_POST_ACK_IDENTITY,
+    viewGeneration: 10,
+  });
+  assert.equal(staleReady.accepted, false);
+  assert.equal(staleReady.rejection, 'identity-mismatch');
+
+  assert.deepEqual([...visibleOutputRecoveryModule.TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS].sort(), [
+    'already-converged',
+    'covered-screen-seq',
+    'duplicate-output-id',
+    'held-byte-cap',
+    'identity-mismatch',
+    'invalid-byte-length',
+    'invalid-output-id',
+    'invalid-screen-seq',
+    'output-not-pending',
+    'pending-chunk-cap',
+    'seen-chunk-cap',
+  ], 'FR-BGSTAB-022 AC-8: the rejection values are a closed set');
 });
 
 test('compatibility progress timeout permits long draining tails but fails bounded inactivity', () => {

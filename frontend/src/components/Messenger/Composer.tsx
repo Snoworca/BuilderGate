@@ -1,12 +1,16 @@
 // The message box (mockups ①, ②): Enter sends, Shift+Enter breaks the line,
 // `@` opens the picker, and the 받는 대상 row shows who will get it.
-// @req FR-MSG-002 FR-MSG-003 FR-MSG-019
+// @req FR-MSG-002 FR-MSG-003 FR-MSG-019 FR-MSG-025
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
+import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { Icon } from '../common';
 import { Button } from '../ui';
 import { t, tn } from '../../i18n/i18n.ts';
 import { removeMentionAt, type MentionRoom } from './mentions.ts';
+import { canSendStaged } from './attachmentModel.ts';
+import { AttachmentStaging, useAttachmentStaging } from './AttachmentStaging.tsx';
+import type { PendingFile } from './messengerTypes.ts';
 import { isImeEnter } from './messengerWindowModel.ts';
 import { prependMention } from './messengerContextMenu.ts';
 import {
@@ -22,20 +26,24 @@ import {
 interface ComposerProps {
   room: MentionRoom;
   picker: PickerSource;
-  /** Resolves to an error text when the server refused, or null when it went out. */
-  onSend: (text: string) => Promise<string | null>;
+  /** FR-MSG-033 AC-1: the room the staged files upload to. */
+  roomId: string;
+  /** Takes the message and its uploaded files; the room shows it as sending and reports a failure on its row (FR-MSG-025). */
+  onSend: (text: string, files: PendingFile[]) => void;
+  /** FR-MSG-033 AC-2: files dropped on the room; each new id stages them once. */
+  dropped?: { files: readonly File[]; id: number } | null;
   notice?: string | null;
   /** FR-MSG-019: a mention a menu asked for; each new id puts it in front of the text once. */
   insert?: { text: string; id: number } | null;
 }
 
-export function Composer({ room, picker, onSend, notice, insert = null }: ComposerProps) {
+export function Composer({ room, roomId, picker, onSend, notice, insert = null, dropped = null }: ComposerProps) {
+  const files = useAttachmentStaging(roomId);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState('');
   const [caret, setCaret] = useState(0);
   const [selection, setSelection] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
   const beforeCaret = value.slice(0, caret);
@@ -46,7 +54,8 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
   const current = Math.min(selection, Math.max(items.length - 1, 0));
   const summary = useMemo(() => recipientSummary(value, room), [value, room]);
   const blocked = summary.missing.length > 0 || summary.ambiguous.length > 0;
-  const canSend = value.trim() !== '' && !blocked && !sending;
+  // @req FR-MSG-033 AC-7: text or a file, and every staged file uploaded.
+  const canSend = canSendStaged(value, files.staged) && !blocked;
 
   const syncCaret = () => setCaret(areaRef.current?.selectionStart ?? value.length);
 
@@ -54,8 +63,8 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     setValue(next);
     setCaret(nextCaret);
     setSelection(0);
-    setError(null);
-    window.requestAnimationFrame(() => {
+    // @req FR-MSG-022 AC-7: the frame of the window the composer is in; a main tab that is covered gets none.
+    (areaRef.current?.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
       const area = areaRef.current;
       if (!area) return;
       area.focus();
@@ -77,6 +86,25 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     applyInsert(insert.text);
   }, [insert]);
 
+  // @req FR-MSG-033 AC-2
+  const appliedDropRef = useRef(dropped?.id);
+  const stageDropped = useEffectEvent((list: readonly File[]) => { void files.add(list); });
+  useEffect(() => {
+    if (dropped === null || dropped.id === appliedDropRef.current) return;
+    appliedDropRef.current = dropped.id;
+    stageDropped(dropped.files);
+  }, [dropped]);
+
+  // @req FR-MSG-033 AC-3
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    // @req FR-MSG-033 AC-3: copied text pastes as text; only a paste without text stages its files.
+    if ((event.clipboardData?.getData('text/plain') ?? '') !== '') return;
+    const pasted = Array.from(event.clipboardData?.files ?? []);
+    if (pasted.length === 0) return;
+    event.preventDefault();
+    void files.add(pasted);
+  };
+
   /** `personOnly`: the 「사람만 지정」 choice of a person row, `@name ` without `::`. */
   const choose = (item: PickerItem | undefined, personOnly = false) => {
     if (!item || query === null) return;
@@ -85,16 +113,14 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     setText(result.value, result.caret);
   };
 
-  const send = async () => {
+  // @req FR-MSG-025 AC-2: the box is empty on screen and keeps the focus before the request starts; no answer is awaited.
+  const send = () => {
     if (!canSend) return;
-    setSending(true);
-    const refusal = await onSend(value.trim());
-    setSending(false);
-    if (refusal === null) {
-      setText('', 0);
-    } else {
-      setError(refusal);
-    }
+    const text = value.trim();
+    const sent = files.take();
+    flushSync(() => setText('', 0));
+    areaRef.current?.focus();
+    onSend(text, sent);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -119,7 +145,7 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
     }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      void send();
+      send();
     }
   };
 
@@ -196,9 +222,28 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
       </div>
       {summary.missing.length > 0 && <div className="msgr-err">{t('messenger.composer.missing', { names: summary.missing.join(', ') })}</div>}
       {summary.ambiguous.length > 0 && <div className="msgr-err">{t('messenger.composer.ambiguous', { names: summary.ambiguous.join(', ') })}</div>}
-      {error !== null && <div className="msgr-err" role="alert">{error}</div>}
       {notice && <div className="msgr-note">{notice}</div>}
+      <AttachmentStaging control={files} />
       <div className="msgr-inbox">
+        {/* @req FR-MSG-033 AC-1: the system picker; on a phone it offers the camera and photos. */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            const chosen = Array.from(event.target.files ?? []);
+            event.target.value = '';
+            void files.add(chosen);
+          }}
+        />
+        <button
+          type="button"
+          className="msgr-att-add"
+          aria-label={t('messenger.attachment.add')}
+          title={t('messenger.attachment.add')}
+          onClick={() => fileInputRef.current?.click()}
+        ><Icon name="plus" size={14} /></button>
         <textarea
           ref={areaRef}
           className="msgr-ta"
@@ -206,12 +251,13 @@ export function Composer({ room, picker, onSend, notice, insert = null }: Compos
           value={value}
           aria-label={t('messenger.composer.label')}
           placeholder={t('messenger.composer.placeholder')}
-          onChange={(event) => { setValue(event.target.value); setCaret(event.target.selectionStart); setSelection(0); setError(null); }}
+          onChange={(event) => { setValue(event.target.value); setCaret(event.target.selectionStart); setSelection(0); }}
           onSelect={syncCaret}
           onClick={syncCaret}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
         />
-        <Button variant="primary" size="md" disabled={!canSend} onClick={() => void send()}>{t('messenger.composer.send')}</Button>
+        <Button variant="primary" size="md" disabled={!canSend} onClick={send}>{t('messenger.composer.send')}</Button>
       </div>
       <div className="msgr-hintline">
         {pickerOpen

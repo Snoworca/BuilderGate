@@ -1,0 +1,14 @@
+{
+  "round": 1,
+  "raw": "see kept/dropped",
+  "kept": 6,
+  "dropped": 7,
+  "resolution": {
+    "1": "sessionKeyReadyAfter pure helper + source assertion on exact call",
+    "2": "submitWithSeparateEnter + no framed.body+ assertions",
+    "3": "decisionTerminalSignals pure mapping test + feature wiring assertions",
+    "4": "insert-now asserted per reason; clock advanced hours/day before retries",
+    "5": "deferred: explanation prompts arrive with the #346 requirement; DecisionDelivery owns the one queue and hold predicate they will use",
+    "6": "releaseAll turns the gate off; tests carry timeout 10s"
+  }
+}

@@ -1,0 +1,11 @@
+{"event":"phase_start","at":"2026-12-02T23:20:00.165Z","run_id":"2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-002","target":"decision-request","mode":"normal"}
+{"event":"run_start","at":"2026-12-02T23:20:00.165Z","req_ids":["IR-DEC-002"]}
+{"event":"tdd_draft_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"tdd_review_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"tdd_red_confirmed","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"impl_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"formal_review_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"prickly_review_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"test_green","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"regression_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}
+{"event":"run_done","at":"2026-12-02T23:41:15.353Z","req":"IR-DEC-002"}

@@ -1,0 +1,13 @@
+[
+  {
+    "issueId": "W2-I1",
+    "wave": 2,
+    "class": "local-defect",
+    "source": "SRS reconciliation after stage 2 (srs_delta iter8_actions)",
+    "resolutionKind": "commit-sha",
+    "resolutionRef": "4cb9b02994a87804afad23542e51415c02287f51",
+    "userDecisionRef": null,
+    "designLockDigest": null,
+    "deferralReason": null
+  }
+]

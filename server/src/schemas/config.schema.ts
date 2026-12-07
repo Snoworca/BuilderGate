@@ -83,6 +83,8 @@ const ptySchemaInput = z.object({
   defaultCols: z.number().min(20).max(500).default(80),
   defaultRows: z.number().min(5).max(200).default(24),
   useConpty: z.boolean().default(false),
+  // @req REL-BGSTAB-062 AC-1 AC-3
+  bundledConpty: z.enum(['auto', 'always', 'never']).default('auto'),
   windowsPowerShellBackend: z.enum(['inherit', 'conpty', 'winpty']).default('inherit'),
   scrollbackLines: z.number().int().min(0).max(50000).default(1000),
   maxSnapshotBytes: z.number().int().min(1024).max(268435456).optional(),
@@ -113,6 +115,8 @@ export const sessionSchema = z.object({
   processCleanup: sessionProcessCleanupSchema,
   // FR-BGSTAB-020: Codex 감지 세션에 tui 억제 -c 설정 주입 여부 (기본 off — 감지 오탐 위험 완화).
   codexTuiSuppression: z.boolean().default(false),
+  // FR-BGSTAB-043: new terminals carry CLAUDE_CODE_NO_FLICKER=1, so Claude Code starts in its fullscreen renderer.
+  claudeFullscreenTui: z.boolean().default(true),
   // FR-AITUI-019 AC-1: the session auto save (FR-AITUI-016), on every 5 minutes by default.
   autoSave: defaultObject(z.object({
     enabled: z.boolean().default(true),
@@ -247,7 +251,8 @@ export const resourceLimitsSchema = defaultObject(z.object({
 
 export const stabilityModesSchema = defaultObject(z.object({
   headlessQueueMode: z.enum(['observe', 'bounded']).default('observe'),
-  wsSendMode: z.enum(['direct', 'safe-send-observe', 'safe-send-enforce']).default('direct'),
+  // @req MIG-BGSTAB-007 AC-1
+  wsSendMode: z.enum(['direct', 'safe-send-observe', 'safe-send-enforce']).default('safe-send-enforce'),
   frontendRuntimeResidency: z.enum(['legacy', 'bounded', 'off']).default('bounded'),
 }).strict());
 
@@ -323,6 +328,8 @@ export const fileManagerSchema = z.object({
   // it may hold (1..10,000,000, default 100,000). Checked before anything is written.
   maxExtractBytes: z.number().min(1048576).max(1099511627776).default(10737418240),
   maxExtractEntries: z.number().int().min(1).max(10000000).default(100000),
+  // SEC-FOP-003 AC-1: read files outside the session folder read-only (#320); off unless the file says otherwise.
+  allowOutsideSessionFiles: z.boolean().default(false),
 });
 
 // ============================================================================
@@ -341,16 +348,14 @@ export const workspaceSchema = z.object({
 // Full Configuration Schema
 // ============================================================================
 
-// FR-MEM-011: the lead replacement approval (#287). The timeout is 15..600 s; a replaced lead becomes a
-// regular session or a coordinator.
-export const sessionRolesSchema = defaultObject(z.object({
-  approvalTimeoutSeconds: z.number().int().min(15).max(600).default(60),
-  replacedLead: z.enum(['regular', 'coordinator']).default('regular'),
-}));
-
 // FR-MEM-023 AC-1: the memory feature switch (#300); on unless the file says otherwise.
 export const memorySchema = defaultObject(z.object({
   enabled: z.boolean().default(true),
+}));
+
+// OBS-BGSTAB-012 AC-8 (#330): the [InputLatency] log lines; off unless the file says otherwise.
+export const diagnosticsSchema = defaultObject(z.object({
+  inputLatencyLog: z.boolean().default(false),
 }));
 
 export const configSchema = z.object({
@@ -361,8 +366,8 @@ export const configSchema = z.object({
   resourceLimits: resourceLimitsSchema,
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
-  sessionRoles: sessionRolesSchema,
   memory: memorySchema,
+  diagnostics: diagnosticsSchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),
   twoFactor: twoFactorSchema.optional(),

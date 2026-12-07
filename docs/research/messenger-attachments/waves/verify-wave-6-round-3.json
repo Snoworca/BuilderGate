@@ -1,0 +1,62 @@
+{
+  "wave": "wave-6",
+  "round": 3,
+  "verdict": "fail",
+  "kept": [
+    {
+      "id": "W6R3-K1",
+      "ac": "FR-MSG-038 AC-5",
+      "evidence": {
+        "kind": "red-test",
+        "detail": "room.file.save refuses ordinary relative spellings of dir: \"./inbox\", \"inbox/\", \"in/./box\" (and \".\") answer VALIDATION_ERROR {fieldErrors:{dir:\"a relative folder of valid names\"}}, though they neither escape the base folder nor are blocked. AC-5 refuses only a dir that escapes or is blocked; FileService itself takes these as folders (resolveAndValidate(root, \"./inbox\") and (root, \"inbox/\") both give <root>/inbox, shown green in the same scratch file), and room.send accepts \"./plan.txt\" for files. Cause: downloadDirectory() in server/src/services/messenger/agentFiles.ts parses dir with validateUploadRelativePath (the rule for upload file-name segments), which rejects empty and \".\" segments. An agent that writes dir \"./out\" or \"out/\" (a common spelling) gets a refusal. Scratch file /tmp/claude-1000/s/622358901341/scratchpad/w6r3-save-dir.test.ts, run: cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 <file> -> test 1 pass, test 2 fail: actual {ok:false,code:\"VALIDATION_ERROR\",fieldErrors:{dir:\"a relative folder of valid names\"}}, expected {ok:true,path:\"/work/a1/inbox/plan.txt\",size:8}. Code:\nimport test from 'node:test';\nimport assert from 'node:assert/strict';\nimport os from 'node:os';\nimport path from 'node:path';\nimport fsp from 'node:fs/promises';\nimport { createMcpToolService } from '/home/beom/work/git/BuilderGate/server/src/services/McpToolService.ts';\nimport { getDefaultMcpSessionScopes } from '/home/beom/work/git/BuilderGate/server/src/services/McpSecurityContract.ts';\nimport { FakeNetwork } from '/home/beom/work/git/BuilderGate/server/src/services/messenger/testHarness.ts';\nimport { resolveAndValidate } from '/home/beom/work/git/BuilderGate/server/src/utils/pathValidator.ts';\ntype Rec = Record<string, unknown>;\ntest('FileService accepts ./inbox and inbox/ as a folder (resolveAndValidate)', async (t) => {\n  const root = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), 'w6r3-')));\n  t.after(() => fsp.rm(root, { recursive: true, force: true }));\n  for (const dir of ['./inbox', 'inbox/']) assert.equal(await resolveAndValidate(root, dir, ['.ssh']), path.join(root, 'inbox'));\n});\ntest('FR-MSG-038 AC-5 (scratch): room.file.save takes dir \"./inbox\" and \"inbox/\" as the relative folder inbox', async () => {\n  const net = new FakeNetwork();\n  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], undefined, { files: true, agentFolders: { a1: '/work/a1' } });\n  await alice.blobFs!.mkdir('/work/a1');\n  await alice.blobFs!.writeFile('/work/a1/plan.txt', 'the plan');\n  await alice.svc.createRoom({ name: 'team', sessions: ['a1'], people: [] });\n  await net.idle();\n  const tools = createMcpToolService({ roomControl: alice.svc }) as { callTool: (r: unknown) => Promise<Rec> };\n  const call = (name: string, args: Rec) => tools.callTool({ name, arguments: args, actor: { type: 'mcp', sessionKey: 'a1', scopes: getDefaultMcpSessionScopes() } });\n  assert.equal((await call('buildergate.room.send', { room: 'team', text: 'here', files: ['./plan.txt'] })).ok, true);\n  const msg = ((await call('buildergate.room.history', { room: 'team', limit: 1 })).messages as Rec[])[0]!;\n  const a = await call('buildergate.room.file.save', { room: 'team', seq: msg.seq, file: 'plan.txt', dir: './inbox' });\n  const b = await call('buildergate.room.file.save', { room: 'team', seq: msg.seq, file: 'plan.txt', dir: 'inbox/' });\n  console.log(JSON.stringify({ a, b }));\n  assert.deepEqual(a, { ok: true, path: path.resolve('/work/a1/inbox/plan.txt'), size: 8 });\n  assert.deepEqual(b, { ok: true, path: path.resolve('/work/a1/inbox/plan (2).txt'), size: 8 });\n});\n"
+      },
+      "fix_hint": "In downloadDirectory, normalise dir before parsing: split on / and \\, drop empty and \".\" segments (keep the escapes() check for \"..\", absolute and drive paths first), then validate each remaining segment as a name; an empty result means the base folder itself. Add \"./inbox\" and \"inbox/\" to the AC-5 test in agentFiles.test.ts and McpRoomTools.test.ts."
+    }
+  ],
+  "dropped": [
+    {
+      "id": "W6R3-D1",
+      "reason": "dir \".\" (the base folder itself) is refused too; same cause as W6R3-K1 and fixed by it; leaving dir out already saves to the base folder when agentDownloadDir is set."
+    },
+    {
+      "id": "W6R3-D2",
+      "reason": "An absolute path inside the session folder for room.send was probed through a real FileService host (scratch w6r3-abs.test.ts): accepted, same real path and base name as the relative path. No defect."
+    },
+    {
+      "id": "W6R3-D3",
+      "reason": "saveFileForSession makes the download folder before ensureLocal, so FILE_UNAVAILABLE/FILE_REMOVED can leave an empty folder. No AC forbids it, no file is written, the answer is still immediate."
+    },
+    {
+      "id": "W6R3-D4",
+      "reason": "Blobs stored by room.send stay in the store when send() refuses afterwards (e.g. a mention error). No AC covers it and the store limit removal reclaims them; no functional failure shown."
+    },
+    {
+      "id": "W6R3-D5",
+      "reason": "agentFiles.ts turns FileService AppError throws into answers with try/catch (answered()); C-007 is about this codebase not throwing for expected branches, and the adapter is the only way to consume FileService. Style, not a functional defect."
+    },
+    {
+      "id": "W6R3-D6",
+      "reason": "Windows-only behaviour (case folding of blocked folders, exclusive create on a case-insensitive disk) cannot be shown red on this Linux host; the code uses isPathBlocked platform folding and fs.open(...,\"wx\"), which are correct by construction."
+    },
+    {
+      "id": "W6R3-D7",
+      "reason": "FR-MSG-037 AC-4 is cited by a test that checks status \"sequenced\" with no approval step; the cheapest satisfier is any send, but no approval code path exists that could be removed. Weak citation, no defect."
+    },
+    {
+      "id": "W6R3-D8",
+      "reason": "sessionKey to sessionId goes through workspace tabs[].sessionId while other MCP paths may prefer currentSessionId; a divergence cannot be shown without starting a server (not allowed). No red test."
+    }
+  ],
+  "residual": [],
+  "checks_run": [
+    "scratch w6r3-dir.test.ts (downloadDirectory spellings): red for ./inbox, inbox/, in/./box, ., ./",
+    "scratch w6r3-save-dir.test.ts (MCP room.file.save end to end): resolveAndValidate test green, room.file.save test red",
+    "scratch w6r3-abs.test.ts (absolute path via real FileService host): green",
+    "node tools/wave3/terminal-resource-consumer-manifest.test.mjs: exit 0 (seal current after the W6 index.ts edits)"
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

@@ -25,6 +25,14 @@
     // - macOS/Linux stays on neutral non-Windows defaults
     useConpty: false,
 
+    // Which ConPTY Windows sessions run on (REL-BGSTAB-062)
+    // - "auto": node-pty's bundled conpty.dll only where the inbox ConPTY drops
+    //   mouse and alternate-screen requests (Windows builds below 22523, i.e.
+    //   Windows 10 and early Windows 11); the inbox ConPTY elsewhere
+    // - "always": the bundled conpty.dll on every Windows build
+    // - "never": always the inbox ConPTY
+    bundledConpty: "auto",
+
     // PowerShell-only backend override on Windows
     // - "inherit": Follow useConpty
     // - "conpty": Force ConPTY for new PowerShell sessions
@@ -119,10 +127,12 @@
     },
   },
 
-  // Behavior switches stay conservative in Wave 0.
+  // Behavior switches.
+  // wsSendMode: "safe-send-enforce" is the default. "direct" is the earlier send path, and
+  // "safe-send-observe" keeps the earlier sending and only records back-pressure.
   stabilityModes: {
     headlessQueueMode: "observe",
-    wsSendMode: "direct",
+    wsSendMode: "safe-send-enforce",
     frontendRuntimeResidency: "bounded",
   },
 

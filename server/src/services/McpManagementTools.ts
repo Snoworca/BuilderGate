@@ -349,7 +349,7 @@ async function dispatch(
       const target = resolveTerminal(workspaces, terminals, args);
       if (!target.ok) return target.error;
       if (args.confirm !== true) return validation({ confirm: 'must be true' });
-      // @req SEC-MEM-003 AC-1
+      // @req SEC-MEM-003 AC-7
       if (holdsLead(deps, [target.terminal])) return leadProtected();
       await control.deleteTerminal(target.terminal.workspaceId, target.terminal.id);
       return { ok: true, deleted: terminalView(target.terminal, workspaces) };

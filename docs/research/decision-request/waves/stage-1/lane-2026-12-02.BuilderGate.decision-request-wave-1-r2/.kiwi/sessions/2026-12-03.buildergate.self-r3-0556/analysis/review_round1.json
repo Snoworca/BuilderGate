@@ -1,0 +1,214 @@
+{
+  "findings": [
+    {
+      "id": "R4-101",
+      "axis": "correctness vs AC (FR-DEC-001 AC-6) / error handling",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/server && npx tsx --test src/services/decision/__probe_r4.test.ts  (probe copy kept at /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probes-2026-12-03.buildergate.self-r3-0556-r1/__probe_r4.test.ts; the worktree copy was deleted after the run)",
+        "output": "P1 result {\"ok\":false,\"code\":\"DECISION_DOCUMENT_UNAVAILABLE\",\"id\":\"DR-0001\",\"reason\":\"the request body is missing\"} count 1",
+        "intent_output": "FR-DEC-001 AC-6: a requester uploading a body whose hash equals that of its own pending request gets no new request and the existing id as duplicateOf, i.e. {ok:true, decision:{id:\"DR-0001\",...}, duplicateOf:\"DR-0001\"}. The uploaded bytes hash to doc_hash, so the service holds the exact body of the original in input.body and could answer (or restore request_json) with it."
+      },
+      "drop_reason": "",
+      "title": "Re-uploading the identical body of a pending request whose request_json is lost is refused with DECISION_DOCUMENT_UNAVAILABLE instead of answering duplicateOf",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "155-170"
+      },
+      "description": "register() finds the duplicate by (requester_session_key, doc_hash, pending) and then requires readDocument(duplicate.id). When request_json is NULL (the column is nullable precisely so a lost body can be represented), the call returns {ok:false, code:DECISION_DOCUMENT_UNAVAILABLE} with no duplicateOf. The agent cannot register the same request again, and the one thing it holds that would repair the row (the identical body, proven identical by the hash) is ignored. Reachability is low in the DB-only design (request_json becomes NULL only through an outside edit), so the severity is low.",
+      "suggested_fix": "In the duplicate branch, when readDocument fails, use the uploaded body: answer {ok:true, decision: this.record(duplicate, {ok:true, request: JSON.parse(input.body)}), duplicateOf: duplicate.id} (optionally also restore request_json with a conditional UPDATE ... WHERE request_json IS NULL AND doc_hash = ?). Add a DecisionService test: register, set request_json NULL, register the same body -> ok:true, duplicateOf = id, request count 1.",
+      "is_behavioral": true,
+      "tags": [
+        "FR-DEC-001 AC-6",
+        "DR-DEC-001 AC-4",
+        "severity:low"
+      ]
+    },
+    {
+      "id": "R4-102",
+      "axis": "correctness",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/server && npx tsx --test src/services/decision/__probe_r4.test.ts  (probe copy kept at /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probes-2026-12-03.buildergate.self-r3-0556-r1/__probe_r4.test.ts; the worktree copy was deleted after the run)",
+        "output": "P2 [object Object]",
+        "intent_output": "Request schema validation (title must be text) belongs to decisionRequestValidation.ts of a later wave (IR-DEC-002)."
+      },
+      "drop_reason": "Request content validation is out of this lane (IR-DEC-002, later wave); requestBodyProblem says the full schema check belongs to request validation. REST has no register route in this wave.",
+      "title": "A non-string title is stored as \"[object Object]\"",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "252-260"
+      },
+      "description": "summarizeBody uses String(parsed.title ?? ''), so an object title becomes \"[object Object]\".",
+      "suggested_fix": "Validate title in the later request validation.",
+      "is_behavioral": true,
+      "tags": [
+        "out-of-lane"
+      ]
+    },
+    {
+      "id": "R4-103",
+      "axis": "error handling",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": ""
+      },
+      "drop_reason": "Speculative timing window during shutdown; same pattern as memoryFeature (ok stays true after close, the global error handler at index.ts answers 500 JSON). No data loss, no crash: onTabsRemoved listeners are wrapped by notifyEach try/catch (WorkspaceService.ts:100-108).",
+      "title": "Routes reach a closed decisions.db during graceful shutdown",
+      "location": {
+        "file": "server/src/index.ts",
+        "line_range": "467, 1050-1051"
+      },
+      "description": "After decisionFeature.close() the getter still returns the service, so a late HTTP call throws \"database is not open\" and is answered 500.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": []
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R4-1-CC01",
+      "principle": "이름이 곧 설명이어야 한다 (§10.1) — names still say \"document\" after the document store was removed (PRD-47)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "118, 130-147, 165, 221, 305, 321, 329-395 (and server/src/routes/decisionRoutes.ts 11, 18)"
+      },
+      "description": "DECISION_DOCUMENT_UNAVAILABLE, documentUnavailable, RequestDocument, DocumentUnavailable, readDocument, requireDocument, documentOrUnavailable and closesWithoutDocument all name a request document that no longer exists; the thing read is decision_requests.request_json (the request body). Comments already say \"body\". A reader looking for the document store finds none. Renaming to body/requestJson (e.g. DECISION_BODY_UNAVAILABLE, readBody) would match DR-DEC-001 wording; the error code is new in this lane, so no released API depends on it yet."
+    },
+    {
+      "id": "R4-1-CC02",
+      "principle": "Use the standard library instead of re-implementing it",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "127-131"
+      },
+      "description": "isWellFormedUnicode round-trips the string through a UTF-8 Buffer and compares; String.prototype.isWellFormed() (Node 20+, and node:sqlite already needs Node 22.5+; local Node v24.21.0) states the same check directly without allocating a copy of the whole body."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": ".gitignore",
+      "hunks_total": 1,
+      "anchors": [
+        "server/data/decisions.db*"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "import { createDecisionRoutes } from './routes/decisionRoutes.js';",
+        "let decisionFeature: DecisionFeature | undefined;",
+        "  if (decisionFeature?.ok) decisionFeature.close();",
+        "  app.use('/api/decisions', authMiddleware, createDecisionRoutes(() => (decisionFeature?.ok ? decisionFeature.service : undefined)));",
+        "    decisionFeature = await startDecisionFeature({"
+      ],
+      "findings": [
+        "R4-103"
+      ]
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "createDecisionRoutes"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "FAILURE_STATUS"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "harness"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "DECISION_STATUS_TRANSITIONS"
+      ],
+      "findings": [
+        "R4-101"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "sha256File"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "insertDecisionRequest"
+      ],
+      "findings": [
+        "R4-102"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "startDecisionFeature"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "NO_TERMINAL_DELIVERY"
+      ],
+      "findings": []
+    }
+  ],
+  "resolved_findings": [
+    {
+      "id": "R2-001",
+      "evidence": "Probe PROBE-R2-001: pending request with request_json NULL -> dismiss ok:true status dismissed documentUnavailable \"the request body is missing\"; cancel ok:true status cancelled. Also covered by DecisionService.test.ts \"a pending request whose request_json is NULL or cut short can still be dismissed or cancelled\" (65/65 pass)."
+    },
+    {
+      "id": "R3-102",
+      "evidence": "Probe PROBE-R3-102/201: with request_json NULL, submit/saveDraft/dismiss on decided, submit/cancel on dismissed, cancelDelivery on pending all answer DECISION_STATE_CONFLICT carrying the current status (decided/dismissed/pending) and documentUnavailable."
+    },
+    {
+      "id": "R3-201",
+      "evidence": "Same probe as R3-102; checkDraft refuses a closed request before requireDocument, and requireDocument answers the current state when the change is not allowed from that state (DecisionService.ts 391-396)."
+    },
+    {
+      "id": "R3-401",
+      "evidence": "Probe PROBE-R3-401: request_json \"[1,2]\" -> get answers DECISION_DOCUMENT_UNAVAILABLE \"the stored request body is not a JSON object\"; dismiss ok:true, status dismissed. Test \"a stored request_json that is a JSON array is unavailable on get, and dismiss still closes it\" passes."
+    },
+    {
+      "id": "R3-101",
+      "evidence": "File layer removed: the only filesystem call in the decision code is fs.mkdirSync(path.dirname(file)) for data/ (decisionDatabase.ts:143); decisionDataPaths returns only {database}; test \"registering in a real data folder writes decisions.db only, no data/decisions/<id>/ file\" passes. No DR-<n> entry can be left on disk."
+    }
+  ],
+  "unresolved_findings": [],
+  "notes": "Run: cwd=server `npx tsx --test src/services/decision/decisionDatabase.test.ts src/services/decision/DecisionService.test.ts src/services/decision/decisionFeature.test.ts src/routes/decisionRoutes.test.ts` -> 65 pass, 0 fail. `npx tsc -p tsconfig.json --noEmit` -> no output (clean). Probe file removed from the worktree; copy at /tmp/claude-1000/-home-beom-work-git-BuilderGate/6ee42028-d6e3-4f3d-a6eb-5556efcaf9f6/scratchpad/probes-2026-12-03.buildergate.self-r3-0556-r1/__probe_r4.test.ts. Out of lane, not re-raised: R1-001 (consumer manifest seal drift from index.ts), R1-003, R1-005, R1-006, R1-007. SRS wording delta: FR-DEC-001 AC-2 still lists a \"document store\" among the constructor interfaces; the lane removed it because decisions.db (request_json) now holds the body per PRD-47 — the SRS text should be amended, not the code. git status left as found (only untracked .kiwi/).",
+  "summary": {
+    "total": 3,
+    "by_verdict": {
+      "keep": 1,
+      "drop": 2,
+      "residual": 0
+    }
+  }
+}

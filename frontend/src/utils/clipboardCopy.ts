@@ -21,23 +21,35 @@ export interface ClipboardCopyDeps {
 
 export type CopyOutcome = 'idle' | 'copied' | 'failed';
 
-function defaultExecCommandCopy(text: string): boolean {
-  const textarea = document.createElement('textarea');
+function execCommandCopyIn(doc: Document, text: string): boolean {
+  const textarea = doc.createElement('textarea');
   textarea.value = text;
   textarea.setAttribute('readonly', 'true');
   textarea.style.position = 'fixed';
   textarea.style.left = '-9999px';
   textarea.style.top = '0';
-  document.body.appendChild(textarea);
+  doc.body.appendChild(textarea);
   textarea.select();
-  const copied = document.execCommand('copy');
-  document.body.removeChild(textarea);
+  const copied = doc.execCommand('copy');
+  doc.body.removeChild(textarea);
   return copied;
+}
+
+/**
+ * The clipboard of one browser window. A copy asked for in a separate window has to go through
+ * that window: the browser refuses the clipboard to a document that does not have the focus.
+ * @req FR-MSG-022 AC-14
+ */
+export function clipboardDepsOf(view: Window): ClipboardCopyDeps {
+  return {
+    writeText: text => view.navigator.clipboard.writeText(text),
+    execCommandCopy: text => execCommandCopyIn(view.document, text),
+  };
 }
 
 const defaultDeps: ClipboardCopyDeps = {
   writeText: text => navigator.clipboard.writeText(text),
-  execCommandCopy: defaultExecCommandCopy,
+  execCommandCopy: text => execCommandCopyIn(document, text),
 };
 
 /**

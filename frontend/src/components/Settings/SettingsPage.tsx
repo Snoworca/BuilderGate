@@ -5,7 +5,6 @@ import type {
   EditableSettingsValues,
   FieldApplyScope,
   FieldCapability,
-  SessionRolesSettings,
   SettingsApplySummary,
   SettingsSnapshot,
   TOTPQRInfo,
@@ -16,6 +15,9 @@ import type { SnapshotStatus } from '../SessionSave/sessionSnapshotModel.ts';
 import { ConfirmModal } from '../Modal';
 import { PasskeyCard } from './PasskeyCard';
 import { RemoteAccessCard } from './RemoteAccessCard';
+import { decisionHtmlScriptsAlways } from '../decision/decisionHtmlFrame';
+import { useDecisionStoredFlag } from '../decision/decisionStoredFlag';
+import { MessengerCard } from './MessengerCard';
 import { settingsCardOrder } from './settingsCardLayout';
 import { filterSettingsCards, settingsSearchEntry, type SettingsSearchCardId, type SettingsSearchEntry } from './settingsSearch';
 import { Icon } from '../common/Icon';
@@ -49,7 +51,6 @@ import {
   setResourceLimitValue,
   terminalBackendFromUseConpty,
   useConptyFromTerminalBackend,
-  validateSessionRolesDraft,
   validateSessionSaveDraft,
   validateWave6ResourceLimitDraft,
   validateWave6ResourceLimitField,
@@ -58,6 +59,7 @@ import { availableLanguages, readLanguagePreference, t, writeLanguagePreference 
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { currentThemePreference, isThemePreference, setThemePreference, type ThemePreference } from '../../theme/appTheme';
 import { useWorkspaceSidebarFoldedStyle, workspaceSidebarFoldedStyleStore } from '../Workspace/workspaceSidebarStore.ts';
+import { mobileTabLabelStore, useMobileTabLabelMode } from '../Workspace/mobileTabLabelStore.ts';
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
@@ -100,12 +102,6 @@ const POWERSHELL_BACKEND_LABELS: Record<string, MessageKey | string> = {
   conpty: 'ConPTY',
 };
 
-/** FR-MEM-011 AC-1: the role an old lead takes after an approved forced change; regular by default. */
-const REPLACED_LEAD_LABELS = {
-  regular: 'settings.sessionRoles.previousLead.regular',
-  coordinator: 'settings.sessionRoles.previousLead.coordinator',
-} as const satisfies Record<SessionRolesSettings['replacedLead'], MessageKey>;
-const REPLACED_LEAD_DEFAULT: SessionRolesSettings['replacedLead'] = 'regular';
 /** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
 const NO_MEMORY_SEARCH = createMemorySearchStore();
 /** FR-UIDS-027 AC-1: the card ids the search keeps; null shows every card. */
@@ -175,6 +171,8 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
   const [themeChoice, setThemeChoice] = useState<ThemePreference>(currentThemePreference);
   // FR-UIDS-016 AC-9: per-browser, applied to the sidebar at once through its store.
   const foldedStyle = useWorkspaceSidebarFoldedStyle();
+  // @req FR-UIDS-024 AC-6: per-browser, applied to the mobile tabs at once through its store.
+  const tabLabelMode = useMobileTabLabelMode();
   const chooseTheme = (value: string) => {
     if (!isThemePreference(value)) return;
     setThemeChoice(value);
@@ -329,15 +327,6 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
 
     errors.push(...validateWave6ResourceLimitDraft(draft, snapshot.capabilities));
 
-    // FR-MEM-011 AC-3
-    if (snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available) {
-      const sessionRoles = validateSessionRolesDraft(draft, snapshot.capabilities);
-      if (sessionRoles.approvalTimeout) {
-        errors.push(sessionRoles.approvalTimeout);
-        fieldErrors.approvalTimeout = sessionRoles.approvalTimeout;
-      }
-    }
-
     // FR-AITUI-019 AC-2
     const sessionSave = validateSessionSaveDraft(draft);
     if (sessionSave.interval) {
@@ -466,10 +455,10 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
   if (snapshot && draft) {
     const staticIds: SettingsSearchCardId[] = [
       'language', 'theme', 'auth', 'twoFactor', 'passkey', 'remoteAccess', 'cors', 'pty', 'sessionFiles', 'sessionSave',
-      'grid', 'usage', 'redraw', 'mobileScroll',
+      'grid', 'usage', 'redraw', 'mobileScroll', 'messenger', 'decision',
     ];
-    if (snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available) staticIds.push('sessionRoles');
     if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
+    if (snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics) staticIds.push('diagnostics');
     searchEntries.push(...staticIds.map((id) => settingsSearchEntry(id, t)));
     for (const group of WAVE6_RESOURCE_LIMIT_GROUPS) {
       const labels = group.fields.filter((field) => snapshot.capabilities[field.key]?.available).map((field) => t(field.labelKey));
@@ -719,6 +708,14 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
             {/* @req FR-WG-001 AC-1 */}
             <RemoteAccessCard order={settingsCardOrder('remoteAccess')} hidden={!shownCardIds.has('remoteAccess')} />
 
+            {/* @req FR-MSG-026 AC-5: the messenger settings, saved at once outside the page's Save button. */}
+            <MessengerCard order={settingsCardOrder('messenger')} hidden={!shownCardIds.has('messenger')} />
+
+            {/* @req SEC-DEC-004 AC-8: kept in this browser and applied at once, outside the page's Save button. */}
+            <Card cardId="decision" order={settingsCardOrder('decision')} title={t('settings.decision.title')} icon="check-circle" description={t('settings.decision.description')}>
+              <DecisionHtmlScriptsField />
+            </Card>
+
             <Card cardId="cors" order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>
               <SettingField htmlFor="settings-cors-origins" label={t('settings.cors.allowedOrigins')} scope={scope(snapshot, 'security.cors.allowedOrigins')} help={t('settings.cors.allowedOriginsHelp')} error={fieldErrors.allowedOrigins}>
                 <textarea id="settings-cors-origins" className="ui-input ui-input-mono settings-textarea" aria-invalid={fieldErrors.allowedOrigins ? true : undefined} value={draft.security.cors.allowedOrigins.join('\n')} onChange={(e) => updateDraft((next) => { next.security.cors.allowedOrigins = parseList(e.target.value); })} />
@@ -776,6 +773,17 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
             </Card>
 
             <Card cardId="sessionFiles" order={settingsCardOrder('sessionFiles')} title={t('settings.sessionFiles.title')} icon="folder">
+              {/* @req FR-MDE-035 AC-1: the policy switch reads before the numbers. fileManager.allowOutsideSessionFiles */}
+              {snapshot.capabilities['fileManager.allowOutsideSessionFiles']?.available && (
+                <CheckField
+                  label={t('settings.sessionFiles.allowOutsideFiles')}
+                  scope={scope(snapshot, 'fileManager.allowOutsideSessionFiles')}
+                  help={t('settings.sessionFiles.allowOutsideFilesHelp')}
+                  checked={draft.fileManager.allowOutsideSessionFiles === true}
+                  testId="settings-files-allow-outside"
+                  onChange={(checked) => updateDraft((next) => { next.fileManager.allowOutsideSessionFiles = checked; })}
+                />
+              )}
               <SettingField htmlFor="settings-session-idle-delay" label={t('settings.sessionFiles.idleDelay')} scope={scope(snapshot, 'session.idleDelayMs')} help={t('settings.sessionFiles.idleDelayHelp')}>
                 <NumberInput id="settings-session-idle-delay" unit="ms" value={draft.session.idleDelayMs} onChange={(e) => updateDraft((next) => { next.session.idleDelayMs = Number(e.target.value || draft.session.idleDelayMs); })} />
               </SettingField>
@@ -840,49 +848,6 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
               </div>
             </Card>
 
-            {/* FR-MEM-011 AC-1: a forced lead change - the approval wait and the old lead's role. */}
-            {snapshot.capabilities['sessionRoles.approvalTimeoutSeconds']?.available && (
-              <Card cardId="sessionRoles" order={settingsCardOrder('sessionRoles')} title={t('settings.sessionRoles.title')} icon="crown" description={t('settings.sessionRoles.description')}>
-                <SettingField
-                  htmlFor="settings-session-roles-approval-timeout"
-                  label={t('settings.sessionRoles.approvalTimeout')}
-                  scope={scope(snapshot, 'sessionRoles.approvalTimeoutSeconds')}
-                  help={approvalTimeoutHelp(snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'])}
-                  error={fieldErrors.approvalTimeout}
-                >
-                  <NumberInput
-                    id="settings-session-roles-approval-timeout"
-                    unit={t('settings.unit.seconds')}
-                    min={snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'].constraints?.min}
-                    max={snapshot.capabilities['sessionRoles.approvalTimeoutSeconds'].constraints?.max}
-                    aria-invalid={fieldErrors.approvalTimeout ? true : undefined}
-                    value={draft.sessionRoles.approvalTimeoutSeconds}
-                    onChange={(e) => updateDraft((next) => { next.sessionRoles.approvalTimeoutSeconds = e.target.value === '' ? 0 : Number(e.target.value); })}
-                  />
-                </SettingField>
-                <SettingField
-                  htmlFor="settings-session-roles-replaced-lead"
-                  label={t('settings.sessionRoles.previousLead')}
-                  scope={scope(snapshot, 'sessionRoles.replacedLead')}
-                  help={t('settings.sessionRoles.previousLeadHelp')}
-                >
-                  <Select
-                    id="settings-session-roles-replaced-lead"
-                    value={draft.sessionRoles.replacedLead}
-                    onChange={(e) => updateDraft((next) => { next.sessionRoles.replacedLead = e.target.value as SessionRolesSettings['replacedLead']; })}
-                  >
-                    {(Object.keys(REPLACED_LEAD_LABELS) as Array<SessionRolesSettings['replacedLead']>).map((option) => (
-                      <option key={option} value={option}>
-                        {option === REPLACED_LEAD_DEFAULT
-                          ? t('settings.sessionRoles.optionDefault', { option: t(REPLACED_LEAD_LABELS[option]) })
-                          : t(REPLACED_LEAD_LABELS[option])}
-                      </option>
-                    ))}
-                  </Select>
-                </SettingField>
-              </Card>
-            )}
-
             {/* FR-MEM-023 AC-8: the agent memory switch, and why memory or its search cannot be used. */}
             {snapshot.capabilities['memory.enabled']?.available && draft.memory && (
               <Card cardId="memory" order={settingsCardOrder('memory')} title={t('settings.memory.title')} icon="bookmark" description={t('settings.memory.description')}>
@@ -895,6 +860,20 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                   onChange={(checked) => updateDraft((next) => { if (next.memory) next.memory.enabled = checked; })}
                 />
                 <MemoryProblemLine store={memorySearch} />
+              </Card>
+            )}
+
+            {/* OBS-BGSTAB-012 AC-8: the [InputLatency] log switch, off by default. */}
+            {snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics && (
+              <Card cardId="diagnostics" order={settingsCardOrder('diagnostics')} title={t('settings.diagnostics.title')} icon="info" description={t('settings.diagnostics.description')}>
+                <CheckField
+                  label={t('settings.diagnostics.inputLatencyLog')}
+                  scope={scope(snapshot, 'diagnostics.inputLatencyLog')}
+                  help={t('settings.diagnostics.inputLatencyLogHelp')}
+                  checked={draft.diagnostics.inputLatencyLog}
+                  testId="settings-diagnostics-input-latency-log"
+                  onChange={(checked) => updateDraft((next) => { if (next.diagnostics) next.diagnostics.inputLatencyLog = checked; })}
+                />
               </Card>
             )}
 
@@ -1031,6 +1010,17 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                         : t('settings.mobileScroll.option', { speed })}
                     </option>
                   ))}
+                </Select>
+              </SettingField>
+              <SettingField htmlFor="settings-mobile-tab-label" label={t('settings.mobileScroll.tabLabel')} local help={t('settings.mobileScroll.tabLabelHelp')}>
+                <Select
+                  id="settings-mobile-tab-label"
+                  data-testid="settings-mobile-tab-label"
+                  value={tabLabelMode}
+                  onChange={(e) => mobileTabLabelStore.setMode(e.target.value === 'title' ? 'title' : 'folder')}
+                >
+                  <option value="folder">{t('settings.mobileScroll.tabLabelFolder')}</option>
+                  <option value="title">{t('settings.mobileScroll.tabLabelTitle')}</option>
                 </Select>
               </SettingField>
             </Card>
@@ -1181,6 +1171,22 @@ function CheckField({
   );
 }
 
+// @req SEC-DEC-004 AC-8
+/** Running scripts in decision HTML backgrounds: the stored Always allow; off, or unreadable, asks each time. */
+function DecisionHtmlScriptsField() {
+  const [on, setOn] = useDecisionStoredFlag(decisionHtmlScriptsAlways);
+  return (
+    <CheckField
+      label={t('settings.decision.htmlScripts')}
+      local
+      help={t('settings.decision.htmlScriptsHelp')}
+      checked={on}
+      onChange={setOn}
+      testId="settings-decision-html-scripts"
+    />
+  );
+}
+
 const SCOPE_CHIPS: Record<FieldApplyScope, { tone: ChipTone; textKey: MessageKey }> = {
   immediate: { tone: 'ok', textKey: 'settings.scope.immediate' },
   new_logins: { tone: 'warn', textKey: 'settings.scope.newLogins' },
@@ -1206,14 +1212,6 @@ function formatConstraintHint(
     : undefined;
   const parts = [range, reason].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join(' · ') : undefined;
-}
-
-/** FR-MEM-011 AC-3: what the wait means, and the range the server accepts beside it. */
-function approvalTimeoutHelp(capability: FieldCapability): string {
-  const { min, max } = capability.constraints ?? {};
-  const help = t('settings.sessionRoles.approvalTimeoutHelp');
-  if (min === undefined || max === undefined) return help;
-  return `${help} ${t('settings.field.allowedRange', { min, max, unit: t('settings.unit.seconds') })}`;
 }
 
 function parseList(value: string): string[] {

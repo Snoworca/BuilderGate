@@ -5,7 +5,8 @@
 // @req FR-MSG-019 FR-MSG-018
 import { t } from '../../i18n/i18n.ts';
 import { messengerApi } from '../../services/api.ts';
-import { copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { messengerView } from './messengerPopout.ts';
 import { errorText } from './messengerFormat.ts';
 import type { Contact, Room, RoomSession, RoomVisibility } from './messengerTypes.ts';
 import { transferHintKey } from './messengerWindowModel.ts';
@@ -92,8 +93,9 @@ export function createMessengerActions({ api, confirm, copy }: MessengerActionDe
 
 export const messengerActions = createMessengerActions({
   api: messengerApi,
-  confirm: (message) => window.confirm(message),
-  copy: copyTextToClipboard,
+  // @req FR-MSG-022 AC-14: asked of the window the messenger is in.
+  confirm: (message) => messengerView().confirm(message),
+  copy: (text) => copyTextToClipboard(text, clipboardDepsOf(messengerView())),
 });
 
 // @req FR-MSG-019 AC-3

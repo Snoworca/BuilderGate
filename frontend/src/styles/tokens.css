@@ -19,11 +19,13 @@
  * few tests/unit/lightThemeTokens.test.ts lists as the same in either theme.
  * A night editor keeps its colours under the light theme: the first block is
  * also selected by [data-editor-theme="dark"] there, so the dark values apply
- * again inside it (AC-7).
+ * again inside it (AC-7). A dark decision surface does the same (FR-DEC-011 AC-6).
  */
 
 /* @req FR-UIDS-018 AC-1 AC-2 AC-7 */
+/* @req FR-DEC-011 AC-6 AC-8 */
 :root[data-theme="light"] [data-editor-theme="dark"],
+:root[data-theme="light"] [data-decision-theme="dark"],
 :root {
   /* Surfaces, from the furthest back to the nearest.
    *
@@ -137,6 +139,13 @@
   --accent-hover: #106ebe;
   --accent-text: #6cb6ff;
   --accent-tint: rgba(0, 120, 212, 0.18);
+  /* A chosen decision option, the key letter of an option and the border of a
+   * decision input: the same as --accent-tint, --fg-faint and --line here; the
+   * light block keeps them readable. */
+  /* @req NFR-DEC-001 AC-1 AC-2 */
+  --decision-option-chosen: var(--accent-tint);
+  --decision-option-key: var(--fg-faint);
+  --decision-field-line: var(--line);
   --ok-text: #4cc38a;
   --ok-tint: rgba(76, 195, 138, 0.14);
   --warn-text: #e2b451;
@@ -400,8 +409,11 @@
  * the same in either theme. The greys and the meaning colours for text follow
  * the paper surface above, and so do the git, diff and lane colours; --fg,
  * --fg-strong and --fg-muted reach 4.5:1 on every background (AC-3, the ratios
- * are printed by that test). */
+ * are printed by that test). A light decision surface takes these values under
+ * either app theme (FR-DEC-011 AC-6). */
 /* @req FR-UIDS-018 AC-1 AC-3 AC-4 */
+/* @req FR-DEC-011 AC-6 */
+[data-decision-theme="light"],
 :root[data-theme="light"] {
   /* Surfaces: light greys, the window furthest back, the wells nearest. */
   --bg-app: #f3f3f3;
@@ -436,6 +448,14 @@
 
   --accent-text: #0a5ea8;
   --accent-tint: rgba(0, 120, 212, 0.12);
+  /* A chosen decision option is solid, so the recommendation mark, pros and
+   * cons on it keep 4.5:1, and so does the option key letter, drawn in the
+   * muted grey; a decision input border keeps 3:1 on the field and the card
+   * (design 3.6, the ratios are printed by decisionLightTheme.test.ts). */
+  /* @req NFR-DEC-001 AC-1 AC-2 */
+  --decision-option-chosen: #e0effa;
+  --decision-option-key: var(--fg-muted);
+  --decision-field-line: #8a8a8a;
   --ok-text: #18734b;
   --ok-tint: rgba(26, 127, 55, 0.12);
   --warn-text: #8a5d00;
@@ -511,9 +531,9 @@
   --grid-bg: rgba(0, 0, 0, 0.03);
   --toolbar-float-bg: rgba(241, 241, 241, 0.92);
   /* @req FR-UIDS-019 AC-3 */
-  /* The white terminal: a dark focus frame, and a darker backing under the
+  /* The light terminal: a dark focus frame, and a darker backing under the
    * yellow file-drop label so it keeps 4.5:1 over the light canvas. */
-  --terminal-bg: #ffffff;
+  --terminal-bg: #f5f5f5;
   --tile-focus: #1f1f1f;
   --file-drop-label-bg: rgba(0, 0, 0, 0.75);
   --ok-line: rgba(26, 127, 55, 0.4);

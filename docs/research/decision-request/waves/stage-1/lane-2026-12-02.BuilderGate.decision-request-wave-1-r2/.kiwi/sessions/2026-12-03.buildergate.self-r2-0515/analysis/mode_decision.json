@@ -1,0 +1,26 @@
+{
+  "mode": "self",
+  "pr_url": null,
+  "pr_number": null,
+  "self_scope": {
+    "source": "base-head",
+    "commit_range": "dd2b5534b1b83069168e636081f3289581b5984f..HEAD",
+    "files": [
+      ".gitignore",
+      "server/src/index.ts",
+      "server/src/routes/decisionRoutes.test.ts",
+      "server/src/routes/decisionRoutes.ts",
+      "server/src/services/decision/DecisionService.test.ts",
+      "server/src/services/decision/DecisionService.ts",
+      "server/src/services/decision/decisionDatabase.test.ts",
+      "server/src/services/decision/decisionDatabase.ts",
+      "server/src/services/decision/decisionDocuments.ts",
+      "server/src/services/decision/decisionFeature.test.ts",
+      "server/src/services/decision/decisionFeature.ts"
+    ],
+    "excluded_prose": [],
+    "refused_artifacts": [],
+    "unclassified_files": [],
+    "diff_loc": 2380
+  }
+}

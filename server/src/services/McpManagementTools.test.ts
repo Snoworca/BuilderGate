@@ -272,7 +272,7 @@ test('FR-MCP-007/008: without a workspace control the tools report unavailable',
   assert.equal(result.code, 'MCP_WORKSPACE_CONTROL_UNAVAILABLE');
 });
 
-test('SEC-MCP-004 AC-1: fixed access key carries the management scopes', () => {
+test('SEC-MCP-004 AC-1 AC-3: fixed access key carries the management scopes', () => {
   assert.deepEqual([...getFixedMcpAccessKeyScopes()].sort(), [
     'mcp:editor.open',
     // FR-LOOP-007 AC-7
@@ -293,9 +293,12 @@ test('SEC-MCP-004 AC-1: fixed access key carries the management scopes', () => {
   ]);
 });
 
-test('SEC-MCP-004 AC-2: session actors get read-only management scopes', () => {
+test('SEC-MCP-004 AC-2 AC-3: session actors get read-only management scopes', () => {
   const scopes = getDefaultMcpSessionScopes();
   assert.deepEqual([...scopes].sort(), [
+    // SEC-DEC-001 AC-1: decision requests, session agents only (not the fixed key).
+    'mcp:decisions.read',
+    'mcp:decisions.write',
     'mcp:editor.open',
     // FR-LOOP-007 AC-7: the user chose (2026-10-30) to let session agents register loops.
     'mcp:loops.read',

@@ -1,0 +1,254 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-html-export",
+  "constraints": [
+    {
+      "id": "C-001",
+      "rule": "Do not edit sealed sources: server/src/ws/WsRouter.ts, server/src/ws/wsSendPolicy.ts, server/src/services/TerminalResourcePolicy.ts, server/src/services/TerminalResourcePolicyCanary.ts, server/src/benchmarks/terminalFairnessCharacterization.ts, server/src/benchmarks/fairSchedulerAuthorityLocator.ts. Broadcast only through the existing decision notifier (decisions:changed).",
+      "applies_to": [
+        "W2"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-002",
+      "rule": "server/src/index.ts and server/src/services/McpToolService.ts are hash-pinned by the consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json). Reseal with tools/wave3/terminal-resource-consumer-manifest-reseal.ts as the last step before each commit that touches them, then run npm run check:consumer-manifest. Do not edit SessionManager.ts, WebSocketContext.tsx or TerminalView.tsx (also pinned).",
+      "applies_to": [
+        "W2"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-003",
+      "rule": "Naming (IR-FOP-002): no exported type named DecisionRequest and no field named decisionId in new code, payloads or the BGDR JSON; use DecisionRecord / id with DR-<n> values.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-004",
+      "rule": "FR-MSG-004 / A10: server/src/services/messenger/pasteFrame.ts behaviour stays unchanged; the delivery of a decision result to the terminal is not changed by this run, only one line of its text is added.",
+      "applies_to": [
+        "W2"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-005",
+      "rule": "FR-MDE-005: do not modify the vendored frontend/src/editor/ tree; frontend/src/components/decision/decisionMermaid.ts is not edited, and the export calls renderDecisionMermaid as it is.",
+      "applies_to": [
+        "W3"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-006",
+      "rule": "FR-UIDS-023 AC-7: the mobile header button list is closed; the export button lives inside the decision surface bar, not in the app header.",
+      "applies_to": [
+        "W3"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-007",
+      "rule": "i18n: every UI string in both frontend/public/locales/messages.en.json and messages.ko.json with the same keys; no Korean literals in frontend/src; no t()/tn() at module load; no phonology-dependent particle right after a placeholder; agent-written text is not translated; run frontend/tests/unit/i18nGuards.test.ts. Fixed strings of the exported file live in the server ko/en table DECISION_EXPORT_STRINGS, following DECISION_TERMINAL_FRAME.",
+      "applies_to": [
+        "W1",
+        "W2",
+        "W3"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-008",
+      "rule": "Concurrency: no locks, mutexes or synchronized blocks; use conditional SQL updates (one staged result per request by upsert), per-key promise chains in a Map and immutable state replacement.",
+      "applies_to": [
+        "W2",
+        "W3"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-009",
+      "rule": "Tests do not need network, a writable filesystem or the real clock: inject clock, scheduler, export writer (mkdir, writeFile), paster and web origin; use an in-memory DB. The read-only parity fixture decisionExportParityCases.json is the one file tests read.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-010",
+      "rule": "Verification server: https://localhost:2222 only; its MCP port is 23333 (LAN 23334), never 3333/3334; never stop the process on TCP 2001/2002; one Playwright run at a time host-wide.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-011",
+      "rule": "New code does not read resourceLimits.* and avoids option names the inventory matcher knows (maxEntries, maxBytes); run server/src/services/TerminalResourcePolicy.test.ts (cwd server/, npx tsx --test) after every wave.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-012",
+      "rule": "New frontend unit tests are registered in frontend/tsconfig.test.json and in the explicit file list of the test:unit:decision script in frontend/package.json, which runs with the asset stub loader.",
+      "applies_to": [
+        "W1",
+        "W3"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-013",
+      "rule": "Reseal the consumer manifest only on the host, once, after the last W2 edit to server/src/index.ts and right before the W2 commit: dry run (read each removed and added line; exact consumer tuples and classifications unchanged), reseal, npm run check:consumer-manifest. Any later edit of index.ts or McpToolService.ts repeats all three. McpToolService.ts is expected to stay unedited.",
+      "applies_to": [
+        "W2"
+      ]
+    },
+    {
+      "id": "C-014",
+      "rule": "MCP_SERVER_INSTRUCTIONS is not changed and stays within 4,096 characters; server/src/services/McpServerInstructionsLength.test.ts is not edited. Export and import guidance goes into the two tool descriptions and server/src/mcp-skills/decision-request/SKILL.md; no sentence of 40 or more characters is shared between SKILL.md and a description (McpDecisionTools.test.ts).",
+      "applies_to": [
+        "W2"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-followup"
+    },
+    {
+      "id": "C-015",
+      "rule": "New decision CSS in DecisionWindow.css uses tokens only (no colour literal) and every new decision-* class has a rule; frontend/tests/unit/lightThemeTokens.test.ts and decisionStyleCoverage.test.ts are not edited and gain no allow-list entry. The CSS of the exported file is a server string constant with literal colours of one theme and has its own contrast test.",
+      "applies_to": [
+        "W1",
+        "W3"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-followup"
+    },
+    {
+      "id": "C-016",
+      "rule": "Text, note and name lengths are counted in Unicode code points on the server, in the window and in the form script; limits: note 2,000, decider name 1 to 80, item text maxLength. The file and the server judge answers alike: an unanswered item is allowed as at submit, and the file blocks a result above 64 KiB and shows the remaining size.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-followup"
+    },
+    {
+      "id": "C-017",
+      "rule": "Memory safety: one test process at a time; every node/tsx/tsc/npm command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 (tsc -b and the verify script: timeout 1500, 4096); no assert.equal or deepEqual on DOM nodes, whole HTML documents or large object graphs; jsdom tests close windows and unmount in finally; size-cap tests build their large input once and assert on length only.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-followup"
+    },
+    {
+      "id": "C-018",
+      "rule": "Automation never starts a real AI coding agent (Claude Code, Codex) with a subscription account; the MCP tools are checked with unit tests and a direct MCP call from a bash session on the 2222 verification server (MCP 23333), and the report asks the user to try a real agent once.",
+      "applies_to": [
+        "W2"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-followup"
+    },
+    {
+      "id": "C-019",
+      "rule": "Workers do not write SRS, docs/spec or docs/sds; FR-DEC-016..018, IR-DEC-006..007, SEC-DEC-003 and the appended ACs (DR-DEC-001, FR-DEC-001, FR-DEC-002, FR-DEC-005, FR-DEC-007, FR-DEC-011, SEC-DEC-001, SEC-DEC-002, NFR-DEC-001) and the one edited sentence of the DR-DEC-001 requirement statement (no per-request files as storage; an export is an output) are written by the host in Phase 2.a with the speckiwi CLI and --root . --target decision-request.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-05.BuilderGate.decision-followup"
+    },
+    {
+      "id": "C-020",
+      "rule": "Waves run serially in the order W1, W2, W3; W2 starts from the tip holding W1, W3 from the tip holding W2; the six failure codes, their FAILURE_STATUS and failureMessage entries and their apiError catalog keys land in W1 because DecisionFailure is checked exhaustively; a wave does not reorder or rewrite catalog lines or CSS rules of an earlier wave.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-021",
+      "rule": "One generator: only buildDecisionExportHtml assembles the exported document; the REST route and the MCP tool both call it; the browser never builds or post-processes the HTML, it only saves or shares the response bytes.",
+      "applies_to": [
+        "W1",
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "id": "C-022",
+      "rule": "Exported file security: CSP meta default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-<fixed script>'; img-src data:; base-uri 'none'; form-action 'none'. The only script is the constant DECISION_EXPORT_FORM_SCRIPT; agent text reaches the file only as escaped static HTML or as JSON in a non-executing script element with <, >, &, U+2028, U+2029 escaped; no external resource; the script uses no network API, no window.open, no innerHTML and no storage.",
+      "applies_to": [
+        "W1"
+      ]
+    },
+    {
+      "id": "C-023",
+      "rule": "Browser-supplied SVG is matched by the sha256 of the fence source the server finds itself, capped at 1 MiB each and at the fence count, and refused unless it is one svg element (starts with <svg, ends with </svg>) that passes a deny list (the elements script, foreignObject, image, img, iframe, object, embed, meta, base, link, form, input, button, textarea, select, audio, video matched as whole tag names without regard to case; on*= attributes; javascript:; href or xlink:href that is neither a fragment nor http(s); @import; url( not to a fragment); a refused diagram becomes source text; the server never rewrites an SVG.",
+      "applies_to": [
+        "W1",
+        "W2"
+      ]
+    },
+    {
+      "id": "C-024",
+      "rule": "Limits: exported file 5 MiB of UTF-8 (DECISION_EXPORT_TOO_LARGE, nothing answered or written); result text 64 KiB of UTF-8 before decoding (DECISION_RESULT_TOO_LARGE). The export writer has its own 5 MiB bound and does not go through FileService maxFileSize.",
+      "applies_to": [
+        "W1",
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "id": "C-025",
+      "rule": "An imported result is untrusted input: only the text between the last BGDR1: and its closing semicolon is parsed, and a token without the semicolon is refused as cut off; id, document hash and version are checked; answers are judged by the same code path as checkDecision; the human summary is never parsed; pasted text, staged answers and the decider name are drawn as text nodes only.",
+      "applies_to": [
+        "W1",
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "id": "C-026",
+      "rule": "Import only stages: no REST import route and no MCP tool calls submit, changes status or writes an answer revision of 1 or more; deciding happens only through the unchanged submit behind the normal Decide button. A staging over MCP never replaces a result the user staged or filled, the window shows who staged a result (the user or an agent session), and the staged row is deleted when the request leaves pending. McpDecisionTools.test.ts keeps the proof that an MCP call sequence leaves a request pending.",
+      "applies_to": [
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "id": "C-027",
+      "rule": "The decider name is text, not proof: it is shown and typed to the terminal only with the wording 'name written in the file (not verified)', holds no line break, control character or bidi control (refused at parse time), is written on one line, passes sanitizeTerminalText, and never reaches the MCP audit. No signature, login or token check of the decider is added. decision_answers.via and its CHECK stay unchanged; the decider is stored on decision_requests (decided_by_name, decided_by_changed).",
+      "applies_to": [
+        "W2",
+        "W3"
+      ]
+    },
+    {
+      "id": "C-028",
+      "rule": "MCP export writes only <caller session cwd>/.buildergate/mcp-docs/DR-<n>-<title>.html through the injected DecisionExportWriter, whose target path is resolved by the FileService path rules that buildergate.editor.open_html uses (session folder, realpath, blocked paths, host path), never under server/data, refuses a caller without a live session folder (DECISION_EXPORT_NO_FOLDER), and returns the path, never the HTML. Both tools are local-only, their results carry id and status, and the audit records ids and status only (SEC-DEC-001 AC-5). The export takes an optional theme (light or dark) and uses light when it is absent.",
+      "applies_to": [
+        "W2"
+      ]
+    },
+    {
+      "id": "C-029",
+      "rule": "Server dependencies added by this run: micromark-extension-gfm and mdast-util-gfm (runtime) and jsdom and @types/jsdom (devDependencies), nothing else; fixed CSS, script and strings are TypeScript constants, never files read through import.meta.url; package.json and package-lock.json are staged by explicit path.",
+      "applies_to": [
+        "W1"
+      ]
+    },
+    {
+      "id": "C-030",
+      "rule": "No API key, token, password or other secret in code, tests, fixtures, exported sample files, documents or screenshots; test requests use made-up names and text.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-031",
+      "rule": "Out of scope: messenger file upload (PRD-17, issue #361), asking explanations from inside the file, both themes in one file, import into a decided request, an in-app preview of the exported file (no reuse of htmlViewRoutes or the open_html viewer), a list mark for staged results.",
+      "applies_to": [
+        "all"
+      ]
+    }
+  ]
+}

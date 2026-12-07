@@ -142,14 +142,11 @@ test('#76 omitting the parameter keeps the configured mode', async () => {
   assert.equal(await modeFor('unified', ''), 'unified');
 });
 
-// The consequence the issue names: the wire-format gate keys off the connection's mode, so an
-// accepted split request took binary negotiation away from that client. This asserts the
-// negotiation survives the request -- the symptom an operator would actually see.
-test('#76 a client-requested split does not switch off binary negotiation on a unified server', async () => {
-  const harness = await startHarness('unified');
+async function negotiationAnswerFor(configured: WsTransportMode, query: string): Promise<Record<string, unknown>> {
+  const harness = await startHarness(configured);
   let socket: WebSocket | undefined;
   try {
-    socket = await connect(harness.token, harness.endpoint, '&wsTransportMode=split');
+    socket = await connect(harness.token, harness.endpoint, query);
     const replies: Array<Record<string, unknown>> = [];
     socket.on('message', (raw) => {
       try { replies.push(JSON.parse(raw.toString()) as Record<string, unknown>); } catch { /* binary */ }
@@ -169,11 +166,34 @@ test('#76 a client-requested split does not switch off binary negotiation on a u
       }, 20);
       timer.unref(); poll.unref();
     });
-    assert.equal(reply.type, 'terminal-binary:capability',
-      `binary negotiation must survive a client-requested split: ${JSON.stringify(reply)}`);
-    assert.equal(reply.accepted, true);
+    return reply;
   } finally {
     socket?.terminate();
     await stopHarness(harness);
   }
+}
+
+// The consequence the issue names: the wire-format gate keys off the connection's mode, so an
+// accepted split request took binary negotiation away from that client. This asserts the
+// negotiation survives the request -- the symptom an operator would actually see.
+test('#76 a client-requested split does not switch off binary negotiation on a unified server', async () => {
+  const reply = await negotiationAnswerFor('unified', '&wsTransportMode=split');
+  assert.equal(reply.type, 'terminal-binary:capability',
+    `binary negotiation must survive a client-requested split: ${JSON.stringify(reply)}`);
+  assert.equal(reply.accepted, true);
 });
+
+// #386: the connection term of the IR-BGSTAB-001 AC-7 gate. The harness leaves the negotiation
+// setting (`binaryNegotiationTransportMode`) at its unified default, so the only thing that can
+// refuse here is the connection's own mode -- a gate that reads the setting alone accepts.
+// terminalWireFormatBoot.test.ts pinned this through a client-requested split on a unified
+// server until #76 made that request fall back to unified; a router whose routing mode is not
+// unified is the one place a non-unified connection still exists (REL-BGSTAB-024 AC-3).
+for (const mode of ['split-shadow', 'split'] as const) {
+  test(`IR-BGSTAB-001 AC-7 a ${mode} connection cannot negotiate binary even when the negotiation setting is unified`, async () => {
+    const reply = await negotiationAnswerFor(mode, `&wsTransportMode=${mode}`);
+    assert.equal(reply.type, 'terminal-binary:rejected',
+      `a ${mode} connection must not negotiate binary: ${JSON.stringify(reply)}`);
+    assert.equal(reply.reason, 'group-not-eligible');
+  });
+}

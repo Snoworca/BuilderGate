@@ -49,6 +49,8 @@ function matchesHealthIdentity(response, state) {
   return startAttemptId === state.startAttemptId || stateGeneration === state.stateGeneration;
 }
 
+const APP_EXITED_REASON = 'app process exited before it was ready';
+
 function fetchHealth(port, options = {}) {
   const timeoutMs = options.timeoutMs ?? 1000;
 
@@ -97,8 +99,11 @@ async function waitForReadiness({
   timeoutMs = 30000,
   intervalMs = 500,
   fetchHealth: fetchHealthFn = fetchHealth,
+  isAppRunning = null,
+  now = Date.now,
+  sleep: sleepFn = sleep,
 }) {
-  const deadline = Date.now() + timeoutMs;
+  const deadline = now() + timeoutMs;
   let lastError = null;
   let observedHealthWithoutIdentity = false;
 
@@ -115,10 +120,17 @@ async function waitForReadiness({
       lastError = error;
     }
 
-    if (Date.now() < deadline) {
-      await sleep(intervalMs);
+    // @req FR-BGSTAB-044 AC-3
+    // The identity above is pinned to this app PID, so once that process is gone no later
+    // answer can match: waiting out the timeout would only hide the failure.
+    if (typeof isAppRunning === 'function' && !isAppRunning()) {
+      return { ok: false, reason: APP_EXITED_REASON, appExited: true };
     }
-  } while (Date.now() < deadline);
+
+    if (now() < deadline) {
+      await sleepFn(intervalMs);
+    }
+  } while (now() < deadline);
 
   const reason = observedHealthWithoutIdentity
     ? 'readiness identity mismatch'

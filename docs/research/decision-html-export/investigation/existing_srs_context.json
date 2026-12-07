@@ -1,0 +1,156 @@
+{
+  "scopeDocument": "docs/spec/55.decision-request.srs.md",
+  "target": "decision-request",
+  "workMode": "sdd (docs/spec/steps/state.md)",
+  "searches": [
+    "decision export download HTML file import result 내보내기 내려받기 가져오기 결과 파일",
+    "결정한 사람 이름 대신 결정 에이전트 스스로 결정 decided by who decided on behalf",
+    "script CSP offline sandbox open_html agent-written HTML 스크립트 파일 저장 경로 mcp-docs"
+  ],
+  "searchFinding": "No requirement covers export, import or a decider name. Only SEC-DEC-002 matched in scope DEC. Outside DEC the nearest precedents are FR-MCP-012/013 (editor.open_markdown/open_html save to .buildergate/mcp-docs and return the path), SEC-MDE-002 + FR-MDE-028 (sandboxed HTML viewer), FR-MCP-021 (one-time MCP upload address), FR-UIDS-028 (pop-out windows).",
+  "allExisting": "DR-DEC-001; FR-DEC-001..015; IR-DEC-001..005; SEC-DEC-001..002; NFR-DEC-001; OPS-DEC-001. All 25 are Status=verified, Stability=evolving, so nothing blocks work (only draft/deprecated would).",
+  "nextFreeIds": {
+    "FR": "FR-DEC-016",
+    "IR": "IR-DEC-006",
+    "SEC": "SEC-DEC-003",
+    "DR": "DR-DEC-002",
+    "NFR": "NFR-DEC-002",
+    "OPS": "OPS-DEC-002"
+  },
+  "newRequirements": [
+    {
+      "id": "FR-DEC-016",
+      "title": "The decision window exports the request as one HTML file from a header button",
+      "covers": "PRD-3, 5, 6, 7, 9, 11: button left of the theme toggle on window/page/mobile surfaces (not the list), menu with the warning, states (preparing, done, failed), draws every mermaid block before export, file name DR-<n>-<title>.html, theme of the window, all statuses, phone share sheet, archive file for a closed request"
+    },
+    {
+      "id": "FR-DEC-017",
+      "title": "The exported file is an offline decision form that returns a result text or result file",
+      "covers": "PRD-1, 2, 5, 6, 12, 16(name): static HTML, real inputs with the window rules (single, multiple min/max, text maxLength in code points, write my own, decide later, notes), sender choice shown but form empty, existing Q&A shown, required name, copy result + save result file DR-<n>-결과-<name>.txt, what is left to answer, a11y and lang"
+    },
+    {
+      "id": "FR-DEC-018",
+      "title": "The decision window imports a returned result, previews it and fills the form",
+      "covers": "PRD-13: menu item, paste / file / drop, checks list, preview, fill then the normal Decide; pending requests only; a staged MCP result shown as waiting for confirmation; decider name shown as unverified"
+    },
+    {
+      "id": "IR-DEC-006",
+      "title": "REST routes for export and import of a decision request",
+      "covers": "POST /api/decisions/:id/export (JWT, diagrams in, text/html out), POST /api/decisions/:id/import (JWT, validate + stage), staged result read; new error codes with apiError keys; limits 5 MiB / 64 KiB (PRD-15)"
+    },
+    {
+      "id": "IR-DEC-007",
+      "title": "MCP tools buildergate.decision.export and buildergate.decision.import",
+      "covers": "PRD-4, 14: export {id, lang?} -> {path, fileName, bytes, documentHash, diagrams, warning}; import {id, result} -> {staged, decidedBy, checks}; scopes; diagrams as source text without a browser; same generator as the button (PRD-10)"
+    },
+    {
+      "id": "SEC-DEC-003",
+      "title": "The exported file runs only BuilderGate form code, loads nothing, and an imported result is untrusted input that only the user applies",
+      "covers": "PRD-8, 14, 16: CSP meta, escaping, request embedded as JSON in a non-executing script tag, secured SVG re-check, result parsed from the BGDR line only and validated by the submit rules, id + doc hash + schema version checks, MCP import stages only, name is not proof, audit by id without result text"
+    },
+    {
+      "id": "DR-DEC-002 (or AC on DR-DEC-001)",
+      "title": "decisions.db schema version 3 stores the staged result and who decided",
+      "covers": "new columns/table, in-place upgrade from 2; simpler as appended ACs on DR-DEC-001 since AC-10 already owns the version number"
+    }
+  ],
+  "appendAcTo": [
+    {
+      "id": "DR-DEC-001",
+      "why": "AC-10 pins \"schema version 2\"; version 3 needs a new AC (and AC-10 becomes history through a change note, not an edit). The Requirement sentence says \"shall write no per-request files\": add an AC that an MCP export writes its output into the caller session folder, never under server/data, and is not storage."
+    },
+    {
+      "id": "FR-DEC-001",
+      "why": "One DecisionService owns the rules: add export data assembly, checkImportedResult and staging to the list of operations (AC-1), and the export file writer to the injected interfaces (AC-2)."
+    },
+    {
+      "id": "FR-DEC-005",
+      "why": "AC-1 lists the parts of the result text: add the decided-by line for a decision that came from a file. AC-2: its ko/en frame strings. AC-3: the name is sanitised."
+    },
+    {
+      "id": "FR-DEC-007",
+      "why": "AC-1 says the preview is never formatted in the browser: add that the import preview and the filled draft preview are server text too."
+    },
+    {
+      "id": "SEC-DEC-001",
+      "why": "AC-1 scope grant list (export -> mcp:decisions.read, import -> mcp:decisions.write), AC-4 LOCAL_ONLY covers the two new tools, AC-5 audit carries no result text and no decider name."
+    },
+    {
+      "id": "SEC-DEC-002",
+      "why": "AC-9 limits where the secured SVG may go (\"only … separate window\"): add that the export sends the secured SVG to the server for the file and nothing else. Parity AC between the window renderer and the file renderer."
+    },
+    {
+      "id": "FR-DEC-003",
+      "why": "AC-2 header order and AC-13 i18n: the header gains the export button; optional since FR-DEC-016 can own it."
+    },
+    {
+      "id": "FR-DEC-011",
+      "why": "AC-9 \"one toggle\" in the header: the export button sits left of it; the file follows the window theme (PRD-7)."
+    },
+    {
+      "id": "NFR-DEC-001",
+      "why": "The file CSS is a separate copy of the palette: add a contrast AC for the exported file in both themes."
+    },
+    {
+      "id": "FR-DEC-002",
+      "why": "SKILL.md should tell agents when to export/import; AC-5 keeps the instructions within 4,096 characters (no new sentence there)."
+    }
+  ],
+  "conflicts": [
+    {
+      "with": "SRS 55 Out of Scope \"에이전트가 사용자 대신 결정하는 도구 (PRD-45)\"",
+      "issue": "decision.import lets an agent upload answers.",
+      "resolution": "Not a conflict as long as import only stages and status changes only through the window Decide (PRD-14). State it in SEC-DEC-003 and test that no MCP sequence reaches decided."
+    },
+    {
+      "with": "SRS 55 Out of Scope \"에이전트가 쓴 HTML 을 앱 주소에서 띄우는 것과 open_html 뷰어 재사용 (PRD-21)\" and FR-DEC-003 AC-1",
+      "issue": "The export is HTML.",
+      "resolution": "The file is BuilderGate-written HTML saved to disk, never served from the app origin and not shown in the open_html viewer. Do not add an in-app preview through htmlViewRoutes."
+    },
+    {
+      "with": "DR-DEC-001 Requirement \"write no per-request files\" + AC-4 + code comment \"the only file the feature writes\"",
+      "issue": "MCP export writes DR-<n>-<title>.html.",
+      "resolution": "Supersede the wording by an appended AC: no per-request STORAGE files under server/data; an export is an output in the caller session folder."
+    },
+    {
+      "with": "IR-DEC-003 AC-1 / FR-DEC-005 AC-1 \"no file path exists\"",
+      "issue": "decision.export returns a path.",
+      "resolution": "Those ACs speak about the way back to the original request (decision.get). Keep them; the export path is a copy for sending, and the result text still names decision.get only."
+    },
+    {
+      "with": "FR-DEC-007 AC-1 \"never text formatted in the browser\"",
+      "issue": "The offline file formats a human summary in the receiver browser.",
+      "resolution": "That summary is for the human mail/messenger message only. The terminal text is rebuilt by formatDecisionResult from the validated machine line. Say so in FR-DEC-017/SEC-DEC-003."
+    },
+    {
+      "with": "SEC-DEC-002 AC-1 \"render with react-markdown and remark-gfm\"",
+      "issue": "The file is rendered by a second, server-side renderer.",
+      "resolution": "AC-1 stays for the window; SEC-DEC-003 states the same outcomes (raw HTML as text, http(s) links only, images as text, mermaid only as secured SVG or source) for the file, with a parity test."
+    },
+    {
+      "with": "FR-DEC-001 AC-2 / SRS 55 section 3 \"tests do not rely on the real file system\"",
+      "issue": "Export writes a file.",
+      "resolution": "Inject the writer; the builder is a pure string function."
+    },
+    {
+      "with": "SRS 55 section 3 sealing rule for index.ts / McpToolService.ts",
+      "issue": "index.ts must change.",
+      "resolution": "Reseal the consumer manifest as the last step and run npm run check:consumer-manifest."
+    },
+    {
+      "with": "FR-DEC-013 (Decide again) and FR-DEC-012 (waiting questions)",
+      "issue": "Import is pending-only (PRD-11); a filled import then Decide supersedes waiting questions as any submit does.",
+      "resolution": "No change; state that import into a decided request answers DECISION_STATE_CONFLICT and that Decide again cannot take an import."
+    },
+    {
+      "with": "Who decided (no existing rule)",
+      "issue": "No FR-DEC records a decider; SEC-DEC-001 AC-3 takes requester identity from the connection only.",
+      "resolution": "New: the decider name is file text, stored and shown as unverified, with the importing user beside it."
+    }
+  ],
+  "authoringNotes": [
+    "SRS mutations go through the speckiwi CLI with --root . in this checkout (CLAUDE.md), target passed explicitly: --target decision-request.",
+    "Add Change Notes after all table-row writes of a requirement; run npm run check:srs-change-notes and check:kiwi-status before the commit.",
+    "Existing requirements are in English EARS form; keep that."
+  ]
+}

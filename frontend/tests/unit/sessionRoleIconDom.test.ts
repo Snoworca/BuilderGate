@@ -32,12 +32,11 @@ const tab = {
 
 const item = (sessionKey: string, role: 'lead' | 'coordinator') => ({
   sessionKey, role, alias: sessionKey, currentSessionId: null, workspaceId: 'w1', workspaceName: 'A', tabOpen: true,
-  registeredBy: { sessionKey: 'r', alias: 'r' }, registeredAt: '2026-11-30T00:00:00.000Z',
+  registeredBy: { kind: 'session' as const, sessionKey: 'r', alias: 'r' }, registeredAt: '2026-11-30T00:00:00.000Z',
 });
 const roles = (lead: string | null, coordinators: string[] = []): RoleSnapshot => ({
   lead: lead ? item(lead, 'lead') : null,
   coordinators: coordinators.map((k) => item(k, 'coordinator')),
-  pendingApprovals: [],
   serverTime: '2026-11-30T00:00:00.000Z',
 });
 

@@ -1,0 +1,55 @@
+{
+ "run_id": "2026-12-05.BuilderGate.decision-followup",
+ "wave": "wave-4",
+ "unit_id": "2026-12-05.BuilderGate.decision-followup-wave-4",
+ "stage": 4,
+ "laneId": "lane-2026-12-05.BuilderGate.decision-followup-wave-4",
+ "requirements": [
+  "FR-DEC-015",
+  "SEC-DEC-002",
+  "FR-DEC-011"
+ ],
+ "base_sha": "c48b9716500add951122547e6a0178d247118ccb",
+ "branch": "kiwi/orch/2026-12-05.BuilderGate.decision-followup/lane-2026-12-05.BuilderGate.decision-followup-wave-4",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-05.BuilderGate.decision-followup-wave-4",
+ "write_set": [
+  "frontend/package.json",
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  "frontend/src/components/decision/DecisionMarkdown.tsx",
+  "frontend/src/components/decision/DecisionMermaidViewer.tsx",
+  "frontend/src/components/decision/DecisionWindow.css",
+  "frontend/src/components/decision/decisionMermaidView.ts",
+  "frontend/src/components/popout/popoutStore.ts",
+  "frontend/tests/unit/decisionMermaidView.test.ts",
+  "frontend/tests/unit/decisionMermaidViewer.test.ts",
+  "frontend/tests/unit/decisionSecurity.test.ts",
+  "frontend/tsconfig.test.json"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-followup/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/decision-followup/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-05.BuilderGate.decision-followup-wave-4/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-05.BuilderGate.decision-followup-wave-4/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/decision-followup/waves/stage-4/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/decision-followup/design/00.design.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/decision-followup/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-05.decision-followup.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

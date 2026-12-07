@@ -1,0 +1,675 @@
+{
+  "round": 8,
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "memoryDatabase.ts:111-152 matches (busy_timeout 2000 at :134, user_version guard :135-141, WAL :142, unavailable() result); index.ts:1700 resolves ./data/memory.db cwd-relative."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "inTransaction exists at server/src/utils/nodeSqlite.ts:35 (BEGIN IMMEDIATE); conditional UPDATE satisfies C-008."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "onTabsRemoved(listener(sessionKeys)) at WorkspaceService.ts:177-179 is a multi-listener array."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "Precedent: McpMemoryTools.ts:164 answers MEMORY_STORE_UNAVAILABLE when control is absent."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "apiError.DECISION_MISMATCH exists in messages.en.json:19 / messages.ko.json:19 (file-job code, fileJobRoutes.ts:33); new codes must not reuse it."
+    },
+    {
+      "id": "D-115",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "index.ts:528 and :1695 already broadcast via app.get('wsRouter').broadcastAll; WsRouter.ts untouched (C-001)."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "McpToolService.ts spreads MCP_TODO_TOOL_NAMES (:274), SCHEMAS (:443), DESCRIPTIONS (:3146); dispatch is an if-branch in callLocalTool (:971-973) rather than an array, a wording detail only. Reseal per I-001."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "DEFAULT_MCP_SCOPES McpSecurityContract.ts:90-115, FIXED :116-135; exact lists at McpManagementTools.test.ts:296-322 and test-runner.ts:6338-6362 asserted at :12144-12145. No other exact default-scope list found (McpMemoryTools.test.ts:18 is a subset constant)."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "LOCAL_ONLY_TOOLS at McpFederation.ts:29-41 already spreads MCP_MEMORY_TOOL_NAMES; same pattern works."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Scope checks live inside the tool module (McpTodoTools.ts:89-90), so the requester check can run first. A claimed fixed-key connection gets session scopes via mintSessionActorToken (McpToolService.ts:1051-1056), so it also passes the scope check."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-117",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "openClients can be read from WsRouter.getObservabilitySnapshot().connectedClients (WsRouter.ts:6669) without editing the sealed file."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "PORT at index.ts:227; MCP origin at McpToolService.ts:922-923."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Memory audit precedent at McpToolService.ts:977-981."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "server/package.json:9 build copies shell-integration; PKG_MEMORY_SEARCH_ASSET_GLOB at build-daemon-exe.js:174, assets :181; exact asset list asserted at build-daemon-exe.test.js:320-325."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "memorySearchAssetCandidates at searchAssets.ts:32-38 and __dirname guard :42-45 confirmed. From services/decision, ../../mcp-skills serves both src (tsx) and dist; ../dist/mcp-skills from dist-pkg mirrors :36."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "MCP_SERVER_INSTRUCTIONS at McpToolService.ts:180 with alias suffix at :223."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "WindowDialogProps at dialog/types.ts:23-40; popout prop at WindowDialog.tsx:73."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "react-markdown ^9.1.0 and remark-gfm ^4.0.1 already in frontend/package.json:78,82."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "paletteFor at mermaid-render.ts:70 unexported; editor initialize :107-123 with securityLevel strict :113. mermaid 11.17.2 default config securityLevel \"strict\", startOnLoad registered on window load (mermaid.esm.mjs:1951) so dynamic import after load never runs it; processAndSetConfigs reset+addDirective at :1459-1464; secure list includes securityLevel and suppressErrorRendering."
+    },
+    {
+      "id": "D-122",
+      "verdict": "implementable",
+      "note": "NOT_SCANNED at lightThemeTokens.test.ts:376-390; :460 asserts each key exists, which the new file satisfies."
+    },
+    {
+      "id": "D-114",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "parse2 (mermaid.esm.mjs:1466) runs processAndSetConfigs; suppressErrorRendering is in the secure list."
+    },
+    {
+      "id": "D-118",
+      "verdict": "implementable",
+      "note": "enclosingDivID \"d\"+id at mermaid.esm.mjs:1661; temp elements left on draw failure (:1724-1731) unless suppressErrorRendering; editor removes only #id at mermaid-render.ts:126-133."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "useServerFeed.ts:19-40 uses registerAppEventHandler; WebSocketContext.tsx untouched (C-002)."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "createMessengerPaster at index.ts:681-715; buildRoomPaste (pasteFrame.ts:19-26) returns AGENT_NOT_READY when bracketed is off, which D-064 never reaches."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Signals exist: tab.awaitingInput (WorkspaceService.ts:944-949), getBracketedPasteMode (SessionManager.ts:5076, read only), readInputReplayState (index.ts:749-753), foregroundAppId (SessionSnapshotService.ts:193). Insert now during a choice menu matches design HTML §6.4 banner."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-121",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "onTabUpdated single-slot setter at WorkspaceService.ts:938-940; registered at index.ts:2537-2543; applyAwaitingInput emits changes.awaitingInput (:949)."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-068",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-069",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-070",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-071",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-072",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-073",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-074",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-075",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-076",
+      "verdict": "implementable",
+      "note": "Header.tsx:71-74 props and :283-284 render without isMobile guard; headerMobileDom.test.ts:77-93 pins the phone header list but passes no decision prop, so a Header-side !isMobile guard plus that test passing the new prop would make C-006 enforceable (suggestion, not required)."
+    },
+    {
+      "id": "D-077",
+      "verdict": "implementable",
+      "note": "toolsMenuItems at Header.tsx:159-182; no test pins the desktop tools list."
+    },
+    {
+      "id": "D-078",
+      "verdict": "implementable",
+      "note": "Exact entry list at mobileDrawerMenu.test.ts:35-37 confirmed."
+    },
+    {
+      "id": "D-079",
+      "verdict": "implementable",
+      "note": "TabAwaitingInputBadge rendered at WorkspaceTabBar.tsx:259 is the choice-wait mark to match."
+    },
+    {
+      "id": "D-080",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-081",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-082",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-083",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-084",
+      "verdict": "implementable",
+      "note": "Note: FR-UIDS-026 (docs/spec/44.ui-design-system.srs.md:1645) titles mobile full-screen panels as closing with back, though its ACs name only the to-do panel; not a contradiction."
+    },
+    {
+      "id": "D-085",
+      "verdict": "implementable",
+      "note": "editorTheme.ts:8 uses localStorage key buildergate.editor.theme; same shape."
+    },
+    {
+      "id": "D-086",
+      "verdict": "implementable",
+      "note": "subscribeAppliedTheme at frontend/src/theme/appTheme.ts:102."
+    },
+    {
+      "id": "D-087",
+      "verdict": "implementable",
+      "note": "popoutDocument.ts:8 mirrors only data-theme and lang."
+    },
+    {
+      "id": "D-088",
+      "verdict": "implementable",
+      "note": "Light block at tokens.css:405, dark block :26-27. Implementable, but selector order matters: see F-1 (parseTokenBlock gitContrast.ts:44 and workspaceTabActivity.test.ts:62 need the literal \":root[data-theme=\\\"light\\\"] {\" and \":root {\")."
+    },
+    {
+      "id": "D-119",
+      "verdict": "implementable",
+      "note": "index.css:27-33 confirmed; new rules are separate so ruleOf lookups at lightThemeTokens.test.ts:468/477 stay unique."
+    },
+    {
+      "id": "D-120",
+      "verdict": "implementable",
+      "note": "Pinned list at lightThemeTokens.test.ts:476 confirmed; see F-1 for the order that keeps :root last."
+    },
+    {
+      "id": "D-089",
+      "verdict": "implementable",
+      "note": "iconGlyphs.ts has no sun/moon glyph today; iconGlyphs.test.ts checks every glyph has paths, no closed list."
+    },
+    {
+      "id": "D-090",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-091",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-092",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-116",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-093",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-094",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-095",
+      "verdict": "implementable",
+      "note": "See F-2: read_at lives on the question row, so a later seq after the question was read shows no unread dot."
+    },
+    {
+      "id": "D-096",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-097",
+      "verdict": "implementable",
+      "note": "See F-2."
+    },
+    {
+      "id": "D-098",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-099",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-100",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-101",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-102",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-103",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-104",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-105",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-106",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-107",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-108",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-109",
+      "verdict": "implementable",
+      "note": "Legacy initialize capabilities at McpToolService.ts:2369; modern server/discover at :2590-2598; MODERN_MCP_PROTOCOL_VERSIONS at :173."
+    },
+    {
+      "id": "D-110",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-111",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-112",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "D-113",
+      "verdict": "implementable",
+      "note": "server/src/services/McpModernProtocol.test.ts exists."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Consumer manifest pins server/src/index.ts and McpToolService.ts (confirmed in terminal-resource-consumer-manifest.current.json); no other design-touched file is pinned."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    },
+    {
+      "id": "I-005",
+      "verdict": "implementable",
+      "note": "Plan-level SRS bookkeeping; implementable."
+    },
+    {
+      "id": "I-006",
+      "verdict": "implementable",
+      "note": "Consistent with PRD, intake decisions and existing code; no blocker found."
+    }
+  ],
+  "open_questions_unresolved": [],
+  "constraint_violations": [],
+  "cross_item_conflicts": [
+    {
+      "ids": [
+        "D-095",
+        "D-097",
+        "D-002"
+      ],
+      "why": "Unread dots are cleared through read_at on the question row (design HTML §6.2 decision_explanations column; D-097). A further answer to an already-read question is stored as the next seq in decision_explanation_answers (D-095, D-002), which has no read_at, and nothing resets the question's read_at, so the new answer arrives with no unread dot.",
+      "fix": "Append to D-095: \"Storing any answer (first or further seq) MUST set read_at of that question to NULL, so the unread dot of D-097 shows again.\""
+    }
+  ],
+  "uncovered_prd": [],
+  "findings": [
+    {
+      "id": "F-1",
+      "item": "D-088",
+      "kind": "contradicts-existing",
+      "evidence": "frontend/src/components/Git/gitContrast.ts:43-46 (parseTokenBlock finds `${selector} {` literally), used by frontend/tests/unit/terminalLightTheme.test.ts:359-360,371 and frontend/tests/unit/gitChipMenu.test.ts:59; frontend/tests/unit/workspaceTabActivity.test.ts:62-63 (indexOf(':root[data-theme=\"light\"] {'))",
+      "fix": "Low; item stays implementable. Append to D-088: \"Each decision selector MUST be placed before the existing last selector of its block, so the literal `:root[data-theme=\"light\"] {` and `:root {` remain: `[data-decision-theme=\"light\"],\\n:root[data-theme=\"light\"] {` and `:root[data-theme=\"light\"] [data-editor-theme=\"dark\"],\\n:root[data-theme=\"light\"] [data-decision-theme=\"dark\"],\\n:root {`.\" Append to D-120: \"the pinned list becomes [':root[data-theme=\\\"light\\\"] [data-editor-theme=\\\"dark\\\"]', ':root[data-theme=\\\"light\\\"] [data-decision-theme=\\\"dark\\\"]', ':root'].\""
+    },
+    {
+      "id": "F-2",
+      "item": "D-095",
+      "kind": "conflict",
+      "evidence": "docs/research/decision-request/design/00.design.md D-095 vs D-097 (read_at per question, design HTML §6.2) vs D-002 (decision_explanation_answers has no read_at)",
+      "fix": "Append to D-095: \"Storing any answer (first or further seq) MUST set read_at of that question to NULL, so the unread dot of D-097 shows again.\""
+    }
+  ]
+}

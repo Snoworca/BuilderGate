@@ -1,0 +1,452 @@
+{
+  "findings": [
+    {
+      "id": "FND-1-001",
+      "axis": "P6",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/frontend && node --experimental-strip-types --test tests/unit/apiErrorMessages.test.ts  (the same command was then run on a scratchpad export of 134b3326 made with git archive, to compare)",
+        "output": "HEAD: ✖ FR-I18N-007 AC-1: the code table is exactly the codes the server can answer the browser with — the diff shows 8 extra client codes '+ DECISION_ANSWER_INVALID', '+ DECISION_DOCUMENT_UNAVAILABLE', '+ DECISION_INVALID', '+ DECISION_NOTE_TOO_LONG', '+ DECISION_NOT_FOUND', '+ DECISION_STATE_CONFLICT', '+ DECISION_STORE_UNAVAILABLE' (and '+ DECISION_ANSWER_INVALID' already listed) on top of the 4 older '-' lines (INPUT_LATENCY_REPORT_RATE_LIMITED, INVALID_INPUT_LATENCY_REPORT, TODO_INVALID, TODO_NOT_FOUND). Base 134b3326: same test red with only those 4 '-' lines, and no DECISION_* difference.",
+        "intent_output": "The wave adds no new difference to FR-I18N-007 AC-1. Object.keys(API_ERROR_KEYS) and serverCodes() agree on every DECISION_* code, so the only remaining difference is the 4 lines that were already there before this lane.",
+        "probe_source": "(no probe: existing test frontend/tests/unit/apiErrorMessages.test.ts)"
+      },
+      "drop_reason": "",
+      "title": "8 new apiError keys are not visible to the FR-I18N-007 server-code scanner, so the guard has 8 more differences",
+      "location": {
+        "file": "frontend/src/services/apiErrorMessages.ts",
+        "line_range": "24-34 (new DECISION_* entries); scanner list frontend/tests/unit/apiErrorMessages.test.ts:20-36"
+      },
+      "description": "The lane added DECISION_ANSWER_INVALID, DECISION_DOCUMENT_UNAVAILABLE, DECISION_INVALID, DECISION_NOTE_TOO_LONG, DECISION_NOT_FOUND, DECISION_STATE_CONFLICT and DECISION_STORE_UNAVAILABLE to API_ERROR_KEYS. serverCodes() scans only BROWSER_FACING files for the pattern code: 'X'. That list includes routes/decisionRoutes.ts, where only DECISION_DELIVERY_FAILED is a literal. It does not include services/decision/DecisionService.ts (code: 'DECISION_*' literals) or decisionDatabase.ts (the DECISION_STORE_UNAVAILABLE constant). The FR-I18N-007 AC-1 guard was already red, and this change made it redder: 8 new differences, all from this lane. The lane's own IR-DEC-001 AC-2 test does not look at this guard.",
+      "suggested_fix": "Make the scanner see the decision codes. Either add 'services/decision/DecisionService.ts' to BROWSER_FACING and add a pass for DECISION_STORE_UNAVAILABLE (or scan the FAILURE_STATUS table of routes/decisionRoutes.ts, as the test already does for GIT_ERROR_STATUS), or read DECISION_ROUTE_ERROR_CODES. After the fix, the remaining difference must be exactly the 4 lines from before.",
+      "is_behavioral": false,
+      "tags": [
+        "test-regression",
+        "i18n"
+      ],
+      "family": "i18n code-table guard"
+    },
+    {
+      "id": "FND-1-002",
+      "axis": "P6",
+      "verdict": "keep",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/server && npx tsx --test src/services/decision/retryGone.review-probe.test.ts  (probe deleted afterwards)",
+        "output": "view {\"state\":\"failed\",\"failure\":\"SESSION_GONE\",\"actions\":[\"retry\",\"choose-session\",\"copy-text\"],...}\nretry {\"ok\":false,\"code\":\"DECISION_STATE_CONFLICT\",\"decision\":{\"id\":\"DR-0001\",\"status\":\"decided\",...}}\n✖ probe: Retry on a delivery that failed because its session closed does not answer DECISION_STATE_CONFLICT\n  AssertionError: nothing changed the request; \"already changed\" (apiError.DECISION_STATE_CONFLICT) misreports a Retry the window itself offered\n  actual: 'DECISION_STATE_CONFLICT'",
+        "intent_output": "Retry on a failed delivery that the view offers either queues the delivery again, or is refused with a code that means 'this session is gone'. It is not answered with DECISION_STATE_CONFLICT (409, 'The decision request has already changed'), because nothing changed the request.",
+        "probe_source": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport type { SqliteDatabase } from '../../utils/nodeSqlite.js';\nimport { openDecisionDatabase } from './decisionDatabase.js';\nimport type { DecisionTerminalSignals } from './decisionDelivery.js';\nimport { DecisionService } from './DecisionService.js';\n\nconst READY: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };\nconst body = JSON.stringify({ title: 'T', lang: 'en', items: [{ title: 'Pick', type: 'single', options: [{ key: 'a', label: 'A' }] }] });\n\ntest('probe: Retry on a delivery that failed because its session closed does not answer DECISION_STATE_CONFLICT', async () => {\n  const opened = await openDecisionDatabase(':memory:');\n  const db = (opened as { ok: true; db: SqliteDatabase }).db;\n  const signals = new Map<string, DecisionTerminalSignals>([['key-a', { ...READY }]]);\n  const service = new DecisionService({\n    db, clock: { now: () => new Date('2026-12-02T00:00:00Z') },\n    paster: { paste: async () => ({ ok: true }) },\n    notifier: { changed: () => {} },\n    sessions: { isOpen: (key) => signals.get(key)?.open === true },\n    terminal: { read: (key) => signals.get(key) ?? { ...READY, open: false } },\n  });\n  const reg = service.register({ body, requester: { sessionKey: 'key-a', alias: 'A', tabId: 't', agentKind: 'claude', workspaceId: 'w', workspaceName: 'W', cwd: '/w' } });\n  const id = (reg as { ok: true; decision: { id: string } }).decision.id;\n  signals.set('key-a', { ...READY, open: false });\n  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);\n  await service.deliveriesSettled();\n  const view = service.deliveryView(id) as { ok: true; delivery: { state: string; failure: string; actions: string[] } };\n  assert.equal(view.delivery.state, 'failed');\n  assert.ok(view.delivery.actions.includes('retry'), 'Retry is offered');\n  const retried = await service.deliveryAction(id, { action: 'retry' });\n  assert.notEqual((retried as { code?: string }).code, 'DECISION_STATE_CONFLICT',\n    'nothing changed the request; \"already changed\" (apiError.DECISION_STATE_CONFLICT) misreports a Retry the window itself offered');\n});\n"
+      },
+      "drop_reason": "",
+      "title": "Retry after a SESSION_GONE failure always answers 409 DECISION_STATE_CONFLICT although Retry is offered and nothing changed",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "385-388"
+      },
+      "description": "FR-DEC-006 AC-9 offers Retry for a failed delivery, and decisionDeliveryActions (decisionDelivery.ts:160) lists 'retry' for every failure, including SESSION_GONE. deliveryAction('retry') checks sessions.isOpen(target). When the target session has closed, which is the usual cause of SESSION_GONE, it returns this.refusal(id), and that refusal is DECISION_STATE_CONFLICT. The window therefore offers a button that always fails, and it shows the catalog text 'The decision request has already changed. Its current state is shown.' although nothing changed. The same refusal comes back on every press. IR-DEC-001 AC-2 asks that each route error maps to a code with one clear meaning. Here STATE_CONFLICT is used to mean 'the session is gone'.",
+      "suggested_fix": "Choose one of two fixes. (a) Do not offer 'retry' when the failure is SESSION_GONE and the target is not open: give decisionDeliveryActions the failure code or the open state. (b) Answer a separate code for a Retry whose target is gone, for example DECISION_INVALID with the reason 'the target session is closed', or a new DECISION_TARGET_GONE code with catalog keys. Keep DECISION_STATE_CONFLICT only for a real lost race.",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "contract"
+      ],
+      "family": "delivery action refusal codes"
+    },
+    {
+      "id": "FND-1-003",
+      "axis": "P5",
+      "verdict": "drop",
+      "evidence": {
+        "command": "git -C <wt> branch -a --contains f60e089a",
+        "output": "only kiwi/orch/2026-12-02.BuilderGate.decision-request/* branches; no release tag",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "The ui_lang column is added to SCHEMA_V1 in place, and DECISION_SCHEMA_VERSION stays 1. A decisions.db created by the wave-1 build would therefore lack the column, and SELECT ui_lang would throw. The schema has never been released (no tag contains it), so no deployed store can be in that state. This affects development only.",
+      "title": "ui_lang is added to schema v1 with no migration",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "58"
+      },
+      "description": "An in-place change to the v1 schema has no effect on a v1 file created by the wave-1 build.",
+      "suggested_fix": "If a wave-1 decisions.db may exist on a developer machine, bump DECISION_SCHEMA_VERSION and add an ALTER TABLE step.",
+      "is_behavioral": true,
+      "tags": [
+        "schema"
+      ],
+      "family": "schema migration"
+    },
+    {
+      "id": "FND-1-004",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "This is intended. The lane's own test 'answers that fit their items are kept' accepts ['linux','mac'] plus otherText 'BSD' on an item with max 2. Whether own text counts toward max is a design choice, and no AC decides it.",
+      "title": "Own text does not count toward max on a multiple item, but the result text counts it in '(N selected)'",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "640-642"
+      },
+      "description": "The validator does not count otherText toward max. The formatter's selectedCount does count it, so an item with max 2 can read '(3 selected)'.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "consistency"
+      ],
+      "family": "answer validation"
+    },
+    {
+      "id": "FND-1-005",
+      "axis": "P2",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "The window never sends a duplicate itemNo. The upsert stores one row per item, and each answer is validated on its own, so no item constraint can be bypassed. This is not a defect under R1-005 or IR-DEC-001 AC-4.",
+      "title": "Duplicate itemNo in one answers array is accepted, and the last one wins",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "578-590"
+      },
+      "description": "checkDraft does not refuse two answers for the same item. writeDecisionAnswers keeps the last one.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "validation"
+      ],
+      "family": "answer validation"
+    },
+    {
+      "id": "FND-1-006",
+      "axis": "P3",
+      "verdict": "residual",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "",
+      "title": "The busy and foreground hold signals depend on SessionManager status 'running' and on detectSessionAgent. Neither was verified against a real agent TUI",
+      "location": {
+        "file": "server/src/services/decision/decisionDelivery.ts",
+        "line_range": "108-118"
+      },
+      "description": "busy is true when the session status is 'running', which means output arrived within idleDelayMs. If an agent TUI at its idle prompt keeps redrawing (a status line or timer), the delivery holds on SESSION_BUSY. The only recovery is the 30 s backstop, and that tick never sees an idle session. In the same way, agentForeground uses agent !== null, and that may stay true after the agent has exited back to the shell. I could not check either case without a live PTY agent, and the review rules for this run forbid starting one.",
+      "suggested_fix": "Run an integration check against a real claude or codex session at idle. If the status flaps, base busy on the agent status from detectSessionAgent instead of on raw output activity.",
+      "is_behavioral": true,
+      "tags": [
+        "needs-runtime-check"
+      ],
+      "family": "hold predicate signals"
+    },
+    {
+      "id": "FND-1-007",
+      "axis": "P7",
+      "verdict": "drop",
+      "evidence": {
+        "command": "",
+        "output": "",
+        "intent_output": "",
+        "probe_source": ""
+      },
+      "drop_reason": "The new GET/POST/DELETE /:id/delivery routes are on the same router that index.ts mounts behind authMiddleware. The IR-DEC-001 AC-1 test covers only the five routes the AC names, and the delivery routes inherit the same mount. No hole was found.",
+      "title": "The 401 test does not cover the delivery routes",
+      "location": {
+        "file": "server/src/routes/decisionRoutes.test.ts",
+        "line_range": "275-311"
+      },
+      "description": "The auth test lists five routes and does not list the three new /:id/delivery routes.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "test-coverage"
+      ],
+      "family": "route auth"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-1-001",
+      "principle": "Zero duplication of responsibility (CLAUDE.md §10.2): one gateway-code-to-reason mapping",
+      "location": {
+        "file": "server/src/services/decision/decisionDelivery.ts",
+        "line_range": "167-176"
+      },
+      "description": "SESSION_GONE_CODES, INPUT_BUSY_CODES and failureOf repeat the gateway refusal classification that roomService.ts already owns (GATEWAY_REFUSAL_REASONS and refusalReason, which is typed against INPUT_GATEWAY_DENIAL_CODES so that a new code must be placed). The decision copy is not typed against that list, so a new gateway code becomes PASTE_NOT_ACCEPTED silently, while the messenger is forced to classify it."
+    },
+    {
+      "id": "CC-1-002",
+      "principle": "One concept, one entry point (§10.1/§10.2): action availability is encoded twice",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "367-397 vs decisionDelivery.ts:159-165"
+      },
+      "description": "decisionDeliveryActions decides which actions the window offers. deliveryAction decides again, through its own SQL WHERE fragments (DELIVERY_OPEN, the failed-only retry condition). The two already disagree: record-only and choose-session are accepted from 'failed' by SQL, record-only is not offered for 'failed', and retry is offered for a gone session but always refused (FND-1-002)."
+    },
+    {
+      "id": "CC-1-003",
+      "principle": "Single responsibility / class size",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "300-440"
+      },
+      "description": "DecisionService now owns the decision rules, result-text assembly (with raw ui_lang and decision_explanations SELECTs) and the delivery action state machine with string-built SQL SET/WHERE fragments (updateDelivery). The delivery transitions belong next to DecisionDelivery, which already writes the same columns."
+    },
+    {
+      "id": "CC-1-004",
+      "principle": "Data access in one place (decisionDatabase owns the row mapping)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "322-324"
+      },
+      "description": "resultText reads ui_lang and decision_explanations with ad-hoc SELECTs instead of extending DecisionRequestRecord or adding a decisionDatabase helper. The new column is not mapped like every other column."
+    },
+    {
+      "id": "CC-1-005",
+      "principle": "Dependency direction / cohesion",
+      "location": {
+        "file": "server/src/services/decision/decisionTerminalText.ts",
+        "line_range": "104-106"
+      },
+      "description": "textOf is exported from the terminal-text formatter and imported by DecisionService for option-key validation (with an @req IR-DEC-001 AC-4 tag on the formatter). Validation now depends on a presentation module. A neutral request-reading helper, used by both, would keep the formatter a pure leaf."
+    },
+    {
+      "id": "CC-1-006",
+      "principle": "No duplicate logic (§10.2)",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "607-616 vs decisionTerminalText.ts:144-147"
+      },
+      "description": "Counting code points is written twice in two styles (an early-exit loop in isLongerThanNoteLimit, a spread in cutNote and in the 4,000-character check). One shared characterLength helper would keep the unit of the 2,000 and 300 limits the same."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 2,
+      "anchors": [
+        "+\"apiError.DECISION_INVALID\": \"The decision request input is not valid.\",",
+        "+\"apiError.DECISION_NOT_FOUND\": \"Decision request not found.\","
+      ],
+      "findings": [
+        "FND-1-001"
+      ]
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 2,
+      "anchors": [
+        "+\"apiError.DECISION_DELIVERY_FAILED\": \"전달 작업을 마치지 못했습니다.\",",
+        "+\"apiError.DECISION_NOTE_TOO_LONG\": \"메모가 너무 깁니다(최대 2,000자).\","
+      ],
+      "findings": [
+        "FND-1-001"
+      ]
+    },
+    {
+      "file": "frontend/src/services/apiErrorMessages.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "+DECISION_ANSWER_INVALID: 'apiError.DECISION_ANSWER_INVALID',",
+        "+DECISION_NOTE_TOO_LONG: 'apiError.DECISION_NOTE_TOO_LONG',"
+      ],
+      "findings": [
+        "FND-1-001"
+      ]
+    },
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 10,
+      "anchors": [
+        "+} from './services/decision/decisionDelivery.js';",
+        "-if (decisionFeature?.ok) decisionFeature.close();",
+        "+function createTrustedPaster(",
+        "+console.warn(`[${label}] Paste refused`, JSON.stringify({ sessionKey, code: framed.code }));",
+        "+auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(event)),",
+        "+actor: { type: actorType, sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },",
+        "-source: ROOM_PASTE_SOURCE,",
+        "+const target = resolveMcpGatewayTarget(sessionKey, '0');",
+        "+terminal: { read: readDecisionTerminal },",
+        "+const readyKey = sessionKeyReadyAfter(event);"
+      ],
+      "findings": [
+        "FND-1-006"
+      ]
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';",
+        "-import { createDecisionRoutes } from './decisionRoutes.js';",
+        "-ready.close();",
+        "+assert.equal(held.status, 200, JSON.stringify(held.json));"
+      ],
+      "findings": [
+        "FND-1-007"
+      ]
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "+} from '../services/decision/DecisionService.js';",
+        "+DECISION_ANSWER_INVALID: 400,",
+        "+case 'DECISION_ANSWER_INVALID':",
+        "-/** The draft fields of a draft or submit request body. */",
+        "+/** The decision with its delivery as the window shows it. */",
+        "+// @req FR-DEC-005 AC-6",
+        "-answer(res, decisions.saveDraft(req.params.id, draftOf(req)));",
+        "+router.post('/:id/delivery', using((decisions, req, res) => {"
+      ],
+      "findings": [
+        "FND-1-001",
+        "FND-1-002"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "+import { formatDecisionResult } from './decisionTerminalText.js';",
+        "+const misfits: Array<[string, Record<string, unknown>]> = ["
+      ],
+      "findings": [
+        "FND-1-004"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 26,
+      "anchors": [
+        "+import { formatDecisionResult, frameLangOf, textOf } from './decisionTerminalText.js';",
+        "+export type { DecisionPaster, DecisionTerminal } from './decisionDelivery.js';",
+        "+terminal?: DecisionTerminal;",
+        "+/** The session to type into, for choose-session. */",
+        "+/** Design D-117: the longest item note or overall note, in characters. */",
+        "+| { ok: false; code: 'DECISION_NOTE_TOO_LONG'; reason: string }",
+        "-(input.overallNote === undefined ? [0, null] : [1, input.overallNote]);",
+        "+const DELIVERY_OPEN = \"status = 'decided' AND delivery_state IN ('waiting', 'failed')\";",
+        "-constructor(private readonly deps: DecisionServiceDeps) {}",
+        "+.run(...draftFieldParams(input), id).changes;",
+        "+// @req FR-DEC-006 AC-2",
+        "+if (input.pressEnter !== undefined && typeof input.pressEnter !== 'boolean') return invalid('pressEnter must be true or false');",
+        "+const submitted = this.transition(id, 'decided', {",
+        "-delivery_target_session_key = requester_session_key, ${KEEP_OR_SET_NOTE}`,",
+        "+if (submitted.ok) void this.delivery.enqueue(id);",
+        "+if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };",
+        "+* being typed is no longer waiting for this, so the cancel loses and gets the current state.",
+        "+const cancelled = this.transition(id, 'pending', {",
+        "+/** Resolves when every delivery attempt queued so far has run. */",
+        "+for (const sessionKey of sessionKeys) this.delivery.retryWaiting(sessionKey);",
+        "+// @req IR-DEC-001 AC-4",
+        "-* first; the conditional update stays the final judge.",
+        "+if (isLongerThanNoteLimit(input.overallNote)) return noteTooLong(`overallNote is longer than ${DECISION_NOTE_MAX_CHARS} characters`);",
+        "+const items = read.ok ? (read.request as { items?: unknown }).items : undefined;",
+        "+if (misfit) return answerInvalid(`answers[${index}]: ${misfit}`);",
+        "+return ownText ? 'a text item takes no own text' : undefined;"
+      ],
+      "findings": [
+        "FND-1-002",
+        "FND-1-004",
+        "FND-1-005"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "-// draft. Item and option text are read from request_json, never split into columns. request_json may be NULL",
+        "+ui_lang                     TEXT,"
+      ],
+      "findings": [
+        "FND-1-003"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDelivery.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+return (got as Extract<typeof got, { ok: true }>).delivery;"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionDelivery.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+const tail = result.then(() => undefined, () => undefined);"
+      ],
+      "findings": [
+        "FND-1-002",
+        "FND-1-006"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.test.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';",
+        "+import { DECISION_DELIVERY_BACKSTOP_MS } from './decisionDelivery.js';",
+        "-ready.close();",
+        "+assert.equal(ready.service.cancelDelivery(first).ok, true);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.ts",
+      "hunks_total": 7,
+      "anchors": [
+        "+import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';",
+        "+/** Runs the backstop tick; setInterval when not given. */",
+        "-| { ok: true; service: DecisionService; close: () => void }",
+        "+const INTERVAL_SCHEDULER: DecisionScheduler = {",
+        "+// @req FR-DEC-006 AC-7 AC-8",
+        "+terminal: deps.terminal,",
+        "-return { ok: true, service, close: () => db.close() };"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionTerminalText.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+{ key: 'scope', type: 'multiple', title: 'ACs to include',"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionTerminalText.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "+const build = (note: (text: string) => string): string => ["
+      ],
+      "findings": [
+        "FND-1-004"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 7,
+    "by_verdict": {
+      "keep": 2,
+      "drop": 4,
+      "residual": 1
+    },
+    "by_axis": {
+      "P1": 1,
+      "P2": 1,
+      "P3": 1,
+      "P5": 1,
+      "P6": 2,
+      "P7": 1
+    }
+  }
+}

@@ -61,6 +61,27 @@ const MESSENGER_ERROR_KEYS = {
   MESSENGER_UNAVAILABLE: 'apiError.MESSENGER_UNAVAILABLE',
   AMBIGUOUS_TARGET: 'messenger.composer.error.ambiguous',
   TARGET_NOT_FOUND: 'messenger.composer.error.notFound',
+  // @req FR-MSG-030 AC-4 AC-11 AC-16
+  STORAGE_UNAVAILABLE: 'messenger.error.STORAGE_UNAVAILABLE',
+  STORAGE_MOVING: 'messenger.error.STORAGE_MOVING',
+  MOVE_IN_PROGRESS: 'messenger.error.MOVE_IN_PROGRESS',
+  // @req FR-MSG-031 AC-9
+  FILE_TOO_LARGE: 'messenger.error.FILE_TOO_LARGE',
+  FILE_NOT_FOUND: 'messenger.error.FILE_NOT_FOUND',
+  FILE_NOT_ON_THIS_PC: 'messenger.error.FILE_NOT_ON_THIS_PC',
+  // @req FR-MSG-039 AC-2 AC-8: a file that is not a decision export; the result parser's refusals keep their decision wording.
+  NOT_A_DECISION_FILE: 'messenger.error.NOT_A_DECISION_FILE',
+  DECISION_RESULT_UNREADABLE: 'apiError.DECISION_RESULT_UNREADABLE',
+  DECISION_RESULT_TOO_LARGE: 'apiError.DECISION_RESULT_TOO_LARGE',
+  FILE_REMOVED: 'messenger.error.FILE_REMOVED',
+  FILE_UNAVAILABLE: 'messenger.error.FILE_UNAVAILABLE',
+  // @req IR-MSG-001 AC-5
+  FILE_HASH_MISMATCH: 'messenger.error.FILE_HASH_MISMATCH',
+  TOO_MANY_FILES: 'messenger.error.TOO_MANY_FILES',
+  TOO_MANY_UPLOADS: 'messenger.error.TOO_MANY_UPLOADS',
+  FILE_TOO_LARGE_FOR_ROOM: 'messenger.error.FILE_TOO_LARGE_FOR_ROOM',
+  MESSAGE_NOT_FOUND: 'messenger.error.MESSAGE_NOT_FOUND',
+  LINK_NOT_FOUND: 'messenger.error.LINK_NOT_FOUND',
 } satisfies Record<string, MessageKey>;
 
 export function messengerErrorKey(code: string | undefined): MessageKey | null {

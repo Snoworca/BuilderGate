@@ -212,16 +212,12 @@ export function buildSettingsPatch(
     patch.resourceLimits = resourceLimits;
   }
 
-  // @req FR-MEM-011 AC-1
-  const sessionRolesPatch: NonNullable<SettingsPatchRequest['sessionRoles']> = {};
-  if (initial.sessionRoles.approvalTimeoutSeconds !== draft.sessionRoles.approvalTimeoutSeconds) {
-    sessionRolesPatch.approvalTimeoutSeconds = draft.sessionRoles.approvalTimeoutSeconds;
-  }
-  if (initial.sessionRoles.replacedLead !== draft.sessionRoles.replacedLead) sessionRolesPatch.replacedLead = draft.sessionRoles.replacedLead;
-  if (Object.keys(sessionRolesPatch).length > 0) patch.sessionRoles = sessionRolesPatch;
-
   // @req FR-MEM-023 AC-8
   if (draft.memory && initial.memory?.enabled !== draft.memory.enabled) patch.memory = { enabled: draft.memory.enabled };
+  // @req OBS-BGSTAB-012 AC-8
+  if (draft.diagnostics && initial.diagnostics?.inputLatencyLog !== draft.diagnostics.inputLatencyLog) {
+    patch.diagnostics = { inputLatencyLog: draft.diagnostics.inputLatencyLog };
+  }
 
   return Object.fromEntries(Object.entries(patch).filter(([, value]) => value && Object.keys(value).length > 0)) as SettingsPatchRequest;
 }
@@ -387,23 +383,4 @@ export function validateSessionSaveDraft(draft: EditableSettingsValues): { inter
   if (interval) problems.interval = interval;
   if (retention) problems.retention = retention;
   return problems;
-}
-
-/**
- * FR-MEM-011 AC-3: the approval wait, named before the page saves. The range is the one the server
- * publishes in the field's capability (the server refuses anything else too, AC-2).
- * @req FR-MEM-011 AC-3
- */
-export function validateSessionRolesDraft(
-  draft: EditableSettingsValues,
-  capabilities: Record<EditableSettingsKey, FieldCapability>,
-): { approvalTimeout?: string } {
-  const constraints = capabilities['sessionRoles.approvalTimeoutSeconds']?.constraints;
-  const problem = checkWholeNumber(
-    draft.sessionRoles.approvalTimeoutSeconds,
-    constraints?.min ?? Number.NEGATIVE_INFINITY,
-    constraints?.max ?? Number.POSITIVE_INFINITY,
-    t('settings.unit.seconds'),
-  );
-  return problem ? { approvalTimeout: problem } : {};
 }

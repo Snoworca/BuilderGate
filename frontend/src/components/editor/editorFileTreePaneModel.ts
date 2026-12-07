@@ -8,7 +8,7 @@
 // @req FR-MDE-012
 // @req FR-FEX-005
 
-import { t } from '../../i18n/i18n.ts';
+import { t, type MessageKey } from '../../i18n/i18n.ts';
 import type { ContextMenuItem } from '../ContextMenu/index.ts';
 
 /** Width of a pane the user never resized, and what a double click restores. */
@@ -77,6 +77,36 @@ export function resolvePaneRoot({ previous, sessionId, sessionCwd }: PaneRootInp
   return sessionCwd;
 }
 
+/**
+ * Whether the pane can show (FR-MDE-035 AC-3). It lists the session folder, so
+ * a document from outside it -- another worktree, or anywhere else -- has no
+ * tree while it is in front; without a live session there is nothing to list.
+ */
+export type PaneAvailability = 'available' | 'no-session' | 'outside-session-folder';
+
+/**
+ * @req FR-MDE-035 AC-3
+ */
+export function decidePaneAvailability(input: { sessionReady: boolean; documentOutside: boolean }): PaneAvailability {
+  if (input.documentOutside) return 'outside-session-folder';
+  return input.sessionReady ? 'available' : 'no-session';
+}
+
+const PANE_TOGGLE_LABELS = {
+  available: 'editor.fileTree.label',
+  'no-session': 'editor.fileTree.noSession',
+  'outside-session-folder': 'editor.fileTree.outsideSession',
+} as const satisfies Record<PaneAvailability, MessageKey>;
+
+/**
+ * The toggle's name, which is also why it is disabled when it is.
+ * @req FR-MDE-020
+ * @req FR-MDE-035 AC-3
+ */
+export function paneToggleLabelKey(availability: PaneAvailability): MessageKey {
+  return PANE_TOGGLE_LABELS[availability];
+}
+
 export type EditorWindowMenuTarget =
   | 'tabbar-empty'
   | 'titlebar-empty'
@@ -97,18 +127,24 @@ export function isEditorWindowMenuTarget(target: EditorWindowMenuTarget): boolea
 /**
  * The editor window's menu. The '파일 트리' item stays while the pane is open
  * and carries a check mark then (AC-4). The mark is the `icon`, because
- * ContextMenu renders `icon` and has no checked field of its own.
+ * ContextMenu renders `icon` and has no checked field of its own. While the
+ * pane cannot show (`paneAvailable` false) the item is disabled, so it cannot
+ * fold a tree the user does not see.
  * @req FR-MDE-012
+ * @req FR-MDE-035 AC-3
  */
 export function buildEditorWindowContextMenu(input: {
   paneOpen: boolean;
+  paneAvailable?: boolean;
   onTogglePane: () => void;
 }): ContextMenuItem[] {
+  const available = input.paneAvailable ?? true;
   return [
     {
       label: t('editor.fileTree.label'),
       onClick: input.onTogglePane,
-      ...(input.paneOpen ? { icon: '✓' } : {}),
+      ...(available ? {} : { disabled: true }),
+      ...(available && input.paneOpen ? { icon: '✓' } : {}),
     },
   ];
 }

@@ -1,0 +1,64 @@
+{
+  "clean_code": [
+    {
+      "id": "R3-CC2-01",
+      "principle": "죽은 코드 / 한 개념에 진입점 하나(§10.1) — R1-CC-004 미해결",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "326-343"
+      },
+      "description": "[MEDIUM] saveDecisionAnswers 는 프로덕션 호출자가 없고(서비스는 writeDecisionAnswers 만 부른다) decisionDatabase.test.ts 만 부른다. 같은 쓰기에 공개 진입점이 둘이고, writeDecisionAnswers 의 문서 주석(343)도 쓰이지 않는 saveDecisionAnswers 를 기준으로 설명한다. inTransaction 은 BEGIN IMMEDIATE 라 중첩되지 않으므로 서비스가 saveDecisionAnswers 로 옮겨 갈 수도 없다.",
+      "suggested_fix": "saveDecisionAnswers 를 없애고 테스트는 inTransaction(db, () => writeDecisionAnswers(...)) 로 같은 단언을 그대로 유지한다. writeDecisionAnswers 주석은 'caller holds the transaction' 을 직접 적는다."
+    },
+    {
+      "id": "R3-CC2-02",
+      "principle": "타입 단언으로 실패 경로를 숨기지 않는다(§10.1 틀린 사용은 즉시 실패) — R2-CC-001 미해결",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "162-164, 179-180"
+      },
+      "description": "[MEDIUM] outcome() 은 DECISION_NOT_FOUND 도 돌려줄 수 있는데 `existing as DocumentUnavailable`(163) 과 `(decision as { ok: true; decision: DecisionRecord }).decision`(180) 로 단언해 컴파일러가 그 분기를 보지 못한다. 163 은 행이 사이에 사라지면 DecisionRegistration 타입이 허용하지 않는 NOT_FOUND 를 그대로 흘린다.",
+      "suggested_fix": "이미 읽은 행(getDecisionRequest/insertDecisionRequest 결과)과 문서로 DecisionRecord 를 만드는 private record(row, document) 를 outcome 에서 분리해 register 가 그것을 쓰게 하고, 두 단언을 지운다."
+    },
+    {
+      "id": "R3-CC2-03",
+      "principle": "같은 규칙을 두 곳에 두지 않는다(§10.2) — R2-CC-002 미해결",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "363-366, 442-443"
+      },
+      "description": "[LOW] '요청 문서는 JSON 객체다' 판정이 requestBodyProblem(443, 배열 거절)과 readDocument(364, 배열 허용)에 서로 다르게 있다. 저장 때 거절한 모양을 읽을 때는 정상 문서로 받는다.",
+      "suggested_fix": "파일 하단에 isJsonObject(value) 술어 하나를 두고(배열 제외) 두 곳이 그것을 쓴다."
+    },
+    {
+      "id": "R3-CC2-04",
+      "principle": "중복 금지(§10.2) — form_types 열 해석 두 벌",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "351-353"
+      },
+      "description": "[LOW] writeDecisionAnswers 가 decision_requests.form_types 를 직접 SELECT 해 JSON.parse 하는데, 같은 열 해석이 toDecisionRequestRecord(302)에도 있다. 열 인코딩이 바뀌면 두 곳을 함께 고쳐야 한다.",
+      "suggested_fix": "const formTypes = getDecisionRequest(db, requestId)?.formTypes; 로 바꾸고 없으면 같은 오류를 던진다."
+    },
+    {
+      "id": "R3-CC2-05",
+      "principle": "중복 금지(§10.2) — 같은 요청 본문 매핑 두 번",
+      "location": {
+        "file": "server/src/routes/decisionRoutes.ts",
+        "line_range": "57-63"
+      },
+      "description": "[LOW] draft 와 submit 라우트가 `{ answers: req.body?.answers, overallNote: req.body?.overallNote }` 를 똑같이 적는다. 초안 필드가 하나 늘면 한쪽만 고쳐질 수 있다.",
+      "suggested_fix": "const draftOf = (req: Request): DecisionDraftInput => ({ answers: req.body?.answers, overallNote: req.body?.overallNote }); 를 두고 두 라우트가 쓴다."
+    },
+    {
+      "id": "R3-CC2-06",
+      "principle": "중복 금지(§10.2) — '결정 없이 닫기' 규칙 두 벌",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "258-267"
+      },
+      "description": "[LOW] dismiss 와 cancel 이 목표 상태만 다르고 `{ closesWithoutDocument: true }, () => this.supersedeWaitingQuestions(id)` 를 똑같이 적는다. 닫는 규칙(문서가 없어도 닫힘, 대기 질문 superseded)이 두 곳에 있어 한쪽만 바뀔 수 있다.",
+      "suggested_fix": "private close(id, to: 'dismissed' | 'cancelled') 하나에 그 규칙을 두고 dismiss/cancel 은 위임만 한다(공개 시그니처는 그대로)."
+    }
+  ]
+}

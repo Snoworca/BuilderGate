@@ -127,6 +127,8 @@ const tabBar = component('../../src/components/Workspace/WorkspaceTabBar.tsx', '
   useContextMenu: () => ({ isOpen: false, targetId: null, open: noop, close: noop }),
   useLongPress: () => ({ wasLongPress: () => false, onPointerDown: noop, onPointerUp: noop, onPointerMove: noop }),
   useDoubleTap: () => ({ onTouchStart: noop, onTouchMove: noop, onTouchEnd: noop }),
+  // FR-UIDS-029: the touch hold that opens the menu; touchHoldMenu*.test.ts covers it.
+  useTouchHoldMenu: () => ({ onTouchStart: noop, onPointerMove: noop, onPointerCancel: noop, onTouchEnd: () => false, onTouchCancel: noop }),
   useDragReorder: () => ({ getTabHandlers: () => ({}), dropTargetIndex: null, dragIndex: null, ghostStyle: null, tabRefs: { current: [] } }),
   TAB_COLORS, getRecoveryIconLabel, ContextMenu: 'context-menu', Icon: 'icon', IconButton: 'icon-button',
   workspaceTabClassName,
@@ -134,6 +136,8 @@ const tabBar = component('../../src/components/Workspace/WorkspaceTabBar.tsx', '
   roomDotLabelInput,
   // FR-AITUI-024 AC-5: the waiting badge before a tab's name.
   TabAwaitingInputBadge: 'tab-awaiting-input-badge',
+  // FR-MEM-028 AC-1: the role icon before a tab's name.
+  TabRoleIcon: 'tab-role-icon',
 }, 'getSafeRecoveryIconLabel');
 const workspaceItem = component('../../src/components/Workspace/WorkspaceItem.tsx', 'WorkspaceItem', {
   useState: (initial: unknown) => [initial, noop], useRef: (initial: unknown) => ({ current: initial }), useEffect: noop,
@@ -141,6 +145,9 @@ const workspaceItem = component('../../src/components/Workspace/WorkspaceItem.ts
   ContextMenu: 'context-menu', workspaceActivity,
   WorkspaceAwaitingInputBadge: 'workspace-awaiting-input-badge',
   useDoubleTap: () => ({ onTouchStart: noop, onTouchMove: noop, onTouchEnd: noop }),
+  // FR-UIDS-029: the touch hold that opens the menu; touchHoldMenu*.test.ts covers it.
+  useTouchHoldMenu: () => ({ onTouchStart: noop, onPointerMove: noop, onPointerCancel: noop, onTouchEnd: () => false, onTouchCancel: noop }),
+  IconButton: 'icon-button',
   // FR-ARCH-019 AC-1: no tab is being dragged.
   useTabDropHoverId: () => null,
 });

@@ -1,0 +1,142 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+  "head_sha": "f19a1a1c933e6fb153e036f5548427d3eabd17af",
+  "commits": [
+    "4276271e9f8be1f2cfa3365cd0a72123bb6a07ee",
+    "f60e089a202312f36a4ee23daf7bf8e203289927",
+    "b167dac28cf95bd89f147332a877bb06a2465e9b",
+    "f649ad2f8794a62325388023e2326c417e3d8b0e",
+    "c652b545aa9bce3d08c4808ad480799a23779206",
+    "f19a1a1c933e6fb153e036f5548427d3eabd17af"
+  ],
+  "requirements": {
+    "landed": [
+      "DR-DEC-001",
+      "FR-DEC-001"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/deferred-srs-mutations.jsonl",
+    "lines": 29,
+    "note": "kiwi-coder queued evidence, Code trace links and update_status implemented per requirement; promotion is the host replay decision"
+  },
+  "reports": [
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.decision-request-wave-1-dr-dec-001/lanes/w1s1l1/pm-state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.decision-request-wave-1-fr-dec-001/lanes/w1s1l1/pm-state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/state.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/review_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/classified_round1.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/review_round2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/analysis/classified_round2.json",
+    "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1/.kiwi/sessions/2026-12-02.buildergate.self-w1s1l1-091026/verify-final.log"
+  ],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/decision/decisionDatabase.test.ts (DR-DEC-001 AC-1..AC-9)",
+      "failure": "stub threw not implemented; 21 cases failed (before stub: ERR_MODULE_NOT_FOUND); AC-8 failed on missing .gitignore entries"
+    },
+    {
+      "test_id": "decisionDatabase.test.ts review-added AC-4/AC-5 cases",
+      "failure": "overwrite / leftover document / reused number cases failed before fix (21/24 pass)"
+    },
+    {
+      "test_id": "DecisionService.test.ts, decisionFeature.test.ts, decisionRoutes.test.ts (FR-DEC-001)",
+      "failure": "ERR_MODULE_NOT_FOUND for DecisionService.js, decisionFeature.js, decisionRoutes.js"
+    },
+    {
+      "test_id": "FR-DEC-001 review fix R1-002 (4 tests)",
+      "failure": "Error: no document for DR-0001 / ENOENT request.json (27 pass / 4 fail)"
+    },
+    {
+      "test_id": "FR-DEC-001 AC-10 resubmit after cancelDelivery (R1-004)",
+      "failure": "on mutant without DELETE: UNIQUE constraint failed: decision_answers.request_id, revision, item_no"
+    }
+  ],
+  "review_outcome": {
+    "status": "NEEDS_USER",
+    "reason": "check_review_round round 2 verdict NEEDS_USER: earlier-fix-majority (critical gate fix-induced-defects-majority, not resolvable by --auto); 3 residual findings remain",
+    "kept_findings": [
+      {
+        "id": "R2-001",
+        "tier": "block",
+        "introduced_by_round": 1,
+        "title": "a pending request whose request.json is lost cannot be closed by dismiss or cancel and stays pending forever (FR-DEC-001 AC-5)",
+        "location": "server/src/services/decision/DecisionService.ts transition"
+      },
+      {
+        "id": "R1-001",
+        "tier": "record",
+        "title": "index.ts change breaks the consumer manifest seal: check:consumer-manifest exit 1, TerminalResourcePolicy.test.ts 2 fail; host reseal required"
+      },
+      {
+        "id": "R1-003",
+        "tier": "record",
+        "title": "unwritable data/decisions folder still turns the feature on; register then throws ENOTDIR (no caller this wave; IR-DEC-002 AC-2)"
+      }
+    ],
+    "residual": [
+      {
+        "id": "R1-005",
+        "title": "answers not validated against item form/options",
+        "maps_to": [
+          "IR-DEC-001 AC-4",
+          "FR-DEC-003 AC-15",
+          "IR-DEC-002 AC-5"
+        ]
+      },
+      {
+        "id": "R1-006",
+        "title": "request.json written without fsync, file I/O under write transaction (unproven)",
+        "maps_to": []
+      },
+      {
+        "id": "R1-007",
+        "title": "dismiss/cancel leaves explanation delivery_state waiting",
+        "maps_to": [
+          "FR-DEC-012",
+          "FR-DEC-006"
+        ]
+      }
+    ],
+    "clean_code": {
+      "status": "not run - functional loop stopped NEEDS_USER",
+      "pending": [
+        "R1-CC-001",
+        "R1-CC-002",
+        "R1-CC-003",
+        "R1-CC-004",
+        "R2-CC-001",
+        "R2-CC-002"
+      ],
+      "dismissed": [
+        "R1-CC-005"
+      ]
+    },
+    "review_commits": [
+      "c652b545aa9bce3d08c4808ad480799a23779206",
+      "f19a1a1c933e6fb153e036f5548427d3eabd17af"
+    ]
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [],
+  "out_of_lease_paths": [],
+  "test_sufficiency": {
+    "verdict": "pass",
+    "requirements": {
+      "DR-DEC-001": {
+        "uncited": []
+      },
+      "FR-DEC-001": {
+        "uncited": []
+      }
+    }
+  },
+  "verification": {
+    "cmd": "bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0,
+    "notes": "server decision/MCP tests 82/82, frontend 16/16, tsc ok. Worktree node_modules repaired (frontend patch-package + xterm-composition, server npm rebuild node-pty) because bootstrap used --ignore-scripts. npm run check:consumer-manifest exits 1 until host reseal."
+  }
+}

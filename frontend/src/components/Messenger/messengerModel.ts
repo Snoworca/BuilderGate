@@ -5,7 +5,7 @@
 
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { NO_LABELS, personLabel, type MessengerLabels } from './messengerNames.ts';
-import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
+import type { Contact, ContactRequest, JoinContactPerson, MessageFrom, MessengerState, PendingRow, Receipts, RoomMessage, RoomSession, RoomSummary } from './messengerTypes.ts';
 
 // ---------------------------------------------------------------- folding
 
@@ -248,6 +248,12 @@ export function connectFailureKey(code: string | undefined): ConnectFailureKey |
   }
 }
 
+// @req FR-MSG-008 AC-22
+/** What a redeemed code says: an invite opened, or a contact link saved and now connecting (it is not connected yet). */
+export function codeRedeemedKey(kind: 'contact' | 'invite'): 'messenger.contacts.codeConnecting' | 'messenger.contacts.inviteRedeemed' {
+  return kind === 'invite' ? 'messenger.contacts.inviteRedeemed' : 'messenger.contacts.codeConnecting';
+}
+
 /**
  * FR-MSG-008 AC-10 (FND-302): an add the server refused because the participant's connection here is its MCP remote link
  * stays in the members panel, which says that link must go first; any other failure falls back to the contacts dialog.
@@ -338,16 +344,37 @@ export function groupSessions<T extends PickableSession>(
 
 // ---------------------------------------------------------------- log
 
-/** Older pages, the latest page and my outbox, oldest first, once per clientMsgId. */
-export function mergeRoomMessages(older: RoomMessage[], latest: RoomMessage[], outbox: RoomMessage[]): RoomMessage[] {
+/**
+ * Older pages, the latest page, my outbox and the rows this browser shows before the server has them, once per clientMsgId
+ * (the first copy wins). Stored rows come by seq, then the outbox, then pending rows in send order.
+ * @req FR-MSG-025 AC-4 AC-5
+ */
+export function mergeRoomMessages(older: RoomMessage[], latest: RoomMessage[], outbox: RoomMessage[], pending: RoomMessage[] = []): RoomMessage[] {
   const seen = new Set<string>();
-  const out: RoomMessage[] = [];
+  const stored: RoomMessage[] = [];
+  const unsequenced: RoomMessage[] = [];
   for (const message of [...older, ...latest, ...outbox]) {
     if (seen.has(message.clientMsgId)) continue;
     seen.add(message.clientMsgId);
-    out.push(message);
+    (message.seq === null ? unsequenced : stored).push(message);
   }
-  return out;
+  stored.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  return [...stored, ...unsequenced, ...pending.filter((message) => !seen.has(message.clientMsgId))];
+}
+
+/** @req FR-MSG-025 AC-1: a pending row as a message of the log, from me. */
+export function pendingMessage(row: PendingRow, roomId: string, me: string): RoomMessage {
+  return {
+    seq: null, clientMsgId: row.clientMsgId, roomId, at: row.at, from: { node: me, kind: 'human' }, to: [], text: row.text,
+    pending: { state: row.state, ...(row.failure === undefined ? {} : { failure: row.failure }) },
+    // @req FR-MSG-033 AC-12: the files show at once, as uploading cards, until the room holds the message.
+    ...(row.files === undefined ? {} : {
+      attachments: row.files.map((file) => ({
+        id: file.id, name: file.name, size: file.body.size, mime: 'application/octet-stream' as const, kind: file.thumb === undefined ? 'file' as const : 'image' as const,
+        ...(file.thumb === undefined ? {} : { thumb: file.thumb }),
+      })),
+    }),
+  };
 }
 
 // ---------------------------------------------------------------- contact status and skip reasons
@@ -373,6 +400,9 @@ export type ContactStatusKey =
   | 'messenger.contact.pendingIn'
   | 'messenger.contact.fingerprintChanged'
   | 'messenger.contact.remoteMcpLink'
+  | 'messenger.contact.authFailed'
+  | 'messenger.contact.refused'
+  | 'messenger.contact.authFailedPlain'
   | 'messenger.error.LINK_SAVE_FAILED'
   | 'messenger.error.LAN_ADDRESS_DENIED';
 
@@ -383,6 +413,10 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
   if (contact.error === 'PEER_HAS_MCP_LINK') return { key: 'messenger.contact.remoteMcpLink' };
   // FR-MSG-008 AC-16: the other PC's allow list refused the link -- the same cause an address add shows.
   if (contact.error === 'LAN_ADDRESS_DENIED') return { key: 'messenger.error.LAN_ADDRESS_DENIED' };
+  // FR-MSG-008 AC-21 (#266): these causes are not "PC off"; on a contact link an auth failure means the other PC still holds the old key.
+  if (contact.error === 'PEER_AUTH_FAILED') return { key: 'messenger.contact.authFailed' };
+  if (contact.error === 'LINK_AUTH_FAILED') return { key: 'messenger.contact.authFailedPlain' };
+  if (contact.error === 'CONNECTION_REFUSED') return { key: 'messenger.contact.refused' };
   if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };

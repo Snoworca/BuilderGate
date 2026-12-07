@@ -1,0 +1,195 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5",
+  "head_sha": "b699e935eb34cf29d077c6937795aba40eadc5b5",
+  "commits": [
+    "d57d9e09dcede6b4bddcf9ef25198e344a21530a",
+    "9402bf4df9065c0a4aff079e85e1846c79e6c198",
+    "f9613955186ecccfb841bb7b23c96e675cb711f6",
+    "c2ea6f8ececb89bbcde5288f44d208aac320f9ae",
+    "fae9f16d6922d323daf474c52690efefb5e8cc4e",
+    "b699e935eb34cf29d077c6937795aba40eadc5b5"
+  ],
+  "requirements": {
+    "landed": [
+      "IR-MSG-001",
+      "SEC-MSG-002",
+      "FR-MSG-036"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": {
+    "path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5/.kiwi/deferred-srs-mutations.jsonl",
+    "exists": false,
+    "entries": 0,
+    "note": "no SRS mutation was needed or queued"
+  },
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/messenger/fileGrant.test.ts, fileHttp.test.ts, fileFetch.test.ts, roomServiceFileTransfer.test.ts (new files)",
+      "failure": "commit d57d9e09 (tests only): modules fileGrant.js, fileHttp.js, fileFetch.js did not exist (ERR_MODULE_NOT_FOUND) and ROOM_PEER.fileGrant/fileChunk, openFileForPeer were absent"
+    },
+    {
+      "test_id": "roomFiles.test.ts IR-MSG-001 AC-6 / FR-MSG-036 AC-5; keys.test.ts fileGrantKey; messengerFileRoutes.test.ts FR-MSG-036 AC-5, IR-MSG-001 AC-6 AC-9; attachmentView.test.ts and msgrAttachmentsDom.test.ts FR-MSG-036 AC-5..AC-8",
+      "failure": "commit d57d9e09: too-large/viewState/fileGrantKey/fetchedState missing; link route answered 409 FILE_NOT_ON_THIS_PC instead of fetching; cards had no is-remote/is-fetching/is-off/is-too-large states"
+    },
+    {
+      "test_id": "server/src/services/peer/peerLinkManager.test.ts :: IR-MSG-001 AC-1: over a contact link this server dialed, the file calls of the other side reach the room service (boundary: IR-MSG-001 AC-1: a dialed link that is not a messenger contact link gives the other side no room scope)",
+      "failure": "AssertionError: {\"type\":\"mcp-peer\",\"peer\":\"azure\",\"scopes\":[],\"linkScopes\":[\"mcp:sessions.list\",\"mcp:sessions.search\",\"mcp:message.paste\"]} -- actual {ok:false, code:\"INVALID_SCOPE\"}, expected {ok:true}"
+    },
+    {
+      "test_id": "server/src/routes/messengerFileRoutes.test.ts :: IR-MSG-001 AC-5 FR-MSG-036 AC-7: bytes that are not the file are answered 502 FILE_HASH_MISMATCH, not as a PC that is off",
+      "failure": "AssertionError: {\"ok\":false,\"code\":\"FILE_UNAVAILABLE\"} -- actual 'FILE_UNAVAILABLE', expected 'FILE_HASH_MISMATCH'"
+    },
+    {
+      "test_id": "server/src/services/messenger/fileFetch.test.ts :: IR-MSG-001 AC-8 FR-MSG-036 AC-4: a reader that asks another holder is not given the first holder's FILE_NOT_HERE",
+      "failure": "AssertionError: Expected values to be strictly deep-equal: actual {ok:false, code:\"FILE_NOT_HERE\"}, expected {ok:true}"
+    },
+    {
+      "test_id": "frontend/tests/unit/msgrAttachmentsDom.test.ts :: FR-MSG-036 AC-6: while a photo is fetched its tile shows a spinner beside the fetching text",
+      "failure": "AssertionError: Expected values to be strictly equal: 0 !== 1 (.ui-spinner count in the fetching tile)"
+    },
+    {
+      "test_id": "frontend/tests/unit/msgrAttachmentsDom.test.ts :: FR-MSG-036 AC-7: a card a click left off follows the next server view of the file",
+      "failure": "AssertionError: classes: msgr-att-card is-off (the card kept the clicked off state after the server view changed to here)"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomServiceFileTransfer.test.ts :: FR-MSG-036 AC-2: a copy that keeps failing is tried again after a wait that starts at 5 s and doubles, not on every tick",
+      "failure": "AssertionError: the next tick does not download the same bytes again; 2 !== 1"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomServiceFileTransfer.test.ts :: FR-MSG-036 AC-2: the wait between failed copies stops growing at 10 minutes",
+      "failure": "AssertionError: not before the 10 minutes are up; 11 !== 10"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "check_review_round": {
+      "verdict": "NEEDS_USER",
+      "reasons": [
+        "round-cap"
+      ],
+      "residual": 3,
+      "block_in_round": 4
+    },
+    "note": "One review round (round cap 1 per dispatch). Coverage check passed (29 files, 121 anchors). The 4 blocking findings were fixed test-first (commits f9613955, c2ea6f8e) but not re-reviewed within the single round. 3 residual findings wait for a user decision.",
+    "kept_findings": [
+      {
+        "id": "FND-001",
+        "tier": "block",
+        "status": "fixed",
+        "title": "contact-link dialer refused fileGrant/fileChunk (INVALID_SCOPE); fixed in peerLinkManager.ts"
+      },
+      {
+        "id": "FND-002",
+        "tier": "block",
+        "status": "fixed",
+        "title": "hash mismatch reported as FILE_UNAVAILABLE; now FILE_HASH_MISMATCH 502"
+      },
+      {
+        "id": "FND-003",
+        "tier": "block",
+        "status": "fixed",
+        "title": "shared per-id fetch passed another holder's FILE_NOT_HERE"
+      },
+      {
+        "id": "FND-004",
+        "tier": "block",
+        "status": "fixed",
+        "title": "photo tile being fetched had no spinner"
+      },
+      {
+        "id": "FND-005",
+        "tier": "residual",
+        "status": "fixed",
+        "title": "a clicked card state overrode later server views until remount; the clicked state now holds only while the server view it was made over is unchanged (AttachmentCard.tsx)"
+      },
+      {
+        "id": "FND-006",
+        "tier": "residual",
+        "status": "fixed",
+        "title": "a copy that keeps failing was re-downloaded on every tick; it now waits 5 s, doubling per failure, capped at 10 min, cleared on success, memory only (roomService.ts copyWaits)"
+      },
+      {
+        "id": "FND-007",
+        "tier": "residual",
+        "status": "declared-limit",
+        "title": "grant Map grows on every fileGrant call and is pruned by a full scan",
+        "reason": "Not fixed by team-lead decision. Expired grants are already pruned on every issue (insert) and spend; entries live at most 10 minutes, so the Map holds only the grants of the last 10 minutes. Cost unmeasured and expected small at LAN room scale."
+      }
+    ],
+    "residual": [],
+    "clean_code": {
+      "fixed": [
+        "CC-001",
+        "CC-003",
+        "CC-004",
+        "CC-005"
+      ],
+      "dismissed": [
+        "CC-002"
+      ],
+      "unresolved": []
+    },
+    "artifacts": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5/.kiwi/sessions/2026-12-06.buildergate.self-w5lane",
+    "decision": "Team-lead decision (delegated to the orchestrator) on the 3 residual findings: FND-005 and FND-006 fixed test-first (commits fae9f16d tests, b699e935 fix); FND-007 kept as a declared limit. No re-review round, by that decision."
+  },
+  "intentionally_empty": null,
+  "design_refuted": [
+    "D-088/write_set names frontend/tests/unit/attachmentModel.test.ts, which does not exist; the card-state logic lives in attachmentView.ts, tested in frontend/tests/unit/attachmentView.test.ts",
+    "The pinned-TLS HTTP getter lives in fileHttp.ts (with the room-file handler), not contactHttp.ts",
+    "D-083 holder list: a holder on a build without file transfer (UNKNOWN_TOOL) is treated as FILE_NOT_HERE so the next holder is asked"
+  ],
+  "srs_deltas": [
+    "New refusal codes on the link route: FILE_UNAVAILABLE 503 (holder off) and FILE_HASH_MISMATCH 502 (bytes not the file); IR-MSG-001 AC-5/AC-9 may want them named",
+    "Attachment view state gains remote and too-large (FR-MSG-035 AC-9 lists here/not-here/removed/unavailable)",
+    "IR-MSG-001 AC-1 mcp:room scope: the dialer side of a messenger contact link now grants mcp:room (peerLinkManager.ts), as the listening side does",
+    "RoomSummary.filesPending (FR-MSG-036 AC-10)",
+    {
+      "req": "FR-MSG-036",
+      "ac": "AC-2",
+      "note": "Host rewrites AC-2: the keeping PC retries a failed copy after a per-file wait of 5 s that doubles per failure up to 10 min (cleared on success, memory only), instead of on every tick; uploaders not connected are still not attempted. The existing tick test now advances the clock 5 s before its retry tick (all its assertions kept)."
+    }
+  ],
+  "out_of_lease_paths": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/Messenger.css",
+    "frontend/src/components/Messenger/PhotoGrid.tsx",
+    "frontend/src/components/Messenger/attachmentView.ts",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/Messenger/messengerTypes.ts",
+    "frontend/tests/unit/attachmentView.test.ts",
+    "server/src/routes/messengerFileRoutes.test.ts",
+    "server/src/routes/messengerFileRoutes.ts",
+    "server/src/routes/messengerRoutes.ts",
+    "server/src/services/messenger/blobStore.ts",
+    "server/src/services/messenger/fileFetch.test.ts",
+    "server/src/services/messenger/fileFetch.ts",
+    "server/src/services/messenger/fileGrant.test.ts",
+    "server/src/services/messenger/fileHttp.test.ts",
+    "server/src/services/messenger/fileHttp.ts",
+    "server/src/services/messenger/keys.test.ts",
+    "server/src/services/messenger/keys.ts",
+    "server/src/services/messenger/roomFiles.test.ts",
+    "server/src/services/messenger/roomFiles.ts",
+    "server/src/services/messenger/roomPeerTools.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServiceAttachments.test.ts",
+    "server/src/services/messenger/roomServiceFileTransfer.test.ts",
+    "server/src/services/messenger/roomServiceStorage.test.ts",
+    "server/src/services/messenger/testHarness.ts",
+    "server/src/services/peer/peerLinkManager.test.ts",
+    "server/src/services/peer/peerLinkManager.ts"
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0,
+    "head": "b699e935eb34cf29d077c6937795aba40eadc5b5",
+    "log": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-5/.kiwi/sessions/2026-12-06.buildergate.self-w5lane/verify2.log",
+    "summary": "verify.sh exit 0 at b699e935; its last part ran 739 frontend tests, 739 pass"
+  },
+  "notes": [
+    "server/src/index.ts changed (grants, httpGet, room-file handler): tools/wave3 consumer manifest reports source hash drift for index.ts and TerminalResourcePolicy.test.ts is red on source-hash-mismatch until the host reseals; the base index.ts hash equals the sealed one"
+  ]
+}

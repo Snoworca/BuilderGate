@@ -6,6 +6,7 @@
  * @req FR-GIT-004
  * @req FR-GIT-009
  * @req FR-GIT-010
+ * @req FR-GIT-014
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
 import type { GitClient, LogScope } from './gitApi.ts';
@@ -21,7 +22,8 @@ import { Icon, IconButton } from '../common';
 import type { GitSummaryStore } from './gitSummaryStore.ts';
 import { useGitSummary } from './useGitSummary.ts';
 import { gitSummaryStore } from './gitStores.ts';
-import { CASCADE_PX } from './gitWindowModel.ts';
+import { CASCADE_PX, gitPopoutId, gitWindowDialogId } from './gitWindowModel.ts';
+import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import { formatRelativeTime } from '../../utils/relativeTime.ts';
 import { MOBILE_LAYOUT_QUERY } from '../../utils/layoutMode.ts';
@@ -90,10 +92,26 @@ export interface GitWindowProps {
 
 export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose, onFocus, store, client = gitApi, request, nameOf = (id) => id, cwd = null, ended = false, renderDiff, onOpenEditor, mobile: mobileProp }: GitWindowProps) {
   const narrow = useNarrowViewport();
-  const mobile = mobileProp ?? narrow;
+  // @req FR-GIT-014: the separate browser window this window is in, when it has been taken out.
+  const popoutId = gitPopoutId(sessionId);
+  const popped = usePoppedWindow(popoutId);
+  const detached = popped !== null;
+  // @req FR-GIT-014 AC-6: the phone layout is not a window, so switching to it would close the
+  // separate window; a narrow main tab says nothing about that window anyway.
+  const mobile = !detached && (mobileProp ?? narrow);
+  // @req FR-GIT-014 AC-5: out, the window is visible while its own browser window is.
+  const [outVisible, setOutVisible] = useState(true);
+  useEffect(() => {
+    if (popped === null) return undefined;
+    const doc = popped.owner.document;
+    const read = () => setOutVisible(doc.visibilityState !== 'hidden');
+    read();
+    doc.addEventListener('visibilitychange', read);
+    return () => doc.removeEventListener('visibilitychange', read);
+  }, [popped]);
   // "Keep this window" after a move freezes the window on what it showed.
   const [frozen, setFrozen] = useState(false);
-  const git = useGitSummary(sessionId, { visible: !ended && !frozen, running: false, mode: 'window', store, cwd });
+  const git = useGitSummary(sessionId, { visible: !ended && !frozen && (!detached || outVisible), running: false, mode: 'window', detached, store, cwd });
   const live = git.summary;
   const [root0, setRoot0] = useState<string | null>(null);
   const [shown, setShown] = useState(live);
@@ -250,17 +268,19 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   useLayoutEffect(() => {
     const el = sideRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setSideWidth(el.clientWidth || 800));
+    // @req FR-GIT-014 AC-6: an observer reports only elements of its own window, so the one of
+    // the window the panes are in now is used, and made again when they change window.
+    const observer = new (popped?.window ?? globalThis).ResizeObserver(() => setSideWidth(el.clientWidth || 800));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [mobile]);
+  }, [mobile, popped]);
   useLayoutEffect(() => {
     const el = graphRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setGraphWidth(el.clientWidth || 600));
+    const observer = new (popped?.window ?? globalThis).ResizeObserver(() => setGraphWidth(el.clientWidth || 600));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [mobile]);
+  }, [mobile, popped]);
 
   const title = t('git.window.title', { repo: repo || sessionName });
   const subtitle = t('git.window.subtitle', { session: sessionName, branch });
@@ -351,7 +371,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
 
   return (
     <WindowDialog
-      dialogId={`git-window-${sessionId}`}
+      dialogId={gitWindowDialogId(sessionId)}
       title={title}
       mode="modeless"
       defaultRect={defaultGitWindowRect(cascade)}
@@ -359,10 +379,12 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
       onClose={onClose}
       showCloseButton
       surfaceClassName="git-window"
+      popout={{ id: popoutId, title }}
       titlebarActions={(
         <>
           <span className="git-window-sub">{subtitle}</span>
-          <IconButton icon="minimize" label={t('git.window.minimize')} onClick={onMinimize} />
+          {/* @req FR-GIT-014 AC-3: the tray is in the page; a window that is out is not sent there. */}
+          {!detached && <IconButton icon="minimize" label={t('git.window.minimize')} onClick={onMinimize} />}
         </>
       )}
     >

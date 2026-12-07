@@ -46,7 +46,29 @@ export interface Room {
 
 export type SystemEvent =
   | 'joined' | 'left' | 'removed' | 'invited' | 'declined'
-  | 'session-added' | 'session-removed' | 'host-moved' | 'continued';
+  | 'session-added' | 'session-removed' | 'host-moved' | 'continued'
+  /** @req FR-MSG-035 AC-8 */
+  | 'files-removed';
+
+/** @req FR-MSG-031 AC-1 FR-MSG-035 AC-3: a file of a message, with the address and the state this PC answers. */
+export interface RoomAttachment {
+  id: string;
+  name: string;
+  size: number;
+  mime: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'application/octet-stream';
+  kind: 'image' | 'file';
+  width?: number;
+  height?: number;
+  thumb?: string;
+  href?: string;
+  state?: 'here' | 'remote' | 'too-large' | 'not-here' | 'removed' | 'unavailable';
+}
+
+/** @req FR-MSG-031 AC-8: why the keeping PC refused an outbox row. */
+export interface RoomMessageFailure {
+  code: string;
+  limitBytes?: number;
+}
 
 export interface MessageFrom {
   node: string;
@@ -63,13 +85,48 @@ export interface RoomMessage {
   to: string[];
   text: string;
   held?: boolean;
-  system?: { event: SystemEvent; actor?: string; subject?: string };
+  system?: { event: SystemEvent; actor?: string; subject?: string; files?: string[] };
+  /** @req FR-MSG-031 AC-1 */
+  attachments?: RoomAttachment[];
+  /** @req FR-MSG-031 AC-8 */
+  failed?: RoomMessageFailure;
   /** Session targets and how many got it / had it pasted (GET /rooms/:id). */
   receipts?: Receipts;
   /** Agent messages in a row up to this one, as the storage PC counted (FR-MSG-005). */
   agentRun?: number;
   /** An outbox message already pasted into sessions on this PC (FR-MSG-011 AC-1). */
   localReceipt?: Pick<Receipts, 'pasted' | 'skipped' | 'skippedReasons'>;
+  /** @req FR-MSG-025 AC-1: set only on a row this browser shows before the server has the message. */
+  pending?: Pick<PendingRow, 'state' | 'failure'>;
+}
+
+/** @req FR-MSG-025 AC-7: why a send failed — the server's code when it gave one, and the worded text when there is one. */
+export interface SendFailure {
+  code?: string;
+  message: string;
+  /** @req FR-MSG-033 AC-13: the file a FILE_NOT_FOUND refusal names. */
+  fileId?: string;
+}
+
+/** @req FR-MSG-033 AC-12: an uploaded file of a pending row, with its bytes kept for an upload again. */
+export interface PendingFile {
+  id: string;
+  name: string;
+  width?: number;
+  height?: number;
+  thumb?: string;
+  body: Blob;
+}
+
+/** @req FR-MSG-025 AC-1: a message shown at once, before the server has stored it. */
+export interface PendingRow {
+  clientMsgId: string;
+  text: string;
+  at: string;
+  state: 'sending' | 'failed';
+  failure?: SendFailure;
+  /** @req FR-MSG-033 AC-12: absent for a message without files. */
+  files?: readonly PendingFile[];
 }
 
 export interface Receipts {
@@ -134,8 +191,11 @@ export interface Contact {
   address?: string;
   /** When the link was last up (ISO); shown only while disconnected. */
   lastSeen?: string;
-  /** Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way. LAN_ADDRESS_DENIED: the other PC's allow list refused the link. */
-  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK' | 'LAN_ADDRESS_DENIED';
+  /**
+   * Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way.
+   * LAN_ADDRESS_DENIED: the other PC's allow list refused the link. PEER_AUTH_FAILED (a messenger contact link), LINK_AUTH_FAILED (any other link), CONNECTION_REFUSED: FR-MSG-008 AC-21.
+   */
+  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK' | 'LAN_ADDRESS_DENIED' | 'PEER_AUTH_FAILED' | 'LINK_AUTH_FAILED' | 'CONNECTION_REFUSED';
   /** Its messenger key comes in on the MCP port (FR-MSG-008 AC-17). */
   viaMcpPort?: true;
   /** I offered it a contact key and it has not accepted yet (FR-MSG-008 AC-10). */
@@ -213,6 +273,66 @@ export interface LanStatus {
   error?: string;
   /** FR-MSG-014 AC-9: on because nothing is saved yet; absent once the user applies a choice. Matches the server's `true`. */
   receivingByDefault?: true;
+}
+
+/** @req FR-MSG-030 AC-12: a move that is copying. */
+export interface MessengerStorageMove {
+  kind: 'files' | 'logs';
+  state: 'copying';
+  copiedBytes: number;
+  totalBytes: number;
+}
+
+/** @req FR-MSG-030 AC-8 AC-9: how the last move ended; its old folder was left as it was. */
+export interface MessengerLastMove {
+  kind: 'files' | 'logs';
+  state: 'done' | 'failed';
+  from: string;
+  to: string;
+  error?: string;
+  step?: string;
+}
+
+/** @req FR-MSG-029 AC-8 FR-MSG-030 AC-12 AC-16: the file store and the folders as the server uses them now. */
+export interface MessengerStorageView {
+  state: 'ready' | 'storage-unavailable';
+  /** @req FR-MSG-030 AC-15: absent while settings.json cannot be read (the folders are unknown). */
+  filesDir?: string;
+  logsDir?: string;
+  usedBytes: number;
+  reason?: string;
+  path?: string;
+  move?: MessengerStorageMove;
+  lastMove?: MessengerLastMove;
+}
+
+/** @req FR-MSG-026 AC-4: GET and PATCH /api/messenger/settings; the webhook address itself never comes back. */
+export interface MessengerSettingsView {
+  hasWebhook: boolean;
+  hideMoveSuggestion: boolean;
+  /** @req FR-MSG-029 AC-10 */
+  maxFileBytes: number;
+  /** @req FR-MSG-029 AC-7 */
+  storageLimitBytes: number;
+  /** @req FR-MSG-034 AC-1: absent from an older server, which means on. */
+  photoResize?: boolean;
+  /** @req FR-MSG-038 AC-6: empty means the downloads folder of each session; absent from an older server. */
+  agentDownloadDir?: string;
+  /** Absent from a server without a file store. */
+  storage?: MessengerStorageView;
+}
+
+/** @req FR-MSG-029 FR-MSG-030: what a settings PATCH may name; a folder is sent alone. */
+export interface MessengerSettingsPatch {
+  webhookUrl?: string;
+  hideMoveSuggestion?: boolean;
+  maxFileBytes?: number;
+  storageLimitBytes?: number;
+  photoResize?: boolean;
+  /** @req FR-MSG-038 AC-6: an absolute folder, or empty for the default. */
+  agentDownloadDir?: string;
+  filesDir?: string;
+  logsDir?: string;
 }
 
 export interface MessengerState {

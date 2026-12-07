@@ -111,10 +111,11 @@ export interface PublicRoomMenuInput {
   onCancel: () => void;
 }
 
-// @req FR-MSG-019 AC-6 AC-2
+// @req FR-MSG-019 AC-6 AC-2, FR-MSG-020 AC-26
 /** A not-joined public room: one item, the one its row button would do now. */
 export function buildPublicRoomMenu({ action, joinMode, hostNode, onJoin, onCancel }: PublicRoomMenuInput): ContextMenuItem[] {
   if (action === 'waiting') return [{ label: t('messenger.public.cancel'), onClick: onCancel }];
+  if (action === 'waitingHostOff') return [{ label: t('messenger.public.cancel'), disabled: true, description: t('messenger.menu.hostOffForCancel', { host: hostNode }) }];
   const label = joinMode === 'approve' ? t('messenger.public.request') : t('messenger.public.join');
   if (action === 'hostOff') return [{ label, disabled: true, description: t('messenger.menu.hostOffForJoin', { host: hostNode }) }];
   if (action === 'joining') return [{ label, disabled: true, description: t('messenger.public.joining') }];
@@ -427,7 +428,9 @@ export function useMessengerMenu() {
     const row = targetRef.current;
     markTarget(null);
     setMenu(null);
-    if (row?.isConnected && shouldRestoreRowFocus(document.activeElement, document.body)) {
+    // @req FR-MSG-022 AC-6: the row's own document, which is the separate window's while the messenger is out.
+    const rowDocument = row?.ownerDocument ?? document;
+    if (row?.isConnected && shouldRestoreRowFocus(rowDocument.activeElement, rowDocument.body)) {
       row.focus({ preventScroll: true });
     }
   }, [markTarget]);

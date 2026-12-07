@@ -93,10 +93,12 @@
   box-shadow: var(--focus-ring);
 }
 
+/* @req FR-UIDS-031 AC-6: the name is the one thing in the row that gives way. */
 .header-workspace-switcher-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-workspace-switcher-chevron {
@@ -161,8 +163,14 @@
     padding: 0;
   }
 
+  /* @req FR-UIDS-031 AC-6: the buttons stay whole; only the workspace name shrinks. */
+  .header-left {
+    flex-shrink: 0;
+  }
+
   .header-right {
     gap: 0;
+    flex-shrink: 0;
   }
 
   /* 36px rather than 44px: 44px boxes spread the icons too far apart (2026-10-20). */
@@ -187,5 +195,20 @@
   .header .icon-button-md {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+/* @req FR-UIDS-031 AC-3 (#321): one turn says "redrawn" without the flash of a page reload. */
+.header-redraw-button .is-spinning {
+  animation: header-redraw-spin 0.4s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+
+@keyframes header-redraw-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-redraw-button .is-spinning {
+    animation: none;
   }
 }

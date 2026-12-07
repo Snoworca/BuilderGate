@@ -1,0 +1,30 @@
+# mutant: readDocument predicate reverted to typeof request === 'object' && request !== null
+# exit 1
+✖ FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-7 a stored request document that is a JSON array is unavailable on get, and dismiss still closes it (20.966126ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 452.478148
+
+✖ failing tests:
+
+test at src/services/decision/DecisionService.test.ts:2:19512
+✖ FR-DEC-001 AC-1 AC-5 DR-DEC-001 AC-7 a stored request document that is a JSON array is unavailable on get, and dismiss still closes it (20.966126ms)
+  AssertionError [ERR_ASSERTION]: {"ok":true,"decision":{"id":"DR-0001","title":"Login persistence","status":"pending","revision":0,"formTypes":["single","multiple","text"],"requesterSessionKey":"key-a","requesterAlias":"Agent A","requesterTabId":"tab-a","agentKind":"claude","workspaceId":"ws-1","workspaceName":"One","cwd":"/work/a","docPath":"/data/decisions/DR-0001/request.json","docHash":"231f94149f8233567b487171904c32f9c072678416045a244d1c741524b71bd5","urlPath":"/?decision=DR-0001","replacesId":null,"overallNote":null,"createdAt":"2026-12-02T00:00:00.000Z","decidedAt":null,"deliveryState":"none","deliveryFailureCode":null,"deliveryTargetSessionKey":null,"deliveryEnter":null,"deliveredAt":null,"deliveredText":null,"stale":false,"requesterAlive":true,"request":[1],"draft":[],"answers":[]}}
+  
+  true !== false
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/server/src/services/decision/DecisionService.test.ts:567:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

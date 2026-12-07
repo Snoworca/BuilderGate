@@ -548,7 +548,8 @@ function revealInitialMatch(
   // until the editor is embedded in a larger scrolling surface
   // (common in reader shells). Walk to find the actual scroll parent
   // and align there.
-  requestAnimationFrame(() => {
+  // BuilderGate (FR-MDE-036 AC-4): frames of the window the editor is in.
+  (view.dom.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
     if (viewRef.current !== view) return;
     const el =
       view.dom.querySelector('.cm-initialRevealMatch')?.closest('.cm-line') ??

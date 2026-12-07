@@ -1,0 +1,223 @@
+{
+  "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-8",
+  "head_sha": "47456460f4eed91b5e0e532b4a5a9d4088456f60",
+  "commits": [
+    {
+      "sha": "acc2c64e3efd4cb368196796b418b4739eb90d3e",
+      "subject": "test(decision): cover the decision-window theme, its tokens and the mermaid redraw"
+    },
+    {
+      "sha": "4a6662cbecc04ce7be2f56be714200f43375d017",
+      "subject": "feat(decision): let the decision window switch between light and dark on its own"
+    },
+    {
+      "sha": "8e1821715234a9259e3f7a5c31d8804e9b2ed937",
+      "subject": "test(decision): measure the light decision window contrast"
+    },
+    {
+      "sha": "86e573ea8c6935c7f331d8de5d4545004f9caaaa",
+      "subject": "fix(decision): raise the light decision window contrast with decision-scoped tokens"
+    },
+    {
+      "sha": "93afe392bb838d0674d4ed62b13ad9ed27e2f9e0",
+      "subject": "test(decision): catch a theme change that lands before the surface subscribes"
+    },
+    {
+      "sha": "890a3f661096c71e6a9094028f245fd13cd97695",
+      "subject": "fix(decision): read the decision theme through one external store so no change is lost"
+    },
+    {
+      "sha": "4e43bbec0324c06ab84709ddf062293ad7db12b8",
+      "subject": "test(decision): fail the contrast test on any unmodelled rule that paints inside a decision surface"
+    },
+    {
+      "sha": "db812a774fff5344ff9f0c6a561de6d3dc687ec4",
+      "subject": "test(decision): keep a refused theme choice ahead of an older stored one"
+    },
+    {
+      "sha": "f6d1bf9312b193084cf3747cc6481268fb9b86f1",
+      "subject": "fix(decision): let the theme chosen on this page win when storage refuses the write"
+    },
+    {
+      "sha": "233c81bc01dfd0788e8056dcc79234c0f0059266",
+      "subject": "refactor(decision): type the theme toggle with the shared decision theme type"
+    },
+    {
+      "sha": "ed254783378c59aa74333fed03417f195576729a",
+      "subject": "test(decision): let another tab's stored theme override a refused choice"
+    },
+    {
+      "sha": "5b20524c819d9200b25331d2c860a0d589f83549",
+      "subject": "fix(decision): drop the refused page choice when another tab writes or clears the theme"
+    },
+    {
+      "sha": "9b8c7c4c0adb4d7e6ba3f8b7956d019dbf375b01",
+      "subject": "test(decision): end a refused theme choice on newer storage even with no window open"
+    },
+    {
+      "sha": "a47cd8e9c0e7f40be77b984d1b4036a0eb9e05b6",
+      "subject": "fix(decision): give a refused theme choice its own page-level lifetime"
+    },
+    {
+      "sha": "d39a70d933bd6f5aea97f3fd63ef96d543acf3db",
+      "subject": "test(decision): keep a refused theme choice when another key changes in storage"
+    },
+    {
+      "sha": "f30a1e81cf5b62cc870941b03c142a0b861d2a9e",
+      "subject": "refactor(decision): handle decision theme storage events in one module listener"
+    },
+    {
+      "sha": "ac75ec80543342dfb453d368a583827e6a8d3046",
+      "subject": "test(decision): keep storage events flowing after a repeated unsubscribe"
+    },
+    {
+      "sha": "8aecbad23ebd2b08b684939f04d745d974cbcd6d",
+      "subject": "refactor(decision): track theme subscribers as a set so a repeated unsubscribe is harmless"
+    },
+    {
+      "sha": "c3f364c53ebd331dd5b026fe0f6fba9246899be7",
+      "subject": "test(decision): keep a second subscription of the same callback alive after the first ends"
+    },
+    {
+      "sha": "47456460f4eed91b5e0e532b4a5a9d4088456f60",
+      "subject": "refactor(decision): key every theme subscription registration by its own listener"
+    }
+  ],
+  "requirements": {
+    "landed": [
+      "FR-DEC-011",
+      "NFR-DEC-001"
+    ],
+    "failed": null,
+    "held": []
+  },
+  "deferred_queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-8/.kiwi/deferred-srs-mutations.jsonl (14 lines; written by the kiwi-coder runs; replay plan reported ok, 0 violations)",
+  "red_evidence": [
+    {
+      "test_id": "frontend/tests/unit/decisionTheme.test.ts (FR-DEC-011, initial 8)",
+      "failure": "ERR_MODULE_NOT_FOUND before decisionTheme.ts / useDecisionTheme.ts existed"
+    },
+    {
+      "test_id": "frontend/tests/unit/decisionLightTheme.test.ts (FR-DEC-011, 9)",
+      "failure": "no data-decision-theme selector in the token blocks, no index.css color-scheme rule, surfaces without data-decision-theme, no toggle"
+    },
+    {
+      "test_id": "lightThemeTokens.test.ts FR-UIDS-018 AC-5, AC-7 (D-120)",
+      "failure": "expected [editor, decision, :root], actual [editor, :root]; decision color-scheme rule missing"
+    },
+    {
+      "test_id": "NFR-DEC-001 AC-1",
+      "failure": "recommendation mark 4.35:1, pros 4.43:1, cons 4.36:1, option key 4.20/3.76/4.04:1 under 4.5:1"
+    },
+    {
+      "test_id": "NFR-DEC-001 AC-2",
+      "failure": "input borders #d6d6d6 1.45:1 on #ffffff, 1.29:1 on #f1f1f1 under 3:1"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-3 AC-4: an app theme change between the first render and the subscription still reaches the surface (review FND-101)",
+      "failure": "actual ['dark'], expected ['light']"
+    },
+    {
+      "test_id": "NFR-DEC-001 AC-1 AC-2: every rule that paints inside ... is one the contrast cases model (review FND-103)",
+      "failure": "with a temporary '.decision-md-p code { background }' rule: actual ['DecisionWindow.css: .decision-md-p code'], expected []"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-1 AC-2 AC-3 refused write with an older stored choice (review FND-201)",
+      "failure": "actual 'dark', expected 'light'"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-4 after a refused write, another tab / storage clear (review FND-301)",
+      "failure": "actual ['light'], expected ['dark']; actual ['dark'], expected ['light']"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-4 refused choice ends while no surface is mounted (review FND-401)",
+      "failure": "actual ['light'], expected ['dark']; actual ['dark'], expected ['light']"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-4 other-key storage event keeps a refused choice (review FND-501)",
+      "failure": "mutant predicate return true: actual ['dark'], expected ['light']"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-4 repeated unsubscribe (review FND-601)",
+      "failure": "0 !== 1"
+    },
+    {
+      "test_id": "FR-DEC-011 AC-4 same callback subscribed twice (review FND-701/CC-701)",
+      "failure": "actual 0, expected 1"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "run_id": "2026-12-04.buildergate.self-1239",
+    "check_review_round": "PASS at round 5 (block 0, record 1, residual 0, roundCap 5)",
+    "rounds": "functional rounds 5 (round 1 coverage invalid -> round 2 widened to full scope); clean-code rounds 3",
+    "fixed": [
+      "FND-101",
+      "FND-103",
+      "FND-201",
+      "FND-301",
+      "FND-401",
+      "FND-501",
+      "FND-601",
+      "CC-103",
+      "CC-201",
+      "CC-301",
+      "CC-401",
+      "CC-402 (partial)",
+      "CC-501",
+      "CC-601",
+      "CC-602",
+      "CC-701"
+    ],
+    "residuals_resolved_by_standing_decision": [
+      "FND-102 -> keep page-scoped choice under blocked storage; AC-3 clarification proposed in srs_deltas",
+      "FND-103 -> strengthened contrast test guard"
+    ],
+    "dismissed_clean_code": [
+      "CC-101",
+      "CC-102",
+      "CC-104",
+      "CC-502"
+    ],
+    "kept_findings": []
+  },
+  "intentionally_empty": null,
+  "design_refuted": [],
+  "srs_deltas": [
+    {
+      "requirement": "FR-DEC-011",
+      "ac": "AC-3",
+      "kind": "clarification",
+      "text": "WHEN no theme is stored and none was chosen on this page, including when storage is blocked, THE SYSTEM SHALL follow the resolved app theme live; a choice the storage refused holds for the rest of the page until storage reports a newer value for buildergate.decision.theme or is cleared.",
+      "reason": "review FND-102/FND-201/FND-301/FND-401: AC-2 (keep the choice) and the literal AC-3 conflict when storage refuses writes; the toggle must keep working"
+    },
+    {
+      "requirement": "FR-UIDS-018",
+      "ac": "AC-5 / AC-7",
+      "kind": "extension already designed (D-119, D-120, I-005)",
+      "text": "index.css color-scheme rules for [data-decision-theme] and the pinned dark-block selector list now include the decision selector"
+    }
+  ],
+  "out_of_lease_paths": [
+    "frontend/src/index.css (D-119 color-scheme rules)",
+    "frontend/tests/unit/lightThemeTokens.test.ts (D-120 pinned selector list + color-scheme assertions; no assertion removed or loosened)",
+    "frontend/src/components/common/iconGlyphs.ts (D-089 sun/moon glyphs)",
+    "frontend/src/components/dialog/WindowDialog.tsx (optional surfaceAttributes prop so the window/pop-out outer section carries data-decision-theme, AC-5)",
+    "frontend/tests/unit/decisionListModel.test.ts (close button selected by aria-label because the theme toggle now precedes it; assertions unchanged)",
+    "frontend/src/components/decision/DecisionWindow.css (NFR-DEC-001 decision-scoped contrast tokens)"
+  ],
+  "test_sufficiency": {
+    "status": "pass",
+    "ids": [
+      "FR-DEC-011",
+      "NFR-DEC-001"
+    ],
+    "uncited": [],
+    "detail": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-8/.kiwi/sessions/2026-12-04.buildergate.self-1239/analysis/test_sufficiency.json"
+  },
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+    "exit": 0,
+    "note": "verify.sh does not run lightThemeTokens.test.ts; run separately: 11 pass / 1 fail, the failure is the pinned baseline FR-UIDS-018 AC-4 (UsageLimits.css #d97757)"
+  }
+}

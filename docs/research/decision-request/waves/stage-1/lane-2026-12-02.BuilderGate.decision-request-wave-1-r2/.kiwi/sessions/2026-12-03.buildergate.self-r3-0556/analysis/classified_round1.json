@@ -1,0 +1,45 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [
+    {
+      "id": "R4-101",
+      "rationale": "Kept and reproduced by probe, but register() has no real call path in this wave: decisionRoutes.ts exposes only list/get/draft/submit/dismiss (no register route), and the MCP register tool is a later wave. request_json becomes NULL only through an outside edit of decisions.db (the DB-only design never writes NULL). No data loss: the row and its answers stay intact and dismiss/cancel still close it (R2-001 resolved).",
+      "evidence": "Probe __probe_r4.test.ts (copy in scratchpad probes-2026-12-03.buildergate.self-r3-0556-r1): register, set request_json NULL, register same body -> {ok:false, code:DECISION_DOCUMENT_UNAVAILABLE, id:DR-0001, reason:'the request body is missing'}, request count 1. DecisionService.ts 164-166 returns the readDocument failure in the duplicate branch. grep '.register(' in server/src non-test finds no decision caller; createDecisionRoutes has no POST register route.",
+      "limit_reason": "No real call path in the guarantee scope (register is reachable only from the later-wave MCP tool) and the trigger state needs an external DB edit; FR-DEC-001 AC-6 is honored on every state the server itself produces (no duplicate row is created). Revisit when the MCP register tool lands: answer duplicateOf with the uploaded body (hash-identical) when request_json is NULL."
+    }
+  ],
+  "kept_tiers": [
+    {
+      "id": "R4-101",
+      "tier": "record",
+      "family": "duplicate-register-with-lost-request-body",
+      "introduced_by_round": null,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "R4-102",
+      "rationale": "Request content validation (title type) belongs to request validation of a later wave (IR-DEC-002); this wave has no register route, so no in-scope caller can store an object title.",
+      "rejection_category": "out_of_scope"
+    },
+    {
+      "id": "R4-103",
+      "rationale": "Speculative shutdown timing window with no execution evidence; a late request after close is answered 500 by the global error handler (same pattern as memoryFeature), no crash and no data loss.",
+      "rejection_category": "speculative_no_evidence"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "R4-1-CC01",
+      "decision": "dismissed",
+      "reason": "Renaming DECISION_DOCUMENT_UNAVAILABLE changes the exported DecisionFailure/DecisionRegistration types and the route status map (exported signature change); the rest is a cosmetic wide rename overlapping the previously dismissed R1-CC-005 error-code naming remark. Project prefers speed over cosmetic renames."
+    },
+    {
+      "id": "R4-1-CC02",
+      "decision": "dismissed",
+      "reason": "server/tsconfig.json targets ES2022 with no lib override, so String.prototype.isWellFormed (lib.es2024.string) is not typed; using it needs a tsconfig lib change or a cast. The gain (one buffer copy per register) is marginal."
+    }
+  ]
+}

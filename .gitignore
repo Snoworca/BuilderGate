@@ -70,6 +70,7 @@ server/data/terminal-shortcuts.json.bak
 server/data/memory.db
 server/data/memory.db-wal
 server/data/memory.db-shm
+server/data/decisions.db*
 server/data/snapshots/
 server/data/buffer-dump/
 server/data/*.log
@@ -77,6 +78,7 @@ runtime/
 
 # TOTP secret
 server/data/totp.secret
+server/data/
 
 # SSL certificates (auto-generated)
 server/certs/

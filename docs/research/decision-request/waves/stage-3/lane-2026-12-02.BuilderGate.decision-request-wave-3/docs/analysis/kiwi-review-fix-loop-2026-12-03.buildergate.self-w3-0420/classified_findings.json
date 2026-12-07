@@ -1,0 +1,118 @@
+{
+  "immediate_fix": [],
+  "declared_limit": [],
+  "kept_tiers": [],
+  "discussion_needed": [
+    {
+      "id": "FND-101",
+      "rationale": "Verdict is residual. decisionRequesterOf (McpToolService.ts:1721-1735) builds a requester whenever actor.sessionKey exists. If findLiveSession finds nothing, it falls back to alias=sessionKey with null tabId, cwd and workspace, and the request is stored. SEC-DEC-001 AC-2 only covers a missing sessionKey, so no AC fails. The stated intent is that a request must come from a live session that can receive the answer. A stored request with no live requester cannot be delivered back. Refusing it is a small change local to one function in the write set.",
+      "questions_for_user": [
+        "Should decision.request refuse a caller whose sessionKey matches no live session, or keep registering it with the key as the alias?",
+        "If it refuses, should it reuse DECISION_REQUESTER_REQUIRED or add a new error code?"
+      ],
+      "options": [
+        {
+          "key": "A",
+          "label": "Refuse with the existing DECISION_REQUESTER_REQUIRED when findLiveSession returns undefined. Add a failing test first (sessionKey not in listSessions -> refused, nothing stored).",
+          "consequence": "No undeliverable requests are stored and no new error code is added. todoAuthorOf is not changed (it belongs to another feature). Existing tests that use a sessionKey missing from listSessions must add that session to their harness.",
+          "recommended": true
+        },
+        {
+          "key": "B",
+          "label": "Refuse with a new code DECISION_REQUESTER_NOT_LIVE",
+          "consequence": "The cause is clearer, but the code is not in the SRS and needs an SRS update before use.",
+          "recommended": false
+        },
+        {
+          "key": "C",
+          "label": "Keep the current behaviour and record it as a declared limit",
+          "consequence": "Requests from closed or unknown sessions are still stored with alias=sessionKey and can never be answered back.",
+          "recommended": false
+        }
+      ],
+      "reason_for_recommendation": "This matches the stated intent with a one-function change and adds nothing to the error-code contract."
+    },
+    {
+      "id": "FND-102",
+      "rationale": "Verdict is residual. The user explicitly ordered elapsed-time assertions for 'a field at the caps parses within the bound', so dropping them would go against that order. The SRS (IR-DEC-002 AC-4) sets no wall-clock figure, so the 1.5 s and 3 s budgets were chosen by the test. The worst measured sample is about 1.19 s (the whole test took 3.67 s), so headroom is about 2.5-2.7x. Flakiness was not reproduced.",
+      "questions_for_user": [
+        "Keep the elapsed-time assertions with the current budgets, widen the budgets, or remove the assertions?"
+      ],
+      "options": [
+        {
+          "key": "A",
+          "label": "Keep the elapsed-time assertions and widen the budgets to 5 s per field and 10 s per request. Keep every acceptance and over-by-one assertion unchanged.",
+          "consequence": "The user's order is kept and the flake risk on a loaded CI host drops sharply (about 8x headroom). A super-linear regression would still go far past 10 s and turn the test red.",
+          "recommended": true
+        },
+        {
+          "key": "B",
+          "label": "Keep the budgets as they are and record the flake risk as a declared limit",
+          "consequence": "No change, but a loaded CI host can still turn the test red with no code change.",
+          "recommended": false
+        },
+        {
+          "key": "C",
+          "label": "Remove the elapsed-time assertions, or replace them with a deterministic proxy such as the counted weight",
+          "consequence": "The test becomes deterministic, but this goes against the user's explicit order for FND-201.",
+          "recommended": false
+        }
+      ],
+      "reason_for_recommendation": "It keeps the timing assertions the user ordered and still catches the regression they target, with far less risk of a flaky red."
+    }
+  ],
+  "rejected": [
+    {
+      "id": "FND-103",
+      "rationale": "The probe of 29 adversarial shapes found no input that passes the pre-check and then parses super-linearly. A synchronous check of up to about 1.1 s is the cost the user accepted in decision 1 (linear pre-check, no wall-clock budget).",
+      "rejection_category": "accepted-design / no defect reproduced"
+    },
+    {
+      "id": "FND-104",
+      "rationale": "createAuthMiddleware never calls next(err) or next('route'), so no auth bypass exists today. The narrowed signature is a maintainability concern and is handled under CC-104.",
+      "rejection_category": "not-a-defect (moved to clean_code CC-104)"
+    },
+    {
+      "id": "FND-105",
+      "rationale": "Inbound peer actors have no sessionKey and get DECISION_REQUESTER_REQUIRED. Outbound peer.call answers PEER_RELAY_REFUSED and LOCAL_ONLY removes the routing. No relay path was found.",
+      "rejection_category": "not-reproduced"
+    },
+    {
+      "id": "FND-106",
+      "rationale": "IR-DEC-002 AC-5 does not name max above the option count as malformed. Accepting it does not break any acceptance criterion; it is a matter of taste.",
+      "rejection_category": "out-of-spec / preference"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-101",
+      "decision": "dismissed",
+      "reason": "Deriving the validator's field lists from the JSON Schema in McpDecisionTools.ts would make the decision validation module (inner layer) depend on the MCP tool module (outer layer), which reverses the dependency direction (CLAUDE.md §10.3). Merging the two descriptions properly is a refactor beyond this lane. Reported only."
+    },
+    {
+      "id": "CC-102",
+      "decision": "dismissed",
+      "reason": "The tally accumulator and shapeRefusal are private to the module, and they sit on the shape-limit path that was just tuned and measured. Restructuring them risks changing limit behaviour for a readability gain, so it is beyond a small, safe fix."
+    },
+    {
+      "id": "CC-103",
+      "decision": "fix",
+      "reason": "Small and local: replace the four-level nested ternary at decisionRequestValidation.ts:193-198 with an ordered if-chain (or a helper that returns the first refusal), keeping the same order and messages. The existing AC-4 tests cover the behaviour."
+    },
+    {
+      "id": "CC-104",
+      "decision": "fix",
+      "reason": "Limit the fix to the wrapper's next signature: widen it to accept and forward next's argument, and remember the origin only on a plain next() call, so a future next(err) or next('route') is not swallowed. Moving the HTTP and WS helpers to a new module would create files outside the write set, so that part is dismissed."
+    },
+    {
+      "id": "CC-105",
+      "decision": "fix",
+      "reason": "Small and safe: group the answers by question_id once (into a Map) in DecisionService.explanations instead of filtering per question. Same output order, since the answers are already ordered by question_id, seq."
+    },
+    {
+      "id": "CC-106",
+      "decision": "fix",
+      "reason": "Add an explicit case 'buildergate.decision.guide' in dispatch that returns DECISION_TOOL_NOT_READY (pending FR-DEC-002), so the placeholder is visible and is not reached through default. The behaviour is unchanged."
+    }
+  ]
+}

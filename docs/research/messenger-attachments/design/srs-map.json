@@ -1,0 +1,1812 @@
+{
+  "target": "messenger",
+  "requirements": [
+    {
+      "id": "FR-MSG-024",
+      "new": true,
+      "wave": 1,
+      "issue": 363,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-001"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-002"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-003"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-004"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-004"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-005"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-006"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-006"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-006"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-007"
+          ]
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-008"
+          ]
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-009"
+          ]
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-010"
+          ]
+        },
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-011"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-025",
+      "new": true,
+      "wave": 1,
+      "issue": 363,
+      "depends_on": [
+        "FR-MSG-024"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-012"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-013"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-012"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-014"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-014"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-015"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-016"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-016"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-016"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-026",
+      "new": true,
+      "wave": 2,
+      "issue": 362,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-018"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-018"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-019"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-019"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-022"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-025"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-023"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-024"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-027",
+      "new": true,
+      "wave": 2,
+      "issue": 362,
+      "depends_on": [
+        "FR-MSG-026"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-020"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-020"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-021"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-021"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-021"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-020"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-022"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-028",
+      "new": true,
+      "wave": 3,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-026",
+        "FR-FEX-023"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-028"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-029"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-029"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-029"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-030"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-030"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-036"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-036"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-036"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-027"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-029",
+      "new": true,
+      "wave": 3,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-026"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-031"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-031"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-031"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-031"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-032"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-032"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-033"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-033"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-033"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-034"
+          ]
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-035"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-030",
+      "new": true,
+      "wave": 3,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-026",
+        "FR-MSG-017"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-037"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-037"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-038"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-038"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-038"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-039"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-040"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-041"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-042"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-042"
+          ]
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-042"
+          ]
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-043"
+          ]
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-044"
+          ]
+        },
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-045"
+          ]
+        },
+        {
+          "ac": "AC-15",
+          "new": true,
+          "design": [
+            "D-045",
+            "D-024"
+          ]
+        },
+        {
+          "ac": "AC-16",
+          "new": true,
+          "design": [
+            "D-045"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-031",
+      "new": true,
+      "wave": 4,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-024",
+        "FR-MSG-026",
+        "FR-MSG-028",
+        "FR-MSG-029",
+        "FR-FEX-023"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-051"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-051"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-051"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-051"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-052"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-052"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-049"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-049"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-073"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-032",
+      "new": true,
+      "wave": 4,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-024",
+        "FR-MSG-026",
+        "FR-MSG-028",
+        "FR-MSG-029"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-047"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-048"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-048"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-048"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-048"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-050"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-050"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-060"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-060"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-061"
+          ]
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-062"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-033",
+      "new": true,
+      "wave": 4,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-024",
+        "FR-MSG-026",
+        "FR-MSG-028",
+        "FR-MSG-029",
+        "FR-FEX-031"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-069"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-069"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-069"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-068"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-068"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-070"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-070"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-070"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-070"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-071"
+          ]
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-071"
+          ]
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-072"
+          ]
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-072"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-034",
+      "new": true,
+      "wave": 4,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-024",
+        "FR-MSG-026",
+        "FR-MSG-028",
+        "FR-MSG-029"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-063"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-063"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-064"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-065"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-067"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-066"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-035",
+      "new": true,
+      "wave": 4,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-024",
+        "FR-MSG-026",
+        "FR-MSG-028",
+        "FR-MSG-029",
+        "FR-FEX-021"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-054"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-056"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-055"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-055"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-057"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-058"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-059"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-059"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-059"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-059"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SEC-MSG-001",
+      "new": true,
+      "wave": 4,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-024",
+        "FR-MSG-026",
+        "FR-MSG-028",
+        "FR-MSG-029"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-028",
+            "D-048"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-048",
+            "D-028"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-053"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-057"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-057"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-057"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IR-MSG-001",
+      "new": true,
+      "wave": 5,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-028",
+        "FR-MSG-032",
+        "FR-MSG-014",
+        "FR-MCP-019",
+        "FR-MSG-035"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-075"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-075"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-079"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-081"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-081"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-081",
+            "D-034"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-081"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-083"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-083"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SEC-MSG-002",
+      "new": true,
+      "wave": 5,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-028",
+        "FR-MSG-032"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-076"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-077"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-077",
+            "D-079"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-077",
+            "D-079"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-079"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-078"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-080"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-080"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-087"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-036",
+      "new": true,
+      "wave": 5,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-028",
+        "FR-MSG-032",
+        "FR-MSG-035"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-084"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-084"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-084"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-082"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-086"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-086"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-086"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-086"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-085"
+          ]
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-085"
+          ]
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-085"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-037",
+      "new": true,
+      "wave": 6,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-032",
+        "FR-MSG-036",
+        "SEC-FOP-001"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-089"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-089"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-089",
+            "D-034"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-090"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-091"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-096"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-038",
+      "new": true,
+      "wave": 6,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-032",
+        "FR-MSG-036",
+        "SEC-FOP-001"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-092"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-092"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-092"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-093"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-093"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-094"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-095"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-096"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-039",
+      "new": true,
+      "wave": 7,
+      "issue": 361,
+      "depends_on": [
+        "FR-MSG-032",
+        "FR-MSG-035",
+        "FR-MDE-028",
+        "SEC-MDE-002",
+        "FR-DEC-016",
+        "FR-DEC-017",
+        "FR-DEC-018",
+        "SEC-DEC-003"
+      ],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-098"
+          ]
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-099"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-099"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-100"
+          ]
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-101"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-102"
+          ]
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-102"
+          ]
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-103"
+          ]
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-104"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-002",
+      "new": false,
+      "wave": 1,
+      "issue": 363,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-3",
+          "new": false,
+          "design": [
+            "D-116",
+            "D-037"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-012",
+            "D-015",
+            "D-116"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-004",
+      "new": false,
+      "wave": 1,
+      "issue": 363,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-001",
+            "D-111"
+          ]
+        },
+        {
+          "ac": "AC-15",
+          "new": true,
+          "design": [
+            "D-003",
+            "D-111"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-007",
+      "new": false,
+      "wave": 1,
+      "issue": 363,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-2",
+          "new": false,
+          "design": [
+            "D-002",
+            "D-110"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-011",
+      "new": false,
+      "wave": 1,
+      "issue": 363,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-004",
+            "D-112"
+          ]
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-004",
+            "D-005",
+            "D-112"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-012",
+      "new": false,
+      "wave": 2,
+      "issue": 362,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": false,
+          "design": [
+            "D-020",
+            "D-116"
+          ]
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-020",
+            "D-116"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-015",
+      "new": false,
+      "wave": 2,
+      "issue": 362,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": false,
+          "design": [
+            "D-018",
+            "D-116"
+          ]
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-018",
+            "D-025",
+            "D-116"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FR-MSG-017",
+      "new": false,
+      "wave": 2,
+      "issue": 362,
+      "depends_on": [],
+      "acs": [
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-024",
+            "D-116"
+          ]
+        }
+      ]
+    }
+  ],
+  "uncoveredDesignItems": [
+    {
+      "id": "D-017",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-026",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-046",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-074",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-088",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-097",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-105",
+      "reason": "wave test plan: names the test files that verify the ACs of its wave; recorded in the Implementation Notes of those requirements, no separate behaviour"
+    },
+    {
+      "id": "D-106",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-107",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-108",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-109",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-113",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-114",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-115",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "D-117",
+      "reason": "SRS plan instruction; applied by this authoring run (requirement set, AC placement, dependencies), not product behaviour"
+    },
+    {
+      "id": "I-001",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-002",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-003",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-004",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-005",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-006",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-007",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-008",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-009",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-010",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-011",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-012",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-013",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    },
+    {
+      "id": "I-014",
+      "reason": "integration or process rule of the run (wave order, reseal, test commands, ports, credentials, dependencies, contract document, release); not product behaviour, kept in the design and constraints.json"
+    }
+  ]
+}

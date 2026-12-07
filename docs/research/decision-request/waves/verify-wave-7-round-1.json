@@ -1,0 +1,73 @@
+{
+  "wave": "wave-7",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "D-1",
+      "reason": "FR-DEC-010 AC-5 suspicion that a narrow (<=767px) non-touch viewport gets the windowed surface because decisionSurfaceFor reads only touch: dropped, App passes isTouchInput = usesTouchInput({mobileLayout, coarsePointer}) and MOBILE_LAYOUT_QUERY is '(max-width: 767px), ...' (frontend/src/hooks/useResponsive.ts, utils/layoutMode.ts:10, utils/touchInput.ts:9-11)."
+    },
+    {
+      "id": "D-2",
+      "reason": "FR-DEC-009 AC-2 implementation note names headerMobileDom.test.ts, which was not updated: dropped, the AC is proven by a Header render test with isMobile true comparing the right-hand button list with and without decisionButton (frontend/tests/unit/decisionListModel.test.ts 'FR-DEC-009 AC-2'), and Header.tsx draws {!isMobile && decisionButton}; no behavioural defect."
+    },
+    {
+      "id": "D-3",
+      "reason": "FR-DEC-009 AC-8 'without taking focus' suspicion: dropped, WindowDialog moves focus only for mode 'modal' (WindowDialog.tsx focusFirstDialogElement effect returns when mode !== 'modal'), and DecisionWindow focuses only on user navigation (goToItem, fill, decide, phone step change after the first)."
+    },
+    {
+      "id": "D-4",
+      "reason": "FR-DEC-009 AC-6 title prefix could be overwritten by another writer: dropped, grep shows decisionAutoOpen.ts is the only document.title writer in frontend/src."
+    },
+    {
+      "id": "D-5",
+      "reason": "decisions:changed payload gained a 'created' field: dropped, IR-DEC-001 AC-5 requires the id and a small pending summary and does not close the payload shape; the field is additive and readChange ignores unknown fields."
+    },
+    {
+      "id": "D-6",
+      "reason": "FR-DEC-008 AC-1/AC-2 workspace filter and workspace name could be empty if the list rows lack workspace fields: dropped, DecisionRequestRecord carries workspaceId/workspaceName/agentKind/requesterSessionKey (decisionDatabase.ts:209-234) and the list spreads the record; GET /api/decisions?status=all is accepted (DECISION_LIST_FILTERS includes 'all')."
+    },
+    {
+      "id": "D-7",
+      "reason": "FR-DEC-010 AC-4 the returned url might not carry the parameter: dropped, the server stores urlPath `/?decision=${id}` (decisionDatabase.ts:293) and McpDecisionTools returns webOrigin()+urlPath, which consumeDecisionDeepLink reads."
+    },
+    {
+      "id": "D-8",
+      "reason": "Notice Open on a request already open as the address page could draw a second view of the same id: dropped, no AC of the node forbids it and no failing test or command reproduces a user-visible defect."
+    },
+    {
+      "id": "D-9",
+      "reason": "PRD-44/PRD-46 exclusions: dropped, the diff adds no deletion/expiry, no browser Notification or sound, no list search (grep of added lines for Notification, Audio, DELETE FROM, expire, unlink is empty); stale is a mark only."
+    },
+    {
+      "id": "D-10",
+      "reason": "C-001/C-002/C-003/C-011 constraints: dropped, the diff touches no sealed or pinned file (WsRouter.ts, index.ts, McpToolService.ts, SessionManager.ts, WebSocketContext.tsx, TerminalView.tsx), adds no exported DecisionRequest type nor decisionId field, TerminalResourcePolicy.test.ts passes 21/21 and the consumer manifest check exits 0."
+    }
+  ],
+  "residual": [
+    "The feed now reads GET /api/decisions?status=all on every decisions:changed broadcast and requests are never removed (PRD-44), so the read grows with history; no AC sets a bound, recorded only."
+  ],
+  "test_sufficiency": {
+    "method": "grep of '<REQ> AC-<n>' in frontend/tests and server/src test files",
+    "acs_total": 21,
+    "acs_cited": 21,
+    "uncited": []
+  },
+  "extra_checks": [
+    {
+      "command": "cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test src/services/TerminalResourcePolicy.test.ts",
+      "exit_code": 0,
+      "detail": "21 pass, 0 fail"
+    },
+    {
+      "command": "timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 node tools/wave3/terminal-resource-consumer-manifest.test.mjs",
+      "exit_code": 0
+    }
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-request/waves/verify.sh",
+    "exit_code": 0,
+    "detail": "server tsc, monolithic runner 533 passed, server decision suites 224/224 and 17/17, frontend tsc -b, i18nGuards+mobileDrawerMenu, frontend decision suites 217/217"
+  }
+}

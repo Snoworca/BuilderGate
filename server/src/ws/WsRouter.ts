@@ -58,24 +58,29 @@ import {
 import { buildInputDebugDetails, sanitizeClientInputDebugMetadata } from '../utils/inputDebugMetadata.js';
 import { inputReliabilityMode as configuredInputReliabilityMode } from '../utils/inputReliabilityMode.js';
 import {
+  chargeTransportMessageBytes,
   clearTransportMessages,
   createWsTransportMessage,
   createWsTransportQueueState,
   dequeueNextTransportMessage,
   getLastTerminalTransportMessage,
+  getRecoverySnapshotQueueMaxBytes,
   getTransportMessagesInPriorityOrder,
   hasTransportQueuedMessages,
+  isRecoverySnapshotMessage,
   isSupersededRepairTransportMessage,
   isSupersededRecoveryTransportMessage,
   isOutputBudgetMessage,
   peekNextTransportMessage,
   prependTransportMessage,
   pushTransportMessage,
+  releaseTransportMessageBytes,
   removeTransportMessages,
   replaceLastTerminalTransportMessage,
   tryCoalesceOutputMessage,
   type WsTransportCodec,
   type FairTerminalDelivery,
+  type WsNegotiationReplyKind,
   type WsTransportMessage,
   type WsTransportQueueState,
 } from './wsSendPolicy.js';
@@ -613,6 +618,10 @@ export class WsRouter {
   private wss: WebSocketServer;
   private clients: Map<WebSocket, WsClientMeta> = new Map();
   private readonly terminalAuthorityTransportBindings = new WeakMap<WebSocket, string>();
+  private readonly snapshotSourceCoverage = new WeakMap<
+    WebSocket,
+    Map<string, { throughSourceSeq: string; streamEpoch: string }>
+  >();
   private sessionSubscribers: Map<string, Set<WebSocket>> = new Map();
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private sessionManager: SessionManager;
@@ -1242,28 +1251,90 @@ export class WsRouter {
       ? group.output
       : control;
     const transportBindingId = this.getTerminalAuthorityTransportBindingId(target);
+    const socketRole = target === control
+      ? (meta.wsTransportMode === 'unified' ? 'unified' : 'control')
+      : 'output';
     if (expectedTransportBindingId && expectedTransportBindingId !== transportBindingId) {
       onSettled?.(new Error('terminal-authority-transport-binding-replaced'));
-      return {
-        sent: false,
-        socketRole: target === control
-          ? (meta.wsTransportMode === 'unified' ? 'unified' : 'control')
-          : 'output',
-        transportBindingId,
-      };
+      return { sent: false, socketRole, transportBindingId };
+    }
+    if (this.isAuthorityOutputCoveredBySnapshot(control, message)) {
+      // Settled as delivered: the view's snapshot already holds it, and the adapter pump
+      // sends this view's next frame only after this one settles.
+      onSettled?.();
+      return { sent: true, socketRole, transportBindingId };
     }
     const sent = this.sendTo(target, message, onSettled, {
       connectionId,
       lane,
       bindingId: transportBindingId,
     });
-    return {
-      sent,
-      socketRole: target === control
-        ? (meta.wsTransportMode === 'unified' ? 'unified' : 'control')
-        : 'output',
-      transportBindingId,
-    };
+    return { sent, socketRole, transportBindingId };
+  }
+
+  // @req FR-BGSTAB-022
+  // A view's snapshot holds every authority output through its coverage, but frames for
+  // those outputs can still be queued behind it (the controller settlement chain and the
+  // adapter's per-view pump), and session:ready does not wait for them. Each snapshot sent
+  // to a view replaces that view's coverage; a snapshot that names none clears it.
+  private rememberSnapshotSourceCoverage(
+    ws: WebSocket,
+    sessionId: string,
+    snapshot: { coversThroughSourceSeq?: string; coversStreamEpoch?: string },
+  ): void {
+    let bySession = this.snapshotSourceCoverage.get(ws);
+    if (!isCanonicalOrdinal64(snapshot.coversThroughSourceSeq)
+      || !isCanonicalOrdinal64(snapshot.coversStreamEpoch)
+      || !this.isSnapshotAppliedAuthorityMode(sessionId)) {
+      bySession?.delete(sessionId);
+      return;
+    }
+    if (!bySession) {
+      bySession = new Map();
+      this.snapshotSourceCoverage.set(ws, bySession);
+    }
+    bySession.set(sessionId, {
+      throughSourceSeq: snapshot.coversThroughSourceSeq,
+      streamEpoch: snapshot.coversStreamEpoch,
+    });
+  }
+
+  // @req FR-BGSTAB-022
+  // Withholds only while the retained stream is the one the coverage was counted in;
+  // the first frame past the coverage, or from another stream, ends it.
+  private isAuthorityOutputCoveredBySnapshot(control: WebSocket, message: object): boolean {
+    const record = message as Record<string, unknown>;
+    if (record.type !== 'output' || typeof record.sessionId !== 'string') return false;
+    const bySession = this.snapshotSourceCoverage.get(control);
+    const coverage = bySession?.get(record.sessionId);
+    if (!coverage || !isCanonicalOrdinal64(record.sourceSeq)) return false;
+    const streamEpoch = this.sessionManager.getRetainedTerminalAuthorityOrdinal?.(record.sessionId)?.streamEpoch;
+    if (!this.isSnapshotAppliedAuthorityMode(record.sessionId)
+      || streamEpoch !== coverage.streamEpoch
+      || BigInt(record.sourceSeq) > BigInt(coverage.throughSourceSeq)) {
+      bySession!.delete(record.sessionId);
+      return false;
+    }
+    this.recordReplayEvent({
+      kind: 'authority_output_covered_by_snapshot',
+      sessionId: record.sessionId,
+      details: {
+        sourceSeq: record.sourceSeq,
+        coversThroughSourceSeq: coverage.throughSourceSeq,
+        outputBytes: typeof record.data === 'string' ? utf8ByteLength(record.data) : 0,
+      },
+    });
+    return true;
+  }
+
+  // @req FR-BGSTAB-022
+  // Only views in these modes apply an authoritative snapshot. In promoting, server and
+  // rolling-back a checkpoint-capable browser ignores it and builds its screen from the
+  // checkpoint, so a coverage there would drop output. Checked both when the coverage is
+  // recorded and when a frame is sent: a mode change in between leans to sending twice.
+  private isSnapshotAppliedAuthorityMode(sessionId: string): boolean {
+    const mode = this.sessionManager.getTerminalAuthorityState?.(sessionId)?.mode;
+    return mode === 'legacy' || mode === 'aborted';
   }
 
   private getTerminalAuthorityTransportBindingId(ws: WebSocket): string {
@@ -2458,7 +2529,7 @@ export class WsRouter {
       });
     }
 
-    this.sendTo(ws, group.reannounce() ?? result);
+    this.sendNegotiationReplies(ws, 'terminal-binary', [group.reannounce() ?? result]);
   }
 
   // @req PERF-BGSTAB-010 AC-5 AC-6
@@ -2977,7 +3048,7 @@ export class WsRouter {
         });
       }
       if (registeredViews.length === 0) {
-        this.sendTo(ws, {
+        this.sendNegotiationReplies(ws, 'terminal-checkpoint', [{
           type: 'terminal-checkpoint:capability',
           protocolVersion: TERMINAL_CHECKPOINT_PROTOCOL_VERSION,
           accepted: true,
@@ -2985,8 +3056,9 @@ export class WsRouter {
           checkpointDeliveryActive: false,
           ordinalEncoding: 'canonical-uint64-decimal',
           digestAlgorithms: ['sha256'],
-        });
+        }]);
       } else {
+        const replies: object[] = [];
         for (const registeredView of registeredViews) {
           const authorityView = authorityRegisteredViews.find(view => (
             view.sessionId === registeredView.sessionId
@@ -2999,7 +3071,7 @@ export class WsRouter {
             refusal.sessionId === registeredView.sessionId
             && refusal.viewGeneration === registeredView.viewGeneration
           ));
-          this.sendTo(ws, {
+          replies.push({
             type: 'terminal-checkpoint:capability',
             protocolVersion: TERMINAL_CHECKPOINT_PROTOCOL_VERSION,
             accepted: true,
@@ -3015,6 +3087,7 @@ export class WsRouter {
             ...(viewRefusals.length > 0 ? { mutationLeaseRefusals: viewRefusals } : {}),
           });
         }
+        this.sendNegotiationReplies(ws, 'terminal-checkpoint', replies);
       }
       for (const view of authorityReadyViews) {
         this.terminalAuthorityViewReadyObserver?.(view);
@@ -3318,6 +3391,9 @@ export class WsRouter {
         ? this.splitSocketGroups.get(ws)?.control
         : ws;
       if (control) this.terminateFairDeliverySession(control, sessionId);
+      this.discardQueuedRecoverySnapshots(ws, sessionId);
+      // @req FR-BGSTAB-022 -- the discarded snapshot may be the one the coverage came from.
+      this.snapshotSourceCoverage.get(ws)?.delete(sessionId);
 
       const subscribers = this.sessionSubscribers.get(sessionId);
       if (subscribers) {
@@ -3328,6 +3404,9 @@ export class WsRouter {
       }
 
       meta.subscribedSessions.delete(sessionId);
+      // @req REL-BGSTAB-012 AC-10
+      this.terminalDeliveryVisibilityBySocket.get(ws)?.delete(sessionId);
+      if (control) this.terminalDeliveryVisibilityBySocket.get(control)?.delete(sessionId);
       this.retireTerminalBinaryChannels(ws, sessionId, 'unsubscribed');
       meta.terminalAuthorityRecoveryEvidence?.delete(sessionId);
       if (viewGeneration !== undefined) {
@@ -5883,10 +5962,14 @@ export class WsRouter {
       authorityEpoch: snapshot.authorityEpoch,
       authorityRevision: snapshot.authorityRevision,
       coversThroughSeq: snapshot.seq,
+      ...(snapshot.coversThroughSourceSeq !== undefined
+        ? { coversThroughSourceSeq: snapshot.coversThroughSourceSeq }
+        : {}),
       supersedesReplayToken,
       parserComplete: snapshot.parserComplete,
       pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
     });
+    this.rememberSnapshotSourceCoverage(ws, sessionId, snapshot);
     this.recordReplayEvent({
       kind: 'snapshot_sent',
       sessionId,
@@ -6320,10 +6403,14 @@ export class WsRouter {
         authorityEpoch: snapshot.authorityEpoch,
         authorityRevision: snapshot.authorityRevision,
         coversThroughSeq: snapshot.seq,
+        ...(snapshot.coversThroughSourceSeq !== undefined
+          ? { coversThroughSourceSeq: snapshot.coversThroughSourceSeq }
+          : {}),
         supersedesReplayToken,
         parserComplete: snapshot.parserComplete,
         pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
       });
+      this.rememberSnapshotSourceCoverage(ws, sessionId, snapshot);
       const queuedMetrics = this.getReplayQueuedByteMetrics(pending);
       this.recordReplayEvent({
         kind: 'snapshot_refreshed',
@@ -6408,6 +6495,8 @@ export class WsRouter {
       authorityRevision: result.payload.authorityRevision,
       parserComplete: result.payload.parserComplete,
       pendingEscapeTailAnsi: result.payload.pendingEscapeTailAnsi,
+      coversThroughSourceSeq: result.payload.coversThroughSourceSeq,
+      coversStreamEpoch: result.payload.coversStreamEpoch,
     };
   }
 
@@ -6649,6 +6738,7 @@ export class WsRouter {
     let transportQueuedClientCount = 0;
     let transportOutputQueuedBytes = 0;
     let transportControlQueuedBytes = 0;
+    let transportRecoveryQueuedBytes = 0;
     for (const meta of this.clients.values()) {
       replayPendingCount += meta.replayPendingSessions.size;
       screenRepairPendingCount += this.getScreenRepairPendingSessions(meta).size;
@@ -6662,7 +6752,8 @@ export class WsRouter {
         transportQueuedClientCount += 1;
       }
       transportOutputQueuedBytes += transport.outputBytes;
-      transportControlQueuedBytes += transport.controlBytes;
+      transportControlQueuedBytes += transport.controlBytes + transport.recoveryBytes;
+      transportRecoveryQueuedBytes += transport.recoveryBytes;
     }
 
     return {
@@ -6677,6 +6768,7 @@ export class WsRouter {
       transportQueuedClientCount,
       transportOutputQueuedBytes,
       transportControlQueuedBytes,
+      transportRecoveryQueuedBytes,
       maxTransportQueuedBytesObserved: this.maxTransportQueuedBytesObserved,
       maxServerBufferedAmountObserved: this.maxServerBufferedAmountObserved,
       transportBackpressureObserveCount: this.transportBackpressureObserveCount,
@@ -7290,12 +7382,24 @@ export class WsRouter {
       return true;
     }
 
-    if (state.controlBytes + message.byteLength > limits.perClientControlQueueMaxBytes) {
+    // @req FR-BGSTAB-016 AC-6 AC-7
+    if (isRecoverySnapshotMessage(message)) {
+      const recoveryQueueMaxBytes = getRecoverySnapshotQueueMaxBytes({
+        subscribedSessionCount: this.clients.get(ws)?.subscribedSessions.size ?? 0,
+        maxSnapshotBytes: this.sessionManager.getMaxSnapshotBytes(),
+        controlQueueMaxBytes: limits.perClientControlQueueMaxBytes,
+      });
+      if (state.recoveryBytes + message.byteLength > recoveryQueueMaxBytes) {
+        this.transportQueueOverflowCount += 1;
+        this.closeBackpressuredClient(ws, 'recovery-queue-overflow');
+        return false;
+      }
+    } else if (state.controlBytes + message.byteLength > limits.perClientControlQueueMaxBytes) {
       this.transportQueueOverflowCount += 1;
       this.closeBackpressuredClient(ws, 'control-queue-overflow');
       return false;
     }
-    state.controlBytes += message.byteLength;
+    chargeTransportMessageBytes(state, message);
     pushTransportMessage(state, message);
     this.updateTransportQueueHighWater(state);
     this.scheduleTransportFlush(ws, state);
@@ -7328,11 +7432,7 @@ export class WsRouter {
     if (!next) {
       return;
     }
-    if (isOutputBudgetMessage(next)) {
-      state.outputBytes = Math.max(0, state.outputBytes - next.byteLength);
-    } else {
-      state.controlBytes = Math.max(0, state.controlBytes - next.byteLength);
-    }
+    releaseTransportMessageBytes(state, next);
     this.sendRawTransportMessage(ws, next, state);
   }
 
@@ -7537,8 +7637,7 @@ export class WsRouter {
     }
     message.canarySendFailureCount = (message.canarySendFailureCount ?? 0) + 1;
     prependTransportMessage(state, message);
-    if (isOutputBudgetMessage(message)) state.outputBytes += message.byteLength;
-    else state.controlBytes += message.byteLength;
+    chargeTransportMessageBytes(state, message);
     this.updateTransportQueueHighWater(state);
     return message.canarySendFailureCount;
   }
@@ -7668,6 +7767,7 @@ export class WsRouter {
     clearTransportMessages(state);
     state.outputBytes = 0;
     state.controlBytes = 0;
+    state.recoveryBytes = 0;
     state.sending = false;
     state.flushTimer = null;
     this.transportQueues.delete(ws);
@@ -7687,7 +7787,7 @@ export class WsRouter {
   private updateTransportQueueHighWater(state: WsTransportQueueState): void {
     this.maxTransportQueuedBytesObserved = Math.max(
       this.maxTransportQueuedBytesObserved,
-      state.outputBytes + state.controlBytes,
+      state.outputBytes + state.controlBytes + state.recoveryBytes,
     );
   }
 
@@ -7735,11 +7835,7 @@ export class WsRouter {
       this.clearTransportQueueState(ws);
       return;
     }
-    if (isOutputBudgetMessage(next)) {
-      state.outputBytes = Math.max(0, state.outputBytes - next.byteLength);
-    } else {
-      state.controlBytes = Math.max(0, state.controlBytes - next.byteLength);
-    }
+    releaseTransportMessageBytes(state, next);
     this.sendRawTransportMessage(ws, next, state);
   }
 
@@ -7752,11 +7848,7 @@ export class WsRouter {
       this.clearTransportQueueState(ws);
       return;
     }
-    if (isOutputBudgetMessage(next)) {
-      state.outputBytes = Math.max(0, state.outputBytes - next.byteLength);
-    } else {
-      state.controlBytes = Math.max(0, state.controlBytes - next.byteLength);
-    }
+    releaseTransportMessageBytes(state, next);
     this.sendRawTransportMessage(ws, next, state);
   }
 
@@ -7784,6 +7876,31 @@ export class WsRouter {
         snapshotSeq: pending.snapshotSeq,
       });
     }
+  }
+
+  // A negotiation is answered for every view or channel of the connection, so the replies that
+  // still wait from the negotiations before it are stale. Without this a client that negotiates
+  // once per session:ready queues the square of its session count.
+  // @req FR-BGSTAB-016 AC-8
+  private sendNegotiationReplies(ws: WebSocket, kind: WsNegotiationReplyKind, replies: readonly object[]): void {
+    const state = this.transportQueues.get(ws);
+    if (state) {
+      removeTransportMessages(state, message => message.negotiationReply === kind);
+    }
+    for (const reply of replies) {
+      this.sendTo(ws, reply, undefined, undefined, kind);
+    }
+  }
+
+  // @req FR-BGSTAB-016 AC-7
+  private discardQueuedRecoverySnapshots(ws: WebSocket, sessionId: string): void {
+    const state = this.transportQueues.get(ws);
+    if (!state) {
+      return;
+    }
+    removeTransportMessages(state, message => (
+      message.sessionId === sessionId && isRecoverySnapshotMessage(message)
+    ));
   }
 
   // @req REL-BGSTAB-008
@@ -7901,6 +8018,7 @@ export class WsRouter {
     msg: object,
     onSettled?: (error?: Error) => void,
     terminalAuthorityTransportBinding?: WsTransportMessage['terminalAuthorityTransportBinding'],
+    negotiationReply?: WsNegotiationReplyKind,
   ): boolean {
     if (ws.readyState === WebSocket.OPEN) {
       const now = Date.now();
@@ -7933,6 +8051,10 @@ export class WsRouter {
       if (terminalAuthorityTransportBinding ?? implicitTransportBinding) {
         transportMessage.terminalAuthorityTransportBinding = terminalAuthorityTransportBinding
           ?? implicitTransportBinding;
+      }
+      // @req FR-BGSTAB-016 AC-8
+      if (negotiationReply) {
+        transportMessage.negotiationReply = negotiationReply;
       }
       transportMessage.onSettled = onSettled;
       const sent = this.sendTransportMessage(ws, transportMessage);

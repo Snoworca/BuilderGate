@@ -27,6 +27,8 @@
 
 import { t } from '../../i18n/i18n.ts';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { OwnerDocumentContext, type OwnerDocument } from '../popout/ownerDocument.ts';
 import { useTerminalRuntimeContext } from '../Terminal/TerminalRuntimeContext';
 import { ConfirmModal } from '../Modal/ConfirmModal';
 import { MessageBox } from '../dialog/MessageBox';
@@ -162,8 +164,27 @@ export interface EditorWindowLayerProps<TWindow extends EditorWindowLayerWindow>
   /** A read failure other than a missing file, or null when none. */
   openError: string | null;
   onDismissOpenError: () => void;
+  /**
+   * The separate browser window the question and the failure are drawn in, when the file was
+   * asked for there; the page otherwise.
+   * @req FR-MDE-036 AC-9
+   */
+  promptOwner?: OwnerDocument | null;
   /** FR-MDE-030 AC-5: a short notice, such as a tab closed because its file was deleted. */
   notice?: string | null;
+}
+
+/**
+ * Draws a question or a failure where the user asked for the file: in the separate browser
+ * window when there is one, in the page otherwise.
+ * @req FR-MDE-036 AC-9
+ */
+function inPromptWindow(owner: OwnerDocument | null, node: ReactNode): ReactNode {
+  if (owner === null) return node;
+  return createPortal(
+    <OwnerDocumentContext.Provider value={owner}>{node}</OwnerDocumentContext.Provider>,
+    owner.document.body,
+  );
 }
 
 function fileNameOf(filePath: string): string {
@@ -187,6 +208,7 @@ export function EditorWindowLayer<TWindow extends EditorWindowLayerWindow>({
   onCancelCreate,
   openError,
   onDismissOpenError,
+  promptOwner = null,
   notice = null,
 }: EditorWindowLayerProps<TWindow>) {
   const { hosts, rootRef, layoutVersion } = useTerminalRuntimeContext();
@@ -303,7 +325,7 @@ export function EditorWindowLayer<TWindow extends EditorWindowLayerWindow>({
           here rather than beside the window because neither belongs to one:
           the question is asked before any window exists, and the failure
           leaves none behind. */}
-      {createPrompt !== null && (
+      {createPrompt !== null && inPromptWindow(promptOwner, (
         <ConfirmModal
           title={t('editor.create.title')}
           message={t('editor.create.message', { name: fileNameOf(createPrompt.filePath) })}
@@ -312,11 +334,11 @@ export function EditorWindowLayer<TWindow extends EditorWindowLayerWindow>({
           onConfirm={onConfirmCreate}
           onCancel={onCancelCreate}
         />
-      )}
+      ))}
 
       {notice !== null && <div className="editor-notice" role="status">{notice}</div>}
 
-      {openError !== null && (
+      {openError !== null && inPromptWindow(promptOwner, (
         <MessageBox
           dialogId="editor-open-error"
           title={t('editor.open.failedTitle')}
@@ -326,7 +348,7 @@ export function EditorWindowLayer<TWindow extends EditorWindowLayerWindow>({
           onOk={onDismissOpenError}
           onCancel={onDismissOpenError}
         />
-      )}
+      ))}
     </>
   );
 }

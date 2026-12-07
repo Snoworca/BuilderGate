@@ -1,0 +1,64 @@
+{
+ "run_id": "2026-12-02.BuilderGate.decision-request",
+ "wave": "wave-9",
+ "unit_id": "2026-12-02.BuilderGate.decision-request-wave-9",
+ "stage": 8,
+ "laneId": "lane-2026-12-02.BuilderGate.decision-request-wave-9",
+ "target": "decision-request",
+ "requirements": [
+  "IR-DEC-004",
+  "FR-DEC-012"
+ ],
+ "base_sha": "e19ec28df96db488c591cca5143b5cd48bedcc48",
+ "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-9",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9",
+ "write_set": [
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  "frontend/src/components/decision/DecisionExplanationThread.tsx",
+  "frontend/src/components/decision/DecisionItemCard.tsx",
+  "frontend/src/components/decision/DecisionList.tsx",
+  "frontend/src/components/decision/DecisionSummary.tsx",
+  "frontend/src/components/decision/decisionModel.ts",
+  "frontend/src/services/api.ts",
+  "frontend/tests/e2e/decision-request.spec.ts",
+  "frontend/tests/unit/decisionModel.test.ts",
+  "server/src/routes/decisionRoutes.ts",
+  "server/src/services/McpDecisionTools.test.ts",
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/decision/DecisionServiceExplain.test.ts",
+  "server/src/services/decision/decisionDelivery.ts",
+  "server/src/services/decision/decisionTerminalText.test.ts",
+  "server/src/services/decision/decisionTerminalText.ts"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-9/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/stage-8/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/00.design.1.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/decision-request/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-02.decision-request.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [
+  "R1-007: dismiss/cancel leaves explanation delivery_state waiting — the delivery queue must not deliver them",
+  "Wire explanation answers into the decision window markdown/reference rendering (FR-DEC-004, SEC-DEC-002 AC-1 apply to answer bodies too)"
+ ],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

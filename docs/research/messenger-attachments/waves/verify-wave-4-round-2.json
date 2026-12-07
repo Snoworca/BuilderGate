@@ -1,0 +1,34 @@
+{
+  "wave": "wave-4",
+  "round": 2,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "W4-R1-K1",
+      "reason": "Fixed by 931116bd (syncArgs cuts the waiting outbox with cutPage at 700 KiB and skips rows already offered; syncRoom and flushLeave repeat the sync while rows remain) and guarded by 0f750f5e (FakeNetwork now drops any peer call above PEER_MAX_FRAME_BYTES, as the real receiver closes the link; new test 'FR-MSG-032 AC-8: a member outbox of photo messages is offered in sync calls that each fit the 1 MiB peer frame' asserts every call size and that all 3 messages arrive). roomServiceAttachments.test.ts: 25/25 pass. Without the fix the same scenario measured 1,193,844 bytes in round 1, so the new assertion is red on the old code. Extra scratch probes (/tmp/claude-1000/s/622358901341/scratchpad/w4r2-sync.test.ts, green): 50 waiting ten-photo messages (more than one syncRoom run of 20 pages carries) all reach the keeping PC within 4 ticks with every frame under 1 MiB (51 sync calls); a pending leave with 3 such messages hands them over in fitting frames, then the member op leave runs."
+    },
+    {
+      "id": "W4-R2-D1",
+      "reason": "The adopt frame (hostTransfer) still carries the whole log in one call. FR-MSG-032 AC-9 and the design ask only that it carry no thumb, which holds (thumbs stripped by withoutThumbs, covered by the AC-9 test); a log big enough to pass 1 MiB without previews is the pre-existing one-frame adopt design, not a wave-4 change. No red test within scope."
+    },
+    {
+      "id": "W4-R2-D2",
+      "reason": "syncRoom stops after 20 pages per run, so a very large backlog spans several 5 s ticks. Measured: 50 photo messages arrive within 4 ticks; delay only, no loss. Not a defect."
+    },
+    {
+      "id": "W4-R1-residual-FR-MSG-034-AC-6",
+      "reason": "Resolved: 0f750f5e adds 'FR-MSG-034 AC-6: a photo stored without resizing comes back byte for byte and its type is read from its first bytes' (JPEG with an Exif/GPS block uploaded in three chunks; asserts mime image/jpeg from the first bytes and equal length and SHA-256 on read-back). Removing the behaviour (rewriting or stripping on the server, or typing by name) would fail it. show.json cited_count 1."
+    },
+    {
+      "id": "W4-R2-D3",
+      "reason": "Sampled the other in-scope citations (messengerFileRoutes.test.ts FR-MSG-031 AC-1..6, AC-9, FR-MSG-035 AC-3..6, SEC-MSG-001 AC-1, AC-4..6; photoResize.test.ts FR-MSG-034 AC-3..5): each asserts concrete status codes, headers, byte content, encode dimensions/quality or call counts, so the cheapest satisfier is the behaviour itself. Every in-scope AC has cited_count >= 1 in wave-4.show.json. No finding."
+    }
+  ],
+  "residual": [],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

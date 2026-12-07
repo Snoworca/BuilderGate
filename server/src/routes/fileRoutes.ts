@@ -129,6 +129,10 @@ export function createFileRoutes(fileService: FileService): Router {
       res.set('X-Content-Type-Options', 'nosniff');
       // Session file bytes must not land in the browser disk cache.
       res.set('Cache-Control', 'no-store');
+      // @req SEC-FOP-003 AC-2
+      if (image.outside) res.set('X-Outside-Session-Folder', '1');
+      // @req SEC-FOP-002 AC-13: the bytes cannot say where they came from; a header value must be ASCII.
+      if (image.worktree) res.set('X-Worktree-Read', encodeURIComponent(image.worktree.name));
       if (image.mimeType === 'image/svg+xml') {
         res.set('Content-Security-Policy', SVG_CONTENT_SECURITY_POLICY);
       }

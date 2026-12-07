@@ -1,0 +1,48 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-2": []
+  },
+  "declaration": "docs/research/messenger-attachments/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-06.BuilderGate.messenger-attachments-wave-2": "33b59f125aad8ea11e9d2ff20e6aeea0352aa097e64cb40d29190accbbb2e92c"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-2",
+      "stage": 1,
+      "wave": "2026-12-06.BuilderGate.messenger-attachments-wave-2",
+      "sds": null,
+      "writeSet": [
+        "docs/design/messenger.contract.md",
+        "frontend/package.json",
+        "frontend/src/components/Messenger/RoomView.tsx",
+        "frontend/src/components/Settings/MessengerCard.tsx",
+        "frontend/src/components/Settings/SettingsPage.tsx",
+        "frontend/src/services/api.ts",
+        "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+        "frontend/tests/unit/msgrMoveNoticeDom.test.ts",
+        "frontend/tests/unit/settingsCardLayout.test.ts",
+        "frontend/tests/unit/settingsSearch.test.ts",
+        "frontend/tsconfig.test.json",
+        "server/src/routes/messengerRoutes.ts",
+        "server/src/schemas/config.schema.ts",
+        "server/src/services/messenger/messengerSettings.test.ts",
+        "server/src/services/messenger/messengerSettings.ts",
+        "server/src/services/messenger/roomStore.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-06.BuilderGate.messenger-attachments-wave-2"
+      ]
+    }
+  ],
+  "conflicts": []
+}

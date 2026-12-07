@@ -1,0 +1,6 @@
+{
+  "pass": "prickly-review",
+  "kept": 1,
+  "fixed": "numeric option keys normalized through decisionTerminalText textOf, regression test added",
+  "dropped": 8
+}

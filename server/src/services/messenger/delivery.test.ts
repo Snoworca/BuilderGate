@@ -1,7 +1,7 @@
 // FR-MSG-004, FR-MSG-006: what is pasted into which local session (contract §6).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entranceNotice, formatPrefix, planDelivery, TRUNCATE_AT } from './delivery.js';
+import { attachmentLine, entranceNotice, formatPrefix, planDelivery, TRUNCATE_AT } from './delivery.js';
 import type { Room, RoomMessage, RoomSession } from './types.js';
 
 function session(node: string, key: string, name: string, extra: Partial<RoomSession> = {}): RoomSession {
@@ -107,4 +107,67 @@ test('security (H-3): room, sender and target names lose control characters, "]"
   const room = { ...baseRoom, name: 'r]|\u001bx', sessions: [...baseRoom.sessions, session('bob', 's9', 'ev]il|\u0007')] };
   assert.equal(formatPrefix(room, msg({ from: { node: 'bob', sessionKey: 's9', kind: 'agent' }, to: ['alice::s1'] }), 'alice'), '[BG-ROOM:rx | bob::evil → @worker] ');
   assert.ok(entranceNotice(room, 'alice').startsWith('[BG-ROOM:rx | 안내]'));
+});
+
+
+// @req FR-MSG-032 AC-11
+const FILE_ID = 'f'.repeat(64);
+const SAVE_HINT = ' — buildergate.room.file.save 로 받으세요';
+function filesOf(names: string[], size = 2048) {
+  return names.map((name, index) => ({ id: `${index}`.padStart(64, 'e'), name, size, mime: 'application/octet-stream', kind: 'file' as const }));
+}
+
+test('FR-MSG-032 AC-11 FR-MSG-037 AC-6: attachmentLine lists count, names and sizes, with controls stripped from the names', () => {
+  const line = attachmentLine(filesOf(['plan.txt', 'a\u001b[31mb.png']));
+  assert.equal(line, '(첨부 2개: plan.txt 2 KB, a[31mb.png 2 KB) — buildergate.room.file.save 로 받으세요');
+});
+
+test('FR-MSG-032 AC-11: attachmentLine stops at 500 characters and tells how many more there are', () => {
+  const line = attachmentLine(filesOf(Array.from({ length: 10 }, (_, index) => `${String(index).repeat(80)}.bin`)));
+  assert.ok(line.length <= 500 + ' 외 10개'.length + SAVE_HINT.length, String(line.length));
+  assert.match(line, / 외 \d+개\) — buildergate\.room\.file\.save 로 받으세요$/u);
+  const listed = (line.match(/\.bin/gu) ?? []).length;
+  const more = Number(/ 외 (\d+)개\)/u.exec(line)?.[1]);
+  assert.equal(listed + more, 10);
+});
+
+test('FR-MSG-032 AC-11: the line is added after the 2,000-character cut, so it is never cut', () => {
+  const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
+  const message = msg({ text: 'x'.repeat(TRUNCATE_AT + 500), attachments: [{ id: FILE_ID, name: 'plan.txt', size: 10, mime: 'application/octet-stream', kind: 'file' }] });
+  const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
+  assert.ok(job!.text.endsWith('(첨부 1개: plan.txt 10 B) — buildergate.room.file.save 로 받으세요'), job!.text.slice(-80));
+  assert.ok(job!.text.includes('buildergate.room.history'), 'the text itself is still cut');
+});
+
+test('FR-MSG-032 AC-11: a message with files only is pasted as the prefix and the line', () => {
+  const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
+  const message = msg({ text: '', attachments: [{ id: FILE_ID, name: 'photo.jpg', size: 3 * 1_048_576, mime: 'image/jpeg', kind: 'image' }] });
+  const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
+  assert.equal(job!.text, `${formatPrefix(room, message, 'alice')}(첨부 1개: photo.jpg 3.0 MB) — buildergate.room.file.save 로 받으세요`);
+});
+
+
+// @req FR-MSG-037 AC-6
+test('FR-MSG-037 AC-6: the attachment line ends with the room.file.save hint, and the 2,000-character cut never reaches it', () => {
+  const room = { ...baseRoom, sessions: [session('alice', 's1', 'worker')] };
+  const files = filesOf(Array.from({ length: 10 }, (_, index) => `${String(index).repeat(80)}.bin`));
+  const message = msg({ text: 'y'.repeat(TRUNCATE_AT * 2), attachments: files.map((file) => ({ ...file, mime: 'application/octet-stream' as const })) });
+  const [job] = planDelivery({ room, messages: [message], selfNode: 'alice', pasted: new Set(), now: NOW });
+  assert.ok(job!.text.endsWith(`${SAVE_HINT}`), job!.text.slice(-80));
+  assert.ok(job!.text.includes(`… (전문은 buildergate.room.history 로 읽으세요) (첨부 10개: `), 'the cut text comes first, then the whole line');
+  assert.ok(attachmentLine(files.slice(0, 1)).endsWith(SAVE_HINT));
+});
+
+test('FR-MSG-010 AC-6: a message numbered up to the number a session came into the room at is not planned for it; later and unnumbered ones are', () => {
+  const before = msg({ seq: 7, text: 'before' });
+  const atJoin = msg({ seq: 8, text: 'at' });
+  const after = msg({ seq: 9, text: 'after' });
+  const unnumbered = msg({ seq: null, text: 'local' });
+  const plan = planDelivery({
+    room: baseRoom, messages: [before, atJoin, after, unnumbered], selfNode: 'alice', pasted: new Set(), now: NOW,
+    joinSeq: (sessionKey) => (sessionKey === 's2' ? 8 : undefined),
+  });
+  const bodies = (sessionKey: string) => plan.filter((job) => job.sessionKey === sessionKey).map((job) => job.text.replace(/^\[[^\]]*\] /u, ''));
+  assert.deepEqual(bodies('s1'), ['before', 'at', 'after', 'local'], 'a session with no join number gets everything');
+  assert.deepEqual(bodies('s2'), ['after', 'local']);
 });

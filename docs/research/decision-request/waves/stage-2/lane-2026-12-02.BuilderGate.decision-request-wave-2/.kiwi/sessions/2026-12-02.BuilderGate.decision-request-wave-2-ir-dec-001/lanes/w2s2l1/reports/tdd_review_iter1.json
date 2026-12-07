@@ -1,0 +1,7 @@
+{
+  "pass": "tdd-verification",
+  "req": "IR-DEC-001",
+  "kept": 2,
+  "dropped": 6,
+  "note": "both kept findings fixed (AC-2 literal-code completeness, AC-5 exact broadcast assertions)"
+}

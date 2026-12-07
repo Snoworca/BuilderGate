@@ -14,6 +14,10 @@ export function isRoomPeerTool(name: string): boolean {
 export async function callRoomPeerTool(service: RoomService, tool: string, args: Rec, actor: Rec): Promise<Rec> {
   if (actor.type !== 'mcp-peer' || typeof actor.peer !== 'string' || !actor.peer) return { ok: false, code: 'INVALID_SCOPE' };
   const from = actor.peer;
+  // @req IR-MSG-001 AC-1 SEC-MSG-002 AC-1: the file calls answer only a peer link whose scopes include mcp:room.
+  if ((tool === ROOM_PEER.fileGrant || tool === ROOM_PEER.fileChunk) && !(Array.isArray(actor.scopes) && actor.scopes.includes('mcp:room'))) {
+    return { ok: false, code: 'INVALID_SCOPE' };
+  }
   switch (tool) {
     case ROOM_PEER.invite: return service.peerInvite(from, args);
     case ROOM_PEER.join: return service.peerJoin(from, args);
@@ -31,6 +35,8 @@ export async function callRoomPeerTool(service: RoomService, tool: string, args:
     case ROOM_PEER.hostOfflineReport: return service.peerHostOfflineReport(from, args);
     case ROOM_PEER.directory: return service.peerDirectory(from, args);
     case ROOM_PEER.contact: return service.peerContact(from, args);
+    case ROOM_PEER.fileGrant: return service.peerFileGrant(from, args);
+    case ROOM_PEER.fileChunk: return service.peerFileChunk(from, args);
     default: return { ok: false, code: 'UNKNOWN_TOOL' };
   }
 }

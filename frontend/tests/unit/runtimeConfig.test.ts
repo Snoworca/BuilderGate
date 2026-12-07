@@ -91,6 +91,7 @@ const settingsSnapshotCapabilities = {
   'fileManager.cwdCacheTtlMs': defaultCapability,
   'fileManager.gitQuickTimeoutMs': defaultCapability,
   'fileManager.gitTimeoutMs': defaultCapability,
+  'fileManager.allowOutsideSessionFiles': defaultCapability,
   'resourceLimits.headless.pendingOutputMaxBytes': defaultCapability,
   'resourceLimits.headless.pendingOutputMaxChunks': defaultCapability,
   'resourceLimits.headless.writeLagWarnMs': defaultCapability,
@@ -129,9 +130,8 @@ const settingsSnapshotCapabilities = {
   'stabilityModes.headlessQueueMode': defaultCapability,
   'stabilityModes.wsSendMode': defaultCapability,
   'stabilityModes.frontendRuntimeResidency': defaultCapability,
-  'sessionRoles.approvalTimeoutSeconds': defaultCapability,
-  'sessionRoles.replacedLead': defaultCapability,
   'memory.enabled': defaultCapability,
+  'diagnostics.inputLatencyLog': defaultCapability,
 } satisfies Record<EditableSettingsKey, FieldCapability>;
 
 const settingsSnapshotWithWriteHiddenPolicy = {
@@ -230,8 +230,8 @@ const settingsSnapshotWithWriteHiddenPolicy = {
       wsSendMode: 'direct',
       frontendRuntimeResidency: 'legacy',
     },
-    sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
     memory: { enabled: true },
+    diagnostics: { inputLatencyLog: false },
   },
   capabilities: settingsSnapshotCapabilities,
   secretState: {

@@ -332,7 +332,8 @@ test('readImageFile: 작업 경로 밖·차단 경로·차단 확장자는 readF
     await fs.writeFile(path.join(dir, '..', 'outside.png'), pngBytes(16));
 
     const cases: Array<[string, string]> = [
-      ['../outside.png', ErrorCode.PATH_TRAVERSAL],
+      // SEC-FOP-003 AC-4: outside the session folder with the setting off.
+      ['../outside.png', ErrorCode.OUTSIDE_SESSION_FOLDER],
       ['.ssh/key.png', ErrorCode.PATH_BLOCKED],
       ['blocked.png', ErrorCode.PATH_BLOCKED],
     ];
@@ -477,9 +478,10 @@ test('FR-MDE-030 AC-5 stat answers PATH_NOT_FOUND only for a missing path, not f
 test('FR-FEX-018 AC-2 stat refuses a path outside the session root', async () => {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'buildergate-file-service-'));
   try {
+    // SEC-FOP-003 AC-4: outside the session folder with the setting off.
     await assert.rejects(
       () => listingService(tempDir).statPath('session-1', '..'),
-      (error: unknown) => error instanceof AppError && error.code === ErrorCode.PATH_TRAVERSAL,
+      (error: unknown) => error instanceof AppError && error.code === ErrorCode.OUTSIDE_SESSION_FOLDER,
     );
     await assert.rejects(
       () => listingService(tempDir).statPath('session-1', 'missing.txt'),

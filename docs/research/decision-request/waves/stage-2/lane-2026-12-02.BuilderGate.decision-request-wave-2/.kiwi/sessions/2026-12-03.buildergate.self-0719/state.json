@@ -1,0 +1,132 @@
+{
+  "run_id": "2026-12-03.buildergate.self-0719",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-02T22:19:21.767Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--keep-clean-code",
+    "--no-pipeline-emit"
+  ],
+  "phase": "8",
+  "finding_queue": [],
+  "fix_iter": 1,
+  "recheck_iter": 2,
+  "clean_code_round": 2,
+  "clean_code_dismissed": [
+    {
+      "id": "CC-1-003",
+      "reason": "Too large and risky for this lane. Moving the delivery state machine from DecisionService into DecisionDelivery rewrites the conditional-update transitions that the FR-DEC-006 AC-10 race tests depend on. The project policy (speed first, one review round) does not justify restructuring code that works. Record it as future work."
+    },
+    {
+      "id": "CC-2-001",
+      "reason": "literal tied to constant via satisfies; changing guard would weaken it"
+    },
+    {
+      "id": "CC-2-003",
+      "reason": "current form matches sibling insert-now branch and view-owned rule"
+    },
+    {
+      "id": "CC-2-004",
+      "reason": "harness strictness invariant; one copy only"
+    },
+    {
+      "id": "CC-3-001",
+      "reason": "follows existing TransitionRule set/setParams pattern"
+    },
+    {
+      "id": "CC-3-002",
+      "reason": "module scope is decision text; speculative churn"
+    }
+  ],
+  "clean_code_skip": false,
+  "guarantee_scope": "Lane wave-2 changes 134b3326..HEAD for FR-DEC-005, FR-DEC-006, IR-DEC-001: server decision result formatter, decision delivery queue and REST routes, draft/submit answer validation, apiError catalog keys. Guarantees hold for the server-side decision feature as wired in server/src/index.ts; frontend delivery UI (FR-DEC-007) and superseded state (FR-DEC-013) are out of scope.",
+  "declared_limits": [],
+  "limits": {
+    "round_cap": 5,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "f983a7ed4989c82d1c86af0c18bbe8a6600f0ead",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/services/apiErrorMessages.ts",
+        "server/src/index.ts",
+        "server/src/routes/decisionRoutes.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionDelivery.test.ts",
+        "server/src/services/decision/decisionDelivery.ts",
+        "server/src/services/decision/decisionFeature.test.ts",
+        "server/src/services/decision/decisionFeature.ts",
+        "server/src/services/decision/decisionTerminalText.test.ts",
+        "server/src/services/decision/decisionTerminalText.ts"
+      ],
+      "tokens_used": 321341,
+      "residual_count": 1,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-1-001",
+          "tier": "block",
+          "family": "i18n code-table guard",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-1-002",
+          "tier": "block",
+          "family": "delivery action refusal codes",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tree_sha": "89dcfb001441e02858aabfa31b0a005859c71a1c",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/services/apiErrorMessages.ts",
+        "frontend/tests/unit/apiErrorMessages.test.ts",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/decision/DecisionService.test.ts",
+        "server/src/services/decision/DecisionService.ts"
+      ],
+      "tokens_used": 133315,
+      "residual_count": 1,
+      "coverage_passed": true,
+      "findings": []
+    },
+    {
+      "round": 3,
+      "tree_sha": "eeb2dc29a03ac4a54aaeb9001806f1b846bed10c",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionDelivery.ts",
+        "server/src/services/decision/decisionRequestText.ts",
+        "server/src/services/decision/decisionTerminalText.ts"
+      ],
+      "tokens_used": 300916,
+      "residual_count": 1,
+      "coverage_passed": true,
+      "findings": []
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json (parent pin)",
+  "regression_pass": true,
+  "pr_responded": false,
+  "failed": false
+}

@@ -30,6 +30,8 @@ export interface MessengerKeys {
   allowedRooms(node: string): string[] | 'all' | 'none';
   /** The node a contact or room key is bound to and which of the two it is; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
   bound(key: string): { node: string; kind: 'contact' | 'room' } | null;
+  /** @req SEC-MSG-002 AC-2: the secret of file grants, 32 random bytes made once and kept in keys.json. */
+  fileGrantKey(): Buffer;
 }
 
 export interface MessengerKeyStore extends MessengerKeys {
@@ -58,7 +60,11 @@ interface KeysFile {
   pairingTokens: PairingToken[];
   roomTickets: RoomTicket[];
   roomKeys: RoomKey[];
+  /** base64 of 32 bytes; absent in a file written before file grants. */
+  fileGrantKey?: string;
 }
+
+const FILE_GRANT_KEY_BYTES = 32;
 
 export function createMessengerKeys(deps: { path?: string; now?: () => number; random?: () => string }): MessengerKeyStore {
   const keysPath = path.resolve(deps.path ?? DEFAULT_MESSENGER_KEYS_PATH);
@@ -72,6 +78,16 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     saving = saving
       .then(() => publishStoreAtomically(keysPath, body, { writeBackup: false, ensureDirectory: true }))
       .catch((error: unknown) => console.warn('[MessengerKeys] save failed:', error instanceof Error ? error.message : String(error)));
+  };
+
+  // @req SEC-MSG-002 AC-2: made on first use and kept, so grants this server issued stay valid across a restart.
+  const grantKey = (): Buffer => {
+    const stored = state.fileGrantKey === undefined ? null : Buffer.from(state.fileGrantKey, 'base64');
+    if (stored?.length === FILE_GRANT_KEY_BYTES) return stored;
+    const created = randomBytes(FILE_GRANT_KEY_BYTES);
+    state.fileGrantKey = created.toString('base64');
+    save();
+    return created;
   };
 
   const isoAfter = (ms: number) => new Date(now() + ms).toISOString();
@@ -202,6 +218,7 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     },
     // @req FR-MSG-008 AC-10 AC-17
     bound: boundKey,
+    fileGrantKey: grantKey,
     whenSaved: () => saving,
     contactNodes: () => state.contactKeys.map((entry) => entry.node),
   };
@@ -265,6 +282,7 @@ function loadKeysFile(keysPath: string): KeysFile {
     pairingTokens: arrayOf<PairingToken>(parsed.pairingTokens),
     roomTickets: arrayOf<RoomTicket>(parsed.roomTickets),
     roomKeys: arrayOf<RoomKey>(parsed.roomKeys),
+    ...(typeof parsed.fileGrantKey === 'string' ? { fileGrantKey: parsed.fileGrantKey } : {}),
   };
 }
 

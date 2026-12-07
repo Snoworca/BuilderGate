@@ -4,13 +4,15 @@ import type { RoomService } from './messenger/roomService.js';
 
 type Rec = Record<string, unknown>;
 
-export type McpRoomControl = Pick<RoomService, 'roomsForSession' | 'membersForSession' | 'postFromSession' | 'historyForSession'>;
+export type McpRoomControl = Pick<RoomService, 'roomsForSession' | 'membersForSession' | 'postFromSession' | 'historyForSession' | 'saveFileForSession'>;
 
 export const MCP_ROOM_TOOL_NAMES = [
   'buildergate.room.list',
   'buildergate.room.members',
   'buildergate.room.send',
   'buildergate.room.history',
+  // @req FR-MSG-038 AC-8
+  'buildergate.room.file.save',
 ] as const;
 
 export type McpRoomToolName = typeof MCP_ROOM_TOOL_NAMES[number];
@@ -26,6 +28,11 @@ export const MCP_ROOM_TOOL_SCHEMAS: Record<McpRoomToolName, Rec> = {
       room: roomRef,
       text: { type: 'string', description: 'The message. @mentions in it pick who gets it pasted; none means the whole room.' },
       to: { type: 'array', items: { type: 'string' }, description: 'Extra targets: mention texts from room.members (e.g. "@bob::api") or member ids.' },
+      // @req FR-MSG-037 AC-1
+      files: {
+        type: 'array', items: { type: 'string' }, maxItems: 10,
+        description: 'Files to attach: paths inside your session folder (relative or absolute), at most 10, each within the room file limit.',
+      },
     },
     required: ['room', 'text'],
     additionalProperties: false,
@@ -41,6 +48,18 @@ export const MCP_ROOM_TOOL_SCHEMAS: Record<McpRoomToolName, Rec> = {
     required: ['room'],
     additionalProperties: false,
   },
+  // @req FR-MSG-038 AC-1 AC-5
+  'buildergate.room.file.save': {
+    type: 'object',
+    properties: {
+      room: roomRef,
+      seq: { type: 'integer', description: 'The seq of the message that carries the file (from room.history).' },
+      file: { type: 'string', description: 'The file id, or its exact name within that message.' },
+      dir: { type: 'string', description: 'A folder relative to the folder set for agents, or to your session folder when none is set. Leave it out for downloads/.' },
+    },
+    required: ['room', 'seq', 'file'],
+    additionalProperties: false,
+  },
 };
 
 const ROOM_MESSAGE_RULES = 'Input that starts with "[BG-ROOM:<room> | <sender>]" is a messenger room message; answer it with '
@@ -53,9 +72,13 @@ export const MCP_ROOM_TOOL_DESCRIPTIONS: Record<McpRoomToolName, string> = {
     + 'of this server, @bob::api for one on bob\'s server; quote names with spaces).',
   'buildergate.room.send': `Post to a room as your session. ${ROOM_MESSAGE_RULES} `
     + 'Name sessions with @mentions (from room.members) to paste only to them; with none the whole room gets it. '
-    + 'On status: "waiting-host" the storage PC is off — the message is kept and sent later, keep working instead of waiting.',
+    + 'On status: "waiting-host" the storage PC is off — the message is kept and sent later, keep working instead of waiting. '
+    + 'delivery is the planned count of target sessions; what each session really got is in the receipts room.history returns.',
   'buildergate.room.history': 'Read earlier room messages by sequence number (before/after, limit ≤ 100). Long messages are cut when '
-    + 'pasted; read the full text here.',
+    + 'pasted; read the full text here. Each attachment has a state: here, not-here (on another PC) or removed.',
+  'buildergate.room.file.save': 'Save a file of a room message into downloads/ under your session folder (or the folder set for agents), '
+    + 'or into dir relative to that same base folder. An existing file is kept: the copy is named "name (2).ext". Answers {ok, path, size}; '
+    + 'FILE_UNAVAILABLE when the PC that has the file is off (try later), FILE_REMOVED when it is gone.',
 };
 
 const REQUIRED_SCOPE: Record<McpRoomToolName, string> = {
@@ -63,6 +86,8 @@ const REQUIRED_SCOPE: Record<McpRoomToolName, string> = {
   'buildergate.room.members': 'mcp:sessions.list',
   'buildergate.room.history': 'mcp:sessions.list',
   'buildergate.room.send': 'mcp:message.paste',
+  // @req FR-MSG-038 AC-8: as the read tools.
+  'buildergate.room.file.save': 'mcp:sessions.list',
 };
 
 export function isMcpRoomTool(name: string): name is McpRoomToolName {
@@ -84,8 +109,10 @@ export async function callMcpRoomTool(control: McpRoomControl | undefined, name:
     case 'buildergate.room.members':
       return control.membersForSession(sessionKey, room);
     case 'buildergate.room.send':
-      return await control.postFromSession(sessionKey, room, args.text, args.to);
+      return await control.postFromSession(sessionKey, room, args.text, args.to, args.files);
     case 'buildergate.room.history':
       return control.historyForSession(sessionKey, room, { before: args.before, after: args.after, limit: args.limit });
+    case 'buildergate.room.file.save':
+      return await control.saveFileForSession(sessionKey, room, { seq: args.seq, file: args.file, dir: args.dir });
   }
 }

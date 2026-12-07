@@ -1,0 +1,57 @@
+{
+  "wave": "wave-2",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "W2R1-D1",
+      "reason": "MessengerCard reads GET /api/messenger/settings once on mount and does not listen to messenger:changed, so it can show a stale switch while Settings and the messenger window are open together. No AC asks the card to follow live changes (FR-MSG-026 AC-5 asks for load and save; FR-MSG-027 AC-7 is met by the switch PATCH). SettingsPage returns null when it is not visible (SettingsPage.tsx:366), so each opening of Settings loads the card again. No red test is possible against an AC."
+    },
+    {
+      "id": "W2R1-D2",
+      "reason": "The Messenger card is registered statically in staticIds and is drawn even when the server did not mount the messenger routes (index.ts:1095 'if (messengerRoomsRef)'). In that case it shows an error line. D-022 asks for this static registration and no AC covers a server without a messenger, so this is not a functional defect of W2."
+    },
+    {
+      "id": "W2R1-D3",
+      "reason": "FR-MSG-026 AC-7 is tested by a source-text scan (messengerSettings.test.ts 'stay out of the runtime config'). The cheapest thing that passes it is not naming the keys in those four files, and that is exactly what the AC claims for its negative structural part. The 'apply at once' part is held by roomService.test.ts (moveSuggested becomes false right after patchSettings with no restart). So the citation is adequate."
+    },
+    {
+      "id": "W2R1-D4",
+      "reason": "When saveSettings fails, patchSettings rejects and the route answers 500 instead of an {ok:false, code} result. C-007 keeps the Fail shape for expected branches. A disk write failure is exceptional, and roomService.test.ts asserts that memory and file stay equal and that no broadcast goes out. Not a defect."
+    },
+    {
+      "id": "W2R1-D5",
+      "reason": "PATCH {} is accepted, saves an unchanged file and broadcasts messenger:changed. Harmless: no user-visible effect beyond one refetch."
+    }
+  ],
+  "residual": [
+    "docs/research/messenger-attachments/waves/verify.sh does not run the settings tests that this wave changed (settingsCardLayout, settingsSearch, settingsSearchPage, diagnosticsSettingDom, memorySettingsCard, outsideSessionFilesSettingDom, themeSettingsCard) or the other suites that render SettingsPage. This verifier ran each file alone under timeout 180 and --max-old-space-size=2048 on the merged tip. All passed: settingsCardLayout 2/2, settingsSearch 6/6, settingsSearchPage 5/5, diagnosticsSettingDom 2/2, memorySettingsCard 4/4, outsideSessionFilesSettingDom 2/2, themeSettingsCard 4/4, mobileTabLabel 7/7, mobileScrollSpeed 8/8, uiDesignSystem 13/13, terminalRedrawAll 14/14, workspaceSidebarCollapse 20/20."
+  ],
+  "ac_review": {
+    "FR-MSG-026 AC-1": "readMessengerSettings keeps valid keys and defaults invalid ones; messengerSettings.test.ts and roomStore.test.ts (wrong kind read as default, file and memory stores) assert values with deepEqual.",
+    "FR-MSG-026 AC-2": "applyMessengerSettingsPatch refuses unknown keys and bad values by name, refuses the whole patch and changes nothing. Unit, service (fieldErrors keys, file unchanged) and route tests (400, raw non-object body, zero saves, no broadcast) cover it.",
+    "FR-MSG-026 AC-3": "patchSettings is the only writer (grep: one saveSettings call site in production code). It runs on a per-key promise chain, saves through publishState, swaps by reference after the save and calls changed(undefined,'settings'). Route and service tests cover keep-other-keys, concurrency and a failed save.",
+    "FR-MSG-026 AC-4": "GET /settings answers settingsView() behind authMiddleware; the route test asserts 200 and the exact body.",
+    "FR-MSG-026 AC-5": "MessengerCard is self-saving and is registered in settingsCardLayout, settingsSearch and the SettingsPage staticIds; messengerSettingsCardDom, settingsSearch and settingsCardLayout tests cover it.",
+    "FR-MSG-026 AC-6": "ContactsDialog sends patchSettings({webhookUrl}) and setWebhook is removed from messengerApi; the DOM test asserts the exact PATCH body.",
+    "FR-MSG-026 AC-7": "None of the four pinned files is in the diff (git diff --stat). Changes apply at once (service tests).",
+    "FR-MSG-026 AC-8": "roomStore.test.ts: a corrupt file is moved aside and every key comes from .bak, else the defaults.",
+    "FR-MSG-027 AC-1": "offlineSummary returns moveSuggested only when !hideMoveSuggestion; roomService.test.ts checks two rooms.",
+    "FR-MSG-027 AC-2": "The default is false (unit and service tests).",
+    "FR-MSG-027 AC-3": "The banner button is labelled from messenger.room.moveSuggestedHide (DOM test).",
+    "FR-MSG-027 AC-4": "The DOM test asserts the exact PATCH body and that the banner is gone. The service test asserts a broadcast without roomId, and useRoomDetail reloads every open room on such a broadcast. A refused save keeps the banner.",
+    "FR-MSG-027 AC-5": "Exactly one status line with the moveSuggestedHidden text (DOM test).",
+    "FR-MSG-027 AC-6": "A restart of the fake server with the same store keeps it hidden (service test).",
+    "FR-MSG-027 AC-7": "The card switch sends {hideMoveSuggestion:false} (DOM test). The service shows the suggestion again (service test). The open room shows the banner again after a broadcast (DOM test).",
+    "FR-MSG-012 AC-4": "The same service test: offlineHours7d is still 1 while moveSuggested is false.",
+    "FR-MSG-015 AC-3": "A webhook-only patch keeps hideMoveSuggestion (unit, service and route tests).",
+    "FR-MSG-017 AC-6": "roomStore.test.ts: the whole-file .bak fallback with every key."
+  },
+  "constraints_checked": "C-001 sealed and hash-pinned files: not in the diff. C-003: config.schema.ts, settingsInventory.json, RuntimeConfigStore.ts, SettingsService.ts, settingsDraftHelpers.ts and frontend/src/types/settings.ts are not in the diff. C-004: pasteFrame.ts and submitDelivery.ts are not touched. C-005: the new keys are in both catalogs and MessengerCard and RoomView have no Korean literals (the host's i18nGuards run passed). C-006: a promise chain in a Map and a reference swap, no locks. C-008: one settings owner and one browser entry point.",
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

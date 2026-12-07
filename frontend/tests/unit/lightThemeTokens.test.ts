@@ -380,6 +380,7 @@ const NOT_SCANNED: ReadonlyMap<string, string> = new Map([
   ['utils/terminalViewAttributes.ts', 'the xterm palette (FR-UIDS-019); a sealed file'],
   ['components/Terminal/TerminalView.tsx', 'the terminal itself (FR-UIDS-019); a sealed file'],
   ['types/workspace.ts', 'TAB_COLORS, the user tab palette, is the same in either theme'],
+  ['components/decision/decisionMermaid.ts', 'mermaid themeVariables need colour strings; the palette is copied from the vendored editor (FR-MDE-005)'],
   ['components/Git/gitContrast.ts', 'the contrast helper defaults its backdrop to black; nothing is drawn with it'],
   ['components/Sidebar/', DEAD],
   ['components/StatusBar/', DEAD],
@@ -466,15 +467,17 @@ test('FR-UIDS-018 AC-5: native controls follow the theme: dark by default, light
   const css = read('index.css');
   assert.equal(ruleOf(css, ':root').get('color-scheme'), 'dark');
   assert.equal(ruleOf(css, ':root[data-theme="light"]').get('color-scheme'), 'light');
+  assert.equal(ruleOf(css, '[data-decision-theme="light"]').get('color-scheme'), 'light');
 });
 
 // ---- AC-7: a night editor under the light app ---------------------------------------
 
-test('FR-UIDS-018 AC-7: inside a night editor the first token block applies again, so its chrome stays dark', () => {
+test('FR-UIDS-018 AC-7 AC-11: inside a night editor the first token block applies again, so its chrome stays dark', () => {
   const main = rules(TOKENS).filter((rule) => rule.selectors.includes(':root'));
   assert.equal(main.length, 1);
-  assert.deepEqual(main[0].selectors, [':root[data-theme="light"] [data-editor-theme="dark"]', ':root']);
+  assert.deepEqual(main[0].selectors, [':root[data-theme="light"] [data-editor-theme="dark"]', ':root[data-theme="light"] [data-decision-theme="dark"]', ':root']);
   assert.equal(ruleOf(read('index.css'), ':root[data-theme="light"] [data-editor-theme="dark"]').get('color-scheme'), 'dark');
+  assert.equal(ruleOf(read('index.css'), ':root[data-theme="light"] [data-decision-theme="dark"]').get('color-scheme'), 'dark');
 });
 
 test('FR-UIDS-018 AC-7: a night editor under the light app falls back to the vendored dark palette', () => {

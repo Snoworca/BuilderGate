@@ -1,6 +1,6 @@
 import type {
   CORSConfig,
-  SessionRolesConfig,
+  DiagnosticsConfig,
   MemoryConfig,
   PTYConfig,
   ResourceLimitsConfig,
@@ -39,6 +39,7 @@ export type EditableSettingsKey =
   | 'fileManager.cwdCacheTtlMs'
   | 'fileManager.gitQuickTimeoutMs'
   | 'fileManager.gitTimeoutMs'
+  | 'fileManager.allowOutsideSessionFiles'
   | 'resourceLimits.headless.pendingOutputMaxBytes'
   | 'resourceLimits.headless.pendingOutputMaxChunks'
   | 'resourceLimits.headless.writeLagWarnMs'
@@ -77,9 +78,8 @@ export type EditableSettingsKey =
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
-  | 'sessionRoles.approvalTimeoutSeconds'
-  | 'sessionRoles.replacedLead'
-  | 'memory.enabled';
+  | 'memory.enabled'
+  | 'diagnostics.inputLatencyLog';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -145,6 +145,8 @@ export interface EditableFileManagerSettings {
   cwdCacheTtlMs: number;
   gitQuickTimeoutMs: number;
   gitTimeoutMs: number;
+  /** SEC-FOP-003 AC-1 */
+  allowOutsideSessionFiles: boolean;
 }
 
 export interface EditableSettingsValues {
@@ -156,10 +158,10 @@ export interface EditableSettingsValues {
   fileManager: EditableFileManagerSettings;
   resourceLimits: ResourceLimitsConfig;
   stabilityModes: StabilityModesConfig;
-  /** FR-MEM-011 */
-  sessionRoles: SessionRolesConfig;
   /** FR-MEM-023 */
   memory: MemoryConfig;
+  /** OBS-BGSTAB-012 AC-8 */
+  diagnostics: DiagnosticsConfig;
 }
 
 export type ResourceLimitsPatch = {
@@ -182,8 +184,8 @@ export interface SettingsPatchRequest {
   fileManager?: Partial<EditableFileManagerSettings>;
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesConfig>;
-  sessionRoles?: Partial<SessionRolesConfig>;
   memory?: Partial<MemoryConfig>;
+  diagnostics?: Partial<DiagnosticsConfig>;
 }
 
 export interface SecretFieldState {

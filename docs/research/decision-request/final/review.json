@@ -1,0 +1,159 @@
+{
+  "review": {
+    "status": "PASS",
+    "rounds": 4,
+    "run_id": "2026-12-05.buildergate.self-decision-final",
+    "coverage": "all four rounds passed the anchor check (round 2 after one re-anchoring of the same review)",
+    "clean_code_rounds": 3,
+    "fixed": [
+      {
+        "id": "FND-F01",
+        "summary": "item card dropped the question sentence (title+question as the agent guide teaches) and showed an empty heading for title \"\"; typed result used the same precedence",
+        "req": "FR-DEC-003 AC-3, FR-DEC-005 AC-1",
+        "commits": [
+          "ecd04309",
+          "0311f5ae"
+        ]
+      },
+      {
+        "id": "FND-F02",
+        "summary": "six of nine decision render-test files were in no npm script; test:unit:decision now lists all nine",
+        "req": "run constraint C-012",
+        "commits": [
+          "0311f5ae"
+        ]
+      },
+      {
+        "id": "FND-F03",
+        "summary": "a request shown as the ?decision= page could be opened again as a window (two draft savers for one request)",
+        "req": "FR-DEC-010 AC-1, FR-DEC-003 AC-1",
+        "commits": [
+          "ecd04309",
+          "0311f5ae"
+        ]
+      },
+      {
+        "id": "R2-RES-02",
+        "summary": "pressing the page request in the list (row, row menu, or open-instead-of-list) did nothing and the list stayed over the page; the list now closes",
+        "req": "FR-DEC-010 AC-1, FR-DEC-008 AC-6",
+        "commits": [
+          "78413118",
+          "0e7cbd29"
+        ]
+      },
+      {
+        "id": "FND-R201",
+        "summary": "App wiring of showDecisionPage now pinned by a source assertion",
+        "commits": [
+          "78413118"
+        ]
+      },
+      {
+        "id": "FND-R202",
+        "summary": "FR-MCP-002 AC-10 citation moved from an explanation test with a recording paster to the trusted-paster wiring test",
+        "commits": [
+          "78413118"
+        ]
+      },
+      {
+        "id": "clean-code",
+        "summary": "CC-S01 item types once, CC-S02 MCP schema numbers/enum from constants (schemas byte-identical), CC-S04 uncalled listDecisionExplanationItemNos removed, CC-S08 textOrNull/isFilledText shared, CC-F08 five unimported frontend exports dropped, CC-R2-02 showDecisionPage via closeDecision, CC-R3-04 one page-request guard, CC-R3-03 comment",
+        "commits": [
+          "12d66dc1",
+          "f57a6bc1"
+        ]
+      }
+    ],
+    "recorded": [
+      {
+        "id": "FND-S01",
+        "tier": "record",
+        "reason": "server does not enforce a text item maxLength; the window textarea does and no MCP tool submits answers, so only a hand-made REST call by the signed-in user reaches it",
+        "evidence": "probe: maxLength 5, 50-char answer -> draftOk true, submitOk true, storedLen 50"
+      },
+      {
+        "id": "FND-S02",
+        "tier": "record",
+        "reason": "note limit counted in code points on the server and UTF-16 units in the textarea; the window is only stricter, for notes over 1,000 astral characters",
+        "evidence": "server accepts 1,500 emoji; textarea maxLength=2000"
+      }
+    ],
+    "rejected": [
+      "FND-S03 apiErrorMessages AC-1 red for TODO_*/INPUT_LATENCY_* (predates window)",
+      "FND-F04 lightThemeTokens FR-UIDS-018 AC-4 red from UsageLimits.css (baseline)",
+      "FND-S04 overallNote has no client input (no AC)",
+      "FND-S05 Korean literals in decisionTerminalText.ts are the FR-DEC-005 AC-2 design"
+    ],
+    "clean_code_dismissed": [
+      "CC-S03: Cross-package duplication (server DecisionService/decisionFeature vs frontend decisionModel/DecisionItemCard/useDecisions); the two sides cannot share code. The counting-unit difference is tracked as FND-S02.",
+      "CC-S05: Not a removal request, and the code is traced to DR-DEC-001 AC-4 AC-7 and FR-DEC-001 AC-10; removing it would change the route/error-code contract (DECISION_DOCUMENT_UNAVAILABLE, catalog and apiError key).",
+      "CC-S06: The server overall-note path is SRS-required (FR-DEC-005 AC-1 typed 'overall note', IR-DEC-001 AC-4 length rule, FR-DEC-002 AC-1 decision.get returns it); removing it changes required behaviour.",
+      "CC-S07: Invalid as duplication: GATEWAY_FAILURES maps gateway codes to DecisionDeliveryFailure, roomService.ts:3531 GATEWAY_REFUSAL_REASONS maps them to messenger refusal strings; different target vocabularies, each an exhaustive Record keyed by INPUT_GATEWAY_DENIAL_CODES so a new code fails compilation in both (FR-DEC-006 AC-9).",
+      "CC-S11: SRS-required: FR-DEC-002 AC-9 names MCP_DECISION_STORE_UNAVAILABLE for MCP, while REST uses DECISION_STORE_UNAVAILABLE; unifying would change an AC-bound public code.",
+      "CC-F01: Cross-package duplication of limits (frontend vs server); the two sides cannot share code. Note limit unit mismatch is tracked as FND-S02.",
+      "CC-F02: The client clock check keeps the stale mark live between list reads (row.stale is a read-time snapshot and rows are not refetched on the clock), so it is not a second owner of the same job; the constant is cross-package.",
+      "CC-F03: Same as CC-F02: the banner counts on from the server's elapsed wait between reads (elapsedMs), so emphasis turns on live at 60 s; cross-package constant.",
+      "CC-F04: The fix needs the server to send an action list in the GET /api/decisions/:id response, which changes the public REST contract.",
+      "CC-F09: Cross-package (frontend decisionModel.ts vs server decisionTerminalText.ts) and cannot share code; the FND-F01 fix changes both sides with one test per side.",
+      "CC-S09: too large / risky for a closing review; recorded (splitting DecisionService into a DecisionExplanationService is a new class and a structural move).",
+      "CC-S10: Removing it requires deleting the two decisionModel.test.ts:971-972 assertions (and the GET rows at :1012-1013), which this list may not do; recorded.",
+      "CC-F05: decisionModel.test.ts:756 and :773 assert seen.pending, so dropping the field means deleting or changing test assertions; recorded.",
+      "CC-F06: API_BASE is module-private in api.ts, and importing services/api.ts into the React-free model would pull the whole API client into the model's plain-node tests (decisionModel.test.ts:1541-1545 pin the '/api/...' paths); too large / risky for a closing review; recorded.",
+      "CC-F07: DecisionListSource is exported and used in DecisionList.tsx, DecisionHeaderButton.tsx, decisionAutoOpen.ts and decisionListModel.test.ts; replacing it deletes an exported symbol used outside its file; recorded.",
+      "CC-R2-01: too large / risky for a closing review; recorded. Moving ownership changes the useDecisionDeepLink return API, App and the store together. The FND-R201 source assertion guards the current sync instead.",
+      "CC-R2-03: Cross-package (frontend vs server share no module), same as round-1 CC-F09; each side has its own test; the differing last fallback is unreachable (R2-RES-04). Recorded.",
+      "CC-R3-01: would remove the DECISION_FORM_TYPES alias kept on purpose by CC-S01 (exported, imported by other modules)",
+      "CC-R3-02: would re-route an existing exported import path kept on purpose by CC-S01",
+      "CC-R3-05: not applicable: no constant means at least one item; the literal stays"
+    ],
+    "residual": [],
+    "notes": [
+      "Unproven observations from round 3, not findings: a notice or replaced-by button for the page request now also closes an open list (intended); another modeless decision window can still sit above the page (unchanged behaviour)",
+      "IR-FOP-002: no exported DecisionRequest type and no decisionId field in added code (both reviewers)",
+      "PRD-47: no docPath or file-reading code left in server or frontend src; DECISION_DOCUMENT_UNAVAILABLE stays because an AC still requires it"
+    ]
+  },
+  "depth_precheck": {
+    "assessment": "Deterministic set of 9 shapes run through checkDecisionRequest. Accepted: YAML code block after a 4-level list, Python block with deep indentation after a 5-level list, indented code after a paragraph after a 6-level list, a 6-level list closed by a paragraph then indented text, an AC table after a nested list, a Python >>> prompt in a level-3 item, a 7-level list then a fresh 8-level list, a stale 8-level list then indented code with markers. Refused: a git conflict marker line (>>>>>>>, seven quote markers) inside a code block two list levels deep. The named ordinary agent shapes are not rejected; the fuzz over-count only reaches the limit of 8 on marker-dense lines. Making the scan skip code-block content needs fence tracking across container closes, which can under-count real depth, so the conflict-marker case was left (it matches AC-13 textual wording).",
+    "fixed": false,
+    "commit": "345dd328 (test only: pins acceptance of the ordinary shapes; red when the limit is lowered to 4)"
+  },
+  "citations": {
+    "SEC-MCP-004 AC-3": "server/src/services/McpManagementTools.test.ts \"SEC-MCP-004 AC-2 AC-3: session actors get read-only management scopes\" and \"SEC-MCP-004 AC-1 AC-3: fixed access key carries the management scopes\" (red when mcp:decisions.write is removed from the session scopes)",
+    "FR-MCP-022 AC-11": "server/src/services/McpDecisionTools.test.ts \"SEC-DEC-001 AC-4 FR-MCP-022 AC-11: every decision tool is local only...\" (red when the decision tools leave LOCAL_ONLY_TOOLS)",
+    "FR-MCP-002 AC-10": "server/src/services/decision/decisionDelivery.test.ts \"FR-DEC-006 AC-1 FR-MCP-002 AC-10 the decision paster goes through the trusted paster...\", \"FR-DEC-006 AC-2 FR-MCP-002 AC-10 no Enter by default...\", \"FR-DEC-006 AC-1 AC-8 AC-11 FR-MCP-002 AC-10 index.ts factors the trusted paster...\" (red when the paster always submits)",
+    "FR-UIDS-018 AC-9": "frontend/tests/unit/decisionLightTheme.test.ts \"FR-DEC-011 AC-6 FR-UIDS-018 AC-9: the light token block also selects...\" and \"FR-DEC-011 AC-6 AC-8 FR-UIDS-018 AC-9: the dark token block selectors...\" (red when the light decision selector is removed)",
+    "FR-UIDS-018 AC-10": "frontend/tests/unit/decisionSecurity.test.ts \"SEC-DEC-002 AC-7 FR-UIDS-018 AC-10: the colour guard skips decisionMermaid.ts...\" (red when the NOT_SCANNED entry is changed)",
+    "FR-UIDS-018 AC-11": "frontend/tests/unit/lightThemeTokens.test.ts \"FR-UIDS-018 AC-7 AC-11: inside a night editor the first token block applies again...\" (red when the two dark selectors swap)",
+    "FR-UIDS-020 AC-6": "frontend/tests/unit/decisionTheme.test.ts \"FR-DEC-011 AC-2 AC-4 FR-UIDS-020 AC-6: a stored choice holds when the app theme changes later\" and \"FR-DEC-011 AC-3 AC-4 FR-UIDS-020 AC-6: with nothing stored a surface follows the app theme live\" (red when the stored value is ignored)",
+    "FR-UIDS-023 AC-8": "frontend/tests/unit/mobileDrawerMenu.test.ts \"FR-DEC-009 AC-4 FR-UIDS-023 AC-8: the drawer shows a Decision requests item with the pending count as its badge\" (red when the drawer entry loses its handler)"
+  },
+  "verify": {
+    "exit": 0,
+    "command": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/decision-request/waves/verify.sh",
+    "other": {
+      "TerminalResourcePolicy.test.ts": "21/21 pass",
+      "lightThemeTokens.test.ts": "11 pass, 1 fail = baseline FR-UIDS-018 AC-4 (UsageLimits.css), unchanged"
+    }
+  },
+  "manifest_check": "npm run -s check:consumer-manifest exit 0 (manifestSha256 8c98a2d6d59e28d7b5b47bb591941cc0b77593e1c7d5ad2ca8712402c5d93790)",
+  "reseal": "server/src/index.ts and McpToolService.ts not changed; server/src/services/McpDecisionTools.ts changed (refactor, advertised schemas byte-identical)",
+  "commits": [
+    "ecd04309",
+    "0311f5ae",
+    "afbc5eb9",
+    "345dd328",
+    "78413118",
+    "0e7cbd29",
+    "12d66dc1",
+    "f57a6bc1"
+  ],
+  "srs_wording_changes": [
+    "FR-DEC-003 AC-3: say how the question shows: the card heading is the item title (else its question, else its key) and the full question sentence shows under it when it differs, as in the approved mockup.",
+    "FR-DEC-010 AC-1 (or FR-DEC-003 AC-1): add that a request shown as the address page opens no second window, and opening it from the list or a notice closes the list so the page is in front.",
+    "FR-DEC-005 AC-1: name the item title of the typed result as the first non-blank of title, question and key, else #n.",
+    "IR-DEC-002 AC-13: state that the container count is textual and includes code-block content, so marker-dense code lines (for example a seven-character git conflict marker in a code block two list levels deep) can be refused; ordinary nested lists, indented code and tables stay under 8.",
+    "FR-MCP-002 Status is planned while AC-10 is implemented and cited; promote or note it.",
+    "Optional (declared limits FND-S01/S02): if the server must enforce a text item maxLength or count the note limit in the window the same way, add a criterion under FR-DEC-004 / IR-DEC-002; no current AC requires it."
+  ]
+}

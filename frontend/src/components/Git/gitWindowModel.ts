@@ -30,7 +30,34 @@ export function emptyGitWindows(): GitWindowsState {
   return { windows: [], nonce: 0 };
 }
 
-export interface OpenGitWindowInput { sessionId: string; workspaceId: string; repoRoot: string | null; target: GitOpenTarget; now: number }
+/** The id a session's Git window has among the windows out in a separate browser window. @req FR-GIT-014 AC-1 */
+/** A session's Git window among the page's windows. */
+export function gitWindowDialogId(sessionId: string): string {
+  return `git-window-${sessionId}`;
+}
+
+export function gitPopoutId(sessionId: string): string {
+  return `git-window-${sessionId}`;
+}
+
+/**
+ * The windows to draw: the active workspace's, and those out in a separate browser window
+ * whatever their workspace, since they are not in the page.
+ * @req FR-GIT-014 AC-2
+ */
+export function shownGitWindows(state: GitWindowsState, activeWorkspaceId: string | null, detached: ReadonlySet<string>): GitWindowRecord[] {
+  return state.windows.filter((w) => !w.minimized && (w.workspaceId === activeWorkspaceId || detached.has(w.sessionId)));
+}
+
+export interface OpenGitWindowInput {
+  sessionId: string;
+  workspaceId: string;
+  repoRoot: string | null;
+  target: GitOpenTarget;
+  now: number;
+  /** Sessions whose window is out in a separate browser window. @req FR-GIT-014 AC-3 */
+  detached?: ReadonlySet<string>;
+}
 
 export function openGitWindow(state: GitWindowsState, input: OpenGitWindowInput): {
   state: GitWindowsState;
@@ -45,16 +72,21 @@ export function openGitWindow(state: GitWindowsState, input: OpenGitWindowInput)
   let effect: 'opened' | 'focused' | 'restored';
   if (existing) {
     effect = existing.minimized ? 'restored' : 'focused';
-    windows = state.windows.map((w) => (w === existing ? { ...w, minimized: false, lastUsed: input.now, request, repoRoot: input.repoRoot ?? w.repoRoot } : w));
+    // @req FR-UIDS-032 AC-2: the window belongs to the workspace it is opened from now. A terminal
+    // tab moved to another workspace takes its Git window along, so the window is drawn there.
+    windows = state.windows.map((w) => (w === existing ? { ...w, workspaceId: input.workspaceId, minimized: false, lastUsed: input.now, request, repoRoot: input.repoRoot ?? w.repoRoot } : w));
   } else {
     effect = 'opened';
     const cascade = state.windows.filter((w) => w.repoRoot !== null && w.repoRoot === input.repoRoot).length;
     windows = [...state.windows, { sessionId: input.sessionId, workspaceId: input.workspaceId, repoRoot: input.repoRoot, minimized: false, lastUsed: input.now, cascade, request }];
   }
   let minimized: string | null = null;
-  const open = windows.filter((w) => w.workspaceId === input.workspaceId && !w.minimized);
-  if (open.length > MAX_OPEN_PER_WORKSPACE) {
-    const lru = open.filter((w) => w.sessionId !== input.sessionId).sort((a, b) => a.lastUsed - b.lastUsed)[0];
+  // @req FR-GIT-014 AC-3: a window out in a separate browser window takes no room in the page.
+  const open = windows.filter((w) => w.workspaceId === input.workspaceId && !w.minimized && !input.detached?.has(w.sessionId));
+  const lru = open.length > MAX_OPEN_PER_WORKSPACE
+    ? open.filter((w) => w.sessionId !== input.sessionId).sort((a, b) => a.lastUsed - b.lastUsed)[0]
+    : undefined;
+  if (lru !== undefined) {
     minimized = lru.sessionId;
     windows = windows.map((w) => (w === lru ? { ...w, minimized: true } : w));
   }

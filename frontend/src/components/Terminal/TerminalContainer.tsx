@@ -248,6 +248,7 @@ interface SnapshotPayload {
   authorityEpoch?: string;
   authorityRevision?: number;
   coversThroughSeq?: number;
+  coversThroughSourceSeq?: string;
   supersedesReplayToken?: string;
   parserComplete?: boolean;
   pendingEscapeTailAnsi?: string;
@@ -3135,6 +3136,7 @@ export const TerminalContainer = memo(
                   maxHeldBytes: terminalLimits.visibleOutputQueueMaxBytes,
                   maxHeldChunks: terminalLimits.visibleOutputMaxChunks,
                 },
+                { coversThroughSourceSeq: nextSnapshot.coversThroughSourceSeq },
               );
               compatibilityPostAckConvergenceRef.current = compatibilityPostAckState;
               armCompatibilityPostAckTimeout(compatibilityPostAckState);
@@ -3536,10 +3538,8 @@ export const TerminalContainer = memo(
               return;
             }
             const postAckChunks = delivery.chunks;
-            if (postAckChunks === null || postAckChunks.some(chunk => chunk.screenSeq === undefined)) {
-              failCompatibilityPostAckConvergence(
-                postAckChunks === null ? 'invalid-source-segments' : 'missing-screen-sequence',
-              );
+            if (postAckChunks === null) {
+              failCompatibilityPostAckConvergence('invalid-source-segments');
               return;
             }
             for (const chunk of postAckChunks) {
@@ -3548,7 +3548,7 @@ export const TerminalContainer = memo(
                 return;
               }
               const outputId = chunk.chunkId
-                ?? `${current.connectionGeneration}:${current.receivedOutputChunks + 1}:${chunk.screenSeq}`;
+                ?? `${current.connectionGeneration}:${current.receivedOutputChunks + 1}:${chunk.screenSeq ?? 'unnumbered'}`;
               const arrival = advanceTerminalCompatibilityPostAckConvergence(current, {
                 type: 'output-arrived',
                 sessionId,
@@ -3558,15 +3558,25 @@ export const TerminalContainer = memo(
                 sessionGeneration: current.sessionGeneration,
                 viewGeneration: current.viewGeneration,
                 outputId,
-                screenSeq: chunk.screenSeq!,
+                screenSeq: chunk.screenSeq,
+                sourceSeq: delivery.sourceSeq,
                 byteLength: chunk.byteLength,
               });
+              // @req FR-BGSTAB-022 AC-8
               if (!arrival.accepted) {
-                failCompatibilityPostAckConvergence('stale-or-covered-output');
+                failCompatibilityPostAckConvergence(`stale-or-covered-output:${arrival.rejection}`);
                 return;
               }
-              compatibilityPostAckConvergenceRef.current = arrival.state;
               recordCompatibilityPostAckProgress();
+              // @req FR-BGSTAB-022
+              if (arrival.coveredBySnapshot) {
+                recordTerminalDebugEvent(sessionId, 'terminal_compatibility_post_ack_output_covered', {
+                  sourceSeq: delivery.sourceSeq ?? null,
+                  coversThroughSourceSeq: current.coversThroughSourceSeq ?? null,
+                });
+                continue;
+              }
+              compatibilityPostAckConvergenceRef.current = arrival.state;
               recordCompatibilityPostAckState(arrival.state, 'compatibility-post-ack-output-held');
               const completion = terminalRef.current?.writeRecoveryTailAndWait(chunk.data)
                 ?? Promise.resolve(false);

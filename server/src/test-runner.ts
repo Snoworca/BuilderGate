@@ -471,16 +471,17 @@ async function main(): Promise<void> {
     { name: 'SessionManager emits terminal title events without changing status', run: testSessionManagerTerminalTitleSignalStaysIdle },
     { name: 'SessionManager detects terminal titles from raw OSC133-mode output', run: testSessionManagerTerminalTitleRawOsc133Mode },
     { name: 'WsRouter sends screen snapshot before flushing queued live output', run: testWsRouterScreenSnapshotOrdering },
-    { name: 'WsRouter queues input while replay is pending and flushes after ACK', run: testWsRouterQueuesInputWhileReplayPendingAndFlushesAfterAck },
-    { name: 'WsRouter observe mode queues replay-pending input and flushes after ACK', run: testWsRouterObserveModeQueuesReplayPendingInput },
+    { name: 'WsRouter queues input while replay is pending and flushes after ACK', run: () => withFrozenClock(testWsRouterQueuesInputWhileReplayPendingAndFlushesAfterAck) },
+    { name: 'WsRouter observe mode queues replay-pending input and flushes after ACK', run: () => withFrozenClock(testWsRouterObserveModeQueuesReplayPendingInput) },
     { name: 'WsRouter fences input and output while atomic restore authority retries', run: testWsRouterFencesIoWhileAtomicRestoreAuthorityRetries },
     { name: 'WsRouter rejects fenced input and reconnects when restore authority stays unavailable', run: testWsRouterFailsClosedWhenAtomicRestoreAuthorityStaysUnavailable },
     { name: 'WsRouter does not revive provisional restore after queue overflow reconnect', run: testWsRouterDoesNotReviveProvisionalRestoreAfterOverflow },
     { name: 'WsRouter routes screen-repair input barriers through SessionInputGateway', run: testWsRouterRejectsInputDuringScreenRepairThroughGateway },
-    { name: 'WsRouter preserves queued input across replay refresh', run: testWsRouterPreservesInputQueueAcrossReplayRefresh },
+    { name: 'WsRouter preserves queued input across replay refresh', run: () => withFrozenClock(testWsRouterPreservesInputQueueAcrossReplayRefresh) },
     { name: 'WsRouter does not flush queued input for stale ACK', run: testWsRouterDoesNotFlushInputForStaleAck },
     { name: 'WsRouter rejects expired replay input on ACK', run: testWsRouterRejectsExpiredReplayInputOnAck },
     { name: 'WsRouter rejects expired replay input on timeout', run: testWsRouterRejectsExpiredReplayInputOnTimeout },
+    { name: 'WsRouter rejects replay input when the frozen clock passes the queue age limit before the ACK', run: testWsRouterRejectsReplayInputOnceFrozenClockPassesAgeLimit },
     { name: 'WsRouter rejects Enter input on replay timeout', run: testWsRouterRejectsEnterInputOnReplayTimeout },
     { name: 'WsRouter rejects safe input on replay timeout without ready', run: testWsRouterRejectsSafeInputOnReplayTimeout },
     { name: 'WsRouter exposes replay input queue overflow', run: testWsRouterQueuedInputOverflowIsObservable },
@@ -1263,7 +1264,7 @@ function testWsRouterSendRuntimeConfig(): void {
 
   const defaultRouter = new WsRouter(authServiceStub, sessionManagerStub);
   const defaultRuntime = (defaultRouter as any).runtimeSendPolicyConfig;
-  assert.equal(defaultRuntime.mode, 'direct');
+  assert.equal(defaultRuntime.mode, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1');
   assert.equal(defaultRuntime.limits.serverBufferedHighWaterBytes, 8388608);
   assert.equal(defaultRuntime.limits.serverBufferedHardLimitBytes, 33554432);
   defaultRouter.destroy();
@@ -1918,7 +1919,7 @@ async function testSettingsServiceAppliesWave4WsRuntimeSettings(): Promise<void>
     assert.ok(result.applySummary.immediate.includes('resourceLimits.ws.serverBufferedHighWaterBytes'));
     assert.equal(result.applySummary.new_sessions.includes('resourceLimits.ws.serverBufferedHighWaterBytes'), false);
     const runtime = (router as any).runtimeSendPolicyConfig;
-    assert.equal(runtime.mode, 'direct');
+    assert.equal(runtime.mode, 'safe-send-enforce', 'MIG-BGSTAB-007 AC-1: a limits-only patch leaves the default send mode in place');
     assert.equal(runtime.limits.serverBufferedHighWaterBytes, 4096);
     assert.equal(runtime.limits.serverBufferedHardLimitBytes, 8192);
     assert.equal(runtime.limits.perClientOutputQueueMaxBytes, 2048);
@@ -2054,11 +2055,12 @@ async function testSettingsServiceTwoFactorRuntimeNotCalledOnPersistFailure(): P
         cwdCacheTtlMs: fixture.fileManager!.cwdCacheTtlMs,
         gitQuickTimeoutMs: 10000,
         gitTimeoutMs: 20000,
+        allowOutsideSessionFiles: false,
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
-      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
       memory: { enabled: true },
+      diagnostics: { inputLatencyLog: false },
     }, {}, { dryRun: true });
     assert.equal(dryRun.nextConfig.twoFactor?.issuer, 'PersistFail');
   } finally {
@@ -2413,6 +2415,7 @@ function createForegroundSessionHarness(
 ) {
   let onDataHandler: ((data: string) => void) | null = null;
   let killCalled = false;
+  let cwdHookTyped = false;
   const writes: string[] = [];
   const { writeError, ...timingOverrides } = sessionOverrides;
   const manager = new SessionManager({
@@ -2445,7 +2448,7 @@ function createForegroundSessionHarness(
         },
         onExit() { return { dispose() {} }; },
         write(input: string) {
-          if (writeError) {
+          if (writeError && cwdHookTyped) {
             throw writeError;
           }
           writes.push(input);
@@ -2464,11 +2467,16 @@ function createForegroundSessionHarness(
   };
 
   const session = manager.createSession('Foreground Session', shell, process.cwd());
+  const sessionData = (manager as any).sessions.get(session.id);
+  // FR-BGSTAB-045: these tests write to a shell whose cwd hook is already typed, so nothing is held.
+  (manager as any).typePendingCwdHook(sessionData);
+  writes.length = 0;
+  cwdHookTyped = true;
 
   return {
     manager,
     session,
-    sessionData: (manager as any).sessions.get(session.id),
+    sessionData,
     getHandler() {
       if (!onDataHandler) {
         throw new Error('Expected PTY onData handler to be registered');
@@ -6359,6 +6367,9 @@ const expectedDefaultMcpScopes = [
   'mcp:roles.write',
   // FR-MCP-023 AC-2 (user decision 2026-11-09): commands and Enter through terminal.input only.
   'mcp:terminal.input',
+  // SEC-DEC-001 AC-1: decision requests, session agents only (not the fixed key).
+  'mcp:decisions.read',
+  'mcp:decisions.write',
 ];
 
 const requiredMcpDenialCodes = [
@@ -13980,11 +13991,12 @@ async function testConfigFileRepositoryInsertsMissingUseConpty(): Promise<void> 
         cwdCacheTtlMs: fixture.fileManager!.cwdCacheTtlMs,
         gitQuickTimeoutMs: 10000,
         gitTimeoutMs: 20000,
+        allowOutsideSessionFiles: false,
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
-      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
       memory: { enabled: true },
+      diagnostics: { inputLatencyLog: false },
     }, {}, { dryRun: true, changedKeys: ['pty.useConpty'] });
 
     assert.equal(result.previousConfig.pty.useConpty, true);
@@ -14029,11 +14041,12 @@ async function testConfigFileRepositoryInsertsMissingPtySection(): Promise<void>
         cwdCacheTtlMs: fixture.fileManager!.cwdCacheTtlMs,
         gitQuickTimeoutMs: 10000,
         gitTimeoutMs: 20000,
+        allowOutsideSessionFiles: false,
       },
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
-      sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
       memory: { enabled: true },
+      diagnostics: { inputLatencyLog: false },
     }, {}, { dryRun: true, changedKeys: ['pty.shell'] });
 
     assert.equal(result.previousConfig.pty.shell, 'auto');
@@ -15184,6 +15197,21 @@ function createFakeWs(options: { bufferedAmount?: number; nextSendError?: Error;
   };
 }
 
+/**
+ * Runs a synchronous test with Date.now frozen, so machine load between two
+ * steps cannot age a value. Only advance() moves the clock.
+ */
+function withFrozenClock(run: (clock: { advance: (ms: number) => void }) => void): void {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    run({ advance: (ms) => { now += ms; } });
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 function createWsRouterHarness(options?: {
   snapshotData?: string;
   snapshotTruncated?: boolean;
@@ -15253,6 +15281,7 @@ function createWsRouterHarness(options?: {
       } : { ok: false as const, reason: 'headless-degraded' as const };
     },
     getReplayQueueLimit: () => options?.replayQueueLimit ?? 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     getScreenRepairQueuePolicy: () => ({
       maxBytes: options?.replayQueueLimit ?? 64,
       maxChunks: options?.pendingOutputMaxChunks ?? 8,
@@ -15840,6 +15869,7 @@ function testWsRouterPreservesInputQueueAcrossReplayRefresh(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: (sessionId: string, data: string, metadata?: unknown) => {
       calls.writeInput.push({ sessionId, data, metadata });
       return true;
@@ -15977,6 +16007,31 @@ function testWsRouterRejectsExpiredReplayInputOnTimeout(): void {
   assert.equal(sent.at(-1)?.type, 'screen-repair:reconnect-required');
 
   router.destroy();
+}
+
+function testWsRouterRejectsReplayInputOnceFrozenClockPassesAgeLimit(): void {
+  withFrozenClock((clock) => {
+    const { router, ws, sent, calls } = createWsRouterHarness();
+
+    (router as any).handleSubscribe(ws, ['session-1']);
+    const replayToken = String(sent[0].replayToken);
+    (router as any).handleInput(ws, {
+      type: 'input',
+      sessionId: 'session-1',
+      data: 'aged-by-the-clock',
+      inputSeqStart: 1,
+      inputSeqEnd: 1,
+    });
+    clock.advance(3_001);
+
+    (router as any).handleScreenSnapshotReady(ws, 'session-1', replayToken);
+
+    assert.equal(calls.writeInput.length, 0);
+    const rejected = sent.find((message) => message.type === 'input:rejected');
+    assert.equal(rejected?.reason, 'timeout');
+
+    router.destroy();
+  });
 }
 
 function testWsRouterRejectsEnterInputOnReplayTimeout(): void {
@@ -16442,6 +16497,7 @@ function testWsRouterRefreshesReplaySnapshotsOnResize(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16518,6 +16574,7 @@ function testWsRouterPreservesQueuedOutputAcrossFallbackReplayRefresh(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16613,6 +16670,7 @@ function testWsRouterFlushesSnapshotCoveredOutputOnRefreshTimeout(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16689,6 +16747,7 @@ function createMutableSnapshotWsRouterHarness(snapshotState: {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => options?.replayQueueLimit ?? 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -16952,6 +17011,7 @@ function testWsRouterSuppressesUnchangedEmptyFallbackReplayRefresh(): void {
     isSessionReady: (id: string) => id === session.id,
     getScreenSnapshot: () => snapshotState,
     getReplayQueueLimit: () => 64,
+    getMaxSnapshotBytes: () => 2_097_152,
     writeInput: () => true,
     // #112: WsRouter's websocket input path now calls writeInputDetailed(), not
     // writeInput() -- keep this stub answering both so a future call into the write
@@ -17054,6 +17114,9 @@ function testWsTransportCancellationPreservesUnrelatedOrderAndCounters(): void {
     pushTransportMessage(state, message);
     if (message.kind === 'output') {
       state.outputBytes += message.byteLength;
+    } else if (message.type === 'screen-snapshot' || message.type === 'screen-repair') {
+      // FR-BGSTAB-016 AC-7: recovery snapshots wait in their own budget.
+      state.recoveryBytes += message.byteLength;
     } else {
       state.controlBytes += message.byteLength;
     }
@@ -17103,6 +17166,7 @@ function testWsTransportCancellationPreservesUnrelatedOrderAndCounters(): void {
   });
   assert.equal(state.outputBytes, expectedOutputBytes);
   assert.equal(state.controlBytes, expectedControlBytes);
+  assert.equal(state.recoveryBytes, 0, 'FR-BGSTAB-016 AC-7: removed recovery snapshots leave the recovery budget');
 }
 
 function testWsTransportRecoveryCancellationPredicateIsTokenExact(): void {

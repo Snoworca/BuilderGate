@@ -5,7 +5,8 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 
 // @req CON-MEM-001 AC-6
 // @req FR-MEM-019 AC-1
-export const MEMORY_SCHEMA_VERSION = 2;
+// @req DR-MEM-002 AC-7 AC-8
+export const MEMORY_SCHEMA_VERSION = 3;
 
 export const MEMORY_STORE_UNAVAILABLE = 'MEMORY_STORE_UNAVAILABLE';
 
@@ -15,7 +16,7 @@ export type MemoryDatabaseOpenResult =
 
 // @req DR-MEM-001 AC-1 AC-2: a global row stores workspace_id '' so the unique index covers it.
 // @req FR-MEM-001 AC-4
-// @req DR-MEM-002 AC-1 AC-2 AC-3 AC-5
+// @req DR-MEM-002 AC-2 AC-3
 const SCHEMA_V1 = `
 CREATE TABLE memory_items (
   id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,6 +64,41 @@ ALTER TABLE memory_items ADD COLUMN search_terms TEXT;
 ALTER TABLE memory_items ADD COLUMN search_analyzer TEXT;
 `;
 
+// @req DR-MEM-002 AC-7: who registered a role: a session (MCP) or the browser user, who has no sessionKey.
+// @req DR-MEM-002 AC-8 AC-10: the move and start-up events; the replace-* rows of older servers stay readable.
+// SQLite cannot change a column or a CHECK in place, so both role tables are rebuilt with their rows.
+const SCHEMA_V3 = `
+CREATE TABLE role_registry_v3 (
+  session_key               TEXT PRIMARY KEY,
+  role                      TEXT NOT NULL CHECK (role IN ('lead', 'coordinator')),
+  registered_by_kind        TEXT NOT NULL CHECK (registered_by_kind IN ('session', 'user')),
+  registered_by_session_key TEXT,
+  registered_at             TEXT NOT NULL,
+  alias                     TEXT NOT NULL DEFAULT '',
+  registered_by_alias       TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO role_registry_v3 (session_key, role, registered_by_kind, registered_by_session_key, registered_at, alias, registered_by_alias)
+  SELECT session_key, role, 'session', registered_by_session_key, registered_at, alias, registered_by_alias FROM role_registry;
+DROP TABLE role_registry;
+ALTER TABLE role_registry_v3 RENAME TO role_registry;
+CREATE UNIQUE INDEX role_registry_one_lead ON role_registry (role) WHERE role = 'lead';
+CREATE TABLE role_registry_history_v3 (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_key       TEXT NOT NULL,
+  role              TEXT NOT NULL,
+  event             TEXT NOT NULL CHECK (event IN ('registered', 'converted', 'replaced', 'unregistered', 'swept', 'demoted', 'deduplicated',
+                      'replace-requested', 'replace-approved', 'replace-rejected', 'replace-expired', 'replace-stale')),
+  actor_kind        TEXT NOT NULL CHECK (actor_kind IN ('session', 'user', 'system')),
+  actor_session_key TEXT,
+  approval_id       TEXT,
+  at                TEXT NOT NULL
+);
+INSERT INTO role_registry_history_v3 (id, session_key, role, event, actor_kind, actor_session_key, approval_id, at)
+  SELECT id, session_key, role, event, actor_kind, actor_session_key, approval_id, at FROM role_registry_history;
+DROP TABLE role_registry_history;
+ALTER TABLE role_registry_history_v3 RENAME TO role_registry_history;
+`;
+
 const SCHEMA_TABLES = ['memory_items', 'role_registry', 'role_registry_history'];
 
 const unavailable = (reason: string): MemoryDatabaseOpenResult => ({ ok: false, code: MEMORY_STORE_UNAVAILABLE, reason });
@@ -107,7 +143,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
   if (version < MEMORY_SCHEMA_VERSION) {
     inTransaction(db, () => {
       if (version < 1) db.exec(SCHEMA_V1);
-      db.exec(SCHEMA_V2);
+      if (version < 2) db.exec(SCHEMA_V2);
+      db.exec(SCHEMA_V3);
       db.exec(`PRAGMA user_version = ${MEMORY_SCHEMA_VERSION}`);
     });
   }

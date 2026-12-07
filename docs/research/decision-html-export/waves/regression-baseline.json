@@ -1,0 +1,9 @@
+{
+ "head_sha": "7ec13bf84c6ebd5feaa126d136ce9fadbea41ffd",
+ "captured_at": "2026-12-05",
+ "commands": [
+  "bash docs/research/decision-followup/waves/verify.sh",
+  "npm run test:release-pipeline"
+ ],
+ "failing_tests": []
+}

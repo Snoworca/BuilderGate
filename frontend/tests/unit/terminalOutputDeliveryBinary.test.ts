@@ -64,6 +64,50 @@ test('chunkIdBase 0 means absent, because the generator never issues 0', () => {
   assert.equal('chunkId' in delivery.whole, false, 'absence must be a missing key, not "0"');
 });
 
+test('screenSeq 0 means absent, because an output is numbered from 1', () => {
+  // #385. Output on the terminal-authority delivery path carries no screenSeq, and
+  // the encoder writes that as 0 (`WsRouter.buildTerminalBinaryFrame`). The
+  // counter is bumped before an output is routed, so 0 never numbers a real one.
+  // Read as a number, it makes every such chunk look older than any snapshot.
+  const delivery = fromBinaryOutputFrame(
+    outputFrame({ prologue: { screenSeq: '0', chunkIdBase: '0', authorityRevision: 0, authorityEpochIndex: 0 } }),
+  );
+  assert.equal('screenSeq' in delivery.whole, false, 'absence must be a missing key, not 0');
+  assert.equal(delivery.chunks?.length, 1);
+  assert.equal(delivery.chunks?.[0]?.screenSeq, undefined);
+});
+
+test('the frame header sourceSeq is the delivery sourceSeq, and 0 means absent', () => {
+  // #385 HIGH-1. Terminal-authority output is numbered by sourceSeq only, and the
+  // post-ACK convergence compares it with the snapshot's coversThroughSourceSeq.
+  // The encoder writes a missing sourceSeq as 0 (`WsRouter.buildTerminalBinaryFrame`).
+  assert.equal(fromBinaryOutputFrame(outputFrame({ sourceSeq: '41' })).sourceSeq, '41');
+  assert.equal(fromBinaryOutputFrame(outputFrame({ sourceSeq: '18446744073709551615' })).sourceSeq, '18446744073709551615');
+  const absent = fromBinaryOutputFrame(outputFrame({ sourceSeq: '0' }));
+  assert.equal('sourceSeq' in absent, false, 'absence must be a missing key, not "0"');
+});
+
+test('a segment has no screenSeq when the prologue has none', () => {
+  // #385 LOW-1. A prologue screenSeq of 0 is absent for the whole chunk, so a segment
+  // built on it must not come out numbered 0 + delta.
+  const segments = [
+    { byteStart: 0, byteEnd: 5, screenSeqDelta: 0, authorityRevisionDelta: 0, chunkIdDelta: 0 },
+    { byteStart: 5, byteEnd: BODY.byteLength, screenSeqDelta: 2, authorityRevisionDelta: 0, chunkIdDelta: 1 },
+  ];
+  const unnumbered = fromBinaryOutputFrame(outputFrame({
+    prologue: { screenSeq: '0', chunkIdBase: '42', authorityRevision: 3, authorityEpochIndex: 0 },
+    segments,
+  }));
+  assert.equal(unnumbered.chunks?.length, 2);
+  for (const chunk of unnumbered.chunks!) {
+    assert.equal('screenSeq' in chunk, false, 'a segment of an unnumbered chunk came out numbered');
+  }
+  assert.deepEqual(unnumbered.chunks!.map(chunk => chunk.chunkId), ['42', '43']);
+
+  const numbered = fromBinaryOutputFrame(outputFrame({ segments }));
+  assert.deepEqual(numbered.chunks?.map(chunk => chunk.screenSeq), [100, 102]);
+});
+
 // ---------------------------------------------------------------------------
 // 2. Parity with the JSON adapter.
 // ---------------------------------------------------------------------------

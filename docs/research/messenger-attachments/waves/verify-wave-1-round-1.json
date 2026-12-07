@@ -1,0 +1,51 @@
+{
+  "wave": "wave-1",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "D1-member-stale-outbox-not-posted",
+      "reason": "postInOrder sends no post while an earlier unnumbered message is still in the outbox and the room's previous post did not succeed. This includes the first post after a restart. The message is pasted here and answered waiting-host until the next 5 s sync. This order guard is the designed one (commit 7b6bbcef, FR-MSG-024 AC-13, FR-MSG-025 AC-3). The tests show no double paste and keep the typed order, so no red test shows a user-facing defect."
+    },
+    {
+      "id": "D2-tick-parallel-shared-state",
+      "reason": "tickRoom now runs rooms side by side. I read flushReceipts/sendReceipt, flushContactOutbox, settleJoinContacts and answerWhenReceiving: each read-modify-write is per record and runs after its own await, and saves go through the coalesced writer. Tick-level steps (approvals, declines, retryJoin) could already overlap before this change. No failing scenario could be made."
+    },
+    {
+      "id": "D3-refused-text-cleared-from-box",
+      "reason": "A refused send (for example AMBIGUOUS_TARGET) no longer leaves its text in the box for editing. It shows a failed row with retry and remove. FR-MSG-025 AC-2/AC-7..AC-9 require exactly this, so the behaviour follows the spec."
+    },
+    {
+      "id": "D4-pending-row-stays-sending-if-reload-fails",
+      "reason": "A pending row is dropped only when room.messages holds its clientMsgId (forget). If one reload fails, the row keeps its spinner until the next messenger:changed reload. This is temporary, I could not show it as a functional failure, and the next reload clears it."
+    },
+    {
+      "id": "D5-status-region-inside-row",
+      "reason": "The row has role=status inside a row with rowProps (keyboard/menu handlers). This is an accessibility wording issue, not a functional defect."
+    },
+    {
+      "id": "D6-wall-clock-threshold-in-test",
+      "reason": "The AC-1 test asserts answeredMs < 100 with the real Enter delay. Under heavy load this is a possible test flake, not a product defect. The file passed 21/21 here (tsx --test, 8.9 s)."
+    }
+  ],
+  "residual": [],
+  "ac_citation_check": {
+    "note": "Every in-scope new AC is cited by a test whose assertion would fail if the behaviour were removed.",
+    "FR-MSG-024": "AC-1 (pastes 0 at answer, receipts later), AC-2 (exact keys + planned count incl. other PC, excludes sender), AC-3 (receipt with INPUT_BUSY + note reason receipt), AC-4 (sequenced seq + 1 s wait requested), AC-5 (held post: waiting-host, late fail -> paste + localReceipt + offlineSince; late ok -> numbered once, host online), AC-6 (answer before slow local paste), AC-7 (route 400 for 5 bad ids, optional), AC-8 (log and outbox repeat, mention-left case), AC-9 (other text / other sender / bad shape), AC-10 (held save + burst -> exactly 2 saves, latest readSeq), AC-11 (never-ending receipts write does not hold the next append), AC-12 (dead room does not delay other room, skip while running, kept receipts in parallel), AC-13 (order under concurrency and after timeouts), AC-14 (constants and framing pinned)",
+    "FR-MSG-025": "roomSendQueue.test.ts (AC-1 sync row before the request, AC-3 per-room chain and other room not held, AC-7 failure marks the row and the queue goes on, AC-8 same id/text, AC-9 remove/forget); messengerModel.test.ts (AC-4, AC-5); msgrSendingDom.test.ts (AC-1/2 box empty and focused at request time, AC-6 ui-spinner-sm in role=status with the sending label, AC-7..9 worded reason via messengerErrorKey, retry, remove)",
+    "others": "FR-MSG-002 AC-6 (DOM spinner row), FR-MSG-004 AC-14/AC-15 (SendSpeed), FR-MSG-007 AC-2 (McpRoomTools planned count + history receipts + description phrases), FR-MSG-011 AC-5/AC-6 (SendSpeed held-post case)"
+  },
+  "constraints_check": "C-004: pasteFrame.ts and submitDelivery.ts have no change in the diff. C-001/I-003: no sealed or pinned file is in the diff. C-024/I-012: frontend/package.json gains scripts only, no new dependency. C-012/I-004: both new tests are in tsconfig.test.json and in the messenger-dom and messenger scripts. C-013: ui-spinner-sm has sizes only, and reduced motion slows .ui-spinner. C-005: the en and ko catalogs gained the same 3 keys. C-019: the rewritten tests (D8, FR-MSG-004 AC-2/AC-3/AC-9, FR-MSG-011) still assert the old counts on the receipts or localReceipt, so they are not weaker. C-029: the contract §4/§8/§9 is updated in the same diff.",
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  },
+  "extra_runs": [
+    {
+      "command": "cd server && timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 npx tsx --test --test-concurrency=1 src/services/messenger/roomServiceSendSpeed.test.ts",
+      "result": "21 pass, 0 fail"
+    }
+  ]
+}

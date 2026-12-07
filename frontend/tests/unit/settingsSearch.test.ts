@@ -45,9 +45,26 @@ test('FR-UIDS-027 AC-1: the index covers every card and every field label the pa
   const source = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8')
     + readFileSync(new URL('../../src/components/Settings/PasskeyCard.tsx', import.meta.url), 'utf8')
     + readFileSync(new URL('../../src/components/Settings/RemoteAccessCard.tsx', import.meta.url), 'utf8');
+    + readFileSync(new URL('../../src/components/Settings/MessengerCard.tsx', import.meta.url), 'utf8');
   const rendered = [...source.matchAll(/(?<![-\w])label=\{t\('([^']+)'\)\}/g)].map((match) => match[1]);
   assert.ok(rendered.length >= 30, 'the page labels were found');
   for (const key of rendered) assert.ok(indexed.has(key), `label ${key} is not searchable`);
+});
+
+test('FR-MSG-026 AC-5: the Messenger card is found by its title and by its switch label', () => {
+  const keys = SETTINGS_CARD_SEARCH_KEYS.messenger;
+  assert.equal(keys.title, 'settings.messenger.title');
+  // FR-MSG-029 AC-8 AC-10, FR-MSG-030 AC-1: the storage fields the card renders are searchable too.
+  assert.deepEqual([...keys.labels], [
+    'settings.messenger.moveSuggestion', 'settings.messenger.storageLimit', 'settings.messenger.maxFile',
+    'settings.messenger.filesDir', 'settings.messenger.logsDir',
+    // FR-MSG-038 AC-6: the agent download folder field is searchable too.
+    'settings.messenger.agentDownloadDir',
+  ]);
+  const page = readFileSync(new URL('../../src/components/Settings/SettingsPage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /const staticIds: SettingsSearchCardId\[\] = \[[^\]]*'messenger'/, 'the page indexes the card');
+  const card = readFileSync(new URL('../../src/components/Settings/MessengerCard.tsx', import.meta.url), 'utf8');
+  assert.match(card, /\{t\('settings\.messenger\.moveSuggestion'\)\}/, 'the card renders the indexed label');
 });
 
 test('FR-UIDS-027 AC-1 AC-3: the mobile search input is 16px or more and the chips are 36px with a 44px hit area', () => {

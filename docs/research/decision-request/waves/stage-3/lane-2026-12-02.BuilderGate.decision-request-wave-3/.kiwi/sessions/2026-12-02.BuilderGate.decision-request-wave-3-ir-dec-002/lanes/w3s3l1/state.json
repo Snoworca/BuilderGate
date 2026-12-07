@@ -1,0 +1,302 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-3-ir-dec-002",
+  "sds_path": null,
+  "target": "decision-request",
+  "req_ids": [
+    "IR-DEC-002"
+  ],
+  "write_set": [
+    "server/src/index.ts",
+    "server/src/services/McpToolService.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+  ],
+  "mode": "normal",
+  "flags": [
+    "--auto",
+    "--defer-srs-mutation"
+  ],
+  "spawn_context": "pm-child",
+  "started_at": "2026-12-02T23:20:00.165Z",
+  "updated_at": "2026-12-02T23:41:15.353Z",
+  "frozen_at": null,
+  "phase": "done",
+  "next_resume_hint": null,
+  "failed": false,
+  "regression_baseline": {
+    "source": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/regression-baseline.json",
+    "head_sha": "8ff24ab83f7ba989a11631f85749cf061c4aeb9e"
+  },
+  "mcp_call_log": [
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-1",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-1 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "3a6ec008ff67f49093501f1ad159b4f8a0fc371e",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-2",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-2 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "c8782e23217e240247d54b997aed24e08e6a697a",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-3",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-3 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "2773f3c59e44b68be55acbf14f243a1817850763",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-4",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-4 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "a165a4bdefda9bf8696b7789052bd974d23bea58",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-5",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-5 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "88ccc9bf29d381192e68e6d5e3be549190ca382a",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-6",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-6 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "f84a3904175f5d94a9ab4164a45a6e167679f035",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-7",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-7 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "91e9ee36bcc6b4f5be1eb02981721a445ec9332a",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-8",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-8 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "b8a98394be7df5326ef9f2234305f424b2a1ade4",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-9",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-9 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "4d5c6638ea4fd020449398577e6f8b80e0f695f5",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-10",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-10 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "bfdd5a05ee4faba661cf64a5eb04c7c4c52b18c5",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-11",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-11 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "c42e4789c689ed198d290f232a9177f5c31b5cc7",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_verification_evidence",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "test",
+        "reference": "server/src/services/McpDecisionTools.test.ts",
+        "covers": "AC-12",
+        "notes": "McpDecisionTools.test.ts IR-DEC-002 AC-12 passes (npx tsx --test, 16/16)"
+      },
+      "args_hash": "bd3615cebd29984a12f50dd2bcd4c16e151a98c3",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "Code",
+        "reference": "server/src/services/McpDecisionTools.ts",
+        "relation": "implements"
+      },
+      "args_hash": "4bfa6679cd9f9fbd79a51dabcc17db020569b034",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "Code",
+        "reference": "server/src/services/decision/decisionRequestValidation.ts",
+        "relation": "implements"
+      },
+      "args_hash": "9d938eb6993a6e521dd5441277f5980b65b7ac53",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "add_trace_link",
+      "args": {
+        "id": "IR-DEC-002",
+        "type": "Code",
+        "reference": "server/src/services/decision/DecisionService.ts",
+        "relation": "implements"
+      },
+      "args_hash": "bb0540d8e275f92abc589b2b08730dfc9843b204",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    },
+    {
+      "tool": "update_status",
+      "args": {
+        "id": "IR-DEC-002",
+        "status": "implemented"
+      },
+      "args_hash": "00c5fae23ef8de6ff37437d1205b9d381b377f1b",
+      "ok": null,
+      "dry_run": false,
+      "deferred": true,
+      "called_at": "2026-12-02T23:27:58.388Z"
+    }
+  ],
+  "pending_mutations": [],
+  "loop_counters": {
+    "phase1": {
+      "kept": 7,
+      "dropped": 8,
+      "rounds": 1
+    },
+    "phase2": {
+      "kept": 8,
+      "dropped": 13,
+      "rounds": 2
+    }
+  },
+  "red_evidence": {
+    "command": "cd server && npx tsx --test src/services/McpDecisionTools.test.ts",
+    "exit_code": 1,
+    "captured_failure": "12/14 failed against stub module: AC-1 actual [] vs five names; AC-2 UNKNOWN_TOOL vs MCP_DECISION_STORE_UNAVAILABLE; AC-3..AC-9, AC-12 UNKNOWN_TOOL; AC-7 origin \"\" vs https://localhost:2222; later-added tests failed with missing exports connectedScreenCount/rememberAuthenticatedOrigin",
+    "timestamp": "2026-12-02T23:27:58.388Z"
+  },
+  "green_evidence": {
+    "command": "cd server && npx tsx --test src/services/McpDecisionTools.test.ts",
+    "exit_code": 0,
+    "timestamp": "2026-12-02T23:41:15.353Z"
+  },
+  "regression_summary": {
+    "last_run_at": "2026-12-02T23:41:15.353Z",
+    "scope": "full",
+    "tsc": 0,
+    "monolithic": "533 passed",
+    "server_suites": "339/339 (decision, McpDecision, decisionRoutes, Mcp*)",
+    "terminal_resource_policy": "19/21 — 2 fail by source-hash drift of hash-pinned index.ts/McpToolService.ts (C-002, host reseals after merge); 21/21 at HEAD",
+    "regressed_files": []
+  }
+}

@@ -28,14 +28,11 @@ const snapshot = {
     },
     resourceLimits: {},
     stabilityModes: {},
-    sessionRoles: { approvalTimeoutSeconds: 60, replacedLead: 'regular' },
     memory: { enabled: true },
   },
   capabilities: {
     'pty.shell': { ...capability, options: ['auto'] },
     'pty.useConpty': { ...capability, available: false },
-    'sessionRoles.approvalTimeoutSeconds': { ...capability, constraints: { min: 15, max: 600, step: 1 } },
-    'sessionRoles.replacedLead': { ...capability, options: ['regular', 'coordinator'] },
     'memory.enabled': capability,
   },
   secretState: { authPasswordConfigured: true, smtpPasswordConfigured: false },
@@ -60,6 +57,10 @@ mock.module('../../src/services/api.ts', {
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
     // The remote access card (FR-WG-001) stays on its loading line too.
     remoteAccessApi: { getStatus: () => new Promise(() => {}) },
+    // FR-MSG-026 AC-5: the Messenger card loads on its own; left pending like the passkey card.
+    messengerApi: { settings: () => new Promise(() => {}) },
+    // MessengerCard takes errorText from messengerFormat.ts, which imports mcpControlApi.
+    mcpControlApi: {},
   },
 });
 mock.module('../../src/utils/inputReliabilityMode.ts', { namedExports: { reloadRuntimeConfig: async () => {} } });
@@ -108,12 +109,12 @@ async function renderSettings(memorySearchStatus: unknown = null) {
 }
 
 // @req FR-MEM-023 AC-8
-test('FR-MEM-023 AC-8: a memory card right after the lead and coordinator card holds an immediate on/off check box', async () => {
+test('FR-MEM-023 AC-8: a memory card right after the session save card holds an immediate on/off check box', async () => {
   const page = await renderSettings();
   assert.ok(page.card, 'the card rendered');
   const titles = page.cards.map((c) => c.querySelector('.settings-card-heading h3')?.textContent);
   const at = titles.indexOf(en['settings.memory.title']);
-  assert.equal(titles[at - 1], en['settings.sessionRoles.title']);
+  assert.equal(titles[at - 1], en['settings.sessionSave.title']);
   assert.equal(page.card.querySelector('.settings-card-heading p')?.textContent, en['settings.memory.description']);
   assert.equal(page.checkbox.checked, true);
   const row = page.checkbox.closest('.settings-field-row')!;

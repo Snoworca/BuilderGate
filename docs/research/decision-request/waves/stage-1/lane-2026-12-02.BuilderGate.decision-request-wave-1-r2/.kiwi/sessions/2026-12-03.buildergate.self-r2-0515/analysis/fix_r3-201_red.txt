@@ -1,0 +1,31 @@
+✖ FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed (12.700438ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 230.135955
+
+✖ failing tests:
+
+test at src/services/decision/DecisionService.test.ts:2:20993
+✖ FR-DEC-001 AC-10 cancelDelivery on a request whose document is gone answers its current state unless the cancel itself would be allowed (12.700438ms)
+  AssertionError [ERR_ASSERTION]: dismissed: {"ok":false,"code":"DECISION_DOCUMENT_UNAVAILABLE","id":"DR-0001","reason":"the request document cannot be read: no document for DR-0001"}
+  + actual - expected
+  
+  + 'DECISION_DOCUMENT_UNAVAILABLE'
+  - 'DECISION_STATE_CONFLICT'
+              ^
+  
+      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/server/src/services/decision/DecisionService.test.ts:618:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'DECISION_DOCUMENT_UNAVAILABLE',
+    expected: 'DECISION_STATE_CONFLICT',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

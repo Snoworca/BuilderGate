@@ -2,19 +2,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMcpHttpHandler, createMcpToolService, MCP_SUPPORTED_PROTOCOL_VERSIONS } from './McpToolService.js';
-import { getFixedMcpAccessKeyScopes } from './McpSecurityContract.js';
+import { getDefaultMcpSessionScopes, getFixedMcpAccessKeyScopes } from './McpSecurityContract.js';
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { loadDecisionSkill, type DecisionSkill } from './decision/decisionSkill.js';
+import { callMcpDecisionTool } from './McpDecisionTools.js';
 
 type Rec = Record<string, unknown>;
 
 const MODERN = '2026-07-28';
 
-function createHandler() {
+function createHandler(options: { decisionSkill?: DecisionSkill; claimCodes?: Map<string, Rec> } = {}) {
   const service = createMcpToolService({
     listSessions: () => [{ sessionKey: 'k-1', sessionId: 's-1', alias: 'build', bindingLifecycle: 'live' }],
-  });
+    ...(options.decisionSkill ? { decisionSkill: options.decisionSkill } : {}),
+    ...(options.claimCodes ? {
+      claimCodes: options.claimCodes,
+      resolveClaimSession: (sessionKey: string) => (sessionKey === 'k-1' ? { sessionKey: 'k-1', bindingLifecycle: 'live' } : undefined),
+    } : {}),
+  } as never);
   const listenerController = {
     evaluateRequest: (request: Rec) => {
       const credential = (request.credential ?? {}) as Rec;
+      if (credential.type === 'mcp-claim-bootstrap' && request.allowClaimBootstrap === true) {
+        return { ok: true, actor: { type: 'mcp-claim-bootstrap', scopes: ['mcp:session.claim'] } };
+      }
       return credential.token === 'good-key'
         ? { ok: true, actor: { type: 'mcp-fixed-access-key', scopes: getFixedMcpAccessKeyScopes() } }
         : { ok: false, code: 'INVALID_TOKEN', auditId: 'audit_x' };
@@ -206,4 +218,184 @@ test('IR-MCP-006 AC-6: tools/call results carry content, structuredContent and i
   assert.equal(legacyResult.isError, false);
   assert.ok(Array.isArray(legacyResult.content));
   assert.ok(Array.isArray(legacyResult.sessions), 'raw fields stay for legacy callers');
+});
+
+// IR-DEC-005: the Skills over MCP extension (io.modelcontextprotocol/skills, SEP-2640) on the 2026-07-28 path.
+const SKILLS_EXTENSION = 'io.modelcontextprotocol/skills';
+const SKILL_URI = 'skill://buildergate/decision-request/SKILL.md';
+const SKILL_FILE = new URL('../mcp-skills/decision-request/SKILL.md', import.meta.url);
+// CRLF front matter, a non-ASCII body and a trailing blank line: the digest and size are of the bytes, not of a re-encoding.
+const SKILL_BYTES = Buffer.from('---\r\nname: decision-request\r\ndescription: Ask the user to decide something.\r\n---\r\n# Guide \u00e9 \u{1F600}\n\n', 'utf8');
+const injectedSkill = (): DecisionSkill => loadDecisionSkill({ here: '/srv/bg/server/src/services/decision', read: () => SKILL_BYTES });
+const sha256Of = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+function namedHeaders(body: Rec, name: string): Record<string, string> {
+  return modernHeaders(body, { 'mcp-name': name });
+}
+
+async function guideText(skill: DecisionSkill): Promise<string> {
+  const answer = await callMcpDecisionTool(undefined, 'buildergate.decision.guide', { scopes: getDefaultMcpSessionScopes() }, {},
+    { sessionKey: 'k-1', alias: 'build' }, skill);
+  assert.equal(answer.ok, true, JSON.stringify({ ok: answer.ok, code: answer.code }));
+  return String(answer.text);
+}
+
+test('IR-DEC-005 AC-1: server/discover on the 2026-07-28 path declares resources and the skills extension', async () => {
+  const handler = createHandler({ decisionSkill: injectedSkill() });
+  const body = modernBody('server/discover');
+  const response = await post(handler, body, modernHeaders(body));
+  assert.equal(response.status, 200);
+  const capabilities = (response.body.result as Rec).capabilities as Rec;
+  assert.ok(capabilities.tools, 'tools stays declared');
+  assert.equal(typeof capabilities.resources, 'object', 'the extension requires the resources capability');
+  assert.notEqual(capabilities.resources, null);
+  const extensions = capabilities.extensions as Rec | undefined;
+  assert.equal(typeof extensions, 'object', 'capabilities.extensions is declared');
+  assert.equal(typeof extensions?.[SKILLS_EXTENSION], 'object', 'extensions names io.modelcontextprotocol/skills');
+  assert.notEqual(extensions?.[SKILLS_EXTENSION], null);
+
+  // A client that sees the resources capability lists resources: SKILL.md is there, named from its front matter.
+  const listBody = modernBody('resources/list', {}, 2);
+  const listed = await post(handler, listBody, modernHeaders(listBody));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body.error ?? {}));
+  const listResult = listed.body.result as Rec;
+  assert.equal(listResult.resultType, 'complete');
+  assert.equal(typeof listResult.ttlMs, 'number');
+  assert.ok(['public', 'private'].includes(String(listResult.cacheScope)));
+  assert.deepEqual(listResult.resources, [{
+    uri: SKILL_URI, name: 'decision-request', description: 'Ask the user to decide something.', mimeType: 'text/markdown',
+  }]);
+});
+
+test('IR-DEC-005 AC-2: a legacy revision answers initialize and the skills methods exactly as before the extension', async () => {
+  const handler = createHandler({ decisionSkill: injectedSkill() });
+  const init = await post(handler, {
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+  }, { 'content-type': 'application/json' });
+  assert.equal(init.status, 200);
+  assert.deepEqual((init.body.result as Rec).capabilities, { tools: { listChanged: false } }, 'initialize declares tools only');
+  const sessionId = String(init.headers['mcp-session-id']);
+  for (const [id, method, params] of [
+    [2, 'skills/list', {}],
+    [3, 'skills/get', { uri: SKILL_URI }],
+    [4, 'resources/read', { uri: SKILL_URI }],
+  ] as const) {
+    const answer = await post(handler, { jsonrpc: '2.0', id, method, params }, { 'content-type': 'application/json', 'mcp-session-id': sessionId });
+    assert.equal(answer.status, 200, method);
+    assert.deepEqual(answer.body.result, { ok: false, code: 'UNKNOWN_METHOD' }, method + ' answers as any unknown legacy method');
+    assert.equal(answer.body.error, undefined, method);
+  }
+});
+
+test('IR-DEC-005 AC-3: skills/list lists the decision request skill with the digest and size of the decisionSkill.ts text', async () => {
+  const handler = createHandler({ decisionSkill: injectedSkill() });
+  const body = modernBody('skills/list');
+  const response = await post(handler, body, modernHeaders(body));
+  assert.equal(response.status, 200, JSON.stringify(response.body.error ?? {}));
+  const result = response.body.result as Rec;
+  assert.equal(result.resultType, 'complete');
+  assert.equal(typeof result.ttlMs, 'number');
+  assert.ok((result.ttlMs as number) > 0);
+  assert.ok(['public', 'private'].includes(String(result.cacheScope)), 'cacheScope is public or private');
+  assert.equal(result.nextCursor, undefined, 'one page');
+  const skills = result.skills as Rec[];
+  assert.equal(skills.length, 1);
+  assert.equal(skills[0].uri, SKILL_URI);
+  assert.deepEqual(skills[0].frontmatter, { name: 'decision-request', description: 'Ask the user to decide something.' });
+  assert.equal(SKILL_URI.split('/').at(-2), (skills[0].frontmatter as Rec).name, 'the last skill-path segment is the front matter name');
+  assert.deepEqual(skills[0].resources, [{ uri: SKILL_URI, digest: 'sha256:' + sha256Of(SKILL_BYTES), size: SKILL_BYTES.byteLength }]);
+
+  const getBody = modernBody('skills/get', { uri: SKILL_URI }, 2);
+  const got = await post(handler, getBody, modernHeaders(getBody));
+  assert.equal(got.status, 200, JSON.stringify(got.body.error ?? {}));
+  assert.equal((got.body.result as Rec).resultType, 'complete');
+  assert.deepEqual((got.body.result as Rec).skill, skills[0], 'skills/get returns the same entry');
+
+  // The shipped SKILL.md: digest and size of the real file.
+  const real = createHandler();
+  const realList = await post(real, body, modernHeaders(body));
+  const realEntry = ((realList.body.result as Rec).skills as Rec[])[0];
+  assert.equal((realEntry.frontmatter as Rec).name, SKILL_URI.split('/').at(-2), 'the shipped SKILL.md name matches the skill path');
+  const resource = (realEntry.resources as Rec[])[0];
+  assert.equal(resource.digest, 'sha256:' + sha256Of(readFileSync(SKILL_FILE)));
+  assert.equal(resource.size, statSync(SKILL_FILE).size);
+});
+
+test('IR-DEC-005 AC-4: skills/get with an unknown or missing URI answers JSON-RPC error -32602', async () => {
+  const handler = createHandler({ decisionSkill: injectedSkill() });
+  for (const params of [{ uri: 'skill://buildergate/other/SKILL.md' }, { uri: SKILL_URI + 'x' }, {}] as Rec[]) {
+    const body = modernBody('skills/get', params, 5);
+    const response = await post(handler, body, modernHeaders(body));
+    assert.equal(response.body.result, undefined, JSON.stringify(params));
+    assert.equal((response.body.error as Rec | undefined)?.code, -32602, JSON.stringify(params));
+    assert.equal(response.body.id, 5);
+  }
+});
+
+test('IR-DEC-005 AC-5: resources/read of the skill URI returns the buildergate.decision.guide text as text/markdown', async () => {
+  const skill = injectedSkill();
+  const handler = createHandler({ decisionSkill: skill });
+  const body = modernBody('resources/read', { uri: SKILL_URI });
+  const response = await post(handler, body, namedHeaders(body, SKILL_URI));
+  assert.equal(response.status, 200, JSON.stringify(response.body.error ?? {}));
+  const result = response.body.result as Rec;
+  assert.equal(result.resultType, 'complete');
+  const contents = result.contents as Rec[];
+  assert.equal(contents.length, 1);
+  assert.equal(contents[0].uri, SKILL_URI);
+  assert.equal(contents[0].mimeType, 'text/markdown');
+  assert.equal(contents[0].text, await guideText(skill), 'the same text as buildergate.decision.guide');
+  assert.equal(Buffer.compare(Buffer.from(String(contents[0].text), 'utf8'), SKILL_BYTES), 0, 'byte for byte');
+
+  const unknownBody = modernBody('resources/read', { uri: 'skill://buildergate/other/SKILL.md' }, 6);
+  const unknown = await post(handler, unknownBody, namedHeaders(unknownBody, 'skill://buildergate/other/SKILL.md'));
+  assert.equal(unknown.body.result, undefined);
+  assert.equal((unknown.body.error as Rec | undefined)?.code, -32602, 'an unknown resource is invalid params');
+
+  const real = createHandler();
+  const realRead = await post(real, body, namedHeaders(body, SKILL_URI));
+  assert.equal(((realRead.body.result as Rec).contents as Rec[])[0].text, readFileSync(SKILL_FILE, 'utf8'));
+});
+
+test('IR-DEC-005 AC-6: a connection in claim bootstrap is not served skills', async () => {
+  const claimCodes = new Map<string, Rec>([['claim_boot', {
+    claimCode: 'claim_boot', sessionKey: 'k-1', used: false, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  }]]);
+  const handler = createHandler({ decisionSkill: injectedSkill(), claimCodes });
+  // Control: the claim code is a working bootstrap credential.
+  const listBody = modernBody('tools/list');
+  const listed = await post(handler, listBody, modernHeaders(listBody), 'claim_boot');
+  assert.equal(listed.status, 200, JSON.stringify(listed.body.error ?? {}));
+  assert.deepEqual(((listed.body.result as Rec).tools as Rec[]).map(tool => tool.name), ['buildergate.session.claim']);
+
+  const requests: Array<[Rec, Record<string, string>]> = [];
+  const skillsList = modernBody('skills/list');
+  requests.push([skillsList, modernHeaders(skillsList)]);
+  const skillsGet = modernBody('skills/get', { uri: SKILL_URI });
+  requests.push([skillsGet, modernHeaders(skillsGet)]);
+  const read = modernBody('resources/read', { uri: SKILL_URI });
+  requests.push([read, namedHeaders(read, SKILL_URI)]);
+  for (const [body, headers] of requests) {
+    const bootstrap = await post(handler, body, headers, 'claim_boot');
+    assert.equal(bootstrap.body.result, undefined, String(body.method) + ' serves nothing in claim bootstrap');
+    assert.notEqual(bootstrap.status, 200, String(body.method));
+    const keyed = await post(handler, body, headers);
+    assert.equal(keyed.status, 200, String(body.method) + ' is served to a full credential: ' + JSON.stringify(keyed.body.error ?? {}));
+    assert.notEqual(keyed.body.result, undefined, String(body.method));
+  }
+});
+
+test('IR-DEC-005 AC-7: buildergate.decision.guide stays listed for clients without the extension', async () => {
+  const handler = createHandler({ decisionSkill: injectedSkill() });
+  const body = modernBody('tools/list');
+  const modern = await post(handler, body, modernHeaders(body));
+  assert.ok(((modern.body.result as Rec).tools as Rec[]).some(tool => tool.name === 'buildergate.decision.guide'), 'listed on the 2026-07-28 path');
+  const init = await post(handler, {
+    jsonrpc: '2.0', id: 1, method: 'initialize',
+    params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+  }, { 'content-type': 'application/json' });
+  const legacy = await post(handler, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    { 'content-type': 'application/json', 'mcp-session-id': String(init.headers['mcp-session-id']) });
+  assert.ok(((legacy.body.result as Rec).tools as Rec[]).some(tool => tool.name === 'buildergate.decision.guide'), 'listed on the legacy path');
 });

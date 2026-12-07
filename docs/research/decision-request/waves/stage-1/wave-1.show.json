@@ -1,0 +1,795 @@
+{
+ "ok": true,
+ "violations": [],
+ "graph": {
+  "path": "docs/research/decision-request/waves/waves.json",
+  "digest": "d40a98c4e3a4097ce91ac1ff6b9d0df14bf7185b3d9ed9e6041caf55394cbc98"
+ },
+ "run": {
+  "runId": "2026-12-02.BuilderGate.decision-request",
+  "engine": "kiwi-orchestrator"
+ },
+ "cited_checked": true,
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Decision storage and service",
+   "purpose": "decisions.db, request documents and the single DecisionService (#339)",
+   "description": "decisions.db, request documents and the single DecisionService (#339)",
+   "github_issues": [
+    339
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-request/design/00.design.md and constraints.json (C-001..C-012)",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts etc.); do not reseal the consumer manifest in the lane — the host reseals after merge",
+    "No exported type DecisionRequest and no decisionId field (IR-FOP-002 clash)",
+    "i18n: same keys in messages.en.json and messages.ko.json, no Korean literals in frontend/src, no t() at module load",
+    "Tests inject clock/fs/network; run TerminalResourcePolicy.test.ts if resourceLimits code is touched"
+   ],
+   "files": [
+    ".gitignore",
+    "server/src/index.ts",
+    "server/src/routes/decisionRoutes.test.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionDocuments.ts",
+    "server/src/services/decision/decisionFeature.test.ts",
+    "server/src/services/decision/decisionFeature.ts"
+   ],
+   "sds": [],
+   "verification_cmd": null,
+   "requirements": [
+    "DR-DEC-001",
+    "FR-DEC-001"
+   ],
+   "prd_items": [
+    "PRD-14",
+    "PRD-15",
+    "PRD-16",
+    "PRD-17",
+    "PRD-20",
+    "PRD-36",
+    "PRD-39",
+    "PRD-44",
+    "PRD-47"
+   ],
+   "acs": [
+    {
+     "ac": "DR-DEC-001 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 86
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 107
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 137
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 19,
+     "first_citation": {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "line": 82
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 320
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 347
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "line": 160
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 471
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "DR-DEC-001 AC-9",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "line": 480
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-1",
+     "checked": false,
+     "covered": false,
+     "cited_count": 11,
+     "first_citation": {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "line": 1
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-2",
+     "checked": false,
+     "covered": false,
+     "cited_count": 1,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 114
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-3",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 134
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-4",
+     "checked": false,
+     "covered": false,
+     "cited_count": 2,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 200
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-5",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 235
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-6",
+     "checked": false,
+     "covered": false,
+     "cited_count": 5,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 250
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-7",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 283
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-8",
+     "checked": false,
+     "covered": false,
+     "cited_count": 3,
+     "first_citation": {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "line": 321
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-9",
+     "checked": false,
+     "covered": false,
+     "cited_count": 4,
+     "first_citation": {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "line": 150
+     },
+     "expired": false,
+     "done": false
+    },
+    {
+     "ac": "FR-DEC-001 AC-10",
+     "checked": false,
+     "covered": false,
+     "cited_count": 14,
+     "first_citation": {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "line": 131
+     },
+     "expired": false,
+     "done": false
+    }
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of DR-DEC-001, FR-DEC-001 has a test citing \"<REQ-ID> AC-<n>\" and the test passes",
+     "confirmed": false
+    },
+    {
+     "id": "DW-2",
+     "text": "server monolithic runner, server tsc, frontend tsc -b and the touched unit suites stay green",
+     "confirmed": false
+    }
+   ],
+   "actions": [],
+   "state": "running",
+   "started_at": "2026-12-02T20:12:15.805Z",
+   "completed_at": null,
+   "predecessors": [],
+   "successors": [
+    {
+     "wave": "wave-2",
+     "reason": "FR-DEC-005 depends on DR-DEC-001; FR-DEC-006 depends on FR-DEC-001; IR-DEC-001 depends on FR-DEC-001"
+    },
+    {
+     "wave": "wave-3",
+     "reason": "IR-DEC-002 depends on FR-DEC-001; IR-DEC-003 depends on FR-DEC-001"
+    },
+    {
+     "wave": "wave-9",
+     "reason": "IR-DEC-004 depends on DR-DEC-001"
+    }
+   ],
+   "journal": [
+    {
+     "line": 225,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "intent",
+     "verb": "commit-wave-inputs",
+     "inputs": {
+      "stage": 1
+     },
+     "inputs_digest": "sha256:6c40b4b76786a53c87364128c84e0fbfa7704890c683c68dc5218cdbdb2e074d",
+     "ts": "2026-12-02T08:33:33.495Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 226,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "commit-wave-inputs",
+     "isolation": {
+      "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f"
+     },
+     "outputs": {
+      "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f"
+     },
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "dd2b5534 Orch-Verb=commit-wave-inputs Orch-Wave=1"
+     },
+     "ts": "2026-12-02T08:33:33.693Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 227,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "intent",
+     "verb": "dispatch-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "isolation": {
+      "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f"
+     },
+     "inputs": {
+      "card": "/home/beom/work/git/BuilderGate/docs/research/decision-request/waves/stage-1/lane-2026-12-02.BuilderGate.decision-request-wave-1.dispatch.json"
+     },
+     "inputs_digest": "sha256:d38af47b71936710d462b79cffa9ee0d082f621f99c8b371d85e7e6640dbe312",
+     "ts": "2026-12-02T08:33:36.985Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 228,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "dispatch-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "isolation": {
+      "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f"
+     },
+     "outputs": {
+      "agent_status": "async_launched",
+      "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+      "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1"
+     },
+     "ts": "2026-12-02T08:33:37.105Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 229,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "collect-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "manifest": "docs/research/decision-request/waves/stage-1/lane-2026-12-02.BuilderGate.decision-request-wave-1/lane-manifest.json",
+      "head_sha": "f19a1a1c933e6fb153e036f5548427d3eabd17af"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1@f19a1a1c"
+     },
+     "ts": "2026-12-02T09:33:47.912Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 230,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "verify-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "verdict": "halt",
+      "gate": "child-pipeline-needs-user-or-failed",
+      "review_outcome": "NEEDS_USER (fix-induced-defects-majority)",
+      "blocking": [
+       "R2-001"
+      ],
+      "residual": [
+       "R1-005",
+       "R1-006",
+       "R1-007"
+      ],
+      "verification_exit": 0
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1@f19a1a1c"
+     },
+     "ts": "2026-12-02T09:33:47.977Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 231,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "phase": "wave-verify",
+     "status": "in_progress",
+     "order": 1,
+     "target": "decision-request",
+     "summary": "user decision on wave-1 review halt",
+     "origin": "user",
+     "question": "wave-1 review NEEDS_USER: R2-001 and residuals R1-005/006/007",
+     "options": [
+      "remediate once on same base",
+      "record and merge",
+      "abort"
+     ],
+     "decision": "remediate R2-001 once (-r2) and finish the clean-code round; R1-005 → carried to IR-DEC-001 AC-4 / FR-DEC-003 / IR-DEC-002 waves; R1-006 dropped (unproven); R1-007 → wave-9 FR-DEC-012",
+     "rule": "user",
+     "committee_size": 0,
+     "confidence": 1,
+     "ts": "2026-12-02T20:12:15.805Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 232,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "intent",
+     "verb": "remediate-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "isolation": {
+      "base_sha": "dd2b5534b1b83069168e636081f3289581b5984f"
+     },
+     "inputs": {
+      "reason": "R2-001",
+      "from": "f19a1a1c933e6fb153e036f5548427d3eabd17af"
+     },
+     "inputs_digest": "sha256:64205a6edb55a2e3ed33bda3b1c9af905d7b24e68f56215d41deecbfe2aa916a",
+     "ts": "2026-12-02T20:12:16.271Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 233,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "intent",
+     "verb": "amend-design",
+     "inputs": {
+      "reason": "PRD-47 (U-9): store request body and explanation answers in decisions.db",
+      "old_lock": "docs/research/decision-request/design/00.design.lock.json@sha256:4e2cc6494a1d5cc4be89655a1e44372f1f8a8fcd7d03e261eb2f3a2eff3847d2"
+     },
+     "inputs_digest": "sha256:0d5f257e624dd7cee9422aff0e97092e1963329cf82b57f355016a8cdad96cb2",
+     "ts": "2026-12-02T20:46:50.051Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 234,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "amend-design",
+     "outputs": {
+      "old_lock": "docs/research/decision-request/design/00.design.lock.json@sha256:4e2cc6494a1d5cc4be89655a1e44372f1f8a8fcd7d03e261eb2f3a2eff3847d2",
+      "new_lock": "docs/research/decision-request/design/00.design.1.lock.json@sha256:c50f12520b17cbbb65daac75a6d979637894c6764e337d71ae883cbe84c41f36",
+      "changed": [
+       "D-001",
+       "D-002",
+       "D-003",
+       "D-016",
+       "D-026",
+       "D-030",
+       "D-057",
+       "D-093",
+       "D-094",
+       "D-095"
+      ],
+      "reason": "PRD-47 (user U-9)",
+      "amendments_in_wave": 1
+     },
+     "proof": {
+      "kind": "digest",
+      "ref": "docs/research/decision-request/design/00.design.1.lock.json@sha256:c50f12520b17cbbb65daac75a6d979637894c6764e337d71ae883cbe84c41f36"
+     },
+     "ts": "2026-12-02T20:47:56.212Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 235,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "register-wave-srs",
+     "outputs": {
+      "phase": "3.m amend PRD-47",
+      "changed_acs": 10,
+      "commit": "753df43e2f6704a2445b1724b32e53bb05853b44"
+     },
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "753df43e Orch-Verb=register-wave-srs"
+     },
+     "ts": "2026-12-02T20:50:34.288Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 236,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "collect-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "manifest": "docs/research/decision-request/waves/stage-1/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2/lane-manifest.json",
+      "head_sha": "7f5656f2978e38d4749aa414254f897765b1a25e",
+      "retry": "-r2"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2@7f5656f2"
+     },
+     "ts": "2026-12-02T21:05:57.574Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 237,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "verify-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "verdict": "pass",
+      "commits": 18,
+      "red_evidence": 10,
+      "review_outcome": "PASS",
+      "test_before_impl": true,
+      "outside_write_set": [],
+      "spec_touched": [],
+      "verification_exit": 0
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2@7f5656f2"
+     },
+     "ts": "2026-12-02T21:05:57.638Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 238,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "remediate-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2",
+      "head_sha": "7f5656f2978e38d4749aa414254f897765b1a25e",
+      "fixed": [
+       "R2-001",
+       "R3-102",
+       "R3-201",
+       "R3-401"
+      ],
+      "plus": "PRD-47 storage change"
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2@7f5656f2"
+     },
+     "ts": "2026-12-02T21:05:57.696Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 239,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "intent",
+     "verb": "integrate-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "inputs": {
+      "branch": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2",
+      "head": "7f5656f2978e38d4749aa414254f897765b1a25e"
+     },
+     "inputs_digest": "sha256:008d332a1280c4ace484881f455d7946bf1e30a1b7c83ae9d4d22451ee652672",
+     "ts": "2026-12-02T21:06:04.041Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 240,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "integrate-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "merge": "ac0efc9cd33dc816230cecad9e080f95dc46a06c",
+      "regression_exit": 0
+     },
+     "proof": {
+      "kind": "git-ancestor",
+      "ref": "7f5656f2 <= ac0efc9c"
+     },
+     "ts": "2026-12-02T21:07:32.119Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 241,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "replay-deferred-mutations",
+     "stage": 1,
+     "outputs": {
+      "applied": 0,
+      "skipped": 29,
+      "reason": "queue written by the first worker before the -r2 rework (PRD-47 removed the file layer and its tests); its evidence rows point at changed or deleted test lines, so evidence is re-derived from the test-sufficiency citations at promotion (3.n) instead of replaying stale rows"
+     },
+     "proof": {
+      "kind": "fs-exists",
+      "ref": "docs/research/decision-request/waves/stage-1/lane-2026-12-02.BuilderGate.decision-request-wave-1/deferred-srs-mutations.jsonl"
+     },
+     "ts": "2026-12-02T21:09:18.161Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 242,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "intent",
+     "verb": "release-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "inputs": {
+      "worktrees": [
+       "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+       "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2"
+      ]
+     },
+     "inputs_digest": "sha256:a65484bd682644293bda73e34fff8ea45f2e3efbc077fde9b09a5f31d19fae9c",
+     "ts": "2026-12-02T21:09:18.494Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 243,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "release-lane",
+     "lane": "lane-2026-12-02.BuilderGate.decision-request-wave-1",
+     "stage": 1,
+     "outputs": {
+      "removed": [
+       0,
+       0
+      ],
+      "branches_kept": [
+       "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1",
+       "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2"
+      ]
+     },
+     "proof": {
+      "kind": "git-ref",
+      "ref": "kiwi/orch/2026-12-02.BuilderGate.decision-request/lane-2026-12-02.BuilderGate.decision-request-wave-1-r2"
+     },
+     "ts": "2026-12-02T21:09:34.500Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    },
+    {
+     "line": 244,
+     "schema_version": "2.0.0",
+     "engine": "kiwi-orchestrator",
+     "run_id": "2026-12-02.BuilderGate.decision-request",
+     "wave": "wave-1",
+     "event": "result",
+     "verb": "commit-run-artifacts",
+     "stage": 1,
+     "outputs": {
+      "point": "stage-close",
+      "recipes": [
+       "consumer manifest reseal (orchestrator-only)"
+      ],
+      "validate_sync": "errors 0, warnings unchanged (396 pre-existing), index no drift",
+      "host_review": "no-host-code-commits",
+      "duplication_audit": "single-lane stage: no cross-lane pairs"
+     },
+     "notes": "no-host-code-commits",
+     "proof": {
+      "kind": "git-trailer",
+      "ref": "ea6a59b4 Orch-Verb=commit-run-artifacts"
+     },
+     "ts": "2026-12-02T21:10:14.053Z",
+     "writer": "speckiwi-orchestrate/5.8.0"
+    }
+   ],
+   "journal_truncation": {
+    "total": 22,
+    "returned": 20,
+    "limit": 20
+   }
+  }
+ ],
+ "warnings": [],
+ "exitCode": 0,
+ "mcpWorkspace": {
+  "workspaceRoot": "/home/beom/work/git/BuilderGate",
+  "rootSource": "server-cwd-discovery",
+  "indexPath": "docs/spec/00.index.md",
+  "packageVersion": "5.8.0"
+ }
+}

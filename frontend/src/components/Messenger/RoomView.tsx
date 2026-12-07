@@ -3,13 +3,14 @@
 // A hidden room says so in its header; a room joined from the public-room list
 // offers to add my sessions (public-room mockup ②, ④). After adding the participants as contacts, a notice tells how
 // many are still not contacts; a newcomer's acceptance card shows here, to me only (join contacts mockup ③, ⑤).
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+// A sent message shows at once as a pending row; the rows of a room go out in order and a failed one offers retry and remove.
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019 FR-MSG-025
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
 import type { ContextMenuItem } from '../ContextMenu';
 import { t, tn } from '../../i18n/i18n.ts';
-import { messengerApi } from '../../services/api.ts';
+import { messengerApi, roomFileUploadPort } from '../../services/api.ts';
 import type { McpSessionRecord } from '../../types';
 import { Composer } from './Composer.tsx';
 import { PersonAvatar } from './JoinContactsDialog.tsx';
@@ -18,10 +19,11 @@ import { copyReportingFailure, messengerActions } from './messengerActions.ts';
 import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMenu, type MenuBuilder } from './messengerContextMenu.ts';
 import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
-import { agentChip, foldAgentRuns, joinContactsNoticeCount, moveSuggestion, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
+import { agentChip, foldAgentRuns, joinContactsNoticeCount, mergeRoomMessages, moveSuggestion, pendingMessage, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
-import type { MessengerState, RoomMessage, RoomSummary } from './messengerTypes.ts';
+import type { MessengerState, PendingFile, RoomMessage, RoomSummary, SendResult } from './messengerTypes.ts';
+import { createRoomSendQueue, newClientMsgId } from './roomSendQueue.ts';
 import type { UseRoomDetailResult } from './useMessenger.ts';
 import { personDisplayText, personLabel } from './messengerNames.ts';
 import { useMessengerNames } from './messengerNamesContext.ts';
@@ -47,9 +49,24 @@ interface RoomViewProps {
   onMention: (text: string) => void;
 }
 
+// @req FR-MSG-025 AC-3: one queue for the page, so a room's pending rows outlive switching rooms.
+const sendListeners = new Set<() => void>();
+const roomSends = createRoomSendQueue<SendResult>({
+  send: (roomId, text, clientMsgId, attachments) => messengerApi.send(roomId, text, clientMsgId, attachments),
+  // @req FR-MSG-033 AC-13
+  reupload: (roomId, body) => roomFileUploadPort.put(roomId, body, new AbortController().signal, () => undefined),
+  makeId: newClientMsgId,
+  onChange: () => { for (const listener of sendListeners) listener(); },
+});
+const subscribeSends = (listener: () => void) => {
+  sendListeners.add(listener);
+  return () => { sendListeners.delete(listener); };
+};
+
 /** The text selected inside `element`, or '' when the selection is elsewhere or empty. */
 function selectionInside(element: HTMLElement): string {
-  const selection = window.getSelection();
+  // @req FR-MSG-022 AC-7: the selection of the window the log is in.
+  const selection = (element.ownerDocument.defaultView ?? window).getSelection();
   if (!selection || selection.isCollapsed || !element.contains(selection.anchorNode) || !element.contains(selection.focusNode)) return '';
   return selection.toString();
 }
@@ -65,7 +82,13 @@ export function RoomView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
   const [contactsNoticeClosed, setContactsNoticeClosed] = useState(false);
+  // @req FR-MSG-027 AC-4 AC-5 AC-7: 'saving' hides the banner while the choice is sent and the room reloads; once saved the
+  // server's moveSuggested drives the banner, so turning the suggestion back on in Settings shows it again here.
+  const [moveHide, setMoveHide] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [cardBusy, setCardBusy] = useState(false);
+  // @req FR-MSG-033 AC-2: the drop cover while files are dragged over the room, and the files dropped last.
+  const [dragging, setDragging] = useState(false);
+  const [dropped, setDropped] = useState<{ files: readonly File[]; id: number } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const readSeqRef = useRef(0);
@@ -79,6 +102,13 @@ export function RoomView({
   const joinedPeople = roomData?.people.filter((person) => person.state === 'joined') ?? [];
   const hostOnline = detail?.host.online ?? summary?.hostOnline ?? true;
   const hostNode = roomData?.hostNode ?? summary?.hostNode ?? '';
+  const roomId = roomData?.id ?? summary?.id ?? '';
+  const pendingRows = useSyncExternalStore(subscribeSends, () => roomSends.rows(roomId));
+  // @req FR-MSG-025 AC-4: a pending row gives way to the room's own copy of the message.
+  const messages = useMemo(
+    () => (pendingRows.length === 0 ? room.messages : mergeRoomMessages(room.messages, [], [], pendingRows.map((row) => pendingMessage(row, roomId, me)))),
+    [room.messages, pendingRows, roomId, me],
+  );
 
   const mentionRoom = useMemo<MentionRoom>(() => ({
     me,
@@ -108,7 +138,7 @@ export function RoomView({
     };
   }, [state.contacts, localSessions, joinedPeople, sessions, me, hostNode, names.labels]);
 
-  const items = useMemo(() => foldAgentRuns(room.messages, expanded), [room.messages, expanded]);
+  const items = useMemo(() => foldAgentRuns(messages, expanded), [messages, expanded]);
   const lastSeq = room.messages.reduce((max, message) => Math.max(max, message.seq ?? 0), 0);
 
   // Read when the bottom of the log is visible (mockup ① 읽음 처리).
@@ -130,10 +160,29 @@ export function RoomView({
   }, [roomData?.id]);
 
   useEffect(() => {
+    if (roomId !== '') roomSends.forget(roomId, new Set(room.messages.map((message) => message.clientMsgId)));
+  }, [roomId, room.messages]);
+
+  useEffect(() => {
     const log = logRef.current;
     if (log && atBottomRef.current) log.scrollTop = log.scrollHeight;
     markReadIfAtBottom();
   });
+
+  // @req FR-MSG-033 AC-10: a photo that loads, or fails and shows its fallback, after the render changes the log's height; a
+  // log that was at the bottom stays there.
+  const logMounted = Boolean(detail && roomData);
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log) return undefined;
+    const followNewest = () => { if (atBottomRef.current) log.scrollTop = log.scrollHeight; };
+    log.addEventListener('load', followNewest, true);
+    log.addEventListener('error', followNewest, true);
+    return () => {
+      log.removeEventListener('load', followNewest, true);
+      log.removeEventListener('error', followNewest, true);
+    };
+  }, [logMounted]);
 
   if (!detail || !roomData) {
     return (
@@ -163,6 +212,18 @@ export function RoomView({
       setActionError(errorText(reason));
     }
   };
+  // @req FR-MSG-027 AC-4 AC-7: hidden at once, shown again if the save fails; after the save the server's answer decides.
+  const hideMoveSuggestion = () => {
+    setMoveHide('saving');
+    void run(async () => {
+      try {
+        await messengerApi.patchSettings({ hideMoveSuggestion: true });
+      } catch (reason) {
+        setMoveHide('idle');
+        throw reason;
+      }
+    }).then(() => setMoveHide((current) => (current === 'saving' ? 'saved' : current)));
+  };
   // One answer at a time: the server drops the card with the first, so a second press would only report it gone.
   const answerCard = (newcomer: string, accept: boolean) => {
     setCardBusy(true);
@@ -172,17 +233,22 @@ export function RoomView({
     }).finally(() => setCardBusy(false));
   };
 
-  const send = async (text: string): Promise<string | null> => {
-    try {
-      const result = await messengerApi.send(roomData.id, text);
-      setNotice(result.status === 'waiting-host' ? 'waiting-host' : null);
-      atBottomRef.current = true;
-      await room.reload();
-      return null;
-    } catch (reason) {
-      // AMBIGUOUS_TARGET and TARGET_NOT_FOUND arrive worded, with their candidates and name.
-      return errorText(reason);
-    }
+  // @req FR-MSG-025 AC-1 AC-2: the row shows now; the answer only updates the notice and reloads the room.
+  // A refusal (AMBIGUOUS_TARGET, TARGET_NOT_FOUND, …) arrives worded on the failed row.
+  const afterSend = (result: SendResult | null) => {
+    if (result === null) return;
+    setNotice(result.status === 'waiting-host' ? 'waiting-host' : null);
+    void room.reload();
+  };
+  const send = (text: string, files: PendingFile[]) => {
+    atBottomRef.current = true;
+    void roomSends.submit(roomData.id, text, files).then(afterSend);
+  };
+  // @req FR-MSG-031 AC-8: a row the keeping PC refused leaves the outbox and the log.
+  const discardRefused = (clientMsgId: string) => { void run(() => messengerApi.discardFailed(roomData.id, clientMsgId)); };
+  const failedRow = {
+    onRetry: (clientMsgId: string) => { void roomSends.retry(roomData.id, clientMsgId).then(afterSend); },
+    onRemove: (clientMsgId: string) => roomSends.remove(roomData.id, clientMsgId),
   };
 
   const avatars = [
@@ -229,10 +295,29 @@ export function RoomView({
     markReadIfAtBottom();
   };
 
+  const draggingFiles = (event: React.DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  const dropProps = {
+    onDragOver: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      setDragging(true);
+    },
+    onDragLeave: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+    },
+    onDrop: (event: React.DragEvent<HTMLDivElement>) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      setDragging(false);
+      setDropped((previous) => ({ files: Array.from(event.dataTransfer.files), id: (previous?.id ?? 0) + 1 }));
+    },
+  };
+
   let lastDay = '';
   let navIndex = 0;
   return (
-    <div className="msgr-chat">
+    <div className="msgr-chat" {...dropProps}>
+      {dragging && <div className="msgr-att-drop" aria-hidden="true">{t('messenger.attachment.dropCover')}</div>}
       <div className="msgr-chat-h">
         {showBack && <BackButton onClick={onBack} />}
         <div className="msgr-ttl">
@@ -312,13 +397,16 @@ export function RoomView({
           </span>
         </div>
       )}
-      {move !== null && (
+      {move !== null && moveHide !== 'saving' && (
         <div className="msgr-banner msgr-banner-info" role="status">
           <span aria-hidden="true">ⓘ</span>
           <span>{t('messenger.room.moveSuggested', { hours: move.hours })}</span>
           <Button size="sm" variant="secondary" onClick={onOpenMove}>{t('messenger.settings.transfer')}</Button>
+          {/* @req FR-MSG-027 AC-3 */}
+          <Button size="sm" variant="secondary" onClick={hideMoveSuggestion}>{t('messenger.room.moveSuggestedHide')}</Button>
         </div>
       )}
+      {moveHide === 'saved' && move === null && <div className="msgr-ok msgr-err-pad" role="status">{t('messenger.room.moveSuggestedHidden')}</div>}
       {(summary?.invitesWaitingHost?.length ?? 0) > 0 && (
         <div className="msgr-banner msgr-banner-warn" role="status">
           <span aria-hidden="true">⏾</span>
@@ -372,7 +460,7 @@ export function RoomView({
               {separator}
               {message.system !== undefined || message.from.kind === 'system'
                 ? <SystemLine message={message} me={me} sessions={sessions} onKick={kickable ? (node) => void run(() => messengerActions.removePerson(roomData.id, node)) : undefined} rowProps={navProps(index, systemMenu(message), systemLineText(message, me, sessions))} />
-                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} />}
+                : <MessageItem message={message} room={mentionRoom} me={me} sessions={sessions} delivery={{ hostOnline, hostNode }} rowProps={navProps(index, messageMenu(message), messageLabel(message))} {...(message.pending?.state === 'failed' ? failedRow : {})} onDiscard={discardRefused} />}
             </Fragment>
           );
         })}
@@ -388,7 +476,7 @@ export function RoomView({
         )}
       </div>
       {actionError !== null && <div className="msgr-err msgr-err-pad" role="alert">{actionError}</div>}
-      <Composer room={mentionRoom} picker={pickerSource} onSend={send} insert={composerInsert} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
+      <Composer room={mentionRoom} roomId={roomData.id} picker={pickerSource} onSend={send} insert={composerInsert} dropped={dropped} notice={composerNotice(notice, hostOnline) === null ? null : t('messenger.composer.waitingHost')} />
       {menu.menuProps !== null && <ContextMenu {...menu.menuProps} />}
     </div>
   );

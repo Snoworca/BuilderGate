@@ -1,0 +1,143 @@
+{
+  "member": 3,
+  "votes": [
+    {
+      "id": "A1",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Dismiss is the user closing without deciding; typing into the terminal would interrupt the agent for nothing. decision.get/list already shows the status (PRD-13)."
+    },
+    {
+      "id": "A2",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Item-level last-write-wins is the simplest rule that keeps drafts continuous across devices (PRD-39). The real conflict check stays at submit."
+    },
+    {
+      "id": "A3",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "Accepting replaces from the start keeps the schema stable under additionalProperties:false and avoids breaking agents later. The supersede behavior still arrives in #347."
+    },
+    {
+      "id": "A4",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Design 9 decision 9 already notes that restored sessions get new keys. Binding cancel to the requester would strand requests, and recording who cancelled is enough for an audit trail."
+    },
+    {
+      "id": "A5",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Concrete, testable limits consistent with design 5.1. A minimum of two options is the obvious rule for a choice item."
+    },
+    {
+      "id": "A6",
+      "choice": "Use the origin (scheme, host and port) of the most recent authenticated browser connection to the web listener. When there is none, fall back to https://localhost:<configured web port>. urlPath stays authoritative and url stays best-effort; the MCP origin is never used.",
+      "confidence": 0.6,
+      "reason": "BuilderGate is used remotely (phone or another PC), where a localhost URL leads nowhere. The last browser origin is one cheap lookup and gives a usable link in the common case."
+    },
+    {
+      "id": "A7",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "The filter should cover every status in the enum; this is the smallest consistent fix."
+    },
+    {
+      "id": "A8",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Longest key first on token boundaries avoids the AC-2/AC-21 mislabel at negligible cost. Skipping code blocks and links prevents broken markup."
+    },
+    {
+      "id": "A9",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "Short fields render as plain text, which keeps card layout predictable and fast. Rich content belongs in background, detail, reference bodies and explanation answers, as design 5.1 lists."
+    },
+    {
+      "id": "A10",
+      "choice": "When bracketed paste is off, hold the delivery with the reason 'the screen cannot take multiple lines' (treated like AGENT_NOT_READY, matching design 3.3 and FR-MSG-004 AC-2). Only when the user presses 'insert now' is the '｜'-joined single line typed. That single line is shown in the preview, is built in the decision delivery code only and is never added to the shared pasteFrame.",
+      "confidence": 0.6,
+      "reason": "This keeps FR-MSG-004 AC-2 (no 2004 means no agent TUI) intact and avoids silently typing a mangled line into a plain shell. The fallback from design 3.5 stays reachable through an explicit user action, consistent with PRD-29 (hold, never push automatically)."
+    },
+    {
+      "id": "A11",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "A conjunctive, testable predicate in which any doubt means hold. The insert-now override (design 9 decision 3) covers false holds, so precision is not critical."
+    },
+    {
+      "id": "A12",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Design 3.5 already puts the MCP decision.get line first to work around the Windows/WSL path mismatch. Path translation is extra machinery with little benefit."
+    },
+    {
+      "id": "A13",
+      "choice": "default",
+      "confidence": 0.7,
+      "reason": "One standalone page for every device is simpler to build and test than mounting a modeless window over a deep-linked workspace. Design 3.6 already assumes a full page for ?decision=<id>. Keeping the query in the URL makes refresh work."
+    },
+    {
+      "id": "A14",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "This makes the visibility condition of design 9 decision 4 concrete and checkable with document.visibilityState plus the active layout. Opening on every qualifying client avoids cross-client coordination."
+    },
+    {
+      "id": "A15",
+      "choice": "default",
+      "confidence": 0.75,
+      "reason": "A failed delivery needs user action, so it must surface the button (design 3.2 waiting delivery). A dot for unread answers avoids badge inflation."
+    },
+    {
+      "id": "A16",
+      "choice": "default",
+      "confidence": 0.9,
+      "reason": "Not in the PRD or design 3.3. Adding it would expand scope beyond PRD support."
+    },
+    {
+      "id": "A17",
+      "choice": "default",
+      "confidence": 0.85,
+      "reason": "Following the resolved app theme live is the natural meaning of \"follow app theme\" (PRD-40) and costs one subscription."
+    },
+    {
+      "id": "A18",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Design 9.2 says answers only append (\"덧붙기만\"). Keeping earlier answers preserves the record."
+    },
+    {
+      "id": "A19",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Re-delivering the same Q id keeps the one-pending-question-per-item rule (design 9.2) and avoids duplicate rows. It happens only on user action, with no automatic resend."
+    },
+    {
+      "id": "A20",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Superseding a request that is already final would rewrite history. Recording replaces_id while keeping the old status is the least surprising behavior."
+    },
+    {
+      "id": "A21",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Carrying answers over is an unrequested feature and conflicts with the no-preselection rule (PRD-32). Starting empty is simple."
+    },
+    {
+      "id": "A22",
+      "choice": "A minimal set: J/K and Alt+Up/Down move between items, 1-9 pick an option of the current item, Ctrl/Cmd+Enter decides and Esc closes, all active only while focus is in the decision window. Single-key shortcuts (J/K, 1-9) are ignored while a text input or textarea has focus. No N shortcut.",
+      "confidence": 0.6,
+      "reason": "PRD-41 only asks for keyboard shortcuts. Single-letter keys must not fire while the user is typing in the per-item input boxes (PRD-9, PRD-17), and a smaller set is easier to learn and test."
+    },
+    {
+      "id": "A23",
+      "choice": "default",
+      "confidence": 0.8,
+      "reason": "Client support for the Skills over MCP extension is beta. Protocol-level tests are deterministic, and a manual client check recorded on a best-effort basis is the realistic evidence."
+    }
+  ]
+}

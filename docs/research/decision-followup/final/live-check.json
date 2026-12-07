@@ -1,0 +1,195 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "head": "37d07747e585af70fecfe427b66e3b04c066125f",
+  "server": {
+    "pid": 425956,
+    "head": "37d07747e585af70fecfe427b66e3b04c066125f",
+    "dist_mtime": "2026-12-05T16:23:57+09:00 (server/dist/index.js); server/dist/public/index.html 2026-12-05T16:23:44+09:00; frontend/dist/index.html 2026-12-05T16:23:43+09:00",
+    "cmdline": "node dist/index.js (cwd /home/beom/work/git/BuilderGate/server, NODE_ENV=production PORT=2222, BUILDERGATE_CONFIG_PATH inside this checkout)",
+    "health": {
+      "status": "ok",
+      "https": true,
+      "pid": 425956,
+      "rootsForeign": false,
+      "buildId": "f53f950f4c51"
+    },
+    "ui_version": "v0.11.25 · 37d07747",
+    "listeners": "2222/2221/23333(127.0.0.1)/23334(0.0.0.0) all pid 425956; nothing of ours on 3333/3334"
+  },
+  "setup": {
+    "build": "dist was older than HEAD (02:06 vs commit 16:22), so frontend then server were rebuilt one at a time, both EXIT=0",
+    "preflight": "pgrep \"playwright test\" empty; MCP port printed 23333 before start; WSL had 0 BUILDERGATE_* variables",
+    "config": "server/data/verify-config.json5 (mode 600, gitignored) = server/config.json5 with a random password and a new jwtSecret; encrypted on first boot; 2FA Disabled",
+    "workspace": "Workspace-2 eaca4c44-b973-45b9-ba97-e65d657617c7 with two bash tabs: T1 sess_17ba5a7f-2087-49f5-8f94-76e17e72a03a, T2 sess_996455d4-fde9-4206-a2ec-78138409da5a",
+    "request": "DR-0004 sent from T1 with a node helper (MCP key as Bearer from a 600 file, initialize then tools/call on http://127.0.0.1:23333/mcp); whoami resolved the caller to T1; background = GFM table + mermaid flowchart LR, item 1 single with a flowchart in detail, item 2 multiple with a 25-node flowchart TD in detail (viewBox 0 0 131.27 2391), item 3 text maxLength 10, item 4 single with a decline option; openClients 1",
+    "browser": "Playwright MCP browser tools against https://localhost:2222 only; playwright test never run"
+  },
+  "steps": [
+    {
+      "n": 1,
+      "issue": "#356",
+      "name": "diagram toolbar, zoom, pan, wheel, keys at 1280x800",
+      "result": "pass",
+      "evidence": [
+        "toolbar has 확대/축소/원래 크기/새 창으로 열기; opacity 0 with the mouse away and no focus, 1 on hover, 1 with the viewport focused and the mouse away",
+        "zoom in: scale 1 → 1.25 → 1.5625 → 1.95312 → 2.44141 → 3.05176 → 3.8147 → 4, then 확대 disabled (축소 enabled); zoom out: 1 → 0.8 → 0.64 → 0.512 → 0.4096 → 0.32768 → 0.262144 → 0.25, then 축소 disabled; each step is ×1.25 or ÷1.25 except the last one, which stops at the end of the range",
+        "original size: transform back to translate(0px, 0px) scale(1) after every sequence",
+        "mouse drag by (+50,+30): transform translate(50px, 30px) scale(1), data-decision-mermaid-dragging true during the drag and false after",
+        "Ctrl+wheel up on the diagram: scale 1 → 1.25, wheel event defaultPrevented true, window.visualViewport.scale 1 → 1, devicePixelRatio 1 → 1, innerWidth 1280, page scrollTop 263 → 263; Ctrl+wheel down: back to scale 1, defaultPrevented true",
+        "plain wheel (deltaY 60) on the diagram: page scrollTop 263 → 323, transform unchanged, defaultPrevented false",
+        "viewport focused: + → 1.25, + → 1.5625, - → 1.25, = → 1.5625, ArrowLeft x +40, ArrowRight x −40, ArrowUp y +40, ArrowDown y −40, Shift+ArrowDown y −160, 0 → fitted; during these keys focus stayed on the viewport, no option became checked and the window stayed open",
+        "focus on a radio of item 1 instead: + left the diagram transform unchanged (keys act on the diagram only while its viewport has the focus)",
+        "tall diagram at fitted size: box is 560 px high (70vh), last node 1,900 px below; 9 mouse drags moved it to translate(0px, −2268px) and Step 25 was on screen"
+      ],
+      "caveat": "An automated Ctrl+wheel is not guaranteed to zoom the page even without preventDefault, so the proof that the page does not zoom is defaultPrevented=true together with the unchanged viewport values.",
+      "screenshot": [
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-01-after-request.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-02-diagram-toolbar-focus.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-15-desktop-tall-bottom.png"
+      ]
+    },
+    {
+      "n": 2,
+      "issue": "#356",
+      "name": "diagram in a separate window",
+      "result": "pass",
+      "evidence": [
+        "button opened one popup (pages 1 → 2): https://localhost:2222/popout.html, title 다이어그램, 550x291, one SVG of 16,928 chars = the SVG in the page (16,928), toolbar 확대/축소/원래 크기 always shown (opacity 1)",
+        "decision theme light: data-decision-theme=light, background rgb(251, 251, 251), node fill rgb(219, 234, 254); after 야간 모드로 전환 in the decision window, with no reload of the popup: data-decision-theme=dark, background rgb(39, 39, 39), node fill rgb(30, 58, 95), SVG replaced (16,924 chars)",
+        "pressing the button again: still 2 pages, the same popup open and document.hasFocus() true",
+        "plain wheel inside the popup zooms (scale 1.25) because that window has nothing to scroll",
+        "popup closed by hand (pages 2 → 1), button pressed again: a new popup (pages 2)",
+        "closing the decision window (닫기) closed the popup (pages 2 → 1)",
+        "popup document: script elements 0, img/image elements 0; the only URLs are the same-origin stylesheet https://localhost:2222/assets/index-SC5aAJRx.css, the same-origin base https://localhost:2222/ and the SVG namespace string http://www.w3.org/2000/svg (not a fetch); no external URL"
+      ],
+      "screenshot": [
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-03-diagram-window-light.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-04-diagram-window-dark.png"
+      ]
+    },
+    {
+      "n": 3,
+      "issue": "#356",
+      "name": "390x844 with touch emulation",
+      "result": "fail",
+      "evidence": [
+        "emulation through CDP (device metrics 390x844 mobile, touch enabled, 5 touch points): (pointer: coarse) true, (hover: none) true, navigator.maxTouchPoints 5; taps and swipes sent as real touch events",
+        "new-window button hidden: every diagram toolbar has only 확대/축소/원래 크기; toolbar opacity 1 without hover",
+        "zoom buttons by tap: 1 → 1.25 → 1 → 0.8 → 원래 크기 → 1; touch-action is pan-x pan-y at scale ≤ 1 and none above 1",
+        "TALL diagram, fitted size: the box is 322x591 px (70vh) and shows Step 1 to Step 6 of 25; the SVG is 131x2391 px, so 1,800 px are cut off below the box. Five one-finger swipes up inside the box scrolled the page 300 → 753 (its end) and the transform stayed translate(0px, 0px) scale(1); the last node stayed 1,793 px below the bottom edge of the box. Bottom NOT reachable at the fitted size",
+        "TALL diagram, zoomed out to the end (scale 0.25): the diagram is 33x598 px but sits at y 292..890 inside a box that ends at y 661 (the zoom keeps the middle of the box in place), the last node is at y 876..888, still outside, and one-finger pan is off at scale ≤ 1. Bottom NOT reachable",
+        "TALL diagram, zoomed in once (scale 1.25): one-finger swipes pan the diagram and the page stays at 300; after 5 swipes the transform is translate(−40.25px, −2878.88px) scale(1.25) and Step 25 is on screen (y 112..170). Bottom reachable only this way"
+      ],
+      "screenshot": [
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-10-phone-window.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-11b-phone-tall-state.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-11-phone-tall-fitted.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-12-phone-tall-min-zoom.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-13-phone-tall-zoomed-bottom.png"
+      ]
+    },
+    {
+      "n": 4,
+      "issue": "#357",
+      "name": "hold reason, summary preview, code-point limit",
+      "result": "pass",
+      "evidence": [
+        "question Q1 on item 2 while T1 (plain bash, not an agent CLI) was the target: within 0.5 s and without reload the question showed 아직 질문을 전달하지 못했습니다 · 에이전트가 앞에 나와 있지 않습니다. (span.decision-explain-reason) with 지금 입력 / 텍스트 복사 / 다른 세션에 묻기 / 질문 거두기; GET /api/decisions/DR-0004/explanations: deliveryState waiting, reasons [\"AGENT_NOT_FOREGROUND\"]. The same line is shown at 390 px",
+        "summary preview at 1280x800: 입력될 내용 heading at y 590 and its text box at y 613..739 inside the window (bottom 792), summary scrollTop 0, the point at the bottom of the preview hits the preview itself",
+        "summary preview at 390x844 (요약 보기 step): heading at y 430, text box y 453..579 of an 844 px screen, page scrollTop 0, both top and bottom of the box hit the preview; the box scrolls its own text (214 px of text in 124 px)",
+        "maxLength 10 text item: typed ab😀cd🎉efghij one character at a time (12 code points, 14 UTF-16 units) → value ab😀cd🎉efgh = 10 code points (12 units), counter 10 / 10; the same string inserted at once → the same 10 code points; 12 × 😀 → 10 × 😀 (20 units). The limit counts code points, not UTF-16 units",
+        "Korean IME composition cannot be driven by browser automation; it was NOT checked here"
+      ],
+      "screenshot": [
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-05-summary-1280.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-06-explain-held-1280.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-11b-phone-tall-state.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-14-phone-summary.png"
+      ]
+    },
+    {
+      "n": 5,
+      "issue": "#355",
+      "name": "buildergate.message.send next text and tool description",
+      "result": "pass",
+      "evidence": {
+        "default_mode": {
+          "status": "delivered",
+          "next": "Pasted, not entered: the message waits unsubmitted in the receiver's input and is answered only after it is entered (send with deliveryMode: \"submit\" to have it act now). The reply arrives later as input in your own terminal, tagged [from: …]. End your turn and wait for it; do not look for it with buildergate.terminal.read or other tools. Answer a message you received with deliveryMode: \"submit\" so it is entered.",
+          "receiver": "T2 input line held, not entered: [from: beom@DESKTOP-LCF0D3R: ~ · sessionKey sess_17ba5a7f-2087-49f5-8f94-76e17e72a03a · sessionId c2a473b7-fa8c-4437-a224-ebe8970fa946] LIVECHECK-355-DEFAULT hello"
+        },
+        "submit_mode": {
+          "status": "delivered",
+          "next": "The reply arrives later as input in your own terminal, tagged [from: …]. End your turn and wait for it; do not look for it with buildergate.terminal.read or other tools. Answer a message you received with deliveryMode: \"submit\" so it is entered.",
+          "receiver": "T2 got the same tag + LIVECHECK-355-SUBMIT hello and it was entered: bash answered \"[from:: 명령을 찾을 수 없습니다\" and showed a new prompt"
+        },
+        "tools_list_description": "Send a message to another agent's session, pasted or submitted. The server always puts your session ([from: <alias> · sessionKey <key> · sessionId <id>]) in front so the receiver knows where to reply; if your connection is not tied to a session (a fixed access key), pass fromSessionKey or fromSessionId or the message is refused. to: \"lead\" or to: \"coordinator\" sends to the session in that role. For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input. The reply arrives later as input in your own terminal, tagged [from: …]. End your turn and wait for it; do not look for it with buildergate.terminal.read or other tools. Answer a message you received with deliveryMode: \"submit\" so it is entered.",
+        "sender": "both calls made from T1 with the fixed MCP key and no fromSessionKey; the server tagged them with T1 found from the caller process"
+      },
+      "screenshot": [
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-07-message-default-receiver.png",
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-08-message-submit-receiver.png"
+      ]
+    },
+    {
+      "n": 6,
+      "issue": "#358",
+      "name": "usage strip Claude mark colour in light theme",
+      "result": "pass",
+      "evidence": "usage strip shown (Claude 52%, Codex -%). With data-theme=light: --agent-claude = #c15f3c = rgb(193, 95, 60); svg.usage-mark-claude computed color rgb(193, 95, 60), fill rgb(193, 95, 60), path fill rgb(193, 95, 60). (Dark for reference: token #d97757, mark rgb(217, 119, 87).) The light theme was applied by setting data-theme on the html element for the measurement and set back to dark; the Settings screen was not used, so no setting was saved",
+      "screenshot": [
+        "/home/beom/work/git/BuilderGate/.playwright-mcp/followup-live-09-usage-strip-light.png"
+      ]
+    },
+    {
+      "n": 7,
+      "name": "cleanup",
+      "result": "pass",
+      "evidence": "DR-0004 cancelled with buildergate.decision.cancel from T1 (status cancelled; decision.list empty); workspace eaca4c44-b973-45b9-ba97-e65d657617c7 deleted by its exact id (HTTP 200, only Workspace-1 left); browser closed; pid 425956 checked (cmdline node dist/index.js, cwd this checkout server, PORT=2222) and stopped with SIGTERM, process gone; 2222/2221/23333/23334 free; Windows 2001/2002/3333/3334 still PID 74584; verify-config.json5, the password file and the MCP key file deleted; no password or key found in the new screenshots, the server log or the helper outputs",
+      "screenshot": null
+    }
+  ],
+  "defects": [
+    {
+      "id": "D1",
+      "issue": "#356",
+      "severity": "medium",
+      "description": "On a phone a diagram taller than 70 % of the screen cannot be read to its end at the fitted size. The box cuts the diagram at 70vh (591 of 2391 px here, Step 1 to 6 of 25), a one-finger swipe scrolls the page and never the diagram, and zooming out to 0.25 still leaves the last node outside the box. The end is reached only after 확대 is pressed first, which turns one-finger panning on (5 swipes at scale 1.25). Nothing on the screen says so. On a desktop the same diagram can be dragged at the fitted size (9 drags).",
+      "repro": "390x844 touch device. Request with an item whose detail holds a 25-node flowchart TD. Open the request, go to that item, open 자세히, swipe up on the diagram: the page scrolls to its end and the diagram stays at Step 1 to 6. Press 축소 seven times: Step 25 is still not visible. Press 원래 크기, 확대 once, swipe up five times: Step 25 appears."
+    },
+    {
+      "id": "D2",
+      "issue": "-",
+      "severity": "low",
+      "description": "At 1280x800 with four items the summary area at the bottom of the decision window is 354 to 381 px of the 720 px window, so the items (and a diagram in them) keep about 290 px. Dragging the tall diagram to its end took 9 drags for that reason.",
+      "repro": "Open a four-item request in the window at 1280x800; the summary starts at y 410 to 437 of a window that spans 72..792."
+    },
+    {
+      "id": "D3",
+      "issue": "-",
+      "severity": "low",
+      "description": "At 390 px the follow-up question field of an item is about 170 px wide and 42 px high next to its button, so its placeholder is cut after a few words.",
+      "repro": "Open any request at 390 px and look at the field left of 더 자세히 설명해 주세요."
+    }
+  ],
+  "notes": [
+    "Korean IME input into the length-limited field was not checked: automation cannot produce composition events.",
+    "A plain bash tab is not an agent, so the explanation question is held with AGENT_NOT_FOREGROUND by design; that state was used for the hold-reason check. No real AI coding agent was started.",
+    "An automated Ctrl+wheel does not prove by itself that a browser would not zoom the page; the wheel event was observed with defaultPrevented true.",
+    "Touch was emulated through CDP on the Playwright MCP browser; no real phone was used.",
+    "server/data/verify-config.json5.bak (2026-12-05 01:46, mode 600, encrypted values) is from the earlier run and was left as found. The pre-existing Workspace-1 and server/data dev files were not touched; mcp-control-config.json still says port 23333.",
+    "No product code or test was edited and nothing was committed."
+  ],
+  "cleanup": {
+    "decision_requests": "DR-0004 cancelled",
+    "workspace": "eaca4c44-b973-45b9-ba97-e65d657617c7 deleted",
+    "server": "pid 425956 SIGTERM, gone",
+    "ports": "2222/2221/23333/23334 free",
+    "private_files": "verify-config.json5, password file, MCP key file deleted",
+    "secret_scan": "0 hits"
+  },
+  "prod_listeners_before": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_listeners_after_start": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_listeners_after": "TCP 0.0.0.0:2001 LISTENING 74584; 0.0.0.0:2002 74584; 0.0.0.0:3333 74584; 0.0.0.0:3334 74584; [::]:2001 74584; [::]:2002 74584",
+  "prod_unchanged": true
+}

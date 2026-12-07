@@ -1,0 +1,320 @@
+{
+  "findings": [
+    {
+      "id": "FND-101",
+      "axis": "P1",
+      "verdict": "residual",
+      "evidence": {
+        "command": "cd server && npx tsx <scratchpad>/probe.mts (createMcpToolService + real DecisionService on :memory:, listSessions=[key-a]; decision.request called by actor {type:'mcp-session', sessionKey:'no-such-session', scopes: default session scopes})",
+        "output": "ghost {\"ok\":true,\"id\":\"DR-0001\",\"status\":\"pending\",...}\nghost row {\"requester_session_key\":\"no-such-session\",\"requester_alias\":\"no-such-session\",\"cwd\":null}",
+        "intent_output": "A request needs a live session that can receive the answer. A sessionKey that matches no live session should be refused, or at least flagged."
+      },
+      "drop_reason": "",
+      "title": "decision.request accepts a sessionKey that matches no live session and stores the key as the alias",
+      "location": {
+        "file": "server/src/services/McpToolService.ts",
+        "line_range": "1721-1735"
+      },
+      "description": "decisionRequesterOf builds a requester whenever actor.sessionKey is present. If findLiveSession finds no session, it stores alias=sessionKey with tabId, cwd and workspace set to null, and the request is registered. SEC-DEC-001 AC-2 only requires refusing a call with no sessionKey, so this is not an AC failure. It is only a defect if a capability token can outlive its session, and that was not proven. todoAuthorOf uses the same fallback.",
+      "suggested_fix": "If tokens of closed sessions remain valid, have decision.request answer DECISION_REQUESTER_REQUIRED (or a dedicated code) when findLiveSession returns undefined.",
+      "is_behavioral": true,
+      "tags": [
+        "session-binding"
+      ],
+      "family": "requester-binding"
+    },
+    {
+      "id": "FND-102",
+      "axis": "P8",
+      "verdict": "residual",
+      "evidence": {
+        "command": "cd server && npx tsx <scratchpad>/time.mts (checkDecisionRequest on the three samples of the 'within 3 s' test, 3 runs each, idle machine)",
+        "output": "defs 0 true 1191ms / defs 1 985ms / defs 2 1079ms; setext ~590-694ms; saw ~310-351ms. In the targeted run the whole test took 3670.5ms, against a 3,000 ms budget per sample.",
+        "intent_output": "A test should not fail because of machine load."
+      },
+      "drop_reason": "",
+      "title": "The AC-4 shape-limit tests assert wall-clock budgets (1.5 s and 3 s) with about 2.7x headroom",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.test.ts",
+        "line_range": "tests 'a field at the markdown shape limits ... within 1.5 s' and 'a request at the markdown shape limits ... within 3 s'"
+      },
+      "description": "The worst sample takes about 1.1 s on an idle machine, against a 3 s assertion. On a loaded CI host, or with other suites in parallel, this can turn red with no code change. Flakiness was not reproduced.",
+      "suggested_fix": "Keep the acceptance assertions and drop the elapsed-time assertion, or replace it with a deterministic proxy (for example the counted weight, or operation counts).",
+      "is_behavioral": false,
+      "tags": [
+        "flaky",
+        "timing"
+      ],
+      "family": "test-timing"
+    },
+    {
+      "id": "FND-103",
+      "axis": "P6",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd server && npx tsx <scratchpad>/fuzz.mts and fuzz2.mts (29 adversarial markdown shapes at the 20,000-char / 3,000-line field cap: open link titles, unclosed labels, html type-7 lines, definition chains, lazy and blank-separated continuations, 8-deep continuation, tabs, indented code and others) + time.mts",
+        "output": "Slowest accepted field: defs 221ms. Slowest accepted request: 12 x 2,004-line definitions, about 1.0-1.2 s. Each case was either accepted in 221 ms or less or refused DECISION_TOO_LARGE before parsing; no case accepted within the caps exceeded the measured bounds.",
+        "intent_output": ""
+      },
+      "drop_reason": "The shape pre-check behaved as designed, and the user accepted it (decision 1: linear pre-check, no wall-clock budget). A synchronous check of up to about 1.1 s per request is the accepted cost, and no input bypassed the caps.",
+      "title": "A synchronous CommonMark parse blocks the event loop for up to about 1.1 s per request",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "167-218, 393-410"
+      },
+      "description": "Probed for a markdown shape that passes the pre-check but parses super-linearly. None was found.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "dos"
+      ],
+      "family": "markdown-parse-cost"
+    },
+    {
+      "id": "FND-104",
+      "axis": "P2",
+      "verdict": "drop",
+      "evidence": {
+        "command": "read server/src/middleware/authMiddleware.ts createAuthMiddleware",
+        "output": "Every failure path calls res.status(401).json(...) and returns. Success calls next() with no argument. next(err) is never called.",
+        "intent_output": ""
+      },
+      "drop_reason": "No auth bypass today. The wrapper's narrowed next: () => void would swallow next(err) or next('route'), but the wrapped check never passes one. Moved to clean_code CC-104.",
+      "title": "rememberAuthenticatedOrigin drops the arguments of next",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "357-365"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [],
+      "family": "auth-wrapper"
+    },
+    {
+      "id": "FND-105",
+      "axis": "P2",
+      "verdict": "drop",
+      "evidence": {
+        "command": "grep mcp-peer in src/services/peer/peerLinkManager.ts:729; probe of SEC-DEC-001 AC-4 test path",
+        "output": "An inbound peer actor is {type:'mcp-peer', peer, scopes} with no sessionKey, so callMcpDecisionTool answers DECISION_REQUESTER_REQUIRED. Outbound, peer.call of a decision tool answers PEER_RELAY_REFUSED, and the LOCAL_ONLY set removes the server routing.",
+        "intent_output": ""
+      },
+      "drop_reason": "No relay path to the decision tools was found in either direction.",
+      "title": "Peer relay route to the decision tools",
+      "location": {
+        "file": "server/src/services/McpToolService.ts",
+        "line_range": "1005-1011"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [],
+      "family": "local-only"
+    },
+    {
+      "id": "FND-106",
+      "axis": "P1",
+      "verdict": "drop",
+      "evidence": {
+        "command": "probe.mts: decision.request {type:'multiple', max:99, 2 options}",
+        "output": "max99of2 {\"ok\":true,\"id\":\"DR-0002\",...}",
+        "intent_output": ""
+      },
+      "drop_reason": "IR-DEC-002 AC-5 does not name max above the option count as malformed. Taste, not an AC failure.",
+      "title": "A multiple item with max larger than its option count is accepted",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "346-351"
+      },
+      "description": "",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [],
+      "family": "validation"
+    }
+  ],
+  "resolved_findings": [],
+  "clean_code": [
+    {
+      "id": "CC-101",
+      "principle": "DRY / one owner per responsibility (CLAUDE.md §10.2)",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "31-44"
+      },
+      "description": "The request format is described twice: as JSON Schema in McpDecisionTools.ts:38-104 (optionSchema, itemSchema and the request schema) and as hand-kept field lists in REQUEST_FIELDS, REFERENCE_FIELDS, ITEM_FIELDS, OPTION_FIELDS and TYPE_ONLY_FIELDS. A field added to one and not the other is refused or ignored without any warning."
+    },
+    {
+      "id": "CC-102",
+      "principle": "Output arguments / hidden side effects (Clean Code)",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "167-218, 261, 275, 401"
+      },
+      "description": "fitMarkdownShape changes its tally argument as well as returning a result. RequestWalk.shapeRefusal is a public mutable field that markdown() sets as a side effect and checkDecisionRequest reads afterwards. Keeping the order of checks right depends on following this hidden state."
+    },
+    {
+      "id": "CC-103",
+      "principle": "Readability: nested ternary chain",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "193-198"
+      },
+      "description": "Four-level nested ternary choosing among depth, line, request-line and weight refusals. An ordered list of guard checks would read better."
+    },
+    {
+      "id": "CC-104",
+      "principle": "Single responsibility / least surprise",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "335-371"
+      },
+      "description": "createDecisionWebOrigin, rememberAuthenticatedOrigin (an Express middleware wrapper) and connectedScreenCount are HTTP and WebSocket concerns that live in the MCP tool module. rememberAuthenticatedOrigin also narrows Express's next(err|'route') to next(): () => void, so any future auth check that calls next(err) would quietly continue to the route."
+    },
+    {
+      "id": "CC-105",
+      "principle": "Performance / data-structure choice",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "276-298"
+      },
+      "description": "explanations() filters the full answers array once per question (O(Q*A)), even though the answers are already ordered by question_id. A single grouping pass would do."
+    },
+    {
+      "id": "CC-106",
+      "principle": "Dead or placeholder branch",
+      "location": {
+        "file": "server/src/services/McpDecisionTools.ts",
+        "line_range": "185-199"
+      },
+      "description": "buildergate.decision.guide is listed and has its scope checked, but dispatch answers DECISION_TOOL_NOT_READY through the default branch until FR-DEC-002 lands. This is an implicit placeholder; an explicit case would make it visible."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/package.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"mdast-util-from-markdown\": \"^2.1.0\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "import { connectedScreenCount, createDecisionWebOrigin, rememberAuthenticatedOrigin } from './services/McpDecisionTools.js';",
+        "const decisionWebOrigin = createDecisionWebOrigin(PORT);",
+        "const authMiddleware: express.RequestHandler = rememberAuthenticatedOrigin(createAuthMiddleware(() => authService), decisionWebOrigin);",
+        "openClients: () => connectedScreenCount(app.get('wsRouter') as WsRouter | undefined),"
+      ],
+      "findings": [
+        "FND-104"
+      ]
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "async function harness(control: Partial<McpDecisionControl> = {}, deps: Rec = {}): Promise<Harness> {"
+      ],
+      "findings": [
+        "FND-102"
+      ]
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export async function callMcpDecisionTool("
+      ],
+      "findings": [
+        "FND-104",
+        "FND-105"
+      ]
+    },
+    {
+      "file": "server/src/services/McpFederation.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "import { MCP_DECISION_TOOL_NAMES } from './McpDecisionTools.js';",
+        "...MCP_DECISION_TOOL_NAMES,"
+      ],
+      "findings": [
+        "FND-105"
+      ]
+    },
+    {
+      "file": "server/src/services/McpManagementTools.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "'mcp:decisions.read',"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/McpSecurityContract.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "'mcp:decisions.write',"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/McpToolService.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "callMcpDecisionTool,",
+        "decisionControl?: McpDecisionControl;",
+        "...MCP_DECISION_TOOL_NAMES,",
+        "...MCP_DECISION_TOOL_SCHEMAS,",
+        "const result = await callMcpDecisionTool(deps.decisionControl, name, actor, args, await decisionRequesterOf(deps, actor));",
+        "if (name === 'buildergate.peer.call' && isMcpDecisionTool(asString(args.tool) ?? '')) {",
+        "async function decisionRequesterOf(deps: McpToolServiceDeps, actor: StringRecord): Promise<DecisionRequester | undefined> {",
+        "...MCP_DECISION_TOOL_DESCRIPTIONS,"
+      ],
+      "findings": [
+        "FND-101",
+        "FND-105"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "replacesId?: string | null;",
+        "export interface DecisionExplanationRecord {",
+        "| Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' | 'DECISION_NOT_FOUND' }>;",
+        "// @req IR-DEC-002 AC-8 AC-9",
+        "if (replacesId !== null && !getDecisionRequest(db, replacesId)) return { ok: false, code: 'DECISION_NOT_FOUND', id: replacesId };",
+        "replacesId,",
+        "explanations(id: string): DecisionExplanationRecord[] {",
+        "const textOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionRequestValidation.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export function checkDecisionRequest(request: unknown): DecisionRequestCheck {"
+      ],
+      "findings": [
+        "FND-103",
+        "FND-106"
+      ]
+    },
+    {
+      "file": "server/src/test-runner.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "'mcp:decisions.read',"
+      ],
+      "findings": []
+    }
+  ],
+  "summary": {
+    "total": 6
+  }
+}

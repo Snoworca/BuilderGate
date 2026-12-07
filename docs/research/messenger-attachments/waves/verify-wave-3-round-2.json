@@ -1,0 +1,46 @@
+{
+  "wave": "wave-3",
+  "round": 2,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "W3R2-D1",
+      "reason": "Round-1 kept W3R1-K1 (FR-MSG-028 AC-4: a re-upload of equal bytes racing a limit removal lost its only stored copy) is fixed by c7be75f1 (a per-id settling count checked in the same synchronous pick step of sweep() and enforceLimit(); a removal that picked the id first queues its unlink ahead of settle, which then renames the staging file into place). The round-1 scratch test /tmp/claude-1000/s/622358901341/scratchpad/w3r1-race.test.ts now passes ({inIndex:true,onDisk:true}, exit 0), and the committed regression test in blobStore.test.ts (83eb363c) asserts that the index and the disk agree, which fails if the settling check is removed."
+    },
+    {
+      "id": "W3R2-D2",
+      "reason": "Round-1 kept W3R1-K2 (FR-MSG-030 AC-15: an unreadable settings.json moved aside at the first start let the second start fall back to the default directories) is fixed by 34942016 (readState counts a <name>.corrupt-* sibling with no readable file or .bak as lost). The round-1 scratch test /tmp/claude-1000/s/622358901341/scratchpad/w3r1-settings.test.ts now passes (second start: storage-unavailable, SETTINGS_UNREADABLE, exit 0). The committed roomStore.test.ts case (16616408) loads twice with two store instances and also checks that choosing the directories again makes settings.json readable."
+    },
+    {
+      "id": "W3R2-D3",
+      "reason": "Fix 34942016 also adds rooms.json and invites.json to lostFiles when a corrupt sibling is left. lostFiles is read only for settings.json (roomStore.load settingsUnreadable), so this has no effect on other files."
+    },
+    {
+      "id": "W3R2-D4",
+      "reason": "Sweep variant of K1 (a sweep picking an id whose re-upload is settling): sweep() applies the same !settling.has(id) filter in its synchronous pick after sweepStaging. It is the same code path as the tested limit removal, so no separate defect."
+    },
+    {
+      "id": "W3R2-D5",
+      "reason": "Files move with a running put: the put keeps base = old root, settle renames it into the old directory, moveStorage waits on settled() (the running set) before the delta copy, and limit removal and sweep are paused. A logs move gates appendLog, writeLog, writeOutbox and writeReceipts behind logsGate and takes the path after the gate. No lost write was found and no red test could be written."
+    },
+    {
+      "id": "W3R2-D6",
+      "reason": "Test strength: every in-scope AC id of FR-MSG-028 (AC-1..10), FR-MSG-029 (AC-1..11) and FR-MSG-030 (AC-1..16) is cited by at least one test line in server/src or frontend/tests (grep count >= 1 each). The sampled tests (AC-5 rebuild storedAt from file time, AC-10 no fs import plus port ops, FR-MSG-029 AC-1 oldest-first ids, the two new regression tests) assert observable outcomes whose cheapest satisfaction is the behaviour itself. Round-1 sampling of the storageMove, roomStore, roomServiceStorage and card tests still applies: after round 1 only blobStore.ts and roomStore.ts changed, plus their tests."
+    },
+    {
+      "id": "W3R2-D7",
+      "reason": "Round-1 drops W3R1-D1..D5 were re-checked against the merged tip and still hold. The code paths are unchanged by the fixes, and index.ts still wires isReferenced: () => false with no upload route in W3 (D-036)."
+    }
+  ],
+  "residual": [
+    "Carried from round 1: the refreshed storedAt of an equal re-upload (FR-MSG-028 AC-4) and the ages of files copied by a files move exist only in memory. At the next start the rebuild takes the file time (AC-5), and BlobFs has no utimes.",
+    "Side effect of fix 34942016 (by design, no AC violated): an old settings.json.corrupt-* left by any earlier start, with no settings.json saved since and no readable .bak, now keeps the messenger storage-unavailable (SETTINGS_UNREADABLE) at every start until both directories are chosen again. That is possible after an upgrade even if no directory was ever moved. While storage is unavailable nothing creates the default files directory, so choosing <data/messenger>/files is refused with MISSING unless the folder exists (chooseStorageAgain realpath check).",
+    "For W4: when a limit removal or sweep picks an id before its re-upload marks it settling, the queued unlink runs first and settle then renames the staging file back into place. removeEntries still passes that id to onRemoved, even though the file is present again. onRemoved is not wired in W3 (index.ts passes none), but W4 must not mark messages' attachments as removed from that callback without re-checking the index."
+  ],
+  "regression": {
+    "command": "bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

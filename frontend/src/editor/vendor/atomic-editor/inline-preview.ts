@@ -136,6 +136,7 @@ const freezeMousePlugin = ViewPlugin.fromClass(
         return;
       }
       this.down = true;
+      this.listenForRelease();
       if (this.releaseTimer != null) {
         window.clearTimeout(this.releaseTimer);
         this.releaseTimer = null;
@@ -144,6 +145,23 @@ const freezeMousePlugin = ViewPlugin.fromClass(
         this.view.dispatch({ effects: setFrozen.of(true) });
       }
     };
+    // BuilderGate (FR-MDE-036 AC-4): the release is heard on the window the editor is in when
+    // the press lands. An editor moved into a separate browser window never hears the release
+    // on the window it was created in, and the preview would stay frozen.
+    private releaseWindow: Window | null = null;
+    private listenForRelease(): void {
+      const win = this.view.dom.ownerDocument.defaultView ?? window;
+      if (this.releaseWindow === win) return;
+      this.stopListeningForRelease();
+      this.releaseWindow = win;
+      win.addEventListener('pointerup', this.onUp);
+      win.addEventListener('pointercancel', this.onUp);
+    }
+    private stopListeningForRelease(): void {
+      this.releaseWindow?.removeEventListener('pointerup', this.onUp);
+      this.releaseWindow?.removeEventListener('pointercancel', this.onUp);
+      this.releaseWindow = null;
+    }
     private readonly onUp = () => {
       if (!this.down) return;
       this.down = false;
@@ -165,8 +183,7 @@ const freezeMousePlugin = ViewPlugin.fromClass(
       // Without capture, CM6's listener can win the order race and
       // rebuild decorations (revealing `# `/`**`) before we freeze.
       view.dom.addEventListener('pointerdown', this.onDown, true);
-      window.addEventListener('pointerup', this.onUp);
-      window.addEventListener('pointercancel', this.onUp);
+      this.listenForRelease();
     }
 
     update(_: ViewUpdate) {
@@ -175,8 +192,7 @@ const freezeMousePlugin = ViewPlugin.fromClass(
 
     destroy() {
       this.view.dom.removeEventListener('pointerdown', this.onDown, true);
-      window.removeEventListener('pointerup', this.onUp);
-      window.removeEventListener('pointercancel', this.onUp);
+      this.stopListeningForRelease();
       if (this.releaseTimer != null) window.clearTimeout(this.releaseTimer);
     }
   },

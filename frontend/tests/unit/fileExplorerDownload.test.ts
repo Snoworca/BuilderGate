@@ -47,7 +47,7 @@ test('FR-FEX-021 AC-1 (FR-FEX-025 AC-1, FR-FEX-026 AC-1): the mobile bar 다운�
 test('FR-FEX-021 AC-4: the download is handed to the browser through a link to the token URL', () => {
   const source = readFileSync(new URL('../../src/components/fileExplorer/fileDownload.ts', import.meta.url), 'utf8');
   assert.match(source, /createDownloadToken\(/);
-  assert.match(source, /document\.createElement\('a'\)/);
+  assert.match(source, /\bdoc\.createElement\('a'\)/);
   assert.match(source, /\.click\(\)/);
   assert.doesNotMatch(source, /\.blob\(\)|createObjectURL/, 'the file is not held in page memory');
   // WebKit ignores a scripted click on a link with a download attribute after an await.

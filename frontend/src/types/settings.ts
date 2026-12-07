@@ -29,6 +29,7 @@ export type EditableSettingsKey =
   | 'fileManager.cwdCacheTtlMs'
   | 'fileManager.gitQuickTimeoutMs'
   | 'fileManager.gitTimeoutMs'
+  | 'fileManager.allowOutsideSessionFiles'
   | 'resourceLimits.headless.pendingOutputMaxBytes'
   | 'resourceLimits.headless.pendingOutputMaxChunks'
   | 'resourceLimits.headless.writeLagWarnMs'
@@ -67,9 +68,8 @@ export type EditableSettingsKey =
   | 'stabilityModes.headlessQueueMode'
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
-  | 'sessionRoles.approvalTimeoutSeconds'
-  | 'sessionRoles.replacedLead'
-  | 'memory.enabled';
+  | 'memory.enabled'
+  | 'diagnostics.inputLatencyLog';
 
 export interface FieldCapabilityConstraints {
   min?: number;
@@ -145,15 +145,14 @@ export interface StabilityModesSettings {
   frontendRuntimeResidency: 'legacy' | 'bounded' | 'off';
 }
 
-/** FR-MEM-011: how a forced lead replacement is decided. */
-export interface SessionRolesSettings {
-  approvalTimeoutSeconds: number;
-  replacedLead: 'regular' | 'coordinator';
-}
-
 /** FR-MEM-023: the agent memory switch. */
 export interface MemorySettings {
   enabled: boolean;
+}
+
+/** OBS-BGSTAB-012 AC-8: the input latency log switch. */
+export interface DiagnosticsSettings {
+  inputLatencyLog: boolean;
 }
 
 export interface EditableSettingsValues {
@@ -197,12 +196,15 @@ export interface EditableSettingsValues {
     cwdCacheTtlMs: number;
     gitQuickTimeoutMs: number;
     gitTimeoutMs: number;
+    /** Read-only viewing of files outside the session folder (SEC-FOP-003). Absent on an older server. @req FR-MDE-035 AC-1 */
+    allowOutsideSessionFiles?: boolean;
   };
   resourceLimits: ResourceLimitsSettings;
   stabilityModes: StabilityModesSettings;
-  sessionRoles: SessionRolesSettings;
   /** Absent on a server without the memory setting. */
   memory?: MemorySettings;
+  /** Absent on a server without the diagnostics settings. */
+  diagnostics?: DiagnosticsSettings;
 }
 
 export type ResourceLimitsPatch = {
@@ -262,11 +264,12 @@ export interface SettingsPatchRequest {
     cwdCacheTtlMs?: number;
     gitQuickTimeoutMs?: number;
     gitTimeoutMs?: number;
+    allowOutsideSessionFiles?: boolean;
   };
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesSettings>;
-  sessionRoles?: Partial<SessionRolesSettings>;
   memory?: Partial<MemorySettings>;
+  diagnostics?: Partial<DiagnosticsSettings>;
 }
 
 export interface SettingsApplySummary {

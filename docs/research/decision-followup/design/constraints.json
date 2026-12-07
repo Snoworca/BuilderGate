@@ -1,0 +1,238 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "constraints": [
+    {
+      "id": "C-001",
+      "rule": "Do not edit sealed sources: server/src/ws/WsRouter.ts, server/src/ws/wsSendPolicy.ts, server/src/services/TerminalResourcePolicy.ts, server/src/services/TerminalResourcePolicyCanary.ts, server/src/benchmarks/terminalFairnessCharacterization.ts, server/src/benchmarks/fairSchedulerAuthorityLocator.ts. Broadcast only by calling broadcastAll on app.get('wsRouter').",
+      "applies_to": [
+        "#355",
+        "#358"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-002",
+      "rule": "server/src/index.ts and server/src/services/McpToolService.ts are hash-pinned by the consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json). Reseal with tools/wave3/terminal-resource-consumer-manifest-reseal.ts as the last step before each commit that touches them, then run npm run check:consumer-manifest. Do not edit SessionManager.ts, WebSocketContext.tsx or TerminalView.tsx (also pinned).",
+      "applies_to": [
+        "#355"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-003",
+      "rule": "Naming (IR-FOP-002): no exported type named DecisionRequest and no field named decisionId in new code or WS payloads; use DecisionRecord / id with DR-<n> values.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-004",
+      "rule": "FR-MSG-004 / A10: server/src/services/messenger/pasteFrame.ts behaviour stays unchanged; when bracketed paste is off the decision result is held, never joined into one line.",
+      "applies_to": [
+        "#355"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-005",
+      "rule": "FR-MDE-005: do not modify the vendored frontend/src/editor/ tree; mermaid for decisions uses an app-side renderer under frontend/src/components/decision/ that passes its theme per diagram and does not change the global mermaid configuration the editor relies on (mermaid-render.ts:107-121).",
+      "applies_to": [
+        "#356"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-006",
+      "rule": "FR-UIDS-023 AC-7: the mobile header button list is closed; the decision entry on mobile is a drawer item only.",
+      "applies_to": [
+        "#356",
+        "#357"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-007",
+      "rule": "i18n: every UI string in both frontend/public/locales/messages.en.json and messages.ko.json with the same keys; no Korean literals in src; no t()/tn() at module load; no phonology-dependent particle right after a placeholder; agent-written text is not translated; run frontend/tests/unit/i18nGuards.test.ts.",
+      "applies_to": [
+        "#356",
+        "#357"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-008",
+      "rule": "Concurrency: no locks, mutexes or synchronized blocks; use conditional SQL updates, per-key promise chains in a Map and immutable state replacement.",
+      "applies_to": [
+        "#355",
+        "#357"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-009",
+      "rule": "Tests do not need network, real filesystem or real clock: inject clock, scheduler, document store, paster and web origin; use an in-memory DB.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-010",
+      "rule": "Verification server: https://localhost:2222 only; its MCP port is 23333 (LAN 23334), never 3333/3334; never stop the process on TCP 2001/2002; one Playwright run at a time host-wide.",
+      "applies_to": [
+        "all"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-011",
+      "rule": "New code does not read resourceLimits.*; run server/src/services/TerminalResourcePolicy.test.ts (cwd server/, npx tsx --test) after editing index.ts or frontend files.",
+      "applies_to": [
+        "#356",
+        "#357",
+        "#358"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-012",
+      "rule": "New frontend unit tests are registered in frontend/tsconfig.test.json; DOM-rendering decision tests run through a dedicated npm script with the asset stub loader, not the plain strip-types runner.",
+      "applies_to": [
+        "#356",
+        "#357"
+      ],
+      "origin": "2026-12-02.BuilderGate.decision-request"
+    },
+    {
+      "id": "C-013",
+      "rule": "Reseal the consumer manifest only on the host, once, after the last edit to server/src/services/McpToolService.ts and right before the #355 commit: dry run of tools/wave3/terminal-resource-consumer-manifest-reseal.ts (exact consumer tuples and classifications unchanged), reseal, then npm run check:consumer-manifest. Any later edit of that file repeats all three.",
+      "applies_to": [
+        "#355"
+      ]
+    },
+    {
+      "id": "C-014",
+      "rule": "message.send keeps its default deliveryMode paste, its sender tag format and the reply_to_leader result; server/src/index.ts is not edited. MCP_SERVER_INSTRUCTIONS stays within 4,096 characters with a realistic alias suffix; server/src/services/McpServerInstructionsLength.test.ts is not edited. The receiver clause keeps the substring \"answer with buildergate.message.send to that sessionKey\" (McpAliasAndSender.test.ts), the submit sentence pinned by McpModernProtocol.test.ts stays, and no sentence of 40 or more characters from server/src/mcp-skills/decision-request/SKILL.md is copied into a description or the instructions (McpDecisionTools.test.ts).",
+      "applies_to": [
+        "#355"
+      ]
+    },
+    {
+      "id": "C-015",
+      "rule": "The host commits server/src/services/McpMessageSendReplyWait.test.ts with skip marks at the end of Phase 1 and checks that commit before the #355 wave (it is untracked and unmarked at HEAD 1ccc45a7). The #355 wave adopts it, not rewrites it: the skip marks are removed, the two existing cases and their regular expressions stay unweakened, and each test line cites the new FR-MCP-011 AC.",
+      "applies_to": [
+        "#355"
+      ]
+    },
+    {
+      "id": "C-016",
+      "rule": "The diagram window shows only the SVG string renderDecisionMermaid returned after secureDiagram, inserted through the same React tree as the inline viewer (createPortal into /popout.html after the page is ready and preparePopupDocument ran); no document.write, blob URL, data URL or agent mermaid source, no script of its own, no new sanitiser and no new dependency for zoom or pan. frontend/src/components/decision/decisionMermaid.ts is not edited. Opening, load wait (load event, CLOSED_POLL_MS poll, isPopoutPageReady) and close detection (pagehide, closed poll) come from one helper factored out of frontend/src/components/popout/popoutStore.ts and shared with popOutWindow, not a second lifecycle; the existing pop-out unit tests stay green.",
+      "applies_to": [
+        "#356"
+      ]
+    },
+    {
+      "id": "C-017",
+      "rule": "New decision CSS uses tokens only (no colour literal) and every new decision-* class has a rule; frontend/tests/unit/lightThemeTokens.test.ts and decisionStyleCoverage.test.ts are not edited and gain no allow-list entry. UsageLimits.css uses var(--agent-claude).",
+      "applies_to": [
+        "#356",
+        "#357",
+        "#358"
+      ]
+    },
+    {
+      "id": "C-018",
+      "rule": "Text, note and question lengths are counted in Unicode code points on the server and in the window, through one helper in frontend/src/components/decision/decisionModel.ts and one note limit constant, DECISION_NOTE_MAX_CHARS = 2000 exported from decisionModel.ts next to DECISION_QUESTION_MAX_CHARS and imported by DecisionItemCard.tsx; the window cuts over-limit input only after an IME composition ends. The server refuses an over-long text answer with DECISION_TEXT_TOO_LONG (HTTP 400) and stores nothing. When the stored request document cannot be read, the per-item maxLength check is skipped and only the checks that need no stored items (form types, DECISION_NOTE_MAX_CHARS) apply. The FR-DEC-003 AC-4 assertion text.maxLength === 40 in frontend/tests/unit/decisionModel.test.ts is replaced by a code-point assertion together with a Change Note on FR-DEC-003 AC-4, never simply deleted.",
+      "applies_to": [
+        "#357"
+      ]
+    },
+    {
+      "id": "C-019",
+      "rule": "The nesting-depth pre-check (IR-DEC-002 AC-13) ignores list and quote markers only inside fenced code blocks, and there only the markers after the container prefix that continues the fence's own container; that prefix (quote markers, list-item indentation) keeps counting toward depth and structure weight. Indented code keeps being counted and the counted depth is never below the real container depth.",
+      "applies_to": [
+        "#357"
+      ]
+    },
+    {
+      "id": "C-020",
+      "rule": ".gitignore gains server/data/ after the end of the existing server/data entries (never between server/data/memory.db-shm and server/data/decisions.db*, which server/src/services/decision/decisionDatabase.test.ts pins) and keeps every existing server/data/* line (DR-DEC-001 AC-8). No file under server/data is tracked at HEAD 1ccc45a7.",
+      "applies_to": [
+        "#357"
+      ]
+    },
+    {
+      "id": "C-021",
+      "rule": "#358 clock fix is test-only: Date.now is swapped by one helper in server/src/test-runner.ts and restored in finally; server/src/ws/WsRouter.ts, MAX_REPLAY_QUEUED_INPUT_AGE_MS and the \"rejects expired\" sibling tests stay unchanged.",
+      "applies_to": [
+        "#358"
+      ]
+    },
+    {
+      "id": "C-022",
+      "rule": "Memory safety: one test process at a time; every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048 (tsc -b and the verify script: timeout 1500, 4096); no assert.equal or deepEqual on DOM nodes or large object graphs; jsdom tests close fake windows and unmount in finally.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-023",
+      "rule": "Waves run serially in the order #358, #355, #357, #356; the #356 wave starts from the integration tip holding the #357 edits to DecisionWindow.css and both locale catalogs and does not reorder or rewrite those lines.",
+      "applies_to": [
+        "#356",
+        "#357"
+      ]
+    },
+    {
+      "id": "C-024",
+      "rule": "Automation never starts a real AI coding agent (Claude Code, Codex) with a subscription account; #355 is checked with unit tests and a bash session on the 2222 verification server, and the report asks the user to try a real agent once.",
+      "applies_to": [
+        "#355"
+      ]
+    },
+    {
+      "id": "C-025",
+      "rule": "Workers do not write SRS, docs/spec or docs/sds; requirement changes (FR-MCP-011 appended AC, the next free FR-DEC id, appended ACs on SEC-DEC-002, FR-DEC-011, FR-DEC-012, FR-DEC-007, FR-DEC-003, IR-DEC-001, IR-DEC-002, DR-DEC-001) are made by the host in Phase 2.a.",
+      "applies_to": [
+        "all"
+      ]
+    },
+    {
+      "id": "C-026",
+      "rule": "New frontend unit test files are registered in frontend/tsconfig.test.json and in the explicit file list of the test:unit:decision script in frontend/package.json.",
+      "applies_to": [
+        "#356",
+        "#357"
+      ]
+    },
+    {
+      "id": "C-027",
+      "rule": "Following FR-UIDS-028 AC-1, the diagram open-in-a-new-window control is hidden on touch devices (useResponsive().isTouchInput, the condition popoutControls uses); zoom, pan and original size stay on touch; there is no new-tab path. This replaces intake default A356-1 (a new tab on phones); the coordinator journals the decision.",
+      "applies_to": [
+        "#356"
+      ]
+    },
+    {
+      "id": "C-028",
+      "rule": "The vendored editor preview mermaid gets no code change; the run report only states whether the same controls could be offered there and why it was not changed.",
+      "applies_to": [
+        "#356"
+      ]
+    },
+    {
+      "id": "C-029",
+      "rule": "Both message.send next texts (paste and submit) state, in short clauses, that the reply arrives later as input in the sender's terminal, that the sender ends its turn and waits, and that an answer to a received message is sent with deliveryMode submit; McpMessageSendReplyWait.test.ts asserts these clauses for both modes.",
+      "applies_to": [
+        "#355"
+      ]
+    },
+    {
+      "id": "C-030",
+      "rule": "The diagram viewport handles ctrl/cmd+wheel through a native wheel listener with passive:false on its own element (not React onWheel) and handled keys through a native keydown listener; touch-action is set from the zoom state before a gesture (pan-x pan-y at the fitted size, none when zoomed in). Tests of the user-closed window drive pagehide or an injected scheduler, never the real clock.",
+      "applies_to": [
+        "#356"
+      ]
+    }
+  ]
+}

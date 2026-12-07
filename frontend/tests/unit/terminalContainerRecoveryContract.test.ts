@@ -645,7 +645,7 @@ test('TerminalContainer keeps compatibility input fenced through matching post-A
   assert.match(outputChunk, /type: 'output-drained'/u, signature);
   assert.match(
     outputChunk,
-    /if \(!arrival\.accepted\) \{[\s\S]*failCompatibilityPostAckConvergence\('stale-or-covered-output'\);\s*return;[\s\S]*writeRecoveryTailAndWait/u,
+    /if \(!arrival\.accepted\) \{[\s\S]*failCompatibilityPostAckConvergence\(`stale-or-covered-output:\$\{arrival\.rejection\}`\);\s*return;[\s\S]*writeRecoveryTailAndWait/u,
     'FR-BGSTAB-022 AC-4/5: non-monotonic post-ACK output reached xterm instead of failing before write',
   );
 
@@ -679,6 +679,86 @@ test('TerminalContainer keeps compatibility input fenced through matching post-A
     /sessionReadyRef\.current[\s\S]*compatibilityPostAckConvergenceRef\.current === null[\s\S]*visibleRecoveryBarrier === 'none'/u,
     signature,
   );
+});
+
+test('FR-BGSTAB-022 a post-ACK output chunk without a screen sequence reaches the convergence instead of closing the socket', () => {
+  // #385. Output on the terminal-authority delivery path has no screen sequence. Failing the
+  // convergence on its absence closed the socket on every reload made while output was flowing.
+  const signature = 'FR-BGSTAB-022: a post-ACK output chunk without a screen sequence failed the convergence';
+  const outputStart = source.indexOf('const compatibilityPostAckConvergence = compatibilityPostAckConvergenceRef.current');
+  assert.notEqual(outputStart, -1, signature);
+  const outputChunk = source.slice(outputStart, source.indexOf('const activeResync = activeVisibleOutputResyncRef.current', outputStart));
+  assert.match(outputChunk, /type: 'output-arrived'/u, signature);
+  assert.doesNotMatch(source, /missing-screen-sequence/u, signature);
+  assert.doesNotMatch(outputChunk, /chunk\.screenSeq === undefined/u, signature);
+  assert.doesNotMatch(outputChunk, /chunk\.screenSeq!/u, signature);
+  assert.match(outputChunk, /screenSeq: chunk\.screenSeq,/u, signature);
+  assert.match(
+    outputChunk,
+    /if \(postAckChunks === null\) \{\s*failCompatibilityPostAckConvergence\('invalid-source-segments'\);\s*return;\s*\}/u,
+    signature,
+  );
+});
+
+test('FR-BGSTAB-022 the post-ACK convergence skips an unnumbered output the snapshot already holds without writing it', () => {
+  // #385 HIGH-1. Terminal-authority outputs that were already in the headless model when
+  // the snapshot was taken can be sent after it. The snapshot names the last sourceSeq it
+  // holds; an unnumbered chunk at or below it must not be written a second time.
+  const signature = 'FR-BGSTAB-022: an output the snapshot already holds was written again after the snapshot';
+  const createStart = source.indexOf('compatibilityPostAckState = createTerminalCompatibilityPostAckConvergence(');
+  assert.notEqual(createStart, -1, signature);
+  const createCall = source.slice(
+    createStart,
+    source.indexOf('compatibilityPostAckConvergenceRef.current = compatibilityPostAckState;', createStart),
+  );
+  assert.match(createCall, /coversThroughSourceSeq: nextSnapshot\.coversThroughSourceSeq/u, signature);
+
+  const outputStart = source.indexOf('const compatibilityPostAckConvergence = compatibilityPostAckConvergenceRef.current');
+  assert.notEqual(outputStart, -1, signature);
+  const outputChunk = source.slice(outputStart, source.indexOf('const activeResync = activeVisibleOutputResyncRef.current', outputStart));
+  assert.match(outputChunk, /sourceSeq: delivery\.sourceSeq,/u, signature);
+  const skipIndex = outputChunk.search(/if \(arrival\.coveredBySnapshot\) \{/u);
+  const writeIndex = outputChunk.indexOf('writeRecoveryTailAndWait(chunk.data)');
+  assert.notEqual(skipIndex, -1, signature);
+  assert.notEqual(writeIndex, -1, signature);
+  assert.ok(skipIndex < writeIndex, `${signature}: the skip is not before the write`);
+  const continueIndex = outputChunk.indexOf('continue;', skipIndex);
+  assert.ok(continueIndex !== -1 && continueIndex < writeIndex, `${signature}: the skip does not leave before the write`);
+  const skipBlock = outputChunk.slice(skipIndex, continueIndex);
+  assert.doesNotMatch(skipBlock, /failCompatibilityPostAckConvergence|writeRecoveryTail|compatibilityPostAckConvergenceRef\.current = /u, signature);
+
+  const payloadStart = source.indexOf('interface SnapshotPayload {');
+  const payload = source.slice(payloadStart, source.indexOf('\n}\n', payloadStart));
+  assert.match(payload, /coversThroughSourceSeq\?: string;/u, signature);
+});
+
+test('FR-BGSTAB-022 AC-8 the close reason of a refused post-ACK output chunk names the refusing condition', () => {
+  const signature = 'FR-BGSTAB-022 AC-8: a refused post-ACK output chunk closed without naming the refusing condition';
+  const failStart = source.indexOf('const failCompatibilityPostAckConvergence = useCallback((reason: string) => {');
+  assert.notEqual(failStart, -1, signature);
+  const failChunk = source.slice(failStart, source.indexOf('const armCompatibilityPostAckTimeout', failStart));
+  assert.match(
+    failChunk,
+    /requestBoundedVisibleRecoveryReconnect\(`compatibility-post-ack-failed:\$\{reason\}`\);/u,
+    signature,
+  );
+  assert.match(
+    source,
+    /if \(!arrival\.accepted\) \{\s*failCompatibilityPostAckConvergence\(`stale-or-covered-output:\$\{arrival\.rejection\}`\);\s*return;\s*\}/u,
+    signature,
+  );
+  assert.doesNotMatch(source, /failCompatibilityPostAckConvergence\('stale-or-covered-output'\)/u, signature);
+
+  const rejections = visibleOutputRecoveryModule.TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS;
+  assert.ok(Array.isArray(rejections) && rejections.length > 0, signature);
+  const closeReasonBytes = rejections.map(rejection => Buffer.byteLength(
+    `compatibility-post-ack-failed:stale-or-covered-output:${rejection}`,
+    'utf8',
+  ));
+  // A WebSocket close reason holds at most 123 UTF-8 bytes; WebSocketContext cuts a longer one,
+  // and the cut would take the refusing condition off the end.
+  assert.equal(Math.max(...closeReasonBytes), 73, signature);
+  assert.ok(Math.max(...closeReasonBytes) <= 123, signature);
 });
 
 test('TerminalContainer bounds and clears compatibility post-ACK convergence timeout', () => {

@@ -1,0 +1,2305 @@
+/* FR-DEC-003: the decision window. Colours come from the design tokens only (FR-UIDS-018). */
+
+.decision-surface {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg-surface);
+  color: var(--fg);
+}
+
+/* FR-DEC-010 AC-5: over the phone full-screen views (to-do 900, drawer 999, Git 1200), under the windows (5000). */
+.decision-surface-page,
+.decision-surface-mobile {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+
+.decision-surface-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-chrome);
+}
+
+.decision-surface-title {
+  flex: 1;
+  font-weight: var(--fw-semibold);
+}
+
+.decision-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-4);
+}
+
+.decision-loading {
+  color: var(--fg-muted);
+}
+
+.decision-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-title {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  color: var(--fg-strong);
+  overflow-wrap: anywhere;
+}
+
+.decision-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-requester {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+.decision-requester-alias {
+  color: var(--fg);
+  font-weight: var(--fw-semibold);
+}
+
+.decision-agent-mark {
+  font-size: var(--fs-xs);
+  color: var(--fg-faint);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-pill);
+  padding: 0 var(--sp-2);
+}
+
+.decision-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-status {
+  flex: none;
+}
+
+/* FR-DEC-008 AC-6: All requests sits at the end of the header line. */
+.decision-all-requests {
+  margin-left: auto;
+}
+
+.decision-replaced {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.decision-elsewhere {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}
+
+/* SEC-DEC-004 AC-6: agent scripts in the HTML background wait for the user. */
+.decision-html-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}
+
+.decision-html-warning-text {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
+.decision-html-allow-once,
+.decision-html-allow-always {
+  flex: none;
+}
+
+/* SEC-DEC-004 AC-1 AC-9: the frame is as tall as its document, so the window keeps one scroll. */
+.decision-background-html {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--sp-2);
+  border: 0;
+  background: transparent;
+}
+
+.decision-section-title {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-background {
+  min-width: 0;
+}
+
+.decision-background-text,
+.decision-item-detail-text {
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-003 AC-22: agent markdown in the GitHub markdown style, coloured by tokens only. */
+.decision-md {
+  line-height: 1.5;
+}
+
+/* A paragraph that holds a reference chip, drawn as a span so the expanded reference may hold blocks. */
+.decision-md-p {
+  display: block;
+}
+
+.decision-md p,
+.decision-md .decision-md-p,
+.decision-md ul,
+.decision-md ol,
+.decision-md table,
+.decision-md pre,
+.decision-md blockquote {
+  margin: 0 0 16px;
+}
+
+.decision-md h1,
+.decision-md h2,
+.decision-md h3,
+.decision-md h4,
+.decision-md h5,
+.decision-md h6 {
+  margin: 24px 0 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.decision-md h1 {
+  font-size: 2em;
+}
+
+.decision-md h2 {
+  font-size: 1.5em;
+}
+
+.decision-md h1,
+.decision-md h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-md h3 {
+  font-size: 1.25em;
+}
+
+.decision-md h4 {
+  font-size: 1em;
+}
+
+.decision-md h5 {
+  font-size: 0.875em;
+}
+
+.decision-md h6 {
+  font-size: 0.85em;
+  color: var(--fg-muted);
+}
+
+/* The markers sit inside the text box, so the background keeps its left offset. */
+.decision-md ul,
+.decision-md ol {
+  padding-left: 2em;
+}
+
+.decision-md ul ul,
+.decision-md ul ol,
+.decision-md ol ol,
+.decision-md ol ul {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.decision-md li + li {
+  margin-top: 0.25em;
+}
+
+.decision-md .task-list-item {
+  list-style-type: none;
+}
+
+.decision-md code {
+  padding: 0.2em 0.4em;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.decision-md pre {
+  padding: 16px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--bg-sunken);
+}
+
+.decision-md pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 100%;
+}
+
+.decision-md blockquote {
+  padding: 0 1em;
+  border-left: 0.25em solid var(--line-strong);
+  color: var(--fg-muted);
+}
+
+/* SEC-DEC-002: a wide table scrolls sideways inside the view instead of widening it. */
+.decision-md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+}
+
+.decision-md th,
+.decision-md td {
+  padding: 6px 13px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.decision-md th {
+  background: var(--bg-raised);
+  color: var(--fg-strong);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.decision-md tr:nth-child(2n) {
+  background: var(--bg-sunken);
+}
+
+.decision-md hr {
+  height: 0;
+  margin: 24px 0;
+  border-width: 0;
+  border-top: 0.25em solid var(--line);
+}
+
+.decision-md a {
+  color: var(--accent-text);
+}
+
+/* SEC-DEC-002: a link that is not a web link is shown as text, marked so it does not pass for a working one. */
+.decision-md-link {
+  text-decoration: underline dotted;
+}
+
+.decision-md-image {
+  overflow-wrap: anywhere;
+}
+
+.decision-md-image-alt {
+  font-style: italic;
+}
+
+.decision-md > :first-child,
+.decision-md p:first-child,
+.decision-md .decision-md-p:first-child {
+  margin-top: 0;
+}
+
+.decision-md > :last-child,
+.decision-md p:last-child,
+.decision-md .decision-md-p:last-child {
+  margin-bottom: 0;
+}
+
+/* SEC-DEC-002: an agent diagram, or its source when it cannot be drawn. */
+.decision-md-mermaid {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+/* FR-DEC-015 AC-16: a drawn diagram is clipped by its own viewport. A wrapper that scrolls would be the box the
+   sticky toolbar sticks to, in place of the page. */
+.decision-md-mermaid[data-decision-mermaid="drawn"] {
+  overflow-x: visible;
+}
+
+.decision-md-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* SEC-DEC-002: an image the agent linked, shown as text and never fetched. */
+.decision-md-image-label {
+  color: var(--fg-muted);
+}
+
+.decision-md-image-url {
+  overflow-wrap: anywhere;
+}
+
+.decision-ref-chip {
+  display: inline;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-ref-chip[aria-expanded="true"] {
+  border-color: var(--focus-ring);
+}
+
+.decision-ref-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.decision-ref-panel {
+  display: block;
+  margin: var(--sp-1) 0;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+
+.decision-ref-title {
+  display: block;
+  font-weight: 600;
+}
+
+.decision-ref-body,
+.decision-ref-source {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+.decision-ref-source-label {
+  color: var(--fg-muted);
+}
+
+.decision-ref-source-text {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.decision-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.decision-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.decision-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.decision-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.decision-item-no {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-item-question {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.decision-item-qtext {
+  margin: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.decision-item-kind {
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.decision-item-hint {
+  margin: 0;
+  color: var(--warn-text);
+  font-weight: var(--fw-semibold);
+}
+
+.decision-item-filled {
+  flex: none;
+}
+
+/* FR-DEC-014 AC-3: a chosen card folded to one line: the check, the title and the answer, then Change. */
+.decision-item-collapsed {
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.decision-item-collapsed .decision-item-head {
+  align-items: center;
+}
+
+.decision-item-collapsed .decision-item-question {
+  flex: 0 1 auto;
+}
+
+.decision-item-check {
+  color: var(--ok-text);
+}
+
+.decision-item-answer {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-item-detail summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+}
+
+.decision-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.decision-option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-height: var(--ctl-touch);
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.decision-option-row:hover {
+  background: var(--bg-hover);
+}
+
+.decision-option[data-chosen] > .decision-option-row {
+  background: var(--decision-option-chosen);
+}
+
+.decision-option-row input {
+  margin-top: 3px;
+  flex: none;
+}
+
+.decision-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.decision-option-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.decision-option-key {
+  color: var(--decision-option-key);
+  font-size: var(--fs-xs);
+}
+
+.decision-option-label {
+  overflow-wrap: anywhere;
+}
+
+.decision-option-recommended {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.decision-option-reason,
+.decision-option-description {
+  color: var(--fg-muted);
+  font-size: var(--fs-sm);
+}
+
+.decision-option-pro,
+.decision-option-con {
+  overflow-wrap: anywhere;
+}
+
+.decision-option-pros,
+.decision-option-cons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.decision-option-pros {
+  color: var(--ok-text);
+}
+
+.decision-option-cons {
+  color: var(--warn-text);
+}
+
+.decision-other {
+  display: flex;
+  flex-direction: column;
+}
+
+.decision-option-other-text {
+  margin: 0 0 var(--sp-1) calc(var(--sp-2) + 20px);
+  width: calc(100% - var(--sp-2) - 20px);
+}
+
+.decision-divider {
+  width: 100%;
+  margin: var(--sp-1) 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.decision-later .decision-option-label {
+  color: var(--fg-muted);
+}
+
+.decision-item-textbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.decision-item-count {
+  align-self: flex-end;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+.decision-item-note-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-item-note-label {
+  font-size: var(--fs-sm);
+}
+
+.decision-item-text,
+.decision-item-note,
+.decision-option-other-text,
+.decision-explain-question {
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-sunken);
+  border: 1px solid var(--decision-field-line);
+  border-radius: var(--r-md);
+  padding: var(--sp-2);
+  resize: vertical;
+}
+
+.decision-item-text,
+.decision-item-note {
+  width: 100%;
+}
+
+/* FR-DEC-007 AC-12: the summary is the last section of the scrolling content, after the item cards; it appears
+   when the user scrolls to the end and never covers the cards. */
+.decision-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-strong);
+}
+
+.decision-summary-details {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 0;
+}
+
+/* FR-DEC-007 AC-10: the heading of the chosen answers is the fold button; folded, the line names what is open. */
+.decision-summary-answers-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.decision-summary-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-summary-fold[aria-expanded="false"] .decision-summary-fold-chevron {
+  transform: rotate(-90deg);
+}
+
+.decision-summary-unanswered {
+  font-weight: var(--fw-regular);
+  color: var(--fg-muted);
+}
+
+/* FR-DEC-007 AC-12 AC-16: the one row that stays at the bottom of the view: the answered progress and Decide, and once
+   the request is decided the delivery bar in its place. */
+.decision-decide-bar,
+.decision-delivery-bar {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-4));
+  z-index: 1;
+  margin: 0 calc(-1 * var(--sp-4));
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg-surface);
+}
+
+.decision-decide-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.decision-delivery-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-summary-answers,
+.decision-summary-preview {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* Folded, the list carries hidden, which its display: flex would otherwise override. */
+.decision-summary-answer-list[hidden] {
+  display: none;
+}
+
+.decision-summary-answer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: decision-answer;
+  font-size: var(--fs-sm);
+}
+
+/* The numbers are drawn inside the row, so they are never outside the window or cut off on the page. */
+.decision-summary-answer {
+  counter-increment: decision-answer;
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 14rem) minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+
+.decision-summary-answer::before {
+  content: counter(decision-answer);
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.decision-summary-question {
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.decision-summary-choice {
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.decision-summary-target {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1);
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.decision-meta-label {
+  color: var(--fg-muted);
+}
+
+.decision-summary-target-name {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* The text typed into the terminal, before and after it was typed. */
+.decision-preview,
+.decision-typed-text {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-007 AC-8: the preview in the summary shows up to 6 lines and scrolls a longer text inside its own box. */
+.decision-summary-preview .decision-preview {
+  max-height: calc(6 * 1.5em + 2 * var(--sp-2) + 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.decision-preview-recorded,
+.decision-preview-unavailable {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+/* The notices sit above the row with Decide, whatever their order in the markup. */
+.decision-correction,
+.decision-summary-questions-waiting,
+.decision-error {
+  order: 1;
+  flex: 1 1 100%;
+}
+
+.decision-progress,
+.decision-fill,
+.decision-decide {
+  order: 2;
+}
+
+.decision-correction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.decision-correction-note {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-summary-questions-waiting {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--warn-text);
+}
+
+.decision-progress {
+  flex: 1 1 auto;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-error {
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+
+.decision-fill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.decision-fill-hint {
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+/* Buttons keep their words on one line and their size in a wrapping row. */
+.decision-all-requests,
+.decision-replaced-open,
+.decision-item-change,
+.decision-decide,
+.decision-decide-again,
+.decision-correction-keep,
+.decision-fill-recommended,
+.decision-go-to-terminal,
+.decision-view-typed,
+.decision-explain-more,
+.decision-explain-go-to-terminal,
+.decision-explain-ask-again,
+.decision-explain-arrived-view,
+.decision-target-choose,
+.decision-target-close,
+.decision-mobile-previous,
+.decision-mobile-next,
+.decision-mobile-decide,
+.decision-notice-open,
+.decision-notice-later,
+.decision-theme-toggle,
+.decision-export-button,
+.decision-export-retry,
+.decision-export-share,
+.decision-export-dismiss,
+.decision-import-check,
+.decision-import-cancel,
+.decision-import-fill,
+.decision-import-replaced,
+.decision-import-banner-review,
+.decision-import-banner-discard,
+.decision-list-menu-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* FR-DEC-010: on a phone or touch device the view fills the screen, pages through the items with a bottom bar,
+   keeps touch-sized rows and buttons, opens references as a bottom sheet and never scrolls sideways. */
+.decision-surface-mobile {
+  overflow-x: hidden;
+}
+
+.decision-surface-mobile .decision-view {
+  overflow-x: hidden;
+}
+
+.decision-surface-mobile .decision-option-row {
+  min-height: 52px;
+  align-items: center;
+}
+
+.decision-surface-mobile button {
+  min-height: var(--ctl-touch);
+}
+
+/* The pager carries Decide on the summary step; the line only reports there, in the flow of the step. */
+.decision-surface-mobile .decision-decide-bar {
+  position: static;
+  margin: 0;
+  padding: var(--sp-3) 0;
+}
+
+/* FR-DEC-010 AC-5: on the phone the delivery bar stands outside the scrolling area, above the pager. */
+.decision-surface-mobile .decision-delivery-bar {
+  position: static;
+  flex: none;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+/* A phone held sideways is about 360 px high: the session list takes a share of it, so the content keeps room. */
+.decision-surface-mobile .decision-delivery-bar .decision-target-list {
+  max-height: min(14rem, 30dvh);
+}
+
+.decision-surface-mobile .decision-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decision-surface-mobile .decision-ref-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  /* The bar is drawn above the sheet; the sheet's last lines clear it. */
+  padding: var(--sp-3) var(--sp-4) calc(var(--ctl-touch) + 3 * var(--sp-3) + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.decision-mobile-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg-chrome);
+}
+
+.decision-mobile-bar > button {
+  flex: 1;
+}
+
+/* FR-DEC-009 AC-1: the header button; the badge counts pending requests, the dot says an answer is unread. */
+.decision-header-button { position: relative; }
+.decision-header-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+.decision-header-dot {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--attention);
+  pointer-events: none;
+}
+
+/* FR-DEC-009 AC-7: the notice of a new request, at the bottom of the screen. */
+.decision-notice {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 4000; /* the toast band, as the messenger toasts */
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: min(440px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--toast-bg);
+  color: var(--toast-fg);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.decision-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+/* FR-DEC-008 AC-2: the list of requests (design 3.2). Each request is one row: its title and marks, then the
+   progress, agent, session, workspace and wait on a second line; the whole row opens the request. */
+.decision-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.decision-list-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  align-self: flex-end;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.decision-list-filter {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.decision-list-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+
+.decision-list-empty {
+  margin: 0;
+  padding: var(--sp-6) var(--sp-4);
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-list-group {
+  min-width: 0;
+}
+
+.decision-list-group-title {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--fg-muted);
+}
+
+.decision-list-finished > .decision-list-group-title {
+  cursor: pointer;
+}
+
+.decision-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.decision-list-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  padding-right: var(--sp-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-list-row:last-child {
+  border-bottom: 0;
+}
+
+.decision-list-row:hover {
+  background: var(--bg-hover);
+}
+
+.decision-list-open {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-list-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.decision-list-title {
+  min-width: 0;
+  font-weight: var(--fw-semibold);
+  color: var(--fg-strong);
+  overflow-wrap: anywhere;
+}
+
+.decision-list-meta {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+.decision-list-meta > span + span::before {
+  content: "\00b7";
+  margin-right: var(--sp-2);
+  color: var(--fg-faint);
+}
+
+.decision-list-progress,
+.decision-list-wait {
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-list-agent,
+.decision-list-session {
+  color: var(--fg);
+}
+
+.decision-list-workspace {
+  overflow-wrap: anywhere;
+}
+
+.decision-list-no-session,
+.decision-list-stale {
+  flex: none;
+}
+
+.decision-list-menu {
+  position: absolute;
+  top: calc(100% - var(--sp-2));
+  right: var(--sp-2);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 12rem;
+  padding: var(--sp-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-popover);
+}
+
+.decision-list-menu > button {
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-list-menu > button:hover {
+  background: var(--bg-hover);
+}
+
+.decision-list-menu > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* FR-DEC-012 AC-8: a question waiting for its answer, and an answer not read, beside a title or an item. */
+.decision-list-questions-waiting,
+.decision-toc-waiting {
+  flex: none;
+  color: var(--warn-text);
+}
+
+.decision-list-unread,
+.decision-toc-unread {
+  flex: none;
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+}
+
+/* The window the request is drawn in; its scope carries the decision theme (FR-DEC-011). */
+.decision-window {
+  color: var(--fg);
+  background: var(--bg-surface);
+}
+
+.decision-surface-window {
+  flex: 1 1 auto;
+}
+
+/* FR-DEC-010 AC-5: one step of the phone view at a time. */
+.decision-step {
+  min-width: 0;
+}
+
+.decision-step[hidden] {
+  display: none;
+}
+
+.decision-notice-text {
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-007 AC-3 AC-6 AC-17: the delivery banner; its action box and buttons wrap under the words on a narrow window. */
+.decision-delivery-banner {
+  /* .ui-banner sets a min-height, so the scrolling view could shrink the banner down to it and let the buttons hang
+     out over the next heading; the banner keeps the height of its content. */
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.decision-delivery-banner .ui-banner-actions {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.decision-delivery-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.decision-delivery-detail,
+.decision-delivery-elapsed,
+.decision-delivery-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-delivery-select {
+  min-width: 12rem;
+}
+
+.decision-delivery-submit {
+  flex: none;
+}
+
+/* FR-DEC-007 AC-19: the session the delivery types into. */
+.decision-delivery-target {
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-007 AC-28: the Copy text confirmation; a failed copy warns. */
+.decision-delivery-copied[data-tone="warning"] {
+  color: var(--warn-text);
+}
+
+/* FR-DEC-007 AC-24: the title takes the focus after Decide; a ring shows only for keyboard focus. */
+.decision-delivery-title:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* FR-DEC-007 AC-17 AC-22: what the selected action does, in one line; Insert now warns. */
+.decision-delivery-help {
+  flex: 1 1 100%;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+.decision-delivery-help[data-tone="warning"] {
+  color: var(--warn-text);
+}
+
+.decision-delivery-banner .decision-typed-text {
+  flex: 1 1 100%;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+/* FR-DEC-007 AC-4 AC-5: the target session picker. */
+.decision-target-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.decision-target-empty {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-target-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.decision-target-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px var(--sp-2);
+  align-items: baseline;
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.decision-target-row:hover {
+  background: var(--bg-hover);
+}
+
+.decision-target-row:has(input:checked) {
+  background: var(--decision-option-chosen);
+}
+
+.decision-target-alias {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.decision-target-cwd {
+  grid-row: 2;
+  grid-column: 2 / 4;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.decision-target-rule {
+  grid-row: 1;
+  grid-column: 3;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.decision-target-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+/* FR-DEC-014 AC-3: the contents of a long request: progress, then one entry per item. */
+.decision-toc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.decision-toc-progress {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-toc-bar {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+
+.decision-toc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-toc-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  max-width: 16rem;
+  min-height: var(--ctl-sm);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.decision-toc-entry:hover {
+  background: var(--bg-hover);
+}
+
+.decision-toc-entry[data-toc-state="current"] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.decision-toc-entry:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.decision-toc-mark {
+  color: var(--fg-faint);
+}
+
+.decision-toc-entry[data-toc-state="done"] .decision-toc-mark {
+  color: var(--ok-text);
+}
+
+.decision-toc-no {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-toc-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* FR-DEC-012: the questions and answers under an item, and the field to ask more. */
+.decision-explain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-explain-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-explain-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.decision-explain-asked {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.decision-explain-who {
+  margin-right: var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--fg-muted);
+}
+
+.decision-explain-question-text {
+  overflow-wrap: anywhere;
+}
+
+.decision-explain-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  background: var(--bg-surface);
+}
+
+.decision-explain-answer[data-unread="true"] {
+  background: var(--accent-tint);
+}
+
+.decision-explain-answer-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-explain-status {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+
+/* FR-DEC-012 AC-14: why a held question waits, beside its status. */
+.decision-explain-reason {
+  color: var(--fg);
+}
+
+.decision-explain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.decision-explain-late {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+  font-size: var(--fs-sm);
+}
+
+/* FR-DEC-012 AC-15: the button stretches with the field, also after the user resizes the field. */
+.decision-explain-ask {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sp-2);
+}
+
+.decision-explain-question {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: calc(3lh + 2 * var(--sp-2) + 2px);
+}
+
+.decision-explain-ask .decision-explain-more {
+  height: auto;
+}
+
+.decision-explain-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+
+/* FR-DEC-012 AC-7: the arrival strip stays at the top of the view while the user is elsewhere in it. */
+.decision-explain-arrived {
+  position: sticky;
+  top: calc(-1 * var(--sp-4));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.decision-explain-arrived-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-surface);
+  font-size: var(--fs-sm);
+}
+
+/* FR-DEC-015: a drawn diagram with its toolbar. The view is one transform on the canvas, whose
+   origin is the top-left of the fitted diagram. */
+.decision-mermaid-viewer {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* FR-DEC-015 AC-1: at the top-right of the diagram box, shown when the diagram is hovered or holds the focus.
+   FR-DEC-015 AC-16: it shares the one grid cell with the viewport and sticks to the top of the page scroller, so it
+   stays on screen while any part of a box taller than the screen is. */
+.decision-mermaid-toolbar {
+  position: sticky;
+  top: var(--sp-1);
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: end;
+  margin: var(--sp-1);
+  z-index: 1;
+  display: flex;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+  opacity: 0;
+}
+
+.decision-mermaid-viewer:hover .decision-mermaid-toolbar,
+.decision-mermaid-viewer:focus-within .decision-mermaid-toolbar {
+  opacity: 1;
+}
+
+/* FR-DEC-015 AC-1: a device that cannot hover always shows it. */
+@media (hover: none) {
+  .decision-mermaid-toolbar {
+    opacity: 1;
+  }
+}
+
+/* FR-DEC-015 AC-5 AC-6: the diagram is dragged inside this box. */
+.decision-mermaid-viewport {
+  position: relative;
+  grid-area: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  cursor: grab;
+  user-select: none;
+}
+
+/* FR-DEC-015 AC-6: while the diagram is dragged inside the box a tall one does not push it past 70 % of the view.
+   On touch input that is only above the fitted size; below it the page scroll reaches the whole diagram. */
+.decision-mermaid-viewport[data-decision-mermaid-height-capped="true"] {
+  max-height: 70vh;
+}
+
+.decision-mermaid-viewport:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.decision-mermaid-viewport[data-decision-mermaid-dragging="true"] {
+  cursor: grabbing;
+}
+
+/* FR-DEC-015 AC-4: the fitted view -- at most the box width, centred. */
+.decision-mermaid-canvas {
+  transform-origin: 0 0;
+}
+
+.decision-mermaid-canvas svg {
+  display: block;
+  margin: 0 auto;
+}
+
+/* FR-DEC-015 AC-11: the browser refused the separate window. */
+.decision-mermaid-notice {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--danger-text);
+}
+
+/* FR-DEC-015 AC-8, FR-DEC-011 AC-11: the diagram alone in its separate window, in the decision theme. */
+.decision-mermaid-window {
+  box-sizing: border-box;
+  height: 100vh;
+  padding: var(--sp-3);
+  background: var(--bg-surface);
+  color: var(--fg);
+}
+
+.decision-mermaid-window .decision-mermaid-viewer,
+.decision-mermaid-window .decision-mermaid-viewport {
+  height: 100%;
+  max-height: none;
+}
+
+/* The window does not scroll: its viewer is a plain block and the toolbar keeps a fixed place in it. */
+.decision-mermaid-window .decision-mermaid-viewer {
+  display: block;
+}
+
+.decision-mermaid-window .decision-mermaid-toolbar {
+  position: absolute;
+  right: var(--sp-1);
+  margin: 0;
+  opacity: 1;
+}
+
+/* FR-DEC-016: how the export went, above the request: preparing, the saved file, or the reason it failed. Each state
+   pairs its colour with an icon or its text. */
+.decision-export-line {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.decision-export-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-export-preparing {
+  color: var(--accent-text);
+}
+
+.decision-export-status {
+  color: var(--ok-text);
+}
+
+.decision-export-failure {
+  color: var(--danger-text);
+}
+
+.decision-export-button[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.decision-export-button[data-export-phase='done'] {
+  color: var(--ok-text);
+}
+
+/* FR-DEC-018: the result that came back from a decision file: the waiting banner, the panel that takes the text and
+   the preview of what the server read. The result is untrusted text and is drawn as text only. */
+.decision-import-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}
+
+.decision-import-banner-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.decision-import-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.decision-import-title {
+  font-weight: 600;
+}
+
+.decision-import-hint,
+.decision-import-decider,
+.decision-import-when,
+.decision-import-diff,
+.decision-import-origin,
+.decision-import-problem {
+  margin: 0;
+}
+
+.decision-import-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.decision-import-file {
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+}
+
+.decision-import-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-import-checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ok-text);
+}
+
+.decision-import-checks li[data-import-check='failed'],
+.decision-import-problem {
+  color: var(--danger-text);
+}
+
+.decision-import-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.decision-import-unverified,
+.decision-import-time {
+  color: var(--warn-text);
+}
+
+.decision-import-preview-text {
+  max-height: 16rem;
+  margin: 0;
+  padding: var(--sp-2);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decision-import-diff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.decision-import-diff-item {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.decision-import-origin-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--warn-text);
+}
+
+.decision-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.decision-surface-mobile .decision-import-actions > *,
+.decision-surface-mobile .decision-import-banner > button {
+  min-height: 44px;
+}
+
+/* FR-DEC-010 AC-6, FR-DEC-016 AC-2: on the phone the export button is a touch target in both directions and the
+   file field of the import panel is as high as one. */
+.decision-surface-mobile .decision-export-button {
+  min-width: var(--ctl-touch);
+  min-height: var(--ctl-touch);
+}
+
+.decision-surface-mobile .decision-import-file {
+  box-sizing: border-box;
+  min-height: var(--ctl-touch);
+  padding-block: var(--sp-2);
+}
+
+/* FR-DEC-019: Send all of the waiting results, its confirm, progress and result screens in place of the list. */
+.decision-list-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-1);
+}
+
+.decision-list-group-head > .decision-list-group-title {
+  margin: 0;
+}
+
+.decision-batch-send-all {
+  flex: none;
+}
+
+.decision-list-delivery {
+  flex-basis: 100%;
+  padding: 0 var(--sp-3) var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-list-delivery[data-delivery-mark='failed'] {
+  color: var(--danger-text);
+}
+
+.decision-list-batch-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.decision-list-batch-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.decision-list-batch-bar > .decision-list-batch-actions {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+.decision-list-batch-bar .decision-list-batch-actions > button {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+.decision-batch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.decision-batch-back {
+  align-self: flex-start;
+  padding: var(--sp-1) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.decision-batch-title {
+  margin: 0;
+  font-size: var(--fs-md, 1rem);
+  font-weight: var(--fw-semibold);
+}
+
+.decision-batch-note,
+.decision-batch-loading,
+.decision-batch-stop-note,
+.decision-batch-selected {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-batch-progress {
+  margin: 0;
+  font-weight: var(--fw-semibold);
+}
+
+.decision-batch-group {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+}
+
+.decision-batch-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-batch-session-name {
+  font-weight: var(--fw-semibold);
+}
+
+.decision-batch-session-agent,
+.decision-batch-session-cwd,
+.decision-batch-session-count {
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-batch-session-count {
+  margin-left: auto;
+}
+
+.decision-batch-rows,
+.decision-batch-excluded-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-batch-row,
+.decision-batch-excluded-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-batch-row:last-child,
+.decision-batch-excluded-row:last-child {
+  border-bottom: 0;
+}
+
+.decision-batch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1 1 12rem;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.decision-batch-check > input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.decision-batch-order {
+  min-width: 1.5em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+}
+
+.decision-batch-line-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-batch-state,
+.decision-batch-action,
+.decision-batch-exclusion,
+.decision-batch-status-text,
+.decision-batch-line-note {
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-batch-action {
+  color: var(--accent);
+}
+
+.decision-batch-just-held {
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm, 4px);
+  background: var(--warn-tint);
+  font-size: var(--fs-sm);
+  color: var(--warn-text);
+}
+
+.decision-batch-first-line {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-batch-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.decision-batch-modes > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-batch-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.decision-batch-excluded {
+  min-width: 0;
+}
+
+.decision-batch-excluded > summary {
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.decision-batch-excluded-rows {
+  margin-top: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+
+.decision-batch-symbol {
+  min-width: 1.25em;
+  text-align: center;
+}
+
+.decision-batch-row[data-batch-status='delivered'] .decision-batch-symbol {
+  color: var(--ok-text);
+}
+
+.decision-batch-row[data-batch-status='failed'] .decision-batch-symbol,
+.decision-batch-row[data-batch-status='failed'] .decision-batch-status-text {
+  color: var(--danger-text);
+}
+
+.decision-batch-line-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.decision-batch-retry,
+.decision-batch-choose,
+.decision-batch-copy,
+.decision-batch-open,
+.decision-batch-go {
+  flex: none;
+}
+
+.decision-batch-go {
+  margin-left: auto;
+}
+
+.decision-batch-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--ok-line);
+  border-radius: var(--r-lg);
+  background: var(--ok-tint);
+  color: var(--ok-text);
+}
+
+.decision-batch-summary[data-tone='warning'] {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+  color: var(--danger-text);
+}
+
+.decision-batch-summary-line {
+  font-weight: var(--fw-semibold);
+}
+
+.decision-batch-summary-note {
+  font-size: var(--fs-sm);
+}
+
+.decision-batch-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.decision-batch-selected,
+.decision-batch-stop-note {
+  margin-right: auto;
+}
+
+.decision-batch-send,
+.decision-batch-stop,
+.decision-batch-done {
+  flex: none;
+}
+
+.decision-batch-link {
+  padding: var(--sp-1) 0 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+.decision-surface-mobile .decision-batch-footer {
+  position: sticky;
+  bottom: 0;
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg-raised);
+}
+
+.decision-surface-mobile .decision-batch-footer > button,
+.decision-surface-mobile .decision-batch-line-actions > button {
+  min-height: 44px;
+}
+
+/* FR-DEC-019 AC-7: the list opened by Send all stands over the decision screens of a phone. */
+.decision-surface-front {
+  z-index: 2001;
+}
+
+/* FR-DEC-019 AC-5 AC-9: a sending still running, a progress read tried again, and a batch the server lost. */
+.decision-batch-running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-raised);
+  font-size: var(--fs-sm);
+}
+
+.decision-batch-view {
+  margin-left: auto;
+}
+
+.decision-batch-view-running {
+  flex: none;
+}
+
+.decision-batch-read-retry {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--warn-text);
+}
+
+.decision-batch-lost {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-lg);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+}

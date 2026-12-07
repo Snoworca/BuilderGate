@@ -1,0 +1,698 @@
+{
+  "round": 7,
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "memoryDatabase.ts:111-152 (busy_timeout 2000 at :135, user_version guard, WAL, unavailable() instead of throw) and nodeSqlite.ts:35 inTransaction exist; memory.db is cwd-relative at index.ts:1700."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Columns match design HTML §6.2; extra decision_explanation_answers table backs D-094/D-095."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "Folder layout matches design §6.2 and §9.2."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "Matches design §9.2 identifier shape."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "TodoService.ts exists as the service-plus-thin-callers precedent."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "Satisfies C-009."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "Matches design §6.2/§6.3 status and delivery_state values."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "inTransaction at nodeSqlite.ts:35; conditional update needs no lock (C-008)."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "Intake A2."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Round-6 F-1 is applied: questions superseded and undelivered prompts dropped, releasing the D-116 hold."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "PRD-36/PRD-44."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "WorkspaceService.ts:177 onTabsRemoved pushes into a listener list, so another listener needs no edit of the service."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "memoryFeature.ts exists as the precedent."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "apiError.DECISION_MISMATCH exists (messages.en.json:19, fileJobRoutes.ts:33); new codes must not reuse it. No route sets read_at (see F-4)."
+    },
+    {
+      "id": "D-115",
+      "verdict": "implementable",
+      "note": "Server-built preview; draft carries uiLang (D-057)."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "index.ts:528/1695 call broadcastAll on app.get('wsRouter'); WsRouter.ts:7721 broadcastAll exists, no edit of the sealed file needed (C-001)."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ".gitignore:68-70 lists memory.db*; same pattern."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "McpTodoTools.ts pattern; MCP_TODO_TOOL_NAMES/SCHEMAS/DESCRIPTIONS spread at McpToolService.ts:274, 443, 3146 and dispatch at :971."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "PRD-24 tool set."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "DEFAULT_MCP_SCOPES/FIXED lists at McpSecurityContract.ts:90-135; exact assertions at McpManagementTools.test.ts:296-322 and test-runner.ts:6338-6362 (asserted at :12144-12145; also used at :7300, :8595). A claimed fixed-key token carries getDefaultMcpSessionScopes() (McpToolService.ts:1051-1055), so D-021 stays consistent."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "LOCAL_ONLY_TOOLS at McpFederation.ts:29, checked at :44."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Per-module scope checks (McpMemoryTools.ts:150, McpTodoTools.ts:90) let the session check run first; claimed fixed-key connections get session scopes (McpToolService.ts:1055)."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "Same rule as design §5 and McpMemoryTools.ts:154."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "Design §5.1 fields."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "Intake A5."
+    },
+    {
+      "id": "D-117",
+      "verdict": "implementable",
+      "note": "Design §7 limits."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "PRD-6."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "WsRouter.getObservabilitySnapshot().connectedClients (WsRouter.ts:6646-6669) gives the count without editing WsRouter."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "PORT at index.ts:227; MCP origin at McpToolService.ts:923 is avoided as intake A6 says."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "Design §5.2."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "Intake A3."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "PRD-12."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "Intake A7."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "Intake A4."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "PRD-43/PRD-45 exclusions honoured."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "Precedent McpToolService.ts:976-981 (memory audit target)."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "C-003."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "Design §5A.7."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "server/package.json:9 build has the shell-integration cpSync; PKG_MEMORY_SEARCH_ASSET_GLOB and resolvePkgBuildConfig at build-daemon-exe.js:173-182; asset list asserted at build-daemon-exe.test.js:312-325; copyRuntimeFiles (build-daemon-exe.js:870-889) copies only shell-integration from dist, so the pkg asset route is the right one."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "memorySearchAssetCandidates at searchAssets.ts:32-38 and __dirname guard at :42-45 exist; ../../mcp-skills from services/decision resolves to src/ or dist/, ../dist/mcp-skills from dist-pkg."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "PRD-25."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "PRD-18/25."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "MCP_SERVER_INSTRUCTIONS at McpToolService.ts:180-206 is about 2,000 characters; buildMcpServerInstructions adds the alias suffix (:219-226), so 4,096 is reachable."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "WindowDialogProps at dialog/types.ts:23-40, popout prop at WindowDialog.tsx:73, popoutStore.ts exists."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "PRD-8; design §7 frame rule."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "PRD-8/9."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "PRD-10/22."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "PRD-22/31; design §9.2 decline kind."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "PRD-32."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "PRD-31."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "Intake A2; design §4.4."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "react-markdown ^9.1.0 and remark-gfm ^4.0.1 are already in frontend/package.json:78,82."
+    },
+    {
+      "id": "D-051",
+      "verdict": "contradicts-existing",
+      "note": "Mermaid claims verified: dynamic import at mermaid-render.ts:108, paletteFor at :70, initialize with securityLevel strict at :111-121, reset in processAndSetConfigs at mermaid.esm.mjs:1459-1464, load listener at :1951 (dynamic import after load never fires it), default securityLevel strict. But copying paletteFor hex values into a file under components/decision/ trips the FR-UIDS-018 AC-4 guard at frontend/tests/unit/lightThemeTokens.test.ts:450-459, which fails on any colour literal in a string of a scanned .ts file; NOT_SCANNED (:376-390) exempts editor/ but not components/decision/. See F-1."
+    },
+    {
+      "id": "D-114",
+      "verdict": "implementable",
+      "note": "Consistent with C-005 and D-051."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "suppressErrorRendering is in the secure key list of the mermaid default config (mermaid 11.17.2), so frontmatter cannot set it; pre-parse fallback is sound."
+    },
+    {
+      "id": "D-118",
+      "verdict": "implementable",
+      "note": "mermaid.esm.mjs:1661 builds enclosingDivID d<id>; the throw paths at :1700-1729 skip removeTempElements when suppressErrorRendering is false; mermaid-render.ts:126-133 removes only #<id>."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "Intake A8."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "Design §3.3."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "useServerFeed.ts takes registerAppEventHandler from useWebSocketActions; WebSocketContext.tsx:1562 accepts any event type, so no edit of the pinned file is needed."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "C-007."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "Intake A12; uiLang is carried by draft and submit."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "Design §3.5."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "createMessengerPaster at index.ts:681-715 uses buildRoomPaste and submitWithSeparateEnter; factoring it edits the pinned index.ts (I-001). The gateway accepts any source string (SessionInputGateway.ts:130)."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "PRD-27; design §6.4."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "D-115."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Signals exist: getBracketedPasteMode (SessionManager.ts:5076), tab.awaitingInput (WorkspaceService.ts:946-949), replay state (index.ts:749-753), ForegroundAppDetector.ts."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "Design §6.4, §9 decision 3."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "Intake A10; C-004."
+    },
+    {
+      "id": "D-121",
+      "verdict": "implementable",
+      "note": "Matches D-064 for prompts."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "C-008; design §6.4 queue."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "onTabUpdated is a single slot (WorkspaceService.ts:938-940) registered at index.ts:2537-2543; the retry call goes in that body, editing pinned index.ts (I-001)."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "PRD-16."
+    },
+    {
+      "id": "D-068",
+      "verdict": "implementable",
+      "note": "Design §6.3. The return to pending is not stated as a conditional update, so it can race the queued delivery (see F-3)."
+    },
+    {
+      "id": "D-069",
+      "verdict": "implementable",
+      "note": "Design §3.3."
+    },
+    {
+      "id": "D-070",
+      "verdict": "implementable",
+      "note": "PRD-35."
+    },
+    {
+      "id": "D-071",
+      "verdict": "implementable",
+      "note": "PRD-35."
+    },
+    {
+      "id": "D-072",
+      "verdict": "implementable",
+      "note": "Routes for D-063/D-067/D-068/D-070."
+    },
+    {
+      "id": "D-073",
+      "verdict": "implementable",
+      "note": "PRD-13/37."
+    },
+    {
+      "id": "D-074",
+      "verdict": "implementable",
+      "note": "PRD-16/36."
+    },
+    {
+      "id": "D-075",
+      "verdict": "implementable",
+      "note": "PRD-13."
+    },
+    {
+      "id": "D-076",
+      "verdict": "implementable",
+      "note": "todoButton/messengerButton props at Header.tsx:72-74 and render at :283-284 with no mobile guard; C-006 respected by not passing the button on mobile."
+    },
+    {
+      "id": "D-077",
+      "verdict": "implementable",
+      "note": "toolsMenuItems at Header.tsx:159-182."
+    },
+    {
+      "id": "D-078",
+      "verdict": "implementable",
+      "note": "mobileDrawerMenuModel.ts and MobileDrawerMenu.tsx exist. The drawer entries are pinned by an exact list at frontend/tests/unit/mobileDrawerMenu.test.ts:35-37 (FR-UIDS-023 AC-1); I-005 already records the AC-1 extension, so the test update follows (F-5)."
+    },
+    {
+      "id": "D-079",
+      "verdict": "implementable",
+      "note": "WorkspaceTabBar.tsx:259 renders TabAwaitingInputBadge per tab, tab.sessionKey available at :207/:260."
+    },
+    {
+      "id": "D-080",
+      "verdict": "implementable",
+      "note": "No existing document.title writer in frontend/src."
+    },
+    {
+      "id": "D-081",
+      "verdict": "implementable",
+      "note": "C-007."
+    },
+    {
+      "id": "D-082",
+      "verdict": "implementable",
+      "note": "Intake A14; PRD-30."
+    },
+    {
+      "id": "D-083",
+      "verdict": "implementable",
+      "note": "Intake A13; no existing query-string reader in frontend/src."
+    },
+    {
+      "id": "D-084",
+      "verdict": "implementable",
+      "note": "PRD-38."
+    },
+    {
+      "id": "D-085",
+      "verdict": "implementable",
+      "note": "editorTheme.ts exists (components/editor/editorTheme.ts) as the shape."
+    },
+    {
+      "id": "D-086",
+      "verdict": "implementable",
+      "note": "subscribeAppliedTheme at frontend/src/theme/appTheme.ts:102."
+    },
+    {
+      "id": "D-087",
+      "verdict": "implementable",
+      "note": "popoutDocument.ts:8 mirrors only data-theme and lang; EditorWindow.tsx:914 sets data-editor-theme on its content row, the same approach."
+    },
+    {
+      "id": "D-088",
+      "verdict": "implementable",
+      "note": "Dark block selector list at tokens.css:26-27, light block at :405 (cited :404, one-line drift). findRule (lightThemeTokens.test.ts:36-41) matches by inclusion, so an added selector on the light block keeps LIGHT readable."
+    },
+    {
+      "id": "D-119",
+      "verdict": "implementable",
+      "note": "index.css:27-33 rules exist."
+    },
+    {
+      "id": "D-120",
+      "verdict": "implementable",
+      "note": "Exact selector list pinned at lightThemeTokens.test.ts:476; color-scheme assertions at :468 and :477."
+    },
+    {
+      "id": "D-089",
+      "verdict": "implementable",
+      "note": "iconGlyphs.ts has no sun or moon glyph today (IconName :11-72); adding them is allowed."
+    },
+    {
+      "id": "D-090",
+      "verdict": "implementable",
+      "note": "Depends on D-051 (F-1)."
+    },
+    {
+      "id": "D-091",
+      "verdict": "implementable",
+      "note": "PRD-19."
+    },
+    {
+      "id": "D-092",
+      "verdict": "implementable",
+      "note": "Design §4.1."
+    },
+    {
+      "id": "D-116",
+      "verdict": "implementable",
+      "note": "Design §6.4 hold. As written it also holds Ask again of the same question (D-098); see F-2."
+    },
+    {
+      "id": "D-093",
+      "verdict": "implementable",
+      "note": "PRD-17/28; design §4.2."
+    },
+    {
+      "id": "D-094",
+      "verdict": "implementable",
+      "note": "Design §4.3/§5.5; intake A18 for seq."
+    },
+    {
+      "id": "D-095",
+      "verdict": "implementable",
+      "note": "Intake A18."
+    },
+    {
+      "id": "D-096",
+      "verdict": "implementable",
+      "note": "Covers dismissed and superseded since round 6."
+    },
+    {
+      "id": "D-097",
+      "verdict": "implementable",
+      "note": "Design §4.1/§4.4. No route or rule says when read_at is set (see F-4)."
+    },
+    {
+      "id": "D-098",
+      "verdict": "implementable",
+      "note": "Intake A19. Collides with D-116 (F-2)."
+    },
+    {
+      "id": "D-099",
+      "verdict": "implementable",
+      "note": "Design §4.4."
+    },
+    {
+      "id": "D-100",
+      "verdict": "implementable",
+      "note": "Satisfies §9 decision 8 and PRD-34; omits the literal [Wait] [Decide anyway] of design §4.5 by an earlier round choice (D-048, no dialog)."
+    },
+    {
+      "id": "D-101",
+      "verdict": "implementable",
+      "note": "§9 decision 9."
+    },
+    {
+      "id": "D-102",
+      "verdict": "implementable",
+      "note": "§9 decision 8 and PRD-34."
+    },
+    {
+      "id": "D-103",
+      "verdict": "implementable",
+      "note": "PRD-33; §9 decision 7."
+    },
+    {
+      "id": "D-104",
+      "verdict": "implementable",
+      "note": "Intake A20; questions closed since round 6."
+    },
+    {
+      "id": "D-105",
+      "verdict": "implementable",
+      "note": "Intake A21."
+    },
+    {
+      "id": "D-106",
+      "verdict": "implementable",
+      "note": "PRD-32; user action only, not PRD-45."
+    },
+    {
+      "id": "D-107",
+      "verdict": "implementable",
+      "note": "PRD-41."
+    },
+    {
+      "id": "D-108",
+      "verdict": "implementable",
+      "note": "Intake A22."
+    },
+    {
+      "id": "D-109",
+      "verdict": "implementable",
+      "note": "MODERN_MCP_PROTOCOL_VERSIONS = ['2026-07-28'] at McpToolService.ts:173; legacy initialize capabilities at :2369; server/discover at :2590-2598."
+    },
+    {
+      "id": "D-110",
+      "verdict": "implementable",
+      "note": "PRD-26."
+    },
+    {
+      "id": "D-111",
+      "verdict": "implementable",
+      "note": "Claim bootstrap path exists (McpToolService.ts:2190-2210)."
+    },
+    {
+      "id": "D-112",
+      "verdict": "implementable",
+      "note": "PRD-25."
+    },
+    {
+      "id": "D-113",
+      "verdict": "implementable",
+      "note": "Intake A23; McpModernProtocol.test.ts exists."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Reseal tool tools/wave3/terminal-resource-consumer-manifest-reseal.ts and npm script check:consumer-manifest (package.json:51) exist; both files are pinned in the manifest."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "Design §4.2/§6.4."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "Architecture D2."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "PRD-19/38."
+    },
+    {
+      "id": "I-005",
+      "verdict": "implementable",
+      "note": "Should also record FR-UIDS-018 AC-4 if F-1 is fixed by a NOT_SCANNED entry."
+    },
+    {
+      "id": "I-006",
+      "verdict": "implementable",
+      "note": "Same feed as D-055."
+    }
+  ],
+  "open_questions_unresolved": [],
+  "constraint_violations": [],
+  "cross_item_conflicts": [
+    {
+      "ids": [
+        "D-098",
+        "D-116"
+      ],
+      "why": "D-116 holds every explanation prompt to a session while a question delivered earlier to that session is unanswered. Ask again (D-098) re-delivers the same Q id, which is itself the delivered, unanswered question, so the re-delivery is held by its own question until the user also presses Insert now. Ask again then looks like it does nothing.",
+      "fix": "D-116: \"A result or an explanation prompt to a session MUST also hold while an explanation question delivered earlier to that session, other than the question being asked again (D-098), is unanswered, until it is answered, withdrawn or superseded, Insert now overriding.\""
+    },
+    {
+      "ids": [
+        "D-068",
+        "D-065"
+      ],
+      "why": "Cancel and edit moves a waiting delivery back to pending while the per-session queue (D-065) may already be running that delivery. Without a conditional update, the text can be typed while the request shows pending, or the queue can type a request the user is editing.",
+      "fix": "D-068: \"Cancel and edit on a waiting delivery MUST be one conditional update WHERE status='decided' AND delivery_state='waiting', returning the request to pending with its answers kept as the draft; the queued delivery re-reads the state before typing and drops itself when it is no longer waiting, and a cancel that loses the race receives the current state.\""
+    }
+  ],
+  "uncovered_prd": [],
+  "findings": [
+    {
+      "id": "F-1",
+      "item": "D-051",
+      "kind": "contradicts-existing",
+      "evidence": "frontend/tests/unit/lightThemeTokens.test.ts:450-459 (FR-UIDS-018 AC-4: no colour literal in a string of a scanned .ts file) and NOT_SCANNED at :376-390, which exempts editor/ but not components/decision/",
+      "fix": "Append to D-051: \"Because the palette values are colour literals, frontend/tests/unit/lightThemeTokens.test.ts NOT_SCANNED MUST gain ['components/decision/decisionMermaid.ts', 'mermaid themeVariables need colour strings; the palette is copied from the vendored editor (FR-MDE-005)'], and I-005 MUST list FR-UIDS-018 AC-4 as extended.\" Also keep the palette in that one file so the exemption stays narrow."
+    },
+    {
+      "id": "F-2",
+      "item": "D-116",
+      "kind": "conflict",
+      "evidence": "docs/research/decision-request/design/00.design.md D-116 vs D-098",
+      "fix": "D-116: \"A result or an explanation prompt to a session MUST also hold while an explanation question delivered earlier to that session, other than the question being asked again (D-098), is unanswered, until it is answered, withdrawn or superseded, Insert now overriding.\""
+    },
+    {
+      "id": "F-3",
+      "item": "D-068",
+      "kind": "conflict",
+      "evidence": "docs/research/decision-request/design/00.design.md D-068 vs D-065; C-008 requires conditional updates",
+      "fix": "D-068: \"Cancel and edit on a waiting delivery MUST be one conditional update WHERE status='decided' AND delivery_state='waiting', returning the request to pending with its answers kept as the draft; the queued delivery re-reads the state before typing and drops itself when no longer waiting; a losing cancel receives the current state.\""
+    },
+    {
+      "id": "F-4",
+      "item": "D-097",
+      "kind": "uncovered",
+      "evidence": "D-014, D-072 and D-099 list every decision route and none sets decision_explanations.read_at (design HTML §6.2 column, §4.1 unread dots)",
+      "fix": "Low, not a PRD gap. D-097: \"... unread dots in the TOC and list cleared through read_at, set by POST /api/decisions/:id/explanations/read (behind JWT) when the request is shown with its answers visible.\""
+    },
+    {
+      "id": "F-5",
+      "item": "D-078",
+      "kind": "contradicts-existing",
+      "evidence": "frontend/tests/unit/mobileDrawerMenu.test.ts:35-37 pins the drawer groups and entries by exact list (FR-UIDS-023 AC-1)",
+      "fix": "Low; the item stays implementable because I-005 already records the FR-UIDS-023 AC-1 extension. Append to D-078: \"with the exact entry list asserted at frontend/tests/unit/mobileDrawerMenu.test.ts:35-37 updated.\""
+    }
+  ]
+}

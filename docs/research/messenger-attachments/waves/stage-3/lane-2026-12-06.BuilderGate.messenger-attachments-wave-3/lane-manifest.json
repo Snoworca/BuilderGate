@@ -1,0 +1,377 @@
+{
+  "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-3",
+  "head_sha": "08d5f35b303107bc44431c1325e68f5644b5ef9f",
+  "commits": [
+    {
+      "sha": "e29550ea5686c3ac75e4c5f3c02d0e679421c31b",
+      "subject": "test(messenger): pin the content-addressed file store and its storage limit"
+    },
+    {
+      "sha": "e2e36c922bba7d4447447d6c6f248c90c118b032",
+      "subject": "test(messenger): check file presence without counting a reader"
+    },
+    {
+      "sha": "b883e5e9c533c7f789b172f70482164dc3bbf66a",
+      "subject": "feat(messenger): add the content-addressed file store behind a BlobFs port"
+    },
+    {
+      "sha": "06a18949a8b41345ab33fcc55adaf4497c2ffa65",
+      "subject": "test(messenger): pin the file size, storage limit and directory settings"
+    },
+    {
+      "sha": "4ec3a134d4cc8188e5e50a7672abb995cd03c187",
+      "subject": "feat(messenger): add file size, storage limit and directory settings"
+    },
+    {
+      "sha": "25bfd9f20c6ecb7682facd6781c9026fce5720fd",
+      "subject": "test(messenger): pin the logs root, the move gate and the unreadable-settings flag of the room store"
+    },
+    {
+      "sha": "71ef84bcb4c4aad88bf1a29b4f2b7d766250ffa7",
+      "subject": "test(messenger): let the running append pass the gate before the move closes it"
+    },
+    {
+      "sha": "bb2cf751a6520cef07a24cf926f1ed33b8afcac7",
+      "subject": "feat(messenger): keep room logs under a movable logs root behind a move gate"
+    },
+    {
+      "sha": "65c869773b4f6a00baa524359dd036bd08b04b9d",
+      "subject": "test(messenger): pin the directory move, its target check and the start on a missing store"
+    },
+    {
+      "sha": "d5fa8e735e8965631ba3e325d5d12238167843f2",
+      "subject": "test(messenger): count move progress in bytes in the logs move test"
+    },
+    {
+      "sha": "f4a400112ba99714a10d039316807dbd67902ff5",
+      "subject": "feat(messenger): move the file store or the room logs to another directory"
+    },
+    {
+      "sha": "45c4416f951df76700b93deace54a9aa1d8b057c",
+      "subject": "test(messenger): pin the storage view, limit change, directory move and missing store of the room service"
+    },
+    {
+      "sha": "9b3de4c0b9fa96258e35917c503967c4a2d57903",
+      "subject": "feat(messenger): run directory moves and the missing-store state in the room service"
+    },
+    {
+      "sha": "e77bbcc7e57590a52986679e045c84d9b39e6166",
+      "subject": "test(messenger): pin the storage answers of the settings routes"
+    },
+    {
+      "sha": "3c96eff4e35c309ea18a5a265c1369fa08b426d5",
+      "subject": "feat(messenger): add the storage retry route and the storage answer codes"
+    },
+    {
+      "sha": "f5c18accd14a3cbeaf6d8fbda3ec4daf9395319c",
+      "subject": "test(messenger): pin that a saved settings.json is readable again"
+    },
+    {
+      "sha": "9766eeed5169bc8652e16b478305f198ed9775e3",
+      "subject": "fix(messenger): clear the unreadable-settings flag after a successful save"
+    },
+    {
+      "sha": "f6fda17c3cfeaad4ec08abc35cf92b43ae07b082",
+      "subject": "feat(messenger): open the file store and room logs in the directories settings.json names"
+    },
+    {
+      "sha": "68a091274964721d748417820ed62937a903926d",
+      "subject": "test(messenger): pin the storage part of the Messenger settings card"
+    },
+    {
+      "sha": "d699ab7c355accbf834a8a569c3e3d86d20a7e5f",
+      "subject": "test(messenger): fire focusout and gate the after-move read in the card test"
+    },
+    {
+      "sha": "60906a22b85638ff52b64be3cc8c0b4803784a2b",
+      "subject": "feat(messenger): show storage sizes, folders and moves in the Messenger card"
+    },
+    {
+      "sha": "983f5adca8971f977522df770a300ec795effd5e",
+      "subject": "test(messenger): pin that a failed target check frees the move slot"
+    },
+    {
+      "sha": "65d321461a685107f624e5244113d0c02b668604",
+      "subject": "fix(messenger): free the move slot when the target check fails"
+    },
+    {
+      "sha": "f5896f875955a4ac71c1ba2b8f681a249dff3d86",
+      "subject": "test(messenger): pin that files never move into the conversation directory"
+    },
+    {
+      "sha": "a0c26e18ecb608435bf88fb757505220fe962a9c",
+      "subject": "fix(messenger): refuse a files directory equal to the conversation directory"
+    },
+    {
+      "sha": "bf1da5e103eb986cbb4b969f08405a441b7e955f",
+      "subject": "test(messenger): pin that no room is made while storage is unavailable"
+    },
+    {
+      "sha": "9f4a9cacf569d954dfbe9c71917c77ff70f06b3f",
+      "subject": "fix(messenger): refuse room creation and joins while storage is unavailable"
+    },
+    {
+      "sha": "644d35ea9e72aab2ba34494abf28adc369bbd504",
+      "subject": "test(messenger): pin the target checks of choosing a directory again"
+    },
+    {
+      "sha": "8bf76b9eafcb02b92006d7a2473d7894248c6abf",
+      "subject": "fix(messenger): check a directory chosen again against the other store"
+    },
+    {
+      "sha": "c79a6b0304bb6b57ae6e87df8d5b06a108f5e67e",
+      "subject": "test(messenger): pin unknown folders while settings.json is unreadable"
+    },
+    {
+      "sha": "08946113b9c7b65b8c3f02f2acf4c773f99522d6",
+      "subject": "fix(messenger): leave the folders unknown while settings.json is unreadable"
+    },
+    {
+      "sha": "faea31c0e7935e6fce38bc69be99604a118d78f7",
+      "subject": "test(messenger): pin that a repaired settings.json clears the unreadable flag"
+    },
+    {
+      "sha": "6b639b42496a3c927f89a3cf345c1947a9f0d22e",
+      "subject": "fix(messenger): clear the unreadable mark when a state file reads again"
+    },
+    {
+      "sha": "e7686071e8a0a1cbc4532269e955ebf056d0d817",
+      "subject": "test(messenger): assert the move progress on the messenger:changed payload"
+    },
+    {
+      "sha": "0635b90c81bf20823fedb6185c40332d22ebb5fe",
+      "subject": "fix(messenger): carry the move progress on messenger:changed"
+    },
+    {
+      "sha": "531bac7d0f7760542e3bc981e8adc633ab44ab3c",
+      "subject": "test(messenger): pin the untouched size field, a small move's bar and the step words"
+    },
+    {
+      "sha": "a957715a64e7bd2bd5f6292723f75d0130dbe5ad",
+      "subject": "fix(messenger): save a size field only when its text was changed"
+    },
+    {
+      "sha": "06c76db5b59cb451d796f725167b43c0a35da041",
+      "subject": "fix(messenger): draw the move bar from the byte ratio at any size"
+    },
+    {
+      "sha": "de0f68f85db9413ffc385c5808d53a4a532d7add",
+      "subject": "fix(messenger): name the failed move step in catalog words"
+    },
+    {
+      "sha": "c72a9befb4a32ee89623a4b08866546d26e9480e",
+      "subject": "test(messenger): pin choosing one directory while settings.json is unreadable"
+    },
+    {
+      "sha": "c23a1829d9c87d181324c5ab96b9407882b329e5",
+      "subject": "fix(messenger): keep the other directory unknown while settings.json is unreadable"
+    },
+    {
+      "sha": "82029f52e087c0b62db6a2fef0b7528f7989e046",
+      "subject": "test(messenger): pin the stored-file walk and the new store ids"
+    },
+    {
+      "sha": "abb2f8766c91b49bb0c2a38239b782748c05c529",
+      "subject": "refactor(messenger): walk the file store layout and sum its index in one place each"
+    },
+    {
+      "sha": "abd45c5f2a4550a63f516685122066066ae90b1e",
+      "subject": "refactor(messenger): publish a storage directory and make a store id in one place each"
+    },
+    {
+      "sha": "c590aa775ebc28dfb3b8e445738badc355377932",
+      "subject": "test(settings): index the storage fields of the Messenger card in the settings search"
+    },
+    {
+      "sha": "e689c86080c3a80dab4cbc49e618a23600cdab47",
+      "subject": "fix(messenger): keep the Messenger card loadable where the api module is mocked"
+    },
+    {
+      "sha": "89ba2c7e3a8205be7b7ea1e45d9dcedfd3863d0d",
+      "subject": "test(messenger): pin that a failed put destroys its write stream"
+    },
+    {
+      "sha": "7beb046bc86e1d895dcf9c7eb65cd9e9dbe1e1e1",
+      "subject": "fix(messenger): destroy the write stream of a failed put"
+    },
+    {
+      "sha": "d7e6943dcbd15161a541e8a17374dd6d164b1d45",
+      "subject": "test(messenger): pin that a directory PATCH answers without walking the store"
+    },
+    {
+      "sha": "822f89ba067499f589900ae02ac6dc0c0efa6acc",
+      "subject": "fix(messenger): answer a directory PATCH without walking the store"
+    },
+    {
+      "sha": "84b4fb7e8931bc10946c56d1c3c6540528e380de",
+      "subject": "test(settings): pin that a typed rounded size is saved"
+    },
+    {
+      "sha": "3283614d2b763fd225c3ca31fd0712eb392485fd",
+      "subject": "fix(settings): save a size field only when the user edited it"
+    },
+    {
+      "sha": "c48510c59fc78bd7ffdf0874c5826446f8462b69",
+      "subject": "test(settings): pin that a refused size save is tried again on leaving"
+    },
+    {
+      "sha": "54b84383d85b3142d4eafccb347954572d5f5132",
+      "subject": "fix(settings): keep a refused size field edited so leaving it retries"
+    },
+    {
+      "sha": "10ce2a76bebf0fc8f35e7b4f12c6ba3cad8c4810",
+      "subject": "test(messenger): pin that a logs move without free space is refused"
+    },
+    {
+      "sha": "a02225cc74e07bee117a59cb9a39be9c97824d3c",
+      "subject": "fix(messenger): refuse a logs move without free space for rooms/"
+    },
+    {
+      "sha": "7ed4b8756761bbbe297922db83e6ead9dacdb2a1",
+      "subject": "test(settings): pin one PATCH per size edit while its save is pending"
+    },
+    {
+      "sha": "08d5f35b303107bc44431c1325e68f5644b5ef9f",
+      "subject": "fix(settings): send one size PATCH while that field's save is pending"
+    }
+  ],
+  "requirements": {
+    "landed": [
+      "FR-MSG-028",
+      "FR-MSG-029",
+      "FR-MSG-030"
+    ],
+    "failed": [],
+    "held": []
+  },
+  "deferred_queue": [
+    "server/src/index.ts room store points its logs root at the default path while storage-unavailable; writes are refused by the service guards; index.ts (sealed) unchanged in the review fixes",
+    "CC-006 clean-code: storageMove writable()/markerId() still branch on exceptions (no non-throwing write probe in the BlobFs port; JSON parse) — kept",
+    "FND-301 note: a blur in the instant after the save answers and before React re-renders edited=false could still send one more identical PATCH (no data change); not reproduced as a finding"
+  ],
+  "red_evidence": [
+    {
+      "test_id": "server/src/services/messenger/blobStore.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND ./blobStore.js (e29550ea)"
+    },
+    {
+      "test_id": "server/src/services/messenger/messengerSettings.test.ts",
+      "failure": "missing exports messengerStorageDirs / withStorageDirectory; size keys absent from view (06a18949)"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomStore.test.ts",
+      "failure": "setLogsRoot/closeLogs/openLogs/settingsUnreadable not functions (25bfd9f2); saved settings.json still unreadable (f5c18acc); repaired settings.json still unreadable at next load (review FND-006)"
+    },
+    {
+      "test_id": "server/src/services/messenger/storageMove.test.ts",
+      "failure": "ERR_MODULE_NOT_FOUND ./storageMove.js (65c86977); files into logs dir not refused (FND-002); choose-again skipped AC-2 checks (FND-004)"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomServiceStorage.test.ts",
+      "failure": "storage view / MOVE_IN_PROGRESS / storage-unavailable answers absent (45c4416f); slot stuck after disk error MOVE_IN_PROGRESS (FND-001); createRoom lastSeq 1 while unavailable (FND-003); default paths in unreadable view (FND-005); event lacked move progress (FND-007); other dir defaulted after choosing one (FND-101)"
+    },
+    {
+      "test_id": "server/src/routes/messengerRoutes.test.ts",
+      "failure": "POST /settings/storage/retry 404 and storage codes unmapped (e77bbcc7)"
+    },
+    {
+      "test_id": "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+      "failure": "storage limit / max file / folder / progress / move result / unavailable alert absent (68a09127); untouched size field PATCHed, 300 KB move bar aria-valuemax 0, raw step code shown (531bac7d)"
+    },
+    {
+      "test_id": "frontend/tests/unit/settingsSearch.test.ts",
+      "failure": "label settings.messenger.storageLimit is not searchable (verify.sh run 1)"
+    },
+    {
+      "test_id": "frontend/tests/unit/memorySettingsCard.test.ts (+ diagnosticsSettingDom, outsideSessionFilesSettingDom, settingsSearchPage, themeSettingsCard)",
+      "failure": "SyntaxError: '../../services/api' does not provide an export named 'MessengerError' under the api module mock (verify.sh run 1)"
+    },
+    {
+      "test_id": "server/src/services/messenger/blobStore.test.ts",
+      "failure": "FR-MSG-028 AC-3: source failed mid-stream: write stream not destroyed (89ba2c7e)"
+    },
+    {
+      "test_id": "server/src/services/messenger/roomServiceStorage.test.ts",
+      "failure": "FR-MSG-030 AC-12: files PATCH waited for the store walk, actual 'still walking' (d7e6943d); FR-MSG-030 AC-2: logs move without free space not refused, actual undefined vs VALIDATION_ERROR (10ce2a76)"
+    },
+    {
+      "test_id": "frontend/tests/unit/messengerSettingsCardDom.test.ts",
+      "failure": "typed rounded size saved nothing (84b4fb7e); refused size not retried on leaving again (c48510c5); Enter+blur sent two PATCHes (7ed4b875)"
+    }
+  ],
+  "review_outcome": {
+    "status": "PASS",
+    "detail": "Round 1 (full range): 10 blocking fixed test-first and confirmed by the recheck. Recheck found FND-101 (fixed). Host decisions applied test-first for FND-012/013/102; review round limited to FND-101 + those fixes: all four resolved, found FND-201 (logs move skipped NO_SPACE) and FND-202; both fixed test-first and rechecked as resolved; that recheck found FND-301 (double PATCH on Enter+blur), fixed test-first (2 red tests, now green); FND-301 fix not re-reviewed by a further round. No kept finding remains.",
+    "kept_findings": [],
+    "resolved_findings": [
+      "FND-001",
+      "FND-002",
+      "FND-003",
+      "FND-004",
+      "FND-005",
+      "FND-006",
+      "FND-007",
+      "FND-008",
+      "FND-009",
+      "FND-010",
+      "FND-101",
+      "FND-012",
+      "FND-013",
+      "FND-102",
+      "FND-201",
+      "FND-202",
+      "FND-301"
+    ],
+    "declared_limits": [
+      {
+        "id": "FND-011",
+        "reason": "AC-8 card test asserts usage text by includes(5)/includes(1); product correct"
+      }
+    ],
+    "test_changes": [
+      "roomServiceStorage.test.ts FR-MSG-030 AC-11: injected disk error moved from readdir (walk, no longer before the answer) to freeBytes; same two assertions; reviewer judged it not a weakening (mutation-checked).",
+      "roomServiceStorage.test.ts FR-MSG-030 AC-12: the lane-added \"logs PATCH did not wait for a walk of rooms/\" assertion narrowed to the file-store walk, because AC-2 now lists rooms/ before answering; reviewer judged it justified.",
+      "settingsSearch.test.ts FR-MSG-026 AC-5: exact Messenger label list extended with the four storage labels."
+    ]
+  },
+  "intentionally_empty": null,
+  "design_refuted": [
+    "Settings carry two store ids (filesStoreId, logsStoreId) instead of the single storeId of the design: each store has its own marker.",
+    "AC-13 ordering: index.ts reads settings.json through the same room store instance (no room file touched) before setLogsRoot, so the unreadable flag persists; no boot test exists for index.ts.",
+    "Files may not move into the logs directory itself (refused as INSIDE_OTHER), because both stores use the marker name .bg-store.json fixed by AC-14.",
+    "While settings.json is unreadable, choosing one directory again keeps it in memory only; settings.json is written when both directories are chosen.",
+    "messenger:changed {reason:\"settings\"} carries move {kind,state,copiedBytes,totalBytes,error?}; the first event total is the in-memory index total (files) or the rooms/ listing (logs), refined by the background walk.",
+    "Directory PATCH answers without walking the file store (in-memory index total); the logs size is taken from one listing of rooms/ before the answer so AC-2 NO_SPACE holds. storageMove.bytesToMove is used for logs only."
+  ],
+  "srs_deltas": [],
+  "out_of_lease_paths": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Messenger/messengerErrors.ts",
+    "frontend/src/components/Settings/settingsSearch.ts",
+    "frontend/src/components/ui/ProgressBar.tsx",
+    "frontend/tests/unit/settingsSearch.test.ts",
+    "server/src/routes/messengerRoutes.test.ts",
+    "server/src/services/messenger/blobFsMemory.ts",
+    "server/src/services/messenger/blobStore.test.ts",
+    "server/src/services/messenger/blobStore.ts",
+    "server/src/services/messenger/messengerSettings.test.ts",
+    "server/src/services/messenger/messengerSettings.ts",
+    "server/src/services/messenger/roomService.test.ts",
+    "server/src/services/messenger/roomService.ts",
+    "server/src/services/messenger/roomServiceStorage.test.ts",
+    "server/src/services/messenger/roomStore.test.ts",
+    "server/src/services/messenger/roomStore.ts",
+    "server/src/services/messenger/storageMove.test.ts",
+    "server/src/services/messenger/storageMove.ts"
+  ],
+  "notes": [
+    "server/src/index.ts changed (wiring): consumer manifest seal drift — npm run check:consumer-manifest fails with \"source hash drift: server/src/index.ts\", and TerminalResourcePolicy.test.ts fails 2 (OBS-BGSTAB-005 tuple checks) for the same cause; host reseal required.",
+    "C-029: the route commit 3c96eff4 did not carry the contract doc; the doc landed in f6fda17c and in the review fix commits.",
+    "verify.sh history: run 1 exit 1 (6 frontend failures, fixed), run 2 exit 0 at e689c860, run 3 exit 0 at 08d5f35b303107bc44431c1325e68f5644b5ef9f (921 + 23 + 688 tests, 0 fail)."
+  ],
+  "verification": {
+    "cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+    "exit": 0
+  }
+}

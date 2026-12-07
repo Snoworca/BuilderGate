@@ -4,6 +4,7 @@ import type { ContextMenuItem } from '../components/ContextMenu/ContextMenu';
 import type { CommandPreset, CommandPresetKind, ShellInfo } from '../types';
 import { activeLanguage, t, type MessageKey } from '../i18n/i18n.ts';
 import { describeTerminalPath, fileNameOf, shortenFolder, type TerminalPathTarget } from './terminalPathDetection.ts';
+import type { RoleMenuAction, RoleMenuEntry } from '../components/SessionRoles/roleModel.ts';
 
 // FR-ARCH-013 AC-7: the folder line under a file in the terminal menu.
 const FOLDER_LABEL_MAX = 40;
@@ -18,6 +19,20 @@ const REGISTERED_PRESET_CATEGORY_LABELS: ReadonlyArray<{ kind: CommandPresetKind
   { kind: 'directory', labelKey: 'contextMenu.preset.directory' },
   { kind: 'prompt', labelKey: 'contextMenu.preset.prompt' },
 ];
+
+// FR-MEM-025 AC-12 AC-17: the role items' words; lead items wear the crown, coordinator items the hierarchy.
+const ROLE_MENU_ITEMS = {
+  'set-lead': { labelKey: 'sessionRole.menu.setLead', icon: 'crown', className: 'session-role-menu-lead' },
+  'clear-lead': { labelKey: 'sessionRole.menu.clearLead', icon: 'crown', className: 'session-role-menu-lead' },
+  'set-coordinator': { labelKey: 'sessionRole.menu.setCoordinator', icon: 'hierarchy', className: 'session-role-menu-coordinator' },
+  'clear-coordinator': { labelKey: 'sessionRole.menu.clearCoordinator', icon: 'hierarchy', className: 'session-role-menu-coordinator' },
+} as const satisfies Record<RoleMenuAction, { labelKey: MessageKey; icon: string; className: string }>;
+
+export interface RoleMenuOptions {
+  /** From roleMenuActions: the items that apply to this session, lead first. */
+  actions: readonly RoleMenuEntry[];
+  onAction: (action: RoleMenuAction) => void;
+}
 
 export interface RegisteredPresetMenuOptions {
   presets: CommandPreset[];
@@ -78,12 +93,23 @@ export interface BuildTerminalMenuOptions {
    * onOpenFileExplorer.
    * @req FR-TODO-002
    */
-  todoPanel?: ComposerMenuOptions;
+  todoPanel?: TodoPanelMenuOptions;
+  /**
+   * The lead and coordinator items at the very top. Optional for the same reason as
+   * onOpenFileExplorer.
+   * @req FR-MEM-025
+   */
+  roleMenu?: RoleMenuOptions;
 }
 
 export interface ComposerMenuOptions {
   open: boolean;
   onToggle: () => void;
+}
+
+/** FR-TODO-009 AC-4: while the list is in a separate window the entry brings it back. */
+export interface TodoPanelMenuOptions extends ComposerMenuOptions {
+  poppedOut?: boolean;
 }
 
 export interface TerminalMenuPathOptions {
@@ -117,6 +143,7 @@ export function buildTerminalContextMenuItems(
     onSelectText,
     composer,
     todoPanel,
+    roleMenu,
   } = options;
 
   const newSessionItem: ContextMenuItem =
@@ -246,7 +273,7 @@ export function buildTerminalContextMenuItems(
     ...(todoPanel
       ? [
           {
-            label: todoPanel.open ? t('contextMenu.todo.hide') : t('contextMenu.todo.show'),
+            label: todoPanel.poppedOut ? t('contextMenu.todo.dock') : todoPanel.open ? t('contextMenu.todo.hide') : t('contextMenu.todo.show'),
             icon: 'clipboard',
             onClick: todoPanel.onToggle,
           } satisfies ContextMenuItem,
@@ -285,6 +312,25 @@ export function buildTerminalContextMenuItems(
         ...(openPath.nearPending === true ? { disabled: true } : {}),
         onClick: () => openPath.onOpen(near),
       },
+      { separator: true },
+    );
+  }
+
+  // FR-MEM-025 AC-9 AC-15: the role items above everything, the path near the press included.
+  // With none, the group and its separator are left out.
+  if (roleMenu && roleMenu.actions.length > 0) {
+    items.unshift(
+      ...roleMenu.actions.map(({ action, endsCoordinator }): ContextMenuItem => {
+        const look = ROLE_MENU_ITEMS[action];
+        return {
+          label: t(look.labelKey),
+          icon: look.icon,
+          className: look.className,
+          // AC-8 AC-16: a coordinator set as lead stops being the coordinator.
+          ...(endsCoordinator ? { description: t('sessionRole.menu.endsCoordinator') } : {}),
+          onClick: () => roleMenu.onAction(action),
+        };
+      }),
       { separator: true },
     );
   }

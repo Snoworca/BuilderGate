@@ -1,0 +1,52 @@
+{
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006",
+  "base_sha": "c65a5f3fa718a40989a3aff690e7291b74149d1e",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target_slug": "decision-request",
+  "req_ids": [
+    "FR-DEC-006"
+  ],
+  "req_filter": [
+    "FR-DEC-006"
+  ],
+  "write_set": [],
+  "started_at": "2026-12-02T21:36:16.806Z",
+  "last_updated_at": "2026-12-02T21:59:38.918Z",
+  "pm_version": "0.1",
+  "run": {
+    "status": "done",
+    "started_at": "2026-12-02T21:36:16.806Z",
+    "ended_at": "2026-12-02T21:59:38.918Z",
+    "coder_run_id": "2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006",
+    "result_summary": "FR-DEC-006 구현 완료: decisionDelivery.ts(세션별 FIFO, 보류 판정), index.ts createTrustedPaster 분리, 재시작 대기 유지, onTabUpdated 본문과 30초 tick 재시도, /api/decisions/:id/delivery. verify.sh exit 0. TerminalResourcePolicy.test.ts 19/21(index.ts 해시 불일치 2건 — 호스트 재봉인 필요). 레인 큐에 SRS mutation 16건.",
+    "changed": true,
+    "commit_sha": "eed4d7e9d128807a69f924f8cef219b81878f077",
+    "commits": [
+      {
+        "req_id": "FR-DEC-006",
+        "test_sha": "84ef7ab8e8a6725af4b6b4c54a0b818a67dd69cf",
+        "implementation_sha": "eed4d7e9d128807a69f924f8cef219b81878f077"
+      }
+    ],
+    "questions": [],
+    "attempts": 1
+  },
+  "last_question": null,
+  "last_error": null,
+  "lifecycle_gate_state": {
+    "evaluated_at": "2026-12-02T21:36:16.806Z",
+    "blocked_req_ids": [],
+    "stability_snapshot": {
+      "FR-DEC-006": "evolving"
+    },
+    "status_snapshot": {
+      "FR-DEC-006": "planned"
+    }
+  },
+  "req_coverage": {},
+  "final_mutations": [],
+  "pending_mutations": [],
+  "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-2-fr-dec-006/lanes/w2s2l1/reports/pm-2026-12-02T21-59-38-918Z.md",
+  "doculight_viewer_id": null
+}

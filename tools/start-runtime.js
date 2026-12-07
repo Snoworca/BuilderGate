@@ -1,4 +1,4 @@
-const { rotateLogIfOversized } = require('./daemon/log');
+const { appendLog, rotateLogIfOversized } = require('./daemon/log');
 const alreadyRunning = require('./daemon/already-running');
 const buildFreshness = require('./daemon/build-freshness');
 const { spawnSync } = require('child_process');
@@ -11,6 +11,7 @@ const { preflightConfig } = require('./daemon/config-preflight');
 const firstRunSupport = require('./daemon/first-run');
 const daemonLauncher = require('./daemon/launcher');
 const { CONFIG_ENV_KEY, resolveRuntimePaths } = require('./daemon/runtime-paths');
+const { reportStartFailure } = require('./daemon/startup-console');
 const { createFatalState, writeStateAtomic } = require('./daemon/state-store');
 const { stopDaemon } = require('./daemon/stop-client');
 const { runDaemonTotpPreflight } = require('./daemon/totp-preflight');
@@ -586,6 +587,26 @@ async function runStrictConfigPreflight(options = {}) {
   }
 }
 
+// @req FR-BGSTAB-044 AC-4 AC-8
+// The exit code of a start whose config preflight failed. Only a daemon start is reported here:
+// a foreground start keeps its old path, so the error is thrown on to main's caller.
+function reportPreflightFailure(error, mode, options = {}) {
+  if (mode !== 'daemon') {
+    throw error;
+  }
+
+  const paths = options.paths ?? RUNTIME_PATHS;
+  const reason = error instanceof Error ? error.message : String(error);
+  reportStartFailure({
+    reason,
+    logPath: paths.logPath,
+    write: options.write ?? ((line) => console.error(line)),
+  });
+  // The log path shown above must lead to a file that holds the same reason.
+  appendLog(paths.logPath, `[daemon] preflight failed: ${reason}`);
+  return 1;
+}
+
 async function runInternalApp(paths = RUNTIME_PATHS) {
   if (!fs.existsSync(paths.serverEntry)) {
     throw new Error(`Packaged server entry is not available: ${paths.serverEntry}`);
@@ -690,7 +711,14 @@ async function main() {
   ensureDependenciesAndBuild();
   // FR-BGSTAB-032: decided before preflight, which can itself write a fatal daemon state.
   const firstRun = firstRunSupport.isFirstRun(RUNTIME_PATHS);
-  const preflight = await runStrictConfigPreflight({ mode: parsedArgs.mode });
+  let preflight;
+  try {
+    preflight = await runStrictConfigPreflight({ mode: parsedArgs.mode });
+  } catch (error) {
+    // @req FR-BGSTAB-044 AC-4
+    process.exitCode = reportPreflightFailure(error, parsedArgs.mode);
+    return;
+  }
   const resolvedPort = resolvePort(cliPort, preflight.config.server.port);
   if (checksAlreadyRunning) {
     // FR-BGSTAB-033 AC-2: a BuilderGate from another data root on the same port. Checked before
@@ -702,6 +730,10 @@ async function main() {
       reportRunning(onPort.port);
       return;
     }
+  }
+  if (parsedArgs.mode === 'daemon') {
+    // @req FR-BGSTAB-044 AC-9
+    console.log(`[start] Config check passed: ${RUNTIME_CONFIG_PATH}`);
   }
   const { port, source } = parsedArgs.mode === 'daemon'
     ? await firstRunSupport.chooseStartPort({ ...resolvedPort, firstRun, configPath: RUNTIME_CONFIG_PATH })
@@ -780,6 +812,7 @@ module.exports = {
   createRuntimeEnv,
   createForegroundLaunchOptions,
   runStrictConfigPreflight,
+  reportPreflightFailure,
   runInternalApp,
   startDaemon,
   startForeground,

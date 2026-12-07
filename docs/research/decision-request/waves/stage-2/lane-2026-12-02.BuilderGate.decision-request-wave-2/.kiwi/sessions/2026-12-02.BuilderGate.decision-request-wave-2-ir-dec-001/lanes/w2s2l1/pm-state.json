@@ -1,0 +1,59 @@
+{
+  "run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001",
+  "base_sha": "eed4d7e9d128807a69f924f8cef219b81878f077",
+  "sds_path": null,
+  "sds_sha256": null,
+  "target_slug": "decision-request",
+  "req_ids": [
+    "IR-DEC-001"
+  ],
+  "req_filter": [
+    "IR-DEC-001"
+  ],
+  "write_set": [],
+  "started_at": "2026-12-02T21:59:55.942Z",
+  "last_updated_at": "2026-12-02T22:18:46.055Z",
+  "pm_version": "0.1",
+  "run": {
+    "status": "done",
+    "started_at": "2026-12-02T21:59:55.942Z",
+    "ended_at": "2026-12-02T22:18:46.055Z",
+    "coder_run_id": "2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001",
+    "result_summary": "IR-DEC-001 구현 완료(R1-005 포함): DecisionService 답변 형식·option key 검증(DECISION_ANSWER_INVALID), 2,000자 메모 거부(DECISION_NOTE_TOO_LONG), apiError.DECISION_* 8개 키, API_ERROR_KEYS 등록. verify.sh exit 0, i18nGuards 7/7. Q-001(clarification) --auto 로 A 채택: 쓰기 집합 밖 frontend/src/services/apiErrorMessages.ts 수정. 남은 한계: superseded 브로드캐스트는 FR-DEC-013 몫, apiErrorMessages.test.ts AC-1 은 기준선부터 실패. 레인 큐에 SRS mutation 7건.",
+    "changed": true,
+    "commit_sha": "1b8959febb50f563aa24f82ebb3e44abd650b973",
+    "commits": [
+      {
+        "req_id": "IR-DEC-001",
+        "test_sha": "9d062f7724178d1d9f32ee6b09d8c5ad8e7e5d19",
+        "implementation_sha": "1b8959febb50f563aa24f82ebb3e44abd650b973"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q-001",
+        "severity": "clarification",
+        "answer": "A",
+        "auto": true
+      }
+    ],
+    "attempts": 2
+  },
+  "last_question": null,
+  "last_error": null,
+  "lifecycle_gate_state": {
+    "evaluated_at": "2026-12-02T21:59:55.942Z",
+    "blocked_req_ids": [],
+    "stability_snapshot": {
+      "IR-DEC-001": "evolving"
+    },
+    "status_snapshot": {
+      "IR-DEC-001": "planned"
+    }
+  },
+  "req_coverage": {},
+  "final_mutations": [],
+  "pending_mutations": [],
+  "report_path": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-02.BuilderGate.decision-request-wave-2/.kiwi/sessions/2026-12-02.BuilderGate.decision-request-wave-2-ir-dec-001/lanes/w2s2l1/reports/pm-2026-12-02T22-18-46-055Z.md",
+  "doculight_viewer_id": null
+}

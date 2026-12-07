@@ -4,6 +4,7 @@
 // A request that arrived over a link is answered by this server alone (no relay, FR-MCP-019 AC-6).
 import { isMcpPeerTool, isMcpQueuedTool, isPeerRelay, PEER_RELAY_REFUSED, type McpPeerLinks } from './McpPeerTools.js';
 import { MCP_MEMORY_TOOL_NAMES } from './McpMemoryTools.js';
+import { MCP_DECISION_TOOL_NAMES } from './McpDecisionTools.js';
 
 type Rec = Record<string, unknown>;
 
@@ -23,6 +24,8 @@ const MERGED_LISTS: Readonly<Record<string, readonly string[]>> = {
   'buildergate.terminal.list': ['terminals'],
   // FR-MCP-028 AC-5: every server's load in one call.
   'buildergate.system.stats': ['servers'],
+  // FR-MCP-032 AC-7: every server's agent usage in one call, per server.
+  'buildergate.usage.get': ['servers'],
 };
 
 /** FR-MCP-022 AC-6: tools that never run elsewhere. */
@@ -36,8 +39,12 @@ const LOCAL_ONLY_TOOLS = new Set([
   'buildergate.room.members',
   'buildergate.room.send',
   'buildergate.room.history',
+  // @req FR-MSG-038 AC-8
+  'buildergate.room.file.save',
   // SEC-MEM-002 AC-8: memories and roles stay on this server.
   ...MCP_MEMORY_TOOL_NAMES,
+  // SEC-DEC-001 AC-4: a decision is typed back into a session of this server.
+  ...MCP_DECISION_TOOL_NAMES,
 ]);
 
 export function takesServerArgument(name: string): boolean {
@@ -115,6 +122,10 @@ function sendArguments(links: McpPeerLinks, self: string, server: string | undef
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
   const target = text(args.target);
   if (server !== undefined && server !== self) {
+    // @req FR-MCP-031 AC-7: a role is looked up only on this server.
+    if (args.to !== undefined) {
+      return { refused: { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { to: 'this server only; leave out server', server: 'not with to' } } };
+    }
     if (!links.hasPeer(server)) return { refused: { ok: false, code: 'SERVER_NOT_FOUND', server } };
     const session = target ?? text(args.sessionKey) ?? text(args.alias) ?? text(args.sessionId);
     if (!session) return { refused: { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { target: 'required with server' } } };

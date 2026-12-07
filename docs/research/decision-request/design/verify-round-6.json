@@ -1,0 +1,664 @@
+{
+  "round": 6,
+  "items": [
+    {
+      "id": "D-001",
+      "verdict": "implementable",
+      "note": "memoryDatabase.ts:110-152 openMemoryDatabase/prepareSchema (busy_timeout, user_version guard, WAL, unavailable result) confirmed; inTransaction at nodeSqlite.ts:35."
+    },
+    {
+      "id": "D-002",
+      "verdict": "implementable",
+      "note": "Columns match design §6.2 (decision_explanations includes read_at used by D-097); extra answers table supports A18."
+    },
+    {
+      "id": "D-003",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-004",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-005",
+      "verdict": "implementable",
+      "note": "server/src/services/todo/TodoService.ts exists as the precedent."
+    },
+    {
+      "id": "D-006",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-007",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-008",
+      "verdict": "implementable",
+      "note": "inTransaction exported from server/src/utils/nodeSqlite.ts:35; conditional UPDATE needs no lock (C-008)."
+    },
+    {
+      "id": "D-009",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-010",
+      "verdict": "implementable",
+      "note": "Implementable, but see F-1: dismiss does not close waiting explanation questions, which D-116 then treats as a standing hold."
+    },
+    {
+      "id": "D-011",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-012",
+      "verdict": "implementable",
+      "note": "WorkspaceService.ts:177 onTabsRemoved pushes to a listener list, so a second listener needs no edit."
+    },
+    {
+      "id": "D-013",
+      "verdict": "implementable",
+      "note": "server/src/services/memory/memoryFeature.ts exists as the precedent."
+    },
+    {
+      "id": "D-014",
+      "verdict": "implementable",
+      "note": "apiError.DECISION_MISMATCH exists at frontend/public/locales/messages.en.json:19 (file-job code, fileJobRoutes.ts:33); new codes must not reuse it."
+    },
+    {
+      "id": "D-115",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-015",
+      "verdict": "implementable",
+      "note": "index.ts:1695 uses the same app.get('wsRouter').broadcastAll pattern for todos:changed; WsRouter.broadcastAll(event,data) at WsRouter.ts:7721 is generic."
+    },
+    {
+      "id": "D-016",
+      "verdict": "implementable",
+      "note": ".gitignore:68-70 lists server/data/memory.db*; decisions entries go beside them."
+    },
+    {
+      "id": "D-017",
+      "verdict": "implementable",
+      "note": "McpToolService.ts:274 spreads MCP_TODO_TOOL_NAMES and :971-972 dispatches todo tools; same shape is available."
+    },
+    {
+      "id": "D-018",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-019",
+      "verdict": "implementable",
+      "note": "McpSecurityContract.ts:90-135 DEFAULT/FIXED lists, McpManagementTools.test.ts:296-322 sorted exact list, test-runner.ts:6337-6361 and :12144-12145 confirmed."
+    },
+    {
+      "id": "D-020",
+      "verdict": "implementable",
+      "note": "McpFederation.ts:29 LOCAL_ONLY_TOOLS confirmed (memory tools spread at :40)."
+    },
+    {
+      "id": "D-021",
+      "verdict": "implementable",
+      "note": "Scope checks are per tool (McpTodoTools.ts:89-90, requireScope McpToolService.ts:2848), so ordering the requester check first inside callMcpDecisionTool needs no central change. Existing tools use UNBOUND_ACTOR for this case; design §5.2 names DECISION_REQUESTER_REQUIRED."
+    },
+    {
+      "id": "D-022",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-023",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-024",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-117",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-025",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-026",
+      "verdict": "implementable",
+      "note": "openClients can be read from WsRouter.getObservabilitySnapshot().connectedClients (WsRouter.ts:6646/6669) without editing the sealed WsRouter (C-001)."
+    },
+    {
+      "id": "D-027",
+      "verdict": "implementable",
+      "note": "index.ts:227 PORT and McpToolService.ts:923 MCP-listener origin confirmed."
+    },
+    {
+      "id": "D-028",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-029",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-030",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-031",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-032",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-033",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-034",
+      "verdict": "implementable",
+      "note": "McpToolService.ts:976-979 OBS-MEM-001 ids-only audit confirmed."
+    },
+    {
+      "id": "D-035",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-036",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-037",
+      "verdict": "implementable",
+      "note": "server/package.json:9 build copies shell-integration with cpSync; tools/build-daemon-exe.js:170-182 PKG_MEMORY_SEARCH_ASSET_GLOB and build-daemon-exe.test.js:312-325 exact asset list confirmed."
+    },
+    {
+      "id": "D-038",
+      "verdict": "implementable",
+      "note": "searchAssets.ts:32-38 candidates and :42-45 __dirname guard confirmed; ../../mcp-skills resolves to src/mcp-skills under tsx and dist/mcp-skills when compiled; ../dist/mcp-skills from dist-pkg."
+    },
+    {
+      "id": "D-039",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-040",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-041",
+      "verdict": "implementable",
+      "note": "MCP_SERVER_INSTRUCTIONS at McpToolService.ts:180 with alias suffix at :223."
+    },
+    {
+      "id": "D-042",
+      "verdict": "implementable",
+      "note": "dialog/types.ts:23-40 WindowDialogProps, WindowDialog.tsx:73 popout prop, popout/popoutStore.ts confirmed."
+    },
+    {
+      "id": "D-043",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-044",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-045",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-046",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-047",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-048",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-049",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-050",
+      "verdict": "implementable",
+      "note": "react-markdown ^9.1.0 and remark-gfm ^4.0.1 already in frontend/package.json:78,82 (currently unused per CLAUDE.md)."
+    },
+    {
+      "id": "D-051",
+      "verdict": "implementable",
+      "note": "mermaid 11.17.2: render() calls processAndSetConfigs (mermaid.esm.mjs:1459-1464, :1651) which reset()s per diagram; secure keys include securityLevel and suppressErrorRendering; paletteFor at mermaid-render.ts:70, dynamic import :108, securityLevel strict :113 confirmed."
+    },
+    {
+      "id": "D-114",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-052",
+      "verdict": "implementable",
+      "note": "Parse with suppressErrors is in mermaid 11 parseOptions; without suppressErrorRendering a failed draw renders an error graphic and throws (mermaid.esm.mjs:1724-1730), so D-118 cleanup is needed."
+    },
+    {
+      "id": "D-118",
+      "verdict": "implementable",
+      "note": "mermaid.esm.mjs:1661 enclosingDivID = \"d\"+id; removeTempElements is skipped on the non-suppressed draw-error path (:1724-1730)."
+    },
+    {
+      "id": "D-053",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-054",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-055",
+      "verdict": "implementable",
+      "note": "useServerFeed.ts is a generic read+broadcast hook; WebSocketContext.tsx:1120 dispatches any msg.type to registered app handlers, so no edit of the pinned file."
+    },
+    {
+      "id": "D-056",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-057",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-058",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-059",
+      "verdict": "implementable",
+      "note": "index.ts:681-715 createMessengerPaster and pasteFrame.ts buildRoomPaste confirmed; refactor touches the pinned index.ts (I-001)."
+    },
+    {
+      "id": "D-060",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-061",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-062",
+      "verdict": "implementable",
+      "note": "Inputs exist read-only: foregroundAppId (agentDetection.ts:14-21), SessionStatus running/idle (types/index.ts:89), getBracketedPasteMode (SessionManager.ts:5076), readMcpReplayState (index.ts:626), tab.awaitingInput (WorkspaceService.ts:944-949)."
+    },
+    {
+      "id": "D-063",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-064",
+      "verdict": "implementable",
+      "note": "pasteFrame.ts buildRoomPaste returns AGENT_NOT_READY without bracketed mode, so holding is consistent with C-004."
+    },
+    {
+      "id": "D-121",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-065",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-066",
+      "verdict": "implementable",
+      "note": "WorkspaceService.ts:938-940 single-slot onTabUpdated and index.ts:2537-2543 registration confirmed."
+    },
+    {
+      "id": "D-067",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-068",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-069",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-070",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-071",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-072",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-073",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-074",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-075",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-076",
+      "verdict": "implementable",
+      "note": "Header.tsx:283-284 renders todoButton/messengerButton with no isMobile guard; App.tsx:1280-1282 passes them unconditionally, so the decision button must be withheld by the parent on mobile."
+    },
+    {
+      "id": "D-077",
+      "verdict": "implementable",
+      "note": "toolsMenuItems at Header.tsx:159-182; the Tools menu renders only on desktop (Header.tsx:309 !isMobile), mobile is covered by D-078."
+    },
+    {
+      "id": "D-078",
+      "verdict": "implementable",
+      "note": "frontend/src/components/Workspace/mobileDrawerMenuModel.ts and MobileDrawerMenu.tsx exist."
+    },
+    {
+      "id": "D-079",
+      "verdict": "implementable",
+      "note": "WorkspaceTabBar.tsx:259 TabAwaitingInputBadge is the choice-wait mark to match."
+    },
+    {
+      "id": "D-080",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-081",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-082",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-083",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-084",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-085",
+      "verdict": "implementable",
+      "note": "frontend/src/components/editor/editorTheme.ts uses localStorage the same way."
+    },
+    {
+      "id": "D-086",
+      "verdict": "implementable",
+      "note": "appTheme.ts:102 subscribeAppliedTheme confirmed."
+    },
+    {
+      "id": "D-087",
+      "verdict": "implementable",
+      "note": "popoutDocument.ts:8 MIRRORED_ROOT_ATTRIBUTES = [data-theme, lang] confirmed; the attribute on the decision root element travels with the content."
+    },
+    {
+      "id": "D-088",
+      "verdict": "implementable",
+      "note": "tokens.css:26-27 dark block selector list and :405 light block confirmed (design says :404, comment line)."
+    },
+    {
+      "id": "D-119",
+      "verdict": "implementable",
+      "note": "index.css:27-33 color-scheme rules confirmed."
+    },
+    {
+      "id": "D-120",
+      "verdict": "implementable",
+      "note": "lightThemeTokens.test.ts:476 deepEqual on the dark block selectors confirmed; ruleOf (:38,:43) matches by selectors.includes, so adding a selector to the light block does not break :468."
+    },
+    {
+      "id": "D-089",
+      "verdict": "implementable",
+      "note": "iconGlyphs.ts has no sun or moon glyph today (only a comment at :357), so adding them duplicates nothing."
+    },
+    {
+      "id": "D-090",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-091",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-092",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-116",
+      "verdict": "implementable",
+      "note": "See F-1: release conditions rely on questions reaching answered/withdrawn/superseded, which D-010 and D-104 never set."
+    },
+    {
+      "id": "D-093",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-094",
+      "verdict": "implementable",
+      "note": "For the unprompted note the Q row has an empty question (design §6.2 allows it), giving the <Q>-<seq> file name."
+    },
+    {
+      "id": "D-095",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-096",
+      "verdict": "implementable",
+      "note": "See F-1: dismissed and superseded requests are not covered."
+    },
+    {
+      "id": "D-097",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-098",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-099",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-100",
+      "verdict": "implementable",
+      "note": "Implementable. It diverges from the literal [Wait] [Decide anyway] line of design §4.5, but satisfies §9 decision 8 (가) and PRD-34; Wait equals not pressing Decide, so no conflict is raised."
+    },
+    {
+      "id": "D-101",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-102",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-103",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-104",
+      "verdict": "implementable",
+      "note": "Implementable, but see F-1: superseding a pending request does not close its waiting explanation questions."
+    },
+    {
+      "id": "D-105",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-106",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-107",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-108",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-109",
+      "verdict": "implementable",
+      "note": "McpToolService.ts:2369 legacy initialize capabilities and :2590-2598 server/discover confirmed."
+    },
+    {
+      "id": "D-110",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-111",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-112",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "D-113",
+      "verdict": "implementable",
+      "note": "server/src/services/McpModernProtocol.test.ts exists."
+    },
+    {
+      "id": "I-001",
+      "verdict": "implementable",
+      "note": "Constraint C-002 restated."
+    },
+    {
+      "id": "I-002",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "I-003",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "I-004",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    },
+    {
+      "id": "I-005",
+      "verdict": "implementable",
+      "note": "Highest scope number today is 54 (54.agent-memory.srs.md), so 55 is next."
+    },
+    {
+      "id": "I-006",
+      "verdict": "implementable",
+      "note": "No conflict with existing code, PRD exclusions or constraints found."
+    }
+  ],
+  "open_questions_unresolved": [],
+  "constraint_violations": [],
+  "cross_item_conflicts": [
+    {
+      "ids": [
+        "D-010",
+        "D-104",
+        "D-116",
+        "D-096"
+      ],
+      "why": "D-116 holds every later result and explanation prompt to a session while an explanation question delivered earlier to that session is unanswered, and releases only on answered, withdrawn or superseded. D-100 (decide) and D-032 (cancel) close waiting questions, but D-010 (dismiss) and D-104 (superseded by replaces) do not. A delivered question of a dismissed or replaced request therefore stays asked forever and holds that session until the user presses Insert now each time. D-096 also defines late answers only for decided and cancelled requests.",
+      "fix": "D-010: append \"and marks its waiting explanation questions superseded, dropping undelivered prompts, without typing anything.\" D-104: append \"its waiting explanation questions become superseded and undelivered prompts are dropped.\" D-096: \"A late answer to a decided, cancelled, dismissed or superseded request MUST be recorded ...\""
+    }
+  ],
+  "uncovered_prd": [],
+  "findings": [
+    {
+      "id": "F-1",
+      "item": "D-010",
+      "kind": "conflict",
+      "evidence": "docs/research/decision-request/design/00.design.md D-116 release conditions vs D-010 and D-104 (no question closing); design HTML §6.3 lists superseded for questions only on decide/cancel",
+      "fix": "D-010: \"Dismiss MUST set dismissed, mark the request's waiting explanation questions superseded and drop undelivered prompts, typing nothing into any terminal, the agent seeing the state only through decision.get and decision.list (A1).\" D-104: add \"and its waiting explanation questions become superseded, undelivered prompts dropped\". D-096: extend to dismissed and superseded requests."
+    }
+  ]
+}

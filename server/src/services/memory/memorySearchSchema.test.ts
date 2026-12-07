@@ -1,4 +1,5 @@
 // FR-MEM-019 AC-1: schema version 2 adds the search columns; a version 1 file is upgraded in place.
+// Version 3 (DR-MEM-002 AC-7, #304) changed only the role tables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,11 +18,11 @@ async function openOrFail(file: string): Promise<SqliteDatabase> {
 
 const columnsOf = (db: SqliteDatabase) => (db.prepare('PRAGMA table_info(memory_items)').all() as Row[]).map((row) => String(row.name));
 
-test('FR-MEM-019 AC-1: a new file is schema version 2 with search_terms and search_analyzer', async () => {
-  assert.equal(MEMORY_SCHEMA_VERSION, 2);
+test('FR-MEM-019 AC-1: a new file has search_terms and search_analyzer', async () => {
+  assert.ok(MEMORY_SCHEMA_VERSION >= 2);
   const db = await openOrFail(':memory:');
   try {
-    assert.equal((db.prepare('PRAGMA user_version').get() as Row).user_version, 2);
+    assert.equal((db.prepare('PRAGMA user_version').get() as Row).user_version, MEMORY_SCHEMA_VERSION);
     const columns = columnsOf(db);
     assert.ok(columns.includes('search_terms'), columns.join());
     assert.ok(columns.includes('search_analyzer'), columns.join());
@@ -30,7 +31,7 @@ test('FR-MEM-019 AC-1: a new file is schema version 2 with search_terms and sear
   }
 });
 
-test('FR-MEM-019 AC-1: a version 1 file keeps its items and moves to version 2 with NULL search terms', async () => {
+test('FR-MEM-019 AC-1: a version 1 file keeps its items and moves to the current version with NULL search terms', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-v1-'));
   try {
     const file = path.join(dir, 'memory.db');
@@ -51,7 +52,7 @@ test('FR-MEM-019 AC-1: a version 1 file keeps its items and moves to version 2 w
 
     const db = await openOrFail(file);
     try {
-      assert.equal((db.prepare('PRAGMA user_version').get() as Row).user_version, 2);
+      assert.equal((db.prepare('PRAGMA user_version').get() as Row).user_version, MEMORY_SCHEMA_VERSION);
       const rows = db.prepare('SELECT content, search_terms, search_analyzer FROM memory_items').all() as Row[];
       assert.deepEqual(rows.map((row) => ({ ...row })), [{ content: 'kept', search_terms: null, search_analyzer: null }]);
     } finally {

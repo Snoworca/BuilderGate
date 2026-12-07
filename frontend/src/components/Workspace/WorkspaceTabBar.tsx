@@ -3,6 +3,7 @@ import { useDoubleTap } from '../../hooks/useDoubleTap';
 import { useDragReorder } from '../../hooks/useDragReorder';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import { useLongPress } from '../../hooks/useLongPress';
+import { useTouchHoldMenu } from '../../hooks/useTouchHoldMenu';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
 import { Icon, IconButton } from '../common';
 import { TAB_COLORS } from '../../types/workspace';
@@ -16,7 +17,10 @@ import { roomDotLabelInput } from '../Messenger/messengerWindowModel.ts';
 import { TabAwaitingInputBadge } from './AwaitingInputBadge.tsx';
 import { findWorkspaceDropId, resolveTabBarDropPoint } from './workspaceMoveTargets.ts';
 import { tabDragStore } from './tabDragStore.ts';
-import { revealScrollLeft, tabShortName } from './terminalListModel.ts';
+import { useSessionRole } from '../SessionRoles/sessionRolesContext.ts';
+import { SessionRoleIcon } from '../SessionRoles/SessionRoleIcon.tsx';
+import { mobileTabLabel, revealScrollLeft } from './terminalListModel.ts';
+import { useMobileTabLabelMode } from './mobileTabLabelStore.ts';
 import { TerminalListSheet } from './TerminalListSheet.tsx';
 
 interface Props {
@@ -39,6 +43,8 @@ interface Props {
   canDropOnWorkspace?: (workspaceId: string) => boolean;
   /** FR-UIDS-024: the phone layout — short tab names and the terminal list button. */
   compact?: boolean;
+  /** FR-DEC-009 AC-5: session keys with a pending decision request. */
+  decisionSessionKeys?: ReadonlySet<string>;
 }
 
 /** How far above and below the tab bar releasing still reorders, so a drag need not be exact. */
@@ -58,6 +64,12 @@ function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIco
   return null;
 }
 
+/** FR-MEM-028 AC-1 AC-8: the role icon before a tab's name; keyed by role so a change plays the entry again. */
+function TabRoleIcon({ sessionKey }: { sessionKey: string | undefined }) {
+  const role = useSessionRole(sessionKey);
+  return role === null ? null : <SessionRoleIcon key={role} role={role} size={12} className="workspace-tab-role" />;
+}
+
 export function WorkspaceTabBar({
   tabs, activeTabId,
   maxTabs,
@@ -65,6 +77,7 @@ export function WorkspaceTabBar({
   onReorderTabs, availableShells, sessionRooms,
   onRequestMoveTab, onMoveTabToWorkspace, canDropOnWorkspace,
   compact = false,
+  decisionSessionKeys,
 }: Props) {
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -74,6 +87,8 @@ export function WorkspaceTabBar({
   const inputRef = useRef<HTMLInputElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
   const ctx = useContextMenu();
+  // @req FR-UIDS-024 AC-6
+  const tabLabelMode = useMobileTabLabelMode();
 
   useEffect(() => {
     if (editingTabId) inputRef.current?.focus();
@@ -161,6 +176,20 @@ export function WorkspaceTabBar({
     const tabId = target instanceof Element ? target.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
     if (tabId !== undefined) ctx.open(clientX, clientY, tabId);
   });
+  // @req FR-UIDS-029 AC-1 AC-2: a tab held still opens its menu (iOS raises no contextmenu); the
+  // drag the reorder hook armed at 300 ms is put back. A finger that moves first drags as before.
+  const tabHold = useTouchHoldMenu(({ clientX, clientY }, target) => {
+    const tabId = target instanceof Element ? target.closest<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
+    if (tabId === undefined) return;
+    drag.cancel();
+    ctx.open(clientX, clientY, tabId);
+  });
+  // @req FR-UIDS-029 AC-4: the list steps aside for the row's menu, so only one sheet is up.
+  const menuTab = ctx.targetId ? sorted.find((tab) => tab.id === ctx.targetId) : undefined;
+  const openMenuFromList = (tabId: string, anchor: { x: number; y: number }) => {
+    setListOpen(false);
+    ctx.open(anchor.x, anchor.y, tabId);
+  };
   const longPress = useLongPress(
     useCallback((e: { clientX: number; clientY: number }) => {
       if (!availableShells || availableShells.length <= 1) return;
@@ -174,7 +203,7 @@ export function WorkspaceTabBar({
     <div
       ref={tabBarRef}
       role="tablist"
-      className={compact ? 'workspace-tabbar is-compact' : 'workspace-tabbar'}
+      className={compact ? `workspace-tabbar is-compact${tabLabelMode === 'title' ? ' is-title-label' : ''}` : 'workspace-tabbar'}
     >
       {sorted.map((tab, index) => {
         const color = TAB_COLORS[tab.colorIndex] || TAB_COLORS[0];
@@ -197,8 +226,12 @@ export function WorkspaceTabBar({
             onDoubleClick={() => { setEditName(tab.name); setEditingTabId(tab.id); }}
             onContextMenu={(e) => { e.preventDefault(); ctx.open(e.clientX, e.clientY, tab.id); }}
             data-tab-id={tab.id}
-            onTouchStart={tabDoubleTap.onTouchStart}
-            onTouchEnd={tabDoubleTap.onTouchEnd}
+            onTouchStart={(event) => { tabHold.onTouchStart(event); tabDoubleTap.onTouchStart(event); }}
+            onPointerMove={tabHold.onPointerMove}
+            onPointerCancel={tabHold.onPointerCancel}
+            onTouchCancel={tabHold.onTouchCancel}
+            // @req FR-UIDS-029 AC-1: the release after a hold is the menu's, not a tap.
+            onTouchEnd={(event) => { if (!tabHold.onTouchEnd(event)) tabDoubleTap.onTouchEnd(event); }}
             {...drag.getTabHandlers(index)}
             className={workspaceTabClassName({
               isActive,
@@ -230,6 +263,11 @@ export function WorkspaceTabBar({
               />
             )}
             {tab.awaitingInput && <TabAwaitingInputBadge />}
+            {/* @req FR-DEC-009 AC-5 */}
+            {tab.sessionKey !== undefined && decisionSessionKeys?.has(tab.sessionKey) && (
+              <span className="workspace-tab-decision" role="img" aria-label={t('workspace.tabBar.decisionPending')} title={t('workspace.tabBar.decisionPending')}>!</span>
+            )}
+            <TabRoleIcon sessionKey={tab.sessionKey} />
             {isEditing ? (
               <input
                 ref={inputRef}
@@ -246,7 +284,7 @@ export function WorkspaceTabBar({
               />
             ) : (
               <span className="workspace-tab-name">
-                {compact ? tabShortName(tab) : tab.name}
+                {compact ? mobileTabLabel(tab, tabLabelMode) : tab.name}
               </span>
             )}
             <IconButton
@@ -298,6 +336,7 @@ export function WorkspaceTabBar({
           activeTabId={activeTabId}
           onSelect={onSelectTab}
           onClose={closeList}
+          onOpenMenu={openMenuFromList}
         />
       )}
 
@@ -319,6 +358,8 @@ export function WorkspaceTabBar({
         <ContextMenu
           position={ctx.position}
           onClose={ctx.close}
+          // @req FR-UIDS-029 AC-7: the phone sheet says whose menu it is.
+          title={menuTab && (compact ? mobileTabLabel(menuTab, tabLabelMode) : menuTab.name)}
           items={[
             { label: t('common.rename'), onClick: () => {
               const tab = sorted.find(t => t.id === ctx.targetId);

@@ -1,0 +1,212 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-followup",
+  "sources": [
+    "docs/prd/2026-12-05.decision-followup.prd.md",
+    "docs/research/decision-followup/investigation/issues.md",
+    "docs/research/decision-followup/01.intake.md",
+    "docs/research/decision-followup/investigation/bug-repro.json",
+    "docs/report/2026-12-05.decision-request.md"
+  ],
+  "issues": [
+    {
+      "issue": "#355",
+      "outcome": "An agent (Codex or Claude Code) that sends buildergate.message.send learns from the tool itself that the reply arrives later as input in its own terminal, that it should end its turn and wait instead of searching (terminal.read etc.), and that when it answers a message it should submit with Enter (deliveryMode submit). Default delivery stays paste (PRD-9). The delivered result carries a short next-step sentence; the tool description says the same; the wait contract is a new AC on FR-MCP-011 (PRD-10). The reproduction test server/src/services/McpMessageSendReplyWait.test.ts turns green.",
+      "key_entities": [
+        "buildergate.message.send",
+        "handleMessageSend success result {ok, assignmentId, auditId, status} (McpToolService.ts:1676-1681)",
+        "toolDescription('buildergate.message.send') (McpToolService.ts:3199-3203)",
+        "MCP_SERVER_INSTRUCTIONS (McpToolService.ts:200-225, 4,096-char guard)",
+        "deliveryMode paste|submit (resolveDeliveryMode, default paste)",
+        "sender tag [from: <alias> · sessionKey <key> · sessionId <id>]",
+        "FR-MCP-011",
+        "McpMessageSendReplyWait.test.ts"
+      ],
+      "prd_items": [
+        "PRD-1",
+        "PRD-2",
+        "PRD-9",
+        "PRD-10"
+      ],
+      "defaults": {
+        "result_field": "A string field on the delivered result (e.g. 'next') that the reproduction test's readableText() reads; failed deliveries (ok:false) get no wait sentence.",
+        "description": "Append to the message.send description: the reply arrives later as input in your own terminal tagged [from: ...]; end your turn and wait for it, do not look for it elsewhere; when you answer a message, send it with deliveryMode submit so it is entered.",
+        "linked_server": "A message.send routed to a linked server (FR-MCP-011 AC-8, FR-MCP-019) gets the same sentence on its delivered result.",
+        "not_changed": "Default deliveryMode (paste), sender tag format, reply_to_leader result."
+      },
+      "ambiguities": [
+        {
+          "id": "A355-1",
+          "question": "With the default paste delivery the receiver gets the text in its input box without Enter, so no reply comes until someone submits it. Should the delivered result say something different for paste than for submit?",
+          "default": "Yes. For submit: the reply arrives later as input in your terminal; end your turn and wait. For paste: the message waits unsubmitted in the receiver's input, so a reply comes only after it is entered; send with deliveryMode submit when you want the receiver to act now. Both name the wait.",
+          "why": "The user kept paste as the default (PRD-9). An agent told only \"wait\" after a paste can wait forever, which looks to it like \"not working\" -- the symptom of #355.",
+          "changes_scope": "small: one branch in the result text and one more test case; no protocol change."
+        },
+        {
+          "id": "A355-2",
+          "question": "Should the server instructions (read at initialize by Codex and Claude Code) also carry the sender-side wait sentence, beyond the result and description named in PRD-9?",
+          "default": "Yes, one short sentence, and the existing receiver sentence (\"answer with buildergate.message.send to that sessionKey\") gains \"with deliveryMode submit\". Measured base text is about 2,107 characters, about 2,450 with a realistic alias suffix, so it stays under the 4,096 guard (McpServerInstructionsLength.test.ts).",
+          "why": "The issue asks that the same guidance work in Claude Code and Codex; the instructions are the only text both read before the first call. PRD-9 names only the result and description.",
+          "changes_scope": "small: one constant string; FR-MCP-011 AC text covers it; length guard test must stay green."
+        }
+      ]
+    },
+    {
+      "issue": "#356",
+      "outcome": "A mermaid diagram drawn in the decision window can be zoomed in, zoomed out, reset to its fitted size, panned by dragging, and opened in a separate window that shows only that diagram large in the decision window theme -- with mouse, touch and keyboard. The security rules of SEC-DEC-002 hold in the new window too (no external resource loads, no scripts). Strings are in the en and ko catalogs. The editor preview mermaid is not changed; only its feasibility is reported (PRD-7).",
+      "key_entities": [
+        "MermaidBlock in DecisionMarkdown.tsx",
+        "renderDecisionMermaid / secureDiagram (decisionMermaid.ts)",
+        "DecisionThemeContext / data-decision-theme",
+        "public/popout.html + preparePopupDocument (popout/popoutDocument.ts)",
+        "OwnerDocumentContext (popout/ownerDocument.ts)",
+        "DecisionWindow.css tokens",
+        "i18n keys decision.mermaid.*",
+        "SEC-DEC-002",
+        "FR-DEC-011",
+        "FR-UIDS-028"
+      ],
+      "prd_items": [
+        "PRD-3",
+        "PRD-6",
+        "PRD-7"
+      ],
+      "defaults": {
+        "reference": "GitHub draws a mermaid block with a control cluster (zoom in, zoom out, reset, pan arrows) and an expand button that opens the diagram large; plain wheel scrolls the page, drag pans.",
+        "controls": "Zoom in (+), zoom out (-), original size (reset), open in new window -- four icon buttons with aria-label and tooltip, in a small toolbar at the top-right corner of the diagram box. Fine pointer: shown on hover and on focus-within; coarse pointer (@media (hover: none)): always shown. No pan-arrow buttons; keyboard arrows and drag cover panning.",
+        "initial_view": "Fit to the box width, as now (svg max-width 100%); \"original size\" returns to this fitted view and centre.",
+        "zoom": "Step factor 1.25 per click or key; range 25 % to 400 % of the fitted size; zoom from buttons keeps the box centre fixed, from the wheel/pinch keeps the pointer/gesture centre fixed. Buttons disable at the range ends. Transform with CSS transform on a wrapper (no re-render of mermaid).",
+        "wheel": "Plain wheel scrolls the page (no trap). Ctrl/Cmd+wheel zooms around the pointer; trackpad pinch arrives as ctrl+wheel and zooms the same way. In the new window plain wheel zooms (nothing else to scroll).",
+        "drag_and_touch": "Mouse: left-drag pans (cursor grab/grabbing). Touch: two-finger pinch zooms; one-finger drag pans only while zoomed past the fitted size (see A356-2); in the new window one-finger drag always pans. Pointer Events with setPointerCapture.",
+        "keyboard": "The diagram viewport is focusable (tabindex 0, role group, aria-label). While focused: + / = zoom in, - zoom out, 0 reset, arrow keys pan by 40 px (Shift: 160 px). Buttons are ordinary buttons in tab order. Escape in the new window closes it.",
+        "new_window": "window.open of the same-origin static page /popout.html (FR-UIDS-028), prepared with preparePopupDocument so the app stylesheets are mirrored; the body holds one wrapper with data-decision-theme and the same viewer rendered through a React portal from the opener (no script runs in the new window). Content is the sanitised SVG already returned by renderDecisionMermaid (secureDiagram), never the agent source. Window size: the diagram natural size plus chrome, capped to 90 % of the screen; title = i18n decision.mermaid.windowTitle. Follows theme changes live (portal re-renders). One window per diagram: pressing again focuses it. Closes when the diagram unmounts, the decision window closes or the main tab unloads. Popup blocked: an inline notice under the diagram (decision.mermaid.windowBlocked). Opened from the owner window, so it works from a popped-out decision window too (useOwnerDocument).",
+        "security": "No new sanitising path: the new window shows the same secured SVG; links keep target _blank rel noopener noreferrer; images stay removed and CSS url() stays inert. Test: a diagram with an external URL in an image, a style url() and a link loads nothing in the new window (no img/image element, no url( in style).",
+        "colours": "Viewer and toolbar CSS use tokens only (FR-UIDS-018 AC-4 colour guard); every new decision-* class gets a rule (decisionStyleCoverage.test.ts).",
+        "i18n_keys": [
+          "decision.mermaid.toolbar",
+          "decision.mermaid.zoomIn",
+          "decision.mermaid.zoomOut",
+          "decision.mermaid.reset",
+          "decision.mermaid.openWindow",
+          "decision.mermaid.viewport",
+          "decision.mermaid.windowTitle",
+          "decision.mermaid.windowBlocked"
+        ],
+        "i18n_ko_values": {
+          "decision.mermaid.zoomIn": "확대",
+          "decision.mermaid.zoomOut": "축소",
+          "decision.mermaid.reset": "원래 크기",
+          "decision.mermaid.openWindow": "새 창으로 열기",
+          "decision.mermaid.viewport": "다이어그램 (끌어서 이동, +/- 로 확대·축소)",
+          "decision.mermaid.windowTitle": "다이어그램",
+          "decision.mermaid.windowBlocked": "브라우저가 새 창을 막았습니다. 이 사이트의 팝업을 허용해 주세요."
+        },
+        "source_fallback": "A block shown as source (parse/render failure, $$) gets no controls.",
+        "editor_preview": "Not changed (vendored, FR-MDE-005). Report: feasible only by editing frontend/src/editor/core/mermaid-render.ts or wrapping its widget DOM from outside; neither is done in this run."
+      },
+      "ambiguities": [
+        {
+          "id": "A356-1",
+          "question": "\"새 창\" -- a separate browser window (as asked) or an in-page full-screen overlay as GitHub does?",
+          "default": "A separate browser window on desktop, opened from the same-origin /popout.html and filled through a portal; on phones the browser opens it as a new tab, which still shows the diagram large with the same controls.",
+          "why": "The user wrote 새창띄우기; GitHub itself uses an overlay, and FR-UIDS-028 AC-1 hides window pop-out on touch devices, so the two readings differ on phones.",
+          "changes_scope": "large: the overlay needs no window management; the separate window needs portal, lifetime and popup-blocked handling."
+        },
+        {
+          "id": "A356-2",
+          "question": "On touch, should one-finger drag inside the inline diagram pan it, which can trap page scrolling when a tall diagram fills a 390 px screen?",
+          "default": "One-finger drag scrolls the page while the diagram is at its fitted size and pans the diagram only after the user zoomed in; pinch always zooms; in the new window one-finger always pans. The viewport box has a max height (about 70 % of the view) so the page can always be scrolled past it.",
+          "why": "The issue requires pan by touch; the page must stay scrollable on a phone.",
+          "changes_scope": "medium: touch-action switching and gesture code in the viewer, plus a test of the model."
+        },
+        {
+          "id": "A356-3",
+          "question": "Should the zoom/pan/new-window behaviour be a new decision requirement or appended ACs on the verified ones?",
+          "default": "A new functional requirement in target decision-request (next free FR-DEC number) for the controls, plus appended ACs: SEC-DEC-002 (the new window shows only the secured SVG and loads nothing) and FR-DEC-011 (the new window follows the decision theme).",
+          "why": "For #355 the user chose an appended AC; #356 is a new capability that none of the 24 verified requirements describes.",
+          "changes_scope": "small for code, SRS shape only (one new ID allocated in Phase 2.a)."
+        }
+      ]
+    },
+    {
+      "issue": "#357",
+      "outcome": "The limits left by the decision-request run are closed: (1) a held explanation question shows its first hold reason beside it, in the same words as the delivery banner; (2) the \"입력될 내용\" preview in the summary is visible without scrolling inside the summary; (3) the server rejects a text answer longer than the item maxLength, and the window and the server count the note (덧붙일 요청, 2,000) and text lengths in the same unit (Unicode code points); (4) the nesting-depth pre-check of IR-DEC-002 AC-13 no longer counts list/quote markers inside fenced code blocks as depth, without ever counting less than the real depth; (5) server/data/ is in .gitignore. Each has a test; items 1 and 2 are checked on the 2222 verification server.",
+      "key_entities": [
+        "DecisionExplanationThread statusKey / entry.reasons",
+        "REASON_LABEL in DecisionDeliveryBanner.tsx (decision.delivery.reason.*)",
+        "DecisionSummary .decision-summary-preview inside .decision-summary-details (max-height 8.5rem, overflow auto)",
+        "DecisionService.checkDraft / answerFormProblem",
+        "isLongerThan (decisionRequestText.ts, code points)",
+        "DecisionItemCard textarea maxLength (UTF-16) and choice.text.length",
+        "NOTE_MAX_CHARS 2000 / DECISION_NOTE_MAX_CHARS",
+        "fitMarkdownShape / containerPrefix (decisionRequestValidation.ts)",
+        ".gitignore server/data entries",
+        "FR-DEC-012",
+        "FR-DEC-007",
+        "FR-DEC-003",
+        "IR-DEC-001",
+        "IR-DEC-002 AC-13",
+        "DR-DEC-001 AC-8"
+      ],
+      "prd_items": [
+        "PRD-4",
+        "PRD-5"
+      ],
+      "defaults": {
+        "hold_reason": "Show the first reason of entry.reasons with the banner keys decision.delivery.reason.<CODE>, next to the 「아직 질문을 전달하지 못했습니다」 status; one shared label table (no second copy).",
+        "length_unit": "Code points everywhere (the server already counts notes and questions so; the window counts questions so). The window stops input past the limit by code points instead of the native maxlength (UTF-16) and its counter shows code points.",
+        "text_max_server": "Checked in checkDraft, so draft, submit, correction and correction-preview all refuse it; nothing stored.",
+        "gitignore": "Add one line server/data/; keep the existing server/data/* lines (DR-DEC-001 AC-8 stays literally true). No file under server/data is tracked today (git ls-files server/data is empty)."
+      },
+      "ambiguities": [
+        {
+          "id": "A357-1",
+          "question": "How should the preview become visible without scrolling: move it out of the scrolling details into its own block, or raise the details height?",
+          "default": "Move the preview out of .decision-summary-details into its own block right above the Decide row, showing its first lines (up to about 6 lines; a longer preview scrolls inside its own box). Answers and target stay in the scrolling details. Same on the 390 px mobile surface.",
+          "why": "Raising the height takes room from the item cards (the reason FR-DEC-003 AC-2 keeps the summary small); the issue only says the preview must be seen without scrolling the summary.",
+          "changes_scope": "small: DecisionSummary markup order and DecisionWindow.css; a 2222 browser check at 1280 px and 390 px."
+        },
+        {
+          "id": "A357-2",
+          "question": "Which \"code blocks\" stop counting markers in the depth pre-check: fenced only, or indented code blocks too?",
+          "default": "Fenced code blocks only (``` and ~~~, opened after the container prefix with up to 3 spaces, closed by the same character at least as long, or by the end of the containing item/quote). Indented code keeps being counted: that can only over-count, which is the safe side; the requirement forbids under-counting.",
+          "why": "Recognising indented code needs paragraph-continuation rules; a mistake there would under-count real depth.",
+          "changes_scope": "small: one state flag in fitMarkdownShape plus tests, including a parser cross-check that the new count never falls below the real container depth."
+        },
+        {
+          "id": "A357-3",
+          "question": "What does the server answer for a text answer over the item maxLength?",
+          "default": "A new code DECISION_TEXT_TOO_LONG, HTTP 400 like DECISION_NOTE_TOO_LONG, with apiError.DECISION_TEXT_TOO_LONG in both catalogs and frontend/src/services/apiErrorMessages.ts.",
+          "why": "IR-DEC-001 AC-2 requires every decision error code to map to a catalog key; reusing DECISION_INVALID would give the user a vague message.",
+          "changes_scope": "small: one code in DecisionService, decisionRoutes, the error map and two catalog lines."
+        }
+      ]
+    },
+    {
+      "issue": "#358",
+      "outcome": "(1) frontend/tests/unit/lightThemeTokens.test.ts \"FR-UIDS-018 AC-4: live stylesheets draw no colour of their own\" passes because .usage-mark-claude uses var(--agent-claude) (dark #d97757 unchanged, light becomes the designed #c15f3c). (2) \"WsRouter preserves queued input across replay refresh\" no longer depends on the wall clock: the test freezes Date.now for its run (WsRouter.ts is sealed, so no clock parameter is added) and restores it; product behaviour (3 s refusal of stale queued input) stays (PRD-8). The reproduction script under docs/analysis/kiwi-bug-repro-2026-12-05.buildergate.repro-080902-dce3/ is the evidence.",
+      "key_entities": [
+        "UsageLimits.css:114 .usage-mark-claude",
+        "tokens.css --agent-claude (177 dark, 476 light)",
+        "FR-UIDS-018 AC-4",
+        "test-runner.ts testWsRouterPreservesInputQueueAcrossReplayRefresh (:15821)",
+        "MAX_REPLAY_QUEUED_INPUT_AGE_MS 3000 (WsRouter.ts:180, sealed)",
+        "repro-358-2.ts"
+      ],
+      "prd_items": [
+        "PRD-4",
+        "PRD-5",
+        "PRD-8"
+      ],
+      "ambiguities": [
+        {
+          "id": "A358-1",
+          "question": "Freeze the clock only in the test that failed, or also in the two sibling tests on the same path that assert a flush after ACK?",
+          "default": "All three: \"WsRouter queues input while replay is pending and flushes after ACK\" (:15723), \"WsRouter observe mode queues replay-pending input and flushes after ACK\" (:15769) and \"WsRouter preserves queued input across replay refresh\" (:15821). The \"rejects expired\" siblings already set queuedAt themselves and stay as they are.",
+          "why": "The three share the same 3 s exposure between handleInput and the ACK; fixing one leaves the same flake in the others.",
+          "changes_scope": "small: test-runner.ts only, one shared helper that swaps Date.now and restores it in finally."
+        }
+      ]
+    }
+  ],
+  "ambiguity_count": 9
+}

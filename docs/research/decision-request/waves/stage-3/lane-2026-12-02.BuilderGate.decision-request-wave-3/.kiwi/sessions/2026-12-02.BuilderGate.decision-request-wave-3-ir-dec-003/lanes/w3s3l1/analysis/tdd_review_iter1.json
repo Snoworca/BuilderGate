@@ -1,0 +1,39 @@
+{
+  "pass": "tdd-verification",
+  "req_ids": [
+    "IR-DEC-003"
+  ],
+  "kept": [
+    {
+      "axis": "S1",
+      "test": "AC-2 list rows",
+      "finding": "requesterAlive constant passes; harness isOpen always true",
+      "action": "harness closeSession + requesterAlive false assertion"
+    },
+    {
+      "axis": "S1",
+      "test": "AC-2 list rows",
+      "finding": "pendingQuestions miscounting variants pass",
+      "action": "added Q3 delivered asked, Q4 withdrawn, Q5 superseded, second request"
+    },
+    {
+      "axis": "S1",
+      "test": "AC-1 pending get",
+      "finding": "draft returned as answers passes",
+      "action": "saveDraft before get; answers must stay []"
+    },
+    {
+      "axis": "S1",
+      "test": "AC-3 cancel",
+      "finding": "unconditional supersede passes",
+      "action": "answered Q3 kept; another request question kept asked"
+    },
+    {
+      "axis": "S1",
+      "test": "AC-3",
+      "finding": "no test for missing mcp:decisions.write scope",
+      "action": "deferred to SEC-DEC-001 AC-1/AC-2 (scope strings do not exist yet; next requirement in this lane)"
+    }
+  ],
+  "dropped_count": 8
+}

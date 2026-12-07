@@ -108,6 +108,9 @@ function item(dependencies: Record<string, unknown> = {}): Render {
     workspaceActivity,
     WorkspaceAwaitingInputBadge: 'workspace-awaiting-input-badge',
     useDoubleTap: () => ({ onTouchStart: noop, onTouchEnd: noop }),
+    // FR-UIDS-029: the touch hold that opens the menu; touchHoldMenu*.test.ts covers it.
+    useTouchHoldMenu: () => ({ onTouchStart: noop, onPointerMove: noop, onPointerCancel: noop, onTouchEnd: () => false, onTouchCancel: noop }),
+    IconButton: 'icon-button',
     useTabDropHoverId: () => null,
     workspaceInitial: () => 'A',
     ...dependencies,
@@ -184,7 +187,7 @@ test('FR-UIDS-016 AC-8: the hamburger takes its title and aria-label from the en
   assert.equal(folded.props.title, koCatalog['workspace.sidebar.expand']);
 });
 
-test('FR-UIDS-016 AC-4: folded, the header holds only the hamburger; the add button, usage limits and version line are not rendered', () => {
+test('FR-UIDS-016 AC-4: folded, the header holds only the hamburger; the add button and version line are not rendered, and usage shows as the rail', () => {
   const folded = renderSidebar({ collapsible: true, collapsed: true });
   assert.ok(hasClass(folded.tree as AnyElement, 'is-collapsed'), 'the sidebar root says it is folded');
   const header = only(folded.tree, withClass('workspace-sidebar-header'), 'header');
@@ -193,14 +196,15 @@ test('FR-UIDS-016 AC-4: folded, the header holds only the hamburger; the add but
   assert.ok(hasClass(parts[0], 'workspace-sidebar-toggle'), 'and it is the hamburger');
   assert.equal(elements(folded.tree, withClass('workspace-sidebar-title')).length, 0, 'no title');
   assert.equal(elements(folded.tree, (element) => element.props.onClick === folded.onCreate).length, 0, 'no add button');
-  assert.equal(elements(folded.tree, ofType('usage-limits-panel')).length, 0, 'no usage limits panel');
+  const rail = only(folded.tree, ofType('usage-limits-panel'), 'usage limits panel');
+  assert.equal(rail.props.variant, 'rail', 'the folded column keeps usage, as the rail');
   assert.equal(elements(folded.tree, withClass('workspace-sidebar-version')).length, 0, 'no version line');
 
   const expanded = renderSidebar({ collapsible: true, collapsed: false });
   assert.equal(hasClass(expanded.tree as AnyElement, 'is-collapsed'), false);
   assert.equal(elements(expanded.tree, withClass('workspace-sidebar-title')).length, 1);
   assert.equal(elements(expanded.tree, (element) => element.props.onClick === expanded.onCreate).length, 1);
-  assert.equal(elements(expanded.tree, ofType('usage-limits-panel')).length, 1);
+  assert.notEqual(only(expanded.tree, ofType('usage-limits-panel'), 'usage limits panel').props.variant, 'rail');
   assert.equal(elements(expanded.tree, withClass('workspace-sidebar-version')).length, 1);
 });
 

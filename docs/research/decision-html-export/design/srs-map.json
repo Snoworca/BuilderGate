@@ -1,0 +1,984 @@
+{
+  "run_id": "2026-12-05.BuilderGate.decision-html-export",
+  "target": "decision-request",
+  "prd": "docs/prd/2026-12-05.decision-html-export.prd.md",
+  "requirements": [
+    {
+      "id": "FR-DEC-016",
+      "new": true,
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-047"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-048"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-049"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-049"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-050"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-050"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-050"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-051"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-051"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-051"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-017"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-018"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-058"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-059"
+          ],
+          "wave": 3
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-017",
+      "new": true,
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-011"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-011"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-012"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-012"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-012"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-013"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-014"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-015"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-015"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-015"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-016"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-016",
+            "D-017"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-020"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-010"
+          ],
+          "wave": 1
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-018",
+      "new": true,
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-052"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-052"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-052"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-053"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-054"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-054"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-056"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-057"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-030"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-031"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-031"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-032"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-033"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "IR-DEC-006",
+      "new": true,
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-037"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-037"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-038"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-039"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-039"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-039"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-039"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-023"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-023"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-019"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-021"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-004"
+          ],
+          "wave": 1
+        }
+      ]
+    },
+    {
+      "id": "IR-DEC-007",
+      "new": true,
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-040"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-041"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-041"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-041"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-042"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-042"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-042"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-042"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-038"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-043"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-043"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-045"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "SEC-DEC-003",
+      "new": true,
+      "acs": [
+        {
+          "ac": "AC-1",
+          "new": true,
+          "design": [
+            "D-006"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-2",
+          "new": true,
+          "design": [
+            "D-006"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-007"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-4",
+          "new": true,
+          "design": [
+            "D-008"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-5",
+          "new": true,
+          "design": [
+            "D-009"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-6",
+          "new": true,
+          "design": [
+            "D-003"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-003"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-005"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-021"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-021"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-024"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-029"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-044"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-055"
+          ],
+          "wave": 3
+        }
+      ]
+    },
+    {
+      "id": "DR-DEC-001",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-027"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-042"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-001",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-002"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-022"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-022"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-14",
+          "new": true,
+          "design": [
+            "D-028"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-15",
+          "new": true,
+          "design": [
+            "D-042"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-005",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-034"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-034"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-034"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-035"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-007",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-031"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "SEC-DEC-001",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-040"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-8",
+          "new": true,
+          "design": [
+            "D-040"
+          ],
+          "wave": 2
+        },
+        {
+          "ac": "AC-9",
+          "new": true,
+          "design": [
+            "D-040"
+          ],
+          "wave": 2
+        }
+      ]
+    },
+    {
+      "id": "SEC-DEC-002",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-10",
+          "new": true,
+          "design": [
+            "D-025"
+          ],
+          "wave": 1
+        },
+        {
+          "ac": "AC-11",
+          "new": true,
+          "design": [
+            "D-049"
+          ],
+          "wave": 3
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-011",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-12",
+          "new": true,
+          "design": [
+            "D-047"
+          ],
+          "wave": 3
+        },
+        {
+          "ac": "AC-13",
+          "new": true,
+          "design": [
+            "D-049"
+          ],
+          "wave": 3
+        }
+      ]
+    },
+    {
+      "id": "NFR-DEC-001",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-3",
+          "new": true,
+          "design": [
+            "D-010"
+          ],
+          "wave": 1
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC-002",
+      "new": false,
+      "acs": [
+        {
+          "ac": "AC-7",
+          "new": true,
+          "design": [
+            "D-045"
+          ],
+          "wave": 2
+        }
+      ]
+    }
+  ],
+  "uncoveredDesignItems": [
+    {
+      "id": "D-001",
+      "reason": "package dependencies of the server (build input, no observable behaviour); the worker adds them in W1 as the design says"
+    },
+    {
+      "id": "D-026",
+      "reason": "W1 test plan, not behaviour; the ACs it exercises carry the behaviour"
+    },
+    {
+      "id": "D-036",
+      "reason": "a limit (no identity check of the decider, PRD-19 exclusion), written in SEC-DEC-003 Implementation Notes instead of an AC"
+    },
+    {
+      "id": "D-046",
+      "reason": "W2 test plan, not behaviour"
+    },
+    {
+      "id": "D-060",
+      "reason": "W3 test plan, not behaviour"
+    },
+    {
+      "id": "D-061",
+      "reason": "SRS plan item"
+    },
+    {
+      "id": "D-062",
+      "reason": "SRS plan item"
+    },
+    {
+      "id": "D-063",
+      "reason": "SRS plan item"
+    },
+    {
+      "id": "D-064",
+      "reason": "SRS plan item"
+    },
+    {
+      "id": "I-001",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-002",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-003",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-004",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-005",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-006",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-007",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-008",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-009",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-010",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    },
+    {
+      "id": "I-011",
+      "reason": "integration and run-process rule for the host and workers, not product behaviour"
+    }
+  ],
+  "notes": [
+    "An AC that lists two design items (FR-DEC-017 AC-12: D-016, D-017) stays inside one wave (W1).",
+    "D-017 is split: the .html name is FR-DEC-016 AC-11, the result file name is FR-DEC-017 AC-12. D-021 is split: the 64 KiB limit is IR-DEC-006 AC-11, the parse rules are SEC-DEC-003 AC-9 and AC-10. D-042 is split over IR-DEC-007 AC-5..AC-8, FR-DEC-001 AC-15 and DR-DEC-001 AC-13."
+  ]
+}

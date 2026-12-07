@@ -3,7 +3,7 @@
 // The panel owns the save controller the title bar and Ctrl+S drive, so the
 // source session is built through `openSession` -- the panel creates it with
 // its own deps and repaints on its state changes. This component only decides
-// which view is on screen and feeds the editor's sliceDoc() to that session.
+// which view is on screen and feeds the editor's text to that session.
 //
 // Both views stay mounted once shown and are hidden with `display: none`, so
 // switching back and forth never throws away the unsaved source.
@@ -16,7 +16,6 @@
 import { t } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
-import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { AtomicCodeMirrorEditorHandle } from '../../editor';
 import { fileApi } from '../../services/api';
@@ -25,7 +24,7 @@ import { CodeFileEditor } from './CodeFileEditor.tsx';
 import { ImageFileViewer, type ImageViewerNavigation } from './ImageFileViewer.tsx';
 import { WrapIcon } from './EditorDocumentToolbar.tsx';
 import { lineEndingLabel } from './editorDocumentAccess.ts';
-import { normalizeInsertedLineBreaks } from '../../editor/lineEndings.ts';
+import { lineEndingExtension, sliceWithLineEndings } from '../../editor/lineEndings.ts';
 import type { BlobUrlSlot } from './imageViewerModel.ts';
 import {
   initialSvgTabState,
@@ -139,17 +138,16 @@ export function SvgFileTab({
     setTabState((prev) => toPreview(prev, { editorBody, slot: blobCaptureSlot(setPreviewBlob) }));
   }, []);
 
-  // Same two extensions as every code document: the file's own line ending,
-  // and a listener that is the only source of the save body.
+  // Same two extensions as every code document: the record of each line's
+  // break, and a listener that is the only source of the save body.
   // @req FR-MDE-015
   const extensions = useMemo(() => {
     if (session === null) return [];
     return [
-      EditorState.lineSeparator.of(session.layout.eol),
-      normalizeInsertedLineBreaks(session.layout.eol),
+      lineEndingExtension(session.layout.body, session.layout.eol),
       EditorView.updateListener.of((update) => {
         if (!update.docChanged) return;
-        const text = update.state.sliceDoc();
+        const text = sliceWithLineEndings(update.state);
         pendingEditRef.current = text;
         session.handleEditorText(text);
       }),

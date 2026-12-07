@@ -1,0 +1,39 @@
+{
+  "wave": "wave-4",
+  "round": 1,
+  "verdict": "pass",
+  "kept": [],
+  "dropped": [
+    {
+      "id": "P1-D1",
+      "reason": "A diagram taller than 70vh is clipped inline and, on touch at the fitted size, its lower part is reached only after zooming (one-finger drag scrolls the page). This is what D-014 and FR-DEC-015 AC-6 prescribe (70 % cap, pan only above the fitted size); no red test against an AC can be written."
+    },
+    {
+      "id": "P1-D2",
+      "reason": ".decision-mermaid-viewport sets user-select:none, so diagram text can no longer be selected with the mouse. No AC or design item requires selection; no failing command."
+    },
+    {
+      "id": "P1-D3",
+      "reason": "The diagram window title is set once at open and does not follow a later UI language change. Wording precision; FR-DEC-015 AC-8 only asks for a catalog title, which the test asserts."
+    },
+    {
+      "id": "P1-D4",
+      "reason": "Popping the decision window out or docking it while a diagram window is open closes the diagram window (owner change re-runs the lifecycle effect). Consistent with AC-10 (window of the diagram goes away); no AC contradicts it and no red test."
+    },
+    {
+      "id": "P1-D5",
+      "reason": "popoutStore.ts refactor compared line by line with the removed code (open, load wait, poll, pagehide, focus, openedBy re-open): no behavioural difference found; the eight existing pop-out suites of I-012 are green, so nothing to keep."
+    }
+  ],
+  "residual": [
+    "No browser was allowed: real pointer capture, touch-action behaviour of a pinch that starts at the fitted size, Ctrl+wheel page-zoom suppression, toolbar hover/focus visibility and the look of the diagram window (theme tokens on .decision-mermaid-window) are covered only by jsdom and CSS-text assertions.",
+    "The closed-window poll (CLOSED_POLL_MS, real setInterval) is exercised only through pagehide in the new tests (D-040 allows this); the poll path is covered by the pre-existing windowPopoutDom tests of the shared helper.",
+    "Commands run by this verifier (each alone, timeout 180, 2048 MB), all fail 0: decisionMermaidView.test.ts 15/15, decisionMermaidViewer.test.ts 33/33, decisionSecurity.test.ts 31/31, decisionStyleCoverage.test.ts 1/1, npm run test:unit:window-popout-dom 26/26, test:unit:editor-window-dom 7/7, test:unit:git-viewer 45/45, test:unit:messenger-dom 64/64, windowPopout 30/30, editorWindowPopout 15/15, fileExplorerPopout 8/8, gitWindowPopout 8/8.",
+    "Checked by reading: every new AC (FR-DEC-015 AC-1..14, SEC-DEC-002 AC-9, FR-DEC-011 AC-11) is cited by at least one test whose assertion pins the behaviour (exact transform strings, open counts, close counts, element counts in the fake window, catalog strings, CSS rule text); decisionMermaid.ts and frontend/src/editor are untouched in the diff window; no new dependency; locale and CSS edits are additions only (I-002); both new test files are in tsconfig.test.json and test:unit:decision (I-004)."
+  ],
+  "regression": {
+    "command": "bash docs/research/decision-followup/waves/verify.sh",
+    "exit_code": 0,
+    "by": "host"
+  }
+}

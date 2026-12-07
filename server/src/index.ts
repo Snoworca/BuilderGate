@@ -11,7 +11,7 @@ import cors from 'cors';
 import https from 'https';
 import http, { type ServerResponse } from 'http';
 import { existsSync, readFileSync } from 'fs';
-import { stat } from 'fs/promises';
+import { mkdir, stat, writeFile } from 'fs/promises';
 import crypto from 'node:crypto';
 import os from 'os';
 import httpProxy from 'http-proxy';
@@ -41,8 +41,22 @@ import { createSettingsRoutes } from './routes/settingsRoutes.js';
 import { createCommandPresetRoutes } from './routes/commandPresetRoutes.js';
 import { createLoopRoutes } from './routes/loopRoutes.js';
 import { createTodoRoutes } from './routes/todoRoutes.js';
+import { createInputLatencyRoutes } from './routes/inputLatencyRoutes.js';
+import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js';
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
+import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
+import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
+import {
+  createDecisionPaster,
+  DECISION_PASTE_SOURCE,
+  decisionTerminalSignals,
+  sessionKeyReadyAfter,
+  type DecisionTerminalSignals,
+} from './services/decision/decisionDelivery.js';
+import { createDecisionFrameRoutes, createDecisionRoutes } from './routes/decisionRoutes.js';
+import { DecisionFrameTokens } from './services/decision/decisionFrameTokens.js';
+import { connectedScreenCount, createDecisionWebOrigin, rememberAuthenticatedOrigin } from './services/McpDecisionTools.js';
 import { createRoleRoutes } from './routes/roleRoutes.js';
 import { createMemoryRoutes } from './routes/memoryRoutes.js';
 import { unavailableSearchStatus } from './services/memory/search/MemorySearch.js';
@@ -51,7 +65,7 @@ import { LoopService, type LoopRuntimePort, type LoopTabInfo } from './services/
 import { loopDirectoryExists } from './services/loop/loopDirectory.js';
 import { createUsageLimitsRoutes } from './routes/usageLimitsRoutes.js';
 import { UsageLimitsService } from './services/usage/UsageLimitsService.js';
-import { createUsageSources } from './services/usage/usageSources.js';
+import { createUsageSources, sessionsHoldDistro } from './services/usage/usageSources.js';
 import { sendGoogleChat, sendTelegram } from './services/usage/usageNotifier.js';
 import { createTerminalShortcutRoutes } from './routes/terminalShortcutRoutes.js';
 import { createRecoveryOptionRoutes } from './routes/recoveryOptionRoutes.js';
@@ -94,7 +108,7 @@ import {
 import { RuntimeConfigStore } from './services/RuntimeConfigStore.js';
 import { terminalResourcePolicyRuntimeAuthority } from './services/TerminalResourcePolicyRuntime.js';
 import { ConfigFileRepository } from './services/ConfigFileRepository.js';
-import { SettingsService, leadReplacementSettingsOf, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
+import { SettingsService, diagnosticsSettingsOf, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
 import { CommandPresetService } from './services/CommandPresetService.js';
 import { TerminalShortcutService } from './services/TerminalShortcutService.js';
 import { RecoveryOptionService } from './services/RecoveryOptionService.js';
@@ -149,14 +163,23 @@ import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
 import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
+import type { IncomingMessage } from 'node:http';
+import { createFileGrants } from './services/messenger/fileGrant.js';
+import { createFileHttpGet, createRoomFileRawHandler } from './services/messenger/fileHttp.js';
 import { createPeerHelloAuthenticator } from './services/messenger/peerAuth.js';
 import { createLanReceiver, lanAddressAllowed, lanStateView, openLanPeerListener, type LanReceiver } from './services/messenger/lanListener.js';
 import { createMessengerNetRoutes } from './routes/messengerNetRoutes.js';
 import { createRoomService, pasterAnswer, pasterTargetAnswer, type RoomService } from './services/messenger/roomService.js';
-import { createFileRoomStore } from './services/messenger/roomStore.js';
+import { createFileRoomStore, DEFAULT_MESSENGER_DIR } from './services/messenger/roomStore.js';
+import { createNodeBlobFs } from './services/messenger/blobFs.js';
+import { fileServiceAgentHost, type AgentFileHost } from './services/messenger/agentFiles.js';
+import { createBlobStore } from './services/messenger/blobStore.js';
+import { MESSENGER_SETTINGS_DEFAULTS, messengerStorageDirs } from './services/messenger/messengerSettings.js';
+import { resolveStorage } from './services/messenger/storageMove.js';
 import { callRoomPeerTool, isRoomPeerTool } from './services/messenger/roomPeerTools.js';
 import { createWebhookNotifier } from './services/messenger/webhookNotifier.js';
 import { createMessengerRoutes } from './routes/messengerRoutes.js';
+import { createMessengerFileLinkRoutes, createMessengerFileRoutes } from './routes/messengerFileRoutes.js';
 import { createLabelStore, type LabelStore } from './services/messenger/labels.js';
 import { buildRoomPaste, ROOM_PASTE_SOURCE } from './services/messenger/pasteFrame.js';
 import { detectSessionAgent } from './services/messenger/agentDetection.js';
@@ -226,6 +249,8 @@ type TerminalAuthorityDebugHandlerName =
 const app = express();
 const PORT = process.env.PORT || config.server.port;
 const HTTP_PORT = Number(PORT) - 1; // HTTP redirect port
+// IR-DEC-002 AC-7: the address decision.request hands back points at the web server, never at the MCP listener.
+const decisionWebOrigin = createDecisionWebOrigin(PORT);
 const DAEMON_START_ATTEMPT_ID = process.env.BUILDERGATE_DAEMON_START_ID ?? null;
 const DAEMON_STATE_GENERATION = Number.parseInt(process.env.BUILDERGATE_DAEMON_STATE_GENERATION ?? '', 10);
 const TOTP_SECRET_FILE_PATH = process.env.BUILDERGATE_TOTP_SECRET_PATH;
@@ -262,9 +287,13 @@ let todoService: TodoService;
 let usageLimitsService: UsageLimitsService;
 /** FR-MEM-023 (#300 review L-4): the one place the memory switch is read, the runtime settings. */
 const memoryEnabledSetting = (): boolean => memorySettingsOf(runtimeConfigStore.getEditableValues()).enabled;
+/** OBS-BGSTAB-012 AC-8 (#330): the [InputLatency] log switch, read where it is kept (the runtime settings). */
+const inputLatencyLogSetting = (): boolean => diagnosticsSettingsOf(runtimeConfigStore.getEditableValues()).inputLatencyLog;
 
 /** #287: long-term memory and the lead/coordinator registry (data/memory.db); off when the file cannot be opened. */
 let memoryFeature: MemoryFeature | undefined;
+// FR-DEC-001: undefined until started; ok:false while decisions.db cannot be opened.
+let decisionFeature: DecisionFeature | undefined;
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
 let mcpListenerControllerInstance: StringRecord | null = null;
@@ -458,6 +487,13 @@ async function performServerGracefulShutdown(reason: string) {
   }
   // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
   if (memoryFeature?.ok) memoryFeature.close();
+  // FR-DEC-006 AC-7: a result being typed is recorded before decisions.db closes, so the next start does not type it again.
+  if (decisionFeature?.ok) {
+    await Promise.race([
+      decisionFeature.close(),
+      new Promise<void>((resolve) => setTimeout(resolve, FILE_JOB_SHUTDOWN_WAIT_MS).unref()),
+    ]);
+  }
   const result = await performGracefulShutdown(reason, {
     sessionManager,
     workspaceService,
@@ -673,10 +709,14 @@ function messengerAgentOf(session: StringRecord): { kind: string; status: string
   );
 }
 
-// FR-MSG-004 AC-2 (contract §6): room pastes. The messenger is a trusted local caller with its own
-// gateway source — the MCP Enter policy is for agents — and multi-line text goes as a bracketed
-// paste, so line breaks never act as Enter. Enter is its own write, only when the member wants it.
-function createMessengerPaster(): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
+// FR-MSG-004 AC-2 (contract §6), FR-DEC-006 AC-1: pastes of a trusted local caller, the messenger or decision
+// delivery, each with its own gateway source — the MCP Enter policy is for agents — and multi-line text goes as a
+// bracketed paste, so line breaks never act as Enter. Enter is its own write, only when the caller asks for it.
+function createTrustedPaster(
+  source: string,
+  actorType: string,
+  label: string,
+): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
   return async (sessionKey, text, submit) => {
     const targetBinding = resolveMcpGatewayTarget(sessionKey, '0');
     const targetRefusal = pasterTargetAnswer(targetBinding);
@@ -684,12 +724,12 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
     const sessionId = asString(asRecord(targetBinding.binding).currentSessionId) ?? '';
     const framed = buildRoomPaste(text, { bracketed: sessionManager.getBracketedPasteMode(sessionId), submit });
     if (!framed.ok) {
-      console.warn('[Messenger] Paste refused', JSON.stringify({ sessionKey, code: framed.code }));
+      console.warn(`[${label}] Paste refused`, JSON.stringify({ sessionKey, code: framed.code }));
       return { ok: false, code: framed.code };
     }
     const gateway = createSessionInputGateway({
       writeInput: (write) => sessionManager.writeInput(String(write.sessionId ?? ''), String(write.data ?? ''), write.metadata as never),
-      auditInput: (event) => console.info('[Messenger Input Audit]', JSON.stringify(event)),
+      auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(event)),
       resolveTarget: () => targetBinding,
       readReplayState: () => readMcpReplayState(targetBinding),
       evaluateInputPolicy: () => ({ ok: true }),
@@ -702,14 +742,46 @@ function createMessengerPaster(): (sessionKey: string, text: string, submit: boo
     }, {
       target: { sessionKey },
       data: framed.body,
-      actor: { type: 'messenger', sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },
+      actor: { type: actorType, sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },
       delivery: { mode: framed.enter ? 'submit' : 'paste', submit: framed.enter },
       replayPolicy: 'reject',
-      source: ROOM_PASTE_SOURCE,
+      source,
     }, { delay: currentSubmitEnterDelay() });
     // FR-MSG-004 AC-6/AC-8: the gateway's refusal code (e.g. INPUT_REJECTED_REPLAY_PENDING) decides retry and receipt reason.
     return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten });
   };
+}
+
+function createMessengerPaster(): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
+  return createTrustedPaster(ROOM_PASTE_SOURCE, 'messenger', 'Messenger');
+}
+
+// @req FR-MSG-037 AC-2 FR-MSG-038 AC-4 AC-5: the folders of room agents' sessions, by the FileService rules of resolveDownload and
+// its blockedPaths. A FileService refusal (AppError) becomes the answer's code.
+function createMessengerAgentFiles(): AgentFileHost {
+  return fileServiceAgentHost({
+    sessionIdOf: (sessionKey) => workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId,
+    realCwd: (sessionId) => fileService.realCwd(sessionId),
+    resolveDownload: (sessionId, filePath) => fileService.resolveDownload(sessionId, filePath),
+    blockedPaths: () => fileService.blockRules.blockedPaths,
+  });
+}
+
+// FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
+function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
+  const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+  const target = resolveMcpGatewayTarget(sessionKey, '0');
+  const sessionId = target.ok === false ? null : asString(asRecord(target.binding).currentSessionId) ?? null;
+  const session = sessionId === null ? undefined : workspaceService.listMcpSessions('0', true).find((entry) => entry.sessionKey === sessionKey);
+  return decisionTerminalSignals({
+    tabOpen: tab !== undefined,
+    sessionId,
+    agent: session ? messengerAgentOf(session as StringRecord) : null,
+    bracketedPaste: sessionId !== null && sessionManager.getBracketedPasteMode(sessionId),
+    awaitingInput: tab?.awaitingInput === true,
+    replay: sessionId === null ? { replayPending: false, screenRepairPending: false } : readMcpReplayState(target),
+    sessionStatus: sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status,
+  });
 }
 
 function createMcpAgentInputGateway(): { submitInput: (request: unknown) => Promise<StringRecord> } {
@@ -1026,23 +1098,38 @@ function setupRoutes(): void {
   app.use('/api/remote-access', createRemoteAccessRoutes({ getAuthService: () => authService, getRemoteAccessService }));
 
   // Protected session routes (auth required)
-  const authMiddleware = createAuthMiddleware(() => authService);
+  const authMiddleware: express.RequestHandler = rememberAuthenticatedOrigin(createAuthMiddleware(() => authService), decisionWebOrigin);
   const settingsRoutes = createSettingsRoutes(settingsService);
   app.use('/api/settings', authMiddleware, settingsRoutes);
   const commandPresetRoutes = createCommandPresetRoutes(commandPresetService);
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
-  // FR-MEM-009 AC-8, FR-MEM-014 AC-3: the registry and the replacement decision, signed-in browsers only.
+  // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
+  app.use('/api/telemetry/input-latency', authMiddleware, createInputLatencyRoutes({ log: line => console.log(line), logEnabled: inputLatencyLogSetting }));
+  // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
   app.use('/api/roles', authMiddleware, createRoleRoutes(memoryFeature?.ok ? memoryFeature.roles : undefined));
   // FR-MEM-021 AC-1 AC-3, FR-MEM-023 AC-7: the memory search state, also when memory.db could not be opened.
   app.use('/api/memory', authMiddleware, createMemoryRoutes(() => (memoryFeature?.ok
     ? memoryFeature.searchStatus()
     : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date()))));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
+  // FR-DEC-001 AC-1 AC-9: the decision window, through DecisionService; 503 while decisions.db is off.
+  // SEC-DEC-004 AC-1: frame tokens are issued behind the JWT; the frame route takes them without one.
+  const decisionService = () => (decisionFeature?.ok ? decisionFeature.service : undefined);
+  const decisionFrames = new DecisionFrameTokens();
+  app.use('/api/decisions', authMiddleware, createDecisionRoutes(decisionService, decisionFrames));
+  app.use('/api/decision-frames', createDecisionFrameRoutes(decisionService, decisionFrames));
+  // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
+  const messengerFileTokens = new DownloadTokenStore();
+  // @req FR-MSG-039 AC-2 AC-3: one HTML view token store for session files and a room's decision files.
+  const htmlViewTokens = new HtmlViewTokenStore();
+  if (messengerRoomsRef) app.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
     const net = messengerNetRef;
+    // @req FR-MSG-031 AC-1 FR-MSG-035 AC-3: uploads and the file address, behind the login.
+    app.use('/api/messenger', authMiddleware, createMessengerFileRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens, htmlViews: htmlViewTokens }));
     app.use('/api/messenger', authMiddleware, createMessengerRoutes({
       rooms: messengerRoomsRef,
       ...(messengerLabelsRef ? { labels: messengerLabelsRef } : {}),
@@ -1517,7 +1604,7 @@ function setupRoutes(): void {
   app.use('/api/sessions', authMiddleware, createArchiveRoutes(fileService));
   // SEC-MDE-002: the HTML viewer. Tokens are issued behind the JWT; the view route serves the
   // session folder by token alone and replaces the security headers with its sandbox policy.
-  const htmlViewRoutes = createHtmlViewRoutes(fileService, new HtmlViewTokenStore(), { auth: authMiddleware });
+  const htmlViewRoutes = createHtmlViewRoutes(fileService, htmlViewTokens, { auth: authMiddleware, ...(messengerRoomsRef ? { blobs: messengerRoomsRef } : {}) });
   app.use('/api/sessions', authMiddleware, htmlViewRoutes.sessionRouter);
   app.use('/api/html-view', htmlViewRoutes.viewRouter);
 
@@ -1660,6 +1747,12 @@ async function startServer(): Promise<void> {
       onMemorySettings: () => {
         if (memoryFeature?.ok) memoryFeature.syncMemoryEnabled();
       },
+      // OBS-BGSTAB-012 AC-8: the input latency log switch applies without a restart.
+      // Replay events already in the router's ring happened while it was off and are not counted.
+      onDiagnosticsSettings: (settings) => serverInputLatencyTelemetry.setEnabled(
+        settings.inputLatencyLog,
+        (app.get('wsRouter') as WsRouter | undefined)?.getObservabilitySnapshot().recentReplayEvents,
+      ),
     });
     commandPresetService = new CommandPresetService();
     await commandPresetService.initialize();
@@ -1691,15 +1784,30 @@ async function startServer(): Promise<void> {
     memoryFeature = await startMemoryFeature({
       file: path.resolve('./data/memory.db'),
       workspaces: workspaceService,
-      settings: () => leadReplacementSettingsOf(runtimeConfigStore.getEditableValues()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
       // FR-MEM-023 AC-4: one source, the runtime settings; a saved change calls syncMemoryEnabled.
       memoryEnabled: memoryEnabledSetting,
     });
     if (memoryFeature.ok) console.log('[Memory] memory.db opened');
     else console.warn(`[Memory] memory and role tools are off: ${memoryFeature.reason}`);
+    // FR-DEC-001 AC-8 AC-9, DR-DEC-001 AC-1: data/decisions.db; a store that cannot open turns off only decisions.
+    decisionFeature = await startDecisionFeature({
+      cwd: process.cwd(),
+      workspaces: workspaceService,
+      broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
+      // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
+      paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
+      terminal: { read: readDecisionTerminal },
+    });
+    if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
+    else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
-    const usageSources = createUsageSources();
+    const usageSources = createUsageSources({
+      // @req FR-USAGE-005 AC-5 FR-USAGE-008: the WSL folder is the default distribution's home unless
+      // BUILDERGATE_AGENT_WSL_HOME names another, so only then does a default-distribution session hold it.
+      wslHeld: (distro) => sessionsHoldDistro(sessionManager.listShellLaunches(), distro, process.env.BUILDERGATE_AGENT_WSL_HOME ? null : distro),
+      shellStarts: (listener) => sessionManager.addShellStartListener(listener),
+    });
     usageLimitsService = new UsageLimitsService({
       machine: os.hostname(),
       cipher: { encrypt: (plain) => cryptoService.encrypt(plain), decrypt: (stored) => cryptoService.decrypt(stored) },
@@ -1708,6 +1816,9 @@ async function startServer(): Promise<void> {
       claudeCollectionStatus: () => usageSources.claudeCollectionStatus(),
       sendGoogleChat: (config, text) => sendGoogleChat(config, text),
       sendTelegram: (config, text) => sendTelegram(config, text),
+      watchUsage: (onChange) => usageSources.watchUsage(onChange),
+      // @req FR-USAGE-005 AC-5: the browsers read the new values at once.
+      onUsageChanged: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('usage:changed', {}),
     });
     await usageLimitsService.initialize();
     // FR-AITUI-007/008: load the saved sessions before orphan recovery so the
@@ -1931,6 +2042,8 @@ async function startServer(): Promise<void> {
       initial: initialPeerLinkSettings,
       apply: (settings) => peerLinkManager.applySettings(settings),
       status: () => peerLinkManager.list(),
+      // FR-MCP-020 AC-6 (#267): the remote links tab renames this server under the messenger's rename check.
+      checkNodeName: (name) => messengerNetRef?.nodeNameRefusal(name) ?? null,
     });
     peerLinkControl = peerLinks;
     // FR-MSG-014 (decision A): a second listener on its own port, http or https (AC-3); the MCP listener is untouched.
@@ -1943,7 +2056,8 @@ async function startServer(): Promise<void> {
         sslConfig: config.ssl || { certPath: '', keyPath: '', caPath: '' },
         isAllowed: (address) => messengerLan.isAllowed(address),
         accept: (socket, request) => peerLinkManager.accept(socket, request),
-        contactRequest: (req, res) => contactRequests(req, res),
+        // @req IR-MSG-001 AC-3: the https file address of a room file shares the LAN listener with the contact requests.
+        contactRequest: (req, res) => roomFileRequests(req, res) || contactRequests(req, res),
       }),
       // FR-MSG-014 AC-6 (M2): an open contacts window refreshes when a retry opens the listener.
       onChange: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('messenger:changed', { reason: 'lan-changed' }),
@@ -1966,8 +2080,36 @@ async function startServer(): Promise<void> {
     messengerNetRef = messengerNet;
     // FR-MSG-001..007, 009..013, 015: the rooms. Peer calls go over the same links with scope mcp:room.
     const findPeer = (node: string) => peerLinkManager.list().find((peer) => peer.name.toLowerCase() === node.toLowerCase());
+    // @req FR-MSG-030 AC-13 AC-15: settings.json is read first; the logs and the file store then open in the directories
+    // it names, or the messenger starts storage-unavailable when one of them is missing or belongs to another store.
+    const messengerDataDir = path.resolve(DEFAULT_MESSENGER_DIR);
+    const messengerFs = createNodeBlobFs();
+    const messengerRoomStore = createFileRoomStore(messengerDataDir);
+    const messengerSettingsAtStart = await messengerRoomStore.load();
+    const messengerStorage = await resolveStorage(messengerFs, {
+      settings: messengerSettingsAtStart.settings, dataDir: messengerDataDir, settingsUnreadable: messengerSettingsAtStart.settingsUnreadable,
+    });
+    const messengerDirs = messengerStorage.state === 'ready' ? messengerStorage.dirs : messengerStorageDirs(MESSENGER_SETTINGS_DEFAULTS, messengerDataDir);
+    messengerRoomStore.setLogsRoot(messengerDirs.logsDir);
+    if (messengerStorage.state !== 'ready') console.warn(`[Messenger] Storage unavailable (${messengerStorage.reason}): ${messengerStorage.path}`);
+    // @req FR-MSG-028 FR-MSG-029 FR-MSG-035 AC-1 AC-7: the file store asks the room file index before it removes a file and
+    // tells the rooms what it removed.
+    const messengerFiles = createBlobStore({
+      fs: messengerFs,
+      root: messengerDirs.filesDir,
+      storageLimitBytes: () => Number(messengerRoomsRef?.settingsView().storageLimitBytes ?? MESSENGER_SETTINGS_DEFAULTS.storageLimitBytes),
+      references: {
+        ready: () => messengerRoomsRef?.fileReferences().ready() ?? false,
+        isReferenced: (id) => messengerRoomsRef?.fileReferences().isReferenced(id) ?? false,
+      },
+      onRemoved: (ids) => messengerRoomsRef?.onFilesRemoved(ids),
+      state: messengerStorage.state === 'ready' ? 'open' : 'unavailable',
+      log: (event) => console.warn('[Messenger]', JSON.stringify(event)),
+    });
+    const messengerFileGrants = createFileGrants({ secret: () => messengerKeys.fileGrantKey(), now: Date.now });
     const messengerRooms = createRoomService({
-      store: createFileRoomStore(),
+      store: messengerRoomStore,
+      storage: { fs: messengerFs, dataDir: messengerDataDir, files: messengerFiles, status: messengerStorage },
       transport: {
         nodeName: () => peerLinkManager.nodeName(),
         isConnected: (node) => findPeer(node)?.state === 'connected',
@@ -1987,9 +2129,15 @@ async function startServer(): Promise<void> {
       webhook: createWebhookNotifier(),
       net: messengerNet,
       keys: messengerKeys,
+      // @req SEC-MSG-002 AC-2 AC-3: file grants signed with keys.json fileGrantKey; IR-MSG-001 AC-4: the pinned https getter.
+      grants: messengerFileGrants,
+      httpGet: createFileHttpGet(),
+      // @req FR-MSG-037 FR-MSG-038: room.send files and room.file.save act in the calling session's folder.
+      agentFiles: createMessengerAgentFiles(),
     });
     await messengerRooms.start();
     messengerRoomsRef = messengerRooms;
+    await messengerFiles.start();
     // FR-MSG-021: room and person names shown on this server only.
     const messengerLabels = createLabelStore({
       notify: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('messenger:changed', { reason: 'labels' }),
@@ -1999,9 +2147,16 @@ async function startServer(): Promise<void> {
     messengerNet.setInviteRedeemer((payload) => messengerRooms.redeemInvite(payload));
     app.set('messengerKeys', messengerKeys);
     app.set('messengerNet', messengerNet);
+    const lanAccess = (req: IncomingMessage) => (messengerLan.isAllowed(req.socket.remoteAddress ?? '') ? null : 'LAN_ADDRESS_DENIED');
     const contactRequests = createContactRequestRawHandler({
       handle: (call) => messengerNet.handleContactRequest(call),
-      checkAccess: (req) => (messengerLan.isAllowed(req.socket.remoteAddress ?? '') ? null : 'LAN_ADDRESS_DENIED'),
+      checkAccess: lanAccess,
+    });
+    // @req IR-MSG-001 AC-3 SEC-MSG-002 AC-3 AC-5: GET /mcp/room-file with a one-time grant, on the https LAN listener only.
+    const roomFileRequests = createRoomFileRawHandler({
+      grants: messengerFileGrants,
+      files: messengerRooms,
+      checkAccess: lanAccess,
     });
     // FR-MCP-021: one-use upload URLs, served by the MCP listener at /mcp/fu.
     const mcpFileUploads = createMcpFileUploads({
@@ -2083,7 +2238,7 @@ async function startServer(): Promise<void> {
         const delayMs = Math.min(1000, Math.max(250, Number(job.delayMs ?? 500)));
         setTimeout(() => {
           const closeSession = mcpAgentLifecycleService.closeSession as ((payload: unknown) => Promise<unknown>) | undefined;
-          // SEC-MEM-003 AC-3: the session may have become the lead since close_self answered.
+          // SEC-MEM-003 AC-8: the session may have become the lead since close_self answered.
           closeUnlessLead(String(job.sessionKey), () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null), () => void closeSession?.({
             actor: { type: 'system', scopes: ['mcp:session.close'] },
             sessionKey: job.sessionKey,
@@ -2105,6 +2260,8 @@ async function startServer(): Promise<void> {
     process.once('exit', () => systemStatsSampler.stop());
     const mcpToolService = createMcpToolService({
       systemStats: systemStatsSampler,
+      // FR-MCP-032
+      usage: { snapshot: (input) => usageLimitsService.agentSnapshot(input) },
       // FR-MCP-010: tell MCP clients about the user's agent launch aliases.
       getAgentAliases: () => {
         const all = agentAliasService?.getAll();
@@ -2136,6 +2293,21 @@ async function startServer(): Promise<void> {
       loopControl: loopService,
       // FR-TODO-005: buildergate.todo.* go through the same list as the panel.
       todoControl: todoService,
+      // IR-DEC-002: buildergate.decision.* go through DecisionService; off while decisions.db cannot be opened.
+      decisionControl: {
+        service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
+        webOrigin: () => decisionWebOrigin.origin(),
+        openClients: () => connectedScreenCount(app.get('wsRouter') as WsRouter | undefined),
+        // IR-DEC-007 AC-5: buildergate.decision.export writes into the folder of the calling session, behind the write check of open_html.
+        exportWriter: createDecisionExportWriter({
+          resolveTarget: async (sessionKey, relativePath) => {
+            const sessionId = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey)?.sessionId;
+            return sessionId ? (await fileService.inspectPath(sessionId, relativePath)).path : undefined;
+          },
+          mkdir: (dir) => mkdir(dir, { recursive: true }),
+          writeFile: (file, text) => writeFile(file, text, 'utf8'),
+        }),
+      },
       // FR-MSG-007: buildergate.room.* for session agents.
       roomControl: messengerRooms,
       // #287: buildergate.memory.* and buildergate.roles.*; SEC-MEM-003 guards the lead's tab.
@@ -2143,6 +2315,8 @@ async function startServer(): Promise<void> {
       // FR-MEM-023 AC-2 AC-3: read on every request, so a saved switch applies at once.
       memoryEnabled: memoryEnabledSetting,
       leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
+      // FR-MCP-031: message.send with to: "lead" | "coordinator".
+      findRoleRecipient: memoryFeature?.ok ? memoryFeature.findRoleRecipient : undefined,
       workspaceControl: createWorkspaceServiceMcpControl({
         workspaceService,
         sessionManager,
@@ -2531,6 +2705,9 @@ async function startServer(): Promise<void> {
         workspaceId: event.tab.workspaceId,
         changes: event.changes,
       });
+      // FR-DEC-006 AC-8: the one tab listener; an agent that stopped waiting on input gets its held decisions now.
+      const readyKey = sessionKeyReadyAfter(event);
+      if (readyKey && decisionFeature?.ok) decisionFeature.service.sessionReady(readyKey);
     });
     // Make wsRouter accessible to workspace routes via Express app
     app.set('wsRouter', wsRouter);
@@ -2600,6 +2777,9 @@ async function startServer(): Promise<void> {
       console.log(`[HTTP] All requests redirected to HTTPS`);
     });
 
+    // OBS-BGSTAB-012 AC-1 AC-8: a windowed event loop delay of its own, drained with each status line,
+    // sampled only while diagnostics.inputLatencyLog is on.
+    serverInputLatencyTelemetry.setEnabled(inputLatencyLogSetting());
     terminalObservabilityTimer = setInterval(() => {
       const sessionStats = sessionManager.getObservabilitySnapshot();
       const wsStats = wsRouter.getObservabilitySnapshot();
@@ -2607,6 +2787,10 @@ async function startServer(): Promise<void> {
         sessions: sessionStats,
         ws: wsStats,
       }));
+      // OBS-BGSTAB-012 AC-1 AC-2 AC-3 AC-8 AC-9: no line while the log is off or the window had no input.
+      serverInputLatencyTelemetry.observeReplayEvents(wsStats.recentReplayEvents);
+      const inputLatencyLine = serverInputLatencyTelemetry.takeLogLine();
+      if (inputLatencyLine) console.log(inputLatencyLine);
     }, 60_000);
     terminalObservabilityTimer.unref();
 

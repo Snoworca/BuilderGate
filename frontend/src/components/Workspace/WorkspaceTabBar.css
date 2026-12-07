@@ -125,6 +125,37 @@
   color: var(--fg);
 }
 
+/* FR-MEM-028 AC-8: the lead crown or the coordinator hierarchy before the name, the same colour on an
+ * active tab and a background one (docs/design/session-roles-menu.html ③). The tab's gap (4px)
+ * is the space before the name; the box never shrinks, so a long name gives way first. */
+.workspace-tab-role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  animation: workspace-tab-role-in 160ms ease-out both;
+}
+
+@keyframes workspace-tab-role-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab-role {
+    animation: none;
+  }
+}
+
 .workspace-tab-name {
   font-size: var(--fs-xs);
   white-space: nowrap;
@@ -220,6 +251,20 @@
   text-align: center;
 }
 
+/* FR-DEC-009 AC-5: the tab of a session with a pending request, in the orange of the choice-wait mark. */
+.workspace-tab-decision {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--attention);
+  color: var(--on-signal);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 14px;
+  text-align: center;
+}
+
 /* FR-MSG-013 AC-3: this tab's session is in a messenger room. */
 .workspace-tab-room-dot {
   width: 7px;
@@ -244,6 +289,11 @@
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* FR-UIDS-024 AC-6: session titles are longer than folder names, so they get a little more room. */
+.workspace-tabbar.is-compact.is-title-label .workspace-tab-name {
+  max-width: 160px;
 }
 
 .workspace-tabbar .workspace-tabbar-list {
@@ -281,6 +331,14 @@
 @media (pointer: coarse) {
   .workspace-tabbar {
     height: var(--ctl-touch);
+  }
+
+  /* FR-UIDS-029 AC-5: a held tab opens its menu, so iOS must not also select its name, show the
+   * magnifier or raise its own long-press callout. */
+  .workspace-tabbar .workspace-tab {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .workspace-tabbar .workspace-tab {

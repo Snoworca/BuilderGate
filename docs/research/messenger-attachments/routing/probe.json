@@ -1,0 +1,131 @@
+{
+  "fields": {
+    "S1": {
+      "producer": "MCP get_work_mode",
+      "call": "get_work_mode",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "mode": "sdd",
+        "active_task": null,
+        "source": "mcp"
+      }
+    },
+    "S3": {
+      "producer": "MCP list_requirements traceReference",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "anchored_reqs": [
+          "FR-MSG-001",
+          "FR-MSG-005",
+          "FR-MSG-016",
+          "FR-MSG-022",
+          "SEC-MSG-001",
+          "IR-MSG-001",
+          "NFR-MSG-001",
+          "FR-MSG-023",
+          "FR-MSG-002",
+          "FR-MSG-004",
+          "FR-MSG-007",
+          "FR-MSG-011",
+          "FR-MSG-012",
+          "FR-MSG-013",
+          "FR-MSG-015",
+          "FR-MSG-017",
+          "FR-MSG-014",
+          "SEC-MSG-002"
+        ]
+      }
+    },
+    "S3c": {
+      "producer": "MCP list_requirements target",
+      "call": "list_requirements({scope:\"MSG\"})",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "anchor_coverage": 1
+      }
+    },
+    "S4": {
+      "producer": "architecture-fit investigator",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "scopes": [
+          "MSG",
+          "MCP",
+          "SET"
+        ],
+        "scope_req_ids": [],
+        "unresolved": []
+      }
+    },
+    "S5": {
+      "producer": "code-context investigator",
+      "call": "investigation/code_context.json",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "files": 60,
+        "modules": 9,
+        "external_paths": []
+      }
+    },
+    "S6": {
+      "producer": "intent investigator after 1.c",
+      "call": "investigation/intent.json",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "ambiguities": 0,
+        "key_entities": [
+          "room attachments",
+          "blob store with quota and relocation",
+          "HTTP share links",
+          "agent file tools",
+          "send latency",
+          "notice dismissal"
+        ]
+      }
+    },
+    "S7": {
+      "producer": "1.a source classification",
+      "call": "intake-issue",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "ordered_sections": 0
+      }
+    },
+    "S8": {
+      "producer": "gh issue view",
+      "call": "gh issue view 360",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "linked_sub_issues": 0,
+        "task_list_groups": 0
+      }
+    },
+    "S9": {
+      "producer": "MCP get_active_target",
+      "call": "get_active_target",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "activeTarget": "decision-request"
+      }
+    },
+    "S10": {
+      "producer": "MCP list_requirements target",
+      "call": "list_requirements({target:\"decision-request\"})",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "blocked_stability": []
+      }
+    },
+    "S12": {
+      "producer": "existing SRS context",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-12-05T16:30:19Z",
+      "value": {
+        "declared_existing_req_edit": true
+      }
+    }
+  },
+  "unreadable": []
+}

@@ -384,6 +384,14 @@ test('FR-MSG-019 AC-6: a public room row opens a menu with only Join, Request to
   assert.deepEqual(off.map((item) => [(item as Action).label, (item as Action).disabled, (item as Action).description]), [["Request to join", true, "kim's PC is off, so you cannot join now"]]);
 });
 
+test('FR-MSG-020 AC-26, FR-MSG-019 AC-2 (#281 FE-2): Cancel request is dimmed with the reason while the storage PC is off', () => {
+  const { calls, record } = recorder();
+  const items = buildPublicRoomMenu({ action: 'waitingHostOff', joinMode: 'approve', hostNode: 'kim', onJoin: record('join'), onCancel: record('cancel') });
+  assert.deepEqual(items.map((item) => [(item as Action).label, (item as Action).disabled, (item as Action).description, (item as Action).onClick]),
+    [['Cancel request', true, "kim's PC is off, so you cannot cancel the request now", undefined]]);
+  assert.deepEqual(calls, []);
+});
+
 // ---------------------------------------------------------------- AC-7: keyboard
 
 test('FR-MSG-019 AC-7: Up and Down move between messages and stop at the ends', () => {

@@ -2,6 +2,7 @@ import { t } from '../../i18n/i18n.ts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../common';
 import type { EditorTheme } from './editorTheme.ts';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
 import { truncatedPathLabel } from './editorPathLabel.ts';
 
 // The one-line toolbar above each editor document (FR-MDE-020): the absolute
@@ -100,6 +101,8 @@ export function EditorDocumentToolbar({
   paneToggle,
   markdownView,
 }: EditorDocumentToolbarProps) {
+  // @req FR-MDE-036 AC-4: observers and the clipboard of the window the bar is drawn in.
+  const owner = useOwnerDocument();
   const boxRef = useRef<HTMLDivElement | null>(null);
   const measureRef = useRef<HTMLSpanElement | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -112,11 +115,11 @@ export function EditorDocumentToolbar({
     if (box === null || measure === null) return undefined;
     const update = () => setTruncated(measure.offsetWidth > box.clientWidth);
     update();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(update);
+    if (typeof owner.window.ResizeObserver === 'undefined') return undefined;
+    const observer = new owner.window.ResizeObserver(update);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [filePath]);
+  }, [filePath, owner]);
 
   useEffect(() => {
     if (!copied) return undefined;
@@ -125,11 +128,11 @@ export function EditorDocumentToolbar({
   }, [copied]);
 
   const copyPath = useCallback(() => {
-    void navigator.clipboard?.writeText(filePath).then(
+    void owner.window.navigator.clipboard?.writeText(filePath).then(
       () => setCopied(true),
       (error: unknown) => console.warn('[editor] could not copy the path', error),
     );
-  }, [filePath]);
+  }, [filePath, owner]);
 
   return (
     <div className="editor-document-toolbar">

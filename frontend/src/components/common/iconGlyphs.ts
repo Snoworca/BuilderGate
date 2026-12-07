@@ -13,6 +13,8 @@ export type IconName =
   | 'terminal'
   | 'maximize'
   | 'restore'
+  | 'fit'
+  | 'chevron'
   | 'minimize'
   | 'document'
   | 'close'
@@ -45,6 +47,7 @@ export type IconName =
   | 'keyboard'
   | 'plug'
   | 'external'
+  | 'dock'
   | 'download'
   | 'command'
   | 'swap'
@@ -68,7 +71,9 @@ export type IconName =
   | 'arrow-up'
   | 'arrow-down'
   | 'crown'
-  | 'hierarchy';
+  | 'hierarchy'
+  | 'sun'
+  | 'moon';
 
 export interface IconGlyph {
   /** SVG path data on the 24x24 viewBox, drawn in order. */
@@ -109,6 +114,19 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M21 8h-3a2 2 0 0 1-2-2V3',
       'M3 16h3a2 2 0 0 1 2 2v3',
       'M16 21v-3a2 2 0 0 1 2-2h3',
+    ],
+  },
+  // A downward chevron: the open state of something that folds; turned when it is folded.
+  chevron: {
+    paths: [
+      'M6 9l6 6 6-6',
+    ],
+  },
+  // A smaller square centred in a frame: back to the size that fits. Kept apart from `maximize`.
+  fit: {
+    paths: [
+      'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
+      'M9 9h6v6H9z',
     ],
   },
   // The window collapses onto the bar it will sit in.
@@ -424,6 +442,16 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
     ],
   },
+  // An arrow landing inside a frame: bring a window back into the page. The frame is whole, so it
+  // reads as the page the window returns to, where `external` leaves its box open.
+  // @req FR-UIDS-028 AC-4
+  dock: {
+    paths: [
+      'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z',
+      'M16 8l-8 8',
+      'M8 10v6h6',
+    ],
+  },
   // An arrow into a tray: download a file. Not for saving sessions -- that reads as a download.
   download: {
     paths: [
@@ -529,6 +557,26 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z',
       'M9 8V6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2',
       'M3 13h18',
+    ],
+  },
+  // @req FR-DEC-011 AC-9: a sun, a disc with eight rays -- switch to light.
+  sun: {
+    paths: [
+      'M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
+      'M12 2v2',
+      'M12 20v2',
+      'M2 12h2',
+      'M20 12h2',
+      'M5 5l2 2',
+      'M17 17l2 2',
+      'M5 19l2 -2',
+      'M17 7l2 -2',
+    ],
+  },
+  // @req FR-DEC-011 AC-9: a crescent moon -- switch to dark.
+  moon: {
+    paths: [
+      'M20 14.5a8.5 8.5 0 1 1 -10.5 -10.5a6.5 6.5 0 0 0 10.5 10.5z',
     ],
   },
   // A clipboard with its clip: paste.

@@ -1,0 +1,51 @@
+{
+ "run_id": "2026-12-06.BuilderGate.messenger-attachments",
+ "wave": "wave-6",
+ "unit_id": "2026-12-06.BuilderGate.messenger-attachments-wave-6",
+ "stage": 6,
+ "laneId": "lane-2026-12-06.BuilderGate.messenger-attachments-wave-6",
+ "requirements": [
+  "FR-MSG-037",
+  "FR-MSG-038"
+ ],
+ "base_sha": "1c48a55cdd7d7d9018860229d434a60727c57e43",
+ "branch": "kiwi/orch/2026-12-06.BuilderGate.messenger-attachments/lane-2026-12-06.BuilderGate.messenger-attachments-wave-6",
+ "worktree": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-6",
+ "write_set": [
+  "docs/design/messenger.contract.md",
+  "frontend/src/components/Messenger/messengerTypes.ts",
+  "frontend/src/components/Settings/MessengerCard.tsx",
+  "server/src/index.ts",
+  "server/src/services/McpFederation.ts",
+  "server/src/services/McpRoomTools.ts",
+  "server/src/services/McpToolService.ts",
+  "server/src/services/messenger/agentFiles.ts",
+  "server/src/services/messenger/roomService.ts"
+ ],
+ "verification_cmd": "timeout 1500 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/messenger-attachments/waves/verify.sh",
+ "regression_baseline_path": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/regression-baseline.json",
+ "queue": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-6/.kiwi/deferred-srs-mutations.jsonl",
+ "manifest": "/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-06.BuilderGate.messenger-attachments-wave-6/.kiwi/lane-manifest.json",
+ "lane_plan": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/waves/stage-6/lanes.lock.json",
+ "design": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/00.design.md",
+ "constraints": "/home/beom/work/git/BuilderGate/docs/research/messenger-attachments/design/constraints.json",
+ "prd": "/home/beom/work/git/BuilderGate/docs/prd/2026-12-06.messenger-attachments.prd.md",
+ "flags": [
+  "--auto"
+ ],
+ "carried": [],
+ "forbidden": [
+  "SRS mutation tools or any write under docs/spec/ or docs/sds/",
+  "writing kiwi/pipeline.jsonl or kiwi/waves.jsonl",
+  "merge, push, PR",
+  "weakening or deleting existing tests",
+  "git add -A / git commit -a (stage explicit pathspecs)",
+  "AI signatures or Co-Authored-By in commit messages; step markers in commit titles",
+  "stopping or killing processes on TCP 2001/2002/3333/3334 (production daemon); pkill pattern kills; taskkill /T",
+  "starting servers on 3333/3334; running Playwright or any browser",
+  "writing BUILDERGATE_PASSWORD values or any secret to files",
+  "running the consumer manifest reseal (host does it)",
+  "editing sealed files server/src/ws/WsRouter.ts, wsSendPolicy.ts, TerminalResourcePolicy*.ts, fairSchedulerAuthorityLocator.ts, terminalFairnessCharacterization.ts",
+  "npm run build / vite build / dev servers"
+ ]
+}

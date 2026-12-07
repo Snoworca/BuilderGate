@@ -57,6 +57,7 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
   sessionFiles: {
     title: 'settings.sessionFiles.title',
     labels: [
+      'settings.sessionFiles.allowOutsideFiles',
       'settings.sessionFiles.idleDelay', 'settings.sessionFiles.maxFileSize', 'settings.sessionFiles.maxEntries',
       'settings.sessionFiles.blockedExtensions', 'settings.sessionFiles.blockedPaths', 'settings.sessionFiles.cwdCacheTtl',
       'settings.sessionFiles.gitQuickTimeout', 'settings.sessionFiles.gitTimeout',
@@ -66,8 +67,8 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     title: 'settings.sessionSave.title',
     labels: ['settings.sessionSave.enabled', 'settings.sessionSave.interval', 'settings.sessionSave.retention', 'settings.sessionSave.last'],
   },
-  sessionRoles: { title: 'settings.sessionRoles.title', labels: ['settings.sessionRoles.approvalTimeout', 'settings.sessionRoles.previousLead'] },
   memory: { title: 'settings.memory.title', labels: ['settings.memory.enabled'] },
+  diagnostics: { title: 'settings.diagnostics.title', labels: ['settings.diagnostics.inputLatencyLog'] },
   grid: { title: 'settings.grid.title', labels: ['settings.grid.autoFocusRatio', 'settings.grid.focusRatio'] },
   usage: {
     title: 'usage.dialog.title',
@@ -81,7 +82,19 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     title: 'settings.redraw.title',
     labels: ['settings.redraw.onWorkspaceSwitch', 'settings.redraw.onTabSwitch', 'settings.redraw.delay'],
   },
-  mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed'] },
+  mobileScroll: { title: 'settings.mobileScroll.title', labels: ['settings.mobileScroll.speed', 'settings.mobileScroll.tabLabel'] },
+  // @req FR-MSG-026 AC-5
+  // @req FR-MSG-029 AC-8 AC-10 FR-MSG-030 AC-1
+  // @req FR-MSG-038 AC-6
+  messenger: {
+    title: 'settings.messenger.title',
+    labels: [
+      'settings.messenger.moveSuggestion', 'settings.messenger.storageLimit', 'settings.messenger.maxFile',
+      'settings.messenger.filesDir', 'settings.messenger.logsDir', 'settings.messenger.agentDownloadDir',
+    ],
+  },
+  // @req SEC-DEC-004 AC-8
+  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;
