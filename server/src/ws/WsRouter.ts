@@ -1284,7 +1284,8 @@ export class WsRouter {
   ): void {
     let bySession = this.snapshotSourceCoverage.get(ws);
     if (!isCanonicalOrdinal64(snapshot.coversThroughSourceSeq)
-      || !isCanonicalOrdinal64(snapshot.coversStreamEpoch)) {
+      || !isCanonicalOrdinal64(snapshot.coversStreamEpoch)
+      || !this.isSnapshotAppliedAuthorityMode(sessionId)) {
       bySession?.delete(sessionId);
       return;
     }
@@ -1308,7 +1309,8 @@ export class WsRouter {
     const coverage = bySession?.get(record.sessionId);
     if (!coverage || !isCanonicalOrdinal64(record.sourceSeq)) return false;
     const streamEpoch = this.sessionManager.getRetainedTerminalAuthorityOrdinal?.(record.sessionId)?.streamEpoch;
-    if (streamEpoch !== coverage.streamEpoch
+    if (!this.isSnapshotAppliedAuthorityMode(record.sessionId)
+      || streamEpoch !== coverage.streamEpoch
       || BigInt(record.sourceSeq) > BigInt(coverage.throughSourceSeq)) {
       bySession!.delete(record.sessionId);
       return false;
@@ -1323,6 +1325,16 @@ export class WsRouter {
       },
     });
     return true;
+  }
+
+  // @req FR-BGSTAB-022
+  // Only views in these modes apply an authoritative snapshot. In promoting, server and
+  // rolling-back a checkpoint-capable browser ignores it and builds its screen from the
+  // checkpoint, so a coverage there would drop output. Checked both when the coverage is
+  // recorded and when a frame is sent: a mode change in between leans to sending twice.
+  private isSnapshotAppliedAuthorityMode(sessionId: string): boolean {
+    const mode = this.sessionManager.getTerminalAuthorityState?.(sessionId)?.mode;
+    return mode === 'legacy' || mode === 'aborted';
   }
 
   private getTerminalAuthorityTransportBindingId(ws: WebSocket): string {
