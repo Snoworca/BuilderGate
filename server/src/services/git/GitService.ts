@@ -535,8 +535,11 @@ export class GitService {
     const flight = `${sessionId}\0${key}`;
     const pending = this.treeInFlight.get(flight);
     if (pending) return pending;
+    const epoch = this.writeEpoch;
     const p = this.treeContext(target, info).then(discoverTree).then((tree) => {
       const entry: TreeEntry = { key, tree, byPath: new Map(tree.nodes.map((n) => [n.path, n])) };
+      // REL-GIT-001 AC-8: a tree found across a write is answered but not kept.
+      if (epoch !== this.writeEpoch) return entry;
       this.trees.delete(sessionId);
       this.trees.set(sessionId, entry);
       for (const k of this.trees.keys()) {
@@ -955,6 +958,8 @@ export class GitService {
     this.statusCache.clear();
     this.summaryCache.clear();
     this.summaryInFlight.clear();
+    this.statesInFlight.clear();
+    this.treeInFlight.clear();
     this.baseRefCache.clear();
     this.baseAheadCache.clear();
     for (const entry of this.watches.values()) {

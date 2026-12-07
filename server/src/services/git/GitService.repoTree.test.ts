@@ -360,3 +360,37 @@ test('FR-GIT-019 AC-7: with 50 submodules and nested repositories the first tree
   t.diagnostic(`tree ${took} ms, node states ${Date.now() - statesStarted} ms`);
   assert.equal(states.nodes.filter((n) => n.condition === 'ready').length, 50);
 });
+
+// @req REL-GIT-001 AC-8
+test('REL-GIT-001 AC-8, FR-GIT-019 AC-4: a state read begun before a write ends is not joined after it', { timeout: 60_000 }, async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const p = initRepo(path.join(root, 'p'));
+  p.commit('init', { 'x.txt': 'x\n' });
+  const nested = initRepo(path.join(p.dir, 'nested'));
+  nested.commit('n');
+  const inner = createGitRunner({ wslHelper: null });
+  let hold: Promise<void> | null = null;
+  let release = () => {};
+  let statusRan = () => {};
+  const ran = new Promise<void>((r) => { statusRan = r; });
+  const runGit = (async (target: GitTarget, args: readonly string[], opts: never) => {
+    const out = await inner(target, args, opts);
+    if (hold && args.includes('status') && target.cwd.replace(/\\/g, '/').endsWith('/nested')) { statusRan(); await hold; }
+    return out;
+  }) as unknown as RunGit;
+  const svc = service({ s: p.dir }, { runGit });
+  await svc.repoTree('s');
+  const branchOf = (r: Awaited<ReturnType<GitService['repoStates']>>) => (r.nodes.find((n) => n.path === 'nested') as { branch?: string } | undefined)?.branch;
+  const was = branchOf(await svc.repoStates('s'));
+  hold = new Promise<void>((r) => { release = r; });
+  const before = svc.repoStates('s');
+  await ran;
+  nested.git('switch', '-q', '-c', 'topic');
+  svc.invalidateReads();
+  const after = svc.repoStates('s');
+  await tick(1500);
+  release();
+  const [b, a] = await Promise.all([before, after]);
+  assert.equal(branchOf(b), was);
+  assert.equal(branchOf(a), 'topic', 'REL-GIT-001 AC-8: the read asked after the write sees the written state');
+});
