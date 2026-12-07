@@ -43,6 +43,7 @@ import { authFetchWithRetry } from './authRetry.ts';
 import { parseApiErrorPayload } from './apiError.ts';
 import { t } from '../i18n/i18n.ts';
 import type { EditorWaitInfo } from '../types/ws-protocol.ts';
+import type { RemoteAccessNewDevice, RemoteAccessSettingsPatch, RemoteAccessStatus } from '../types/remoteAccess.ts';
 import type {
   AuthenticationResponseJSON,
   PublicKeyCredentialCreationOptionsJSON,
@@ -288,7 +289,7 @@ export const passkeyApi = {
     return res.json();
   },
 
-  async list(): Promise<{ name: string; passkeys: PasskeySummary[] }> {
+  async list(): Promise<{ name: string; passkeys: PasskeySummary[]; passkeyOnly?: boolean }> {
     const res = await authFetch(`${API_BASE}/auth/passkey/credentials`, { headers: getAuthHeaders() });
     if (!res.ok) throw await parseError(res);
     return res.json();
@@ -299,6 +300,17 @@ export const passkeyApi = {
     if (!res.ok) throw await parseError(res);
   },
 
+  // FR-PASSKEY-002
+  async setPasskeyOnly(passkeyOnly: boolean): Promise<{ passkeyOnly: boolean }> {
+    const res = await authFetch(`${API_BASE}/auth/passkey/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ passkeyOnly }),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
   async setName(name: string): Promise<{ name: string }> {
     const res = await authFetch(`${API_BASE}/auth/passkey/name`, {
       method: 'PUT',
@@ -307,6 +319,46 @@ export const passkeyApi = {
     });
     if (!res.ok) throw await parseError(res);
     return res.json();
+  },
+};
+
+// ============================================================================
+// Remote access (WireGuard) API — FR-WG-001 / FR-WG-002 / FR-WG-003
+// ============================================================================
+
+// @req FR-WG-001 AC-1 AC-6
+// @req FR-WG-002 AC-1 AC-4 AC-5
+// @req FR-WG-003 AC-3
+export const remoteAccessApi = {
+  async getStatus(): Promise<RemoteAccessStatus> {
+    const res = await authFetch(`${API_BASE}/remote-access/status`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async updateSettings(patch: RemoteAccessSettingsPatch): Promise<RemoteAccessStatus> {
+    const res = await authFetch(`${API_BASE}/remote-access/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async addDevice(name: string): Promise<RemoteAccessNewDevice> {
+    const res = await authFetch(`${API_BASE}/remote-access/devices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+
+  async removeDevice(id: string): Promise<void> {
+    const res = await authFetch(`${API_BASE}/remote-access/devices/${encodeURIComponent(id)}`, { method: 'DELETE', headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
   },
 };
 

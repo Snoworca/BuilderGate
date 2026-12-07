@@ -1,6 +1,7 @@
 /**
  * Passkey (WebAuthn) store and ceremonies.
  * @req FR-PASSKEY-001 AC-1 AC-2 AC-3 AC-4 AC-8
+ * @req FR-PASSKEY-002 AC-2 AC-3 AC-4
  *
  * Credentials and the passkey name live in data/passkeys.json. Challenges live in memory only:
  * each one is single-use (taken out of the map on its first verification, success or failure)
@@ -48,6 +49,8 @@ interface PasskeyFile {
   version: 1;
   name?: string;
   userId?: string;
+  /** FR-PASSKEY-002: absent in stores written before the option existed, which means off. */
+  passkeyOnly?: boolean;
   credentials: StoredPasskey[];
 }
 
@@ -82,6 +85,7 @@ export class PasskeyService {
   private credentials: StoredPasskey[] = [];
   private name = DEFAULT_PASSKEY_NAME;
   private userId = '';
+  private passkeyOnly = false;
   private readonly challenges = new Map<string, PendingChallenge>();
   private mutationChain: Promise<void> = Promise.resolve();
 
@@ -111,6 +115,7 @@ export class PasskeyService {
       this.credentials = file.credentials.filter(isStoredPasskey);
       this.name = normalizePasskeyName(file.name) ?? DEFAULT_PASSKEY_NAME;
       this.userId = typeof file.userId === 'string' && file.userId ? file.userId : '';
+      this.passkeyOnly = file.passkeyOnly === true && this.credentials.length > 0;
     } catch (error: any) {
       if (error?.code !== 'ENOENT') {
         // A corrupt store must not lock the operator out: password login still works and
@@ -139,6 +144,22 @@ export class PasskeyService {
     return name;
   }
 
+  isPasskeyOnly(): boolean {
+    return this.passkeyOnly;
+  }
+
+  // @req FR-PASSKEY-002 AC-2
+  async setPasskeyOnly(raw: unknown): Promise<boolean> {
+    if (typeof raw !== 'boolean') {
+      throw new AppError(ErrorCode.VALIDATION_ERROR, 'passkeyOnly must be true or false');
+    }
+    await this.mutate(() => {
+      if (raw && this.credentials.length === 0) throw new AppError(ErrorCode.PASSKEY_REQUIRED);
+      this.passkeyOnly = raw;
+    });
+    return this.passkeyOnly;
+  }
+
   list(): PasskeySummary[] {
     return this.credentials.map(toSummary);
   }
@@ -152,6 +173,8 @@ export class PasskeyService {
     await this.mutate(() => {
       const next = this.credentials.filter((credential) => credential.id !== id);
       removed = next.length !== this.credentials.length;
+      // @req FR-PASSKEY-002 AC-3
+      if (removed && next.length === 0 && this.passkeyOnly) throw new AppError(ErrorCode.PASSKEY_LAST_REQUIRED);
       this.credentials = next;
     });
     return removed;
@@ -286,7 +309,9 @@ export class PasskeyService {
   }
 
   private async flush(): Promise<void> {
-    const file: PasskeyFile = { version: 1, name: this.name, userId: this.userId, credentials: this.credentials };
+    const file: PasskeyFile = {
+      version: 1, name: this.name, userId: this.userId, passkeyOnly: this.passkeyOnly, credentials: this.credentials,
+    };
     try {
       await publishStoreAtomically(this.dataFilePath, JSON.stringify(file, null, 2));
     } catch (error: any) {

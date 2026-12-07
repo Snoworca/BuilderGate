@@ -21,6 +21,7 @@ const {
   validateBootstrapSafeConfigFile,
   validateSourceDaemonInputs,
 } = require('./build-daemon-exe');
+const { buildWgSidecarInto, wgSidecarFileName } = require('./build-wg-sidecar');
 
 const SERVER_DIR = path.join(ROOT, 'server');
 const SERVER_DIST_DIR = path.join(SERVER_DIR, 'dist');
@@ -82,6 +83,14 @@ function copyPortableServer(outputDir) {
     filter: (source) => !source.endsWith(`${path.sep}public`) && !source.includes(`${path.sep}public${path.sep}`),
   });
   copyDirectory(path.join(SERVER_DIR, 'node_modules'), path.join(outputServerDir, 'node_modules'));
+}
+
+// OPS-WG-001: the server looks for bg-wg beside process.execPath, which here is the bundled node.
+function portableWgSidecarPath(outputDir, platform) {
+  const nodeDir = platform === 'win32'
+    ? path.join(outputDir, OUTPUT_NODE_DIR)
+    : path.join(outputDir, OUTPUT_NODE_DIR, 'bin');
+  return path.join(nodeDir, wgSidecarFileName(platform));
 }
 
 async function copyPortableNodeRuntime(outputDir, target, options = {}) {
@@ -293,12 +302,14 @@ function validatePortableBuildOutput(outputDir, target) {
       [path.join(outputDir, WINDOWS_LAUNCHER_CMD), WINDOWS_LAUNCHER_CMD],
       [path.join(outputDir, WINDOWS_LAUNCHER_PS1), WINDOWS_LAUNCHER_PS1],
       [path.join(outputDir, OUTPUT_NODE_DIR, 'node.exe'), path.join(OUTPUT_NODE_DIR, 'node.exe')],
+      [portableWgSidecarPath(outputDir, 'win32'), path.relative(outputDir, portableWgSidecarPath(outputDir, 'win32'))],
       [path.join(outputDir, ICON_ICO_NAME), ICON_ICO_NAME],
     );
   } else {
     requiredPaths.push(
       [path.join(outputDir, POSIX_LAUNCHER), POSIX_LAUNCHER],
       [path.join(outputDir, OUTPUT_NODE_DIR, 'bin', 'node'), path.join(OUTPUT_NODE_DIR, 'bin', 'node')],
+      [portableWgSidecarPath(outputDir, target.platform), path.relative(outputDir, portableWgSidecarPath(outputDir, target.platform))],
     );
   }
 
@@ -334,6 +345,7 @@ async function buildPortableTarget(target, options = {}) {
   copyPortableTools(target.outputDir);
   copyPortableServer(target.outputDir);
   await copyPortableNodeRuntime(target.outputDir, target, options);
+  buildWgSidecarInto(path.dirname(portableWgSidecarPath(target.outputDir, target.platform)), target);
   writePortableLaunchers(target.outputDir, target.platform);
   validatePortableBuildOutput(target.outputDir, target);
   validateBootstrapSafeConfigFile(path.join(target.outputDir, 'config.json5'), 'portable root config.json5');
@@ -392,6 +404,7 @@ module.exports = {
   createPosixLauncher,
   createWindowsCmdLauncher,
   createWindowsPowerShellLauncher,
+  portableWgSidecarPath,
   validatePortableBuildOutput,
   validatePortableFairSchedulerEvidenceBundle,
   writePortableLaunchers,

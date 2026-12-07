@@ -30,6 +30,7 @@
     "build": "npm run build:daemon-all",
     "build:daemon-all": "node tools/build-daemon-exe.js --all-supported",
     "build:daemon-exe": "node tools/build-daemon-exe.js",
+    "build:wg": "node tools/build-wg-sidecar.js",
     "build:pkg:windows-amd64": "npm run build:windows-amd64",
     "build:pkg:linux-amd64": "npm run build:linux-amd64",
     "build:pkg:windows-arm64": "npm run build:windows-arm64",

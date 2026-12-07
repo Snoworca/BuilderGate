@@ -34,7 +34,15 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
       'settings.twoFactor.accountName', 'settings.twoFactor.qr',
     ],
   },
-  passkey: { title: 'settings.passkey.title', labels: ['settings.passkey.name'] },
+  passkey: { title: 'settings.passkey.title', labels: ['settings.passkey.name', 'settings.passkey.only'] },
+  // @req FR-WG-001 AC-1
+  remoteAccess: {
+    title: 'settings.remoteAccess.title',
+    labels: [
+      'settings.remoteAccess.enabled', 'settings.remoteAccess.port', 'settings.remoteAccess.endpoint',
+      'settings.remoteAccess.tunnelOnly', 'settings.remoteAccess.devices', 'settings.remoteAccess.deviceName',
+    ],
+  },
   cors: {
     title: { text: 'CORS' },
     labels: ['settings.cors.allowedOrigins', 'settings.cors.credentials', 'settings.cors.maxAge'],

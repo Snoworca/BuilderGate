@@ -6,6 +6,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 const { validateReadmeFile } = require('./daemon/docs-policy');
+const { buildWgSidecarInto, wgSidecarFileName } = require('./build-wg-sidecar');
 const {
   ICON_ICNS_NAME,
   ICON_ICO_NAME,
@@ -1184,7 +1185,7 @@ function createMacAppBundle(outputDir, options = {}) {
   }
 
   const log = options.log ?? console.log;
-  const { appExeName } = getExecutableNames('darwin');
+  const { appExeName, wgSidecarName } = getExecutableNames('darwin');
   const appDir = path.join(outputDir, MAC_APP_BUNDLE_NAME);
   const contentsDir = path.join(appDir, 'Contents');
   const macosDir = path.join(contentsDir, 'MacOS');
@@ -1198,6 +1199,8 @@ function createMacAppBundle(outputDir, options = {}) {
 
   for (const itemName of [
     appExeName,
+    // OPS-WG-001: the server looks for the sidecar beside process.execPath.
+    wgSidecarName,
     'web',
     'shell-integration',
     'config.json5',
@@ -1215,9 +1218,11 @@ function createMacAppBundle(outputDir, options = {}) {
   fs.writeFileSync(launcherPath, createMacAppLauncherScript(), 'utf8');
   fs.chmodSync(launcherPath, 0o755);
 
-  const appBinaryPath = path.join(runtimeDir, appExeName);
-  if (fs.existsSync(appBinaryPath)) {
-    fs.chmodSync(appBinaryPath, 0o755);
+  for (const binaryName of [appExeName, wgSidecarName]) {
+    const binaryPath = path.join(runtimeDir, binaryName);
+    if (fs.existsSync(binaryPath)) {
+      fs.chmodSync(binaryPath, 0o755);
+    }
   }
 
   copyRequiredFile(
@@ -1235,6 +1240,7 @@ function getExecutableNames(platform = process.platform) {
   return {
     appExeName: platform === 'win32' ? 'BuilderGate.exe' : 'buildergate',
     nodeExeName: platform === 'win32' ? 'node.exe' : 'node',
+    wgSidecarName: wgSidecarFileName(platform),
   };
 }
 
@@ -1303,9 +1309,11 @@ function validateSourceDaemonInputs(root = ROOT) {
 
 function validateBuildOutput(outputDir, options = {}) {
   const platform = options.platform ?? process.platform;
-  const { appExeName, nodeExeName } = getExecutableNames(platform);
+  const { appExeName, nodeExeName, wgSidecarName } = getExecutableNames(platform);
   const requiredPaths = [
     [path.join(outputDir, appExeName), appExeName],
+    // OPS-WG-001 AC-2: a release without the WireGuard sidecar fails here.
+    [path.join(outputDir, wgSidecarName), wgSidecarName],
     [path.join(outputDir, 'web', 'index.html'), path.join('web', 'index.html')],
     [path.join(outputDir, 'shell-integration', 'bash-osc133.sh'), path.join('shell-integration', 'bash-osc133.sh')],
     [path.join(outputDir, 'config.json5'), 'config.json5'],
@@ -1326,6 +1334,7 @@ function validateBuildOutput(outputDir, options = {}) {
       [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'MacOS', MAC_APP_EXECUTABLE_NAME), 'macOS app launcher'],
       [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'Resources', ICON_ICNS_NAME), 'macOS app icon'],
       [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'Resources', 'runtime', appExeName), 'macOS app bundled daemon executable'],
+      [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'Resources', 'runtime', wgSidecarName), 'macOS app WireGuard sidecar'],
       [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'Resources', 'runtime', 'web', 'index.html'), 'macOS app web runtime'],
       [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'Resources', 'runtime', 'shell-integration', 'bash-osc133.sh'), 'macOS app shell integration runtime'],
       [path.join(outputDir, MAC_APP_BUNDLE_NAME, 'Contents', 'Resources', 'runtime', 'config.json5'), 'macOS app config.json5'],
@@ -1436,6 +1445,7 @@ async function main() {
       arch: target.arch,
     });
     buildExe(target.outputDir, target.pkgTarget, { platform: target.platform });
+    buildWgSidecarInto(target.outputDir, target);
     applyExecutableIcons(target.outputDir, target.platform);
     createMacAppBundle(target.outputDir, { platform: target.platform });
     validateBuildOutput(target.outputDir, { platform: target.platform });

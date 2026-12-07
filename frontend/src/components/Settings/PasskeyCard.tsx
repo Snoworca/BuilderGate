@@ -1,14 +1,17 @@
 // @req FR-PASSKEY-001 AC-1 AC-4 AC-6 AC-7 AC-8
+// @req FR-PASSKEY-002 AC-2 AC-3
 // Passkey management in Settings. Every action here applies at once; none of it goes through the
 // page's Save button, because a passkey lives in the authenticator as soon as it is created.
 import { useCallback, useEffect, useState } from 'react';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import { passkeyApi } from '../../services/api';
-import { runPasskeyRegistration, type PasskeySummary } from '../../services/passkeyLogin';
+import {
+  canRemovePasskey, passkeyOnlySwitchState, runPasskeyRegistration, type PasskeySummary,
+} from '../../services/passkeyLogin';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import { ConfirmModal } from '../Modal';
 import { Icon } from '../common/Icon';
-import { Button, Field, Spinner, TextInput } from '../ui';
+import { Button, Field, Spinner, Switch, TextInput } from '../ui';
 
 function formatWhen(iso: string): string {
   const date = new Date(iso);
@@ -25,6 +28,7 @@ export function PasskeyCard({ order, hidden }: { order?: number; /** FR-UIDS-027
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PasskeySummary | null>(null);
+  const [passkeyOnly, setPasskeyOnly] = useState(false);
 
   const reload = useCallback(async () => {
     const [status, listing] = await Promise.all([passkeyApi.getStatus(), passkeyApi.list()]);
@@ -32,6 +36,7 @@ export function PasskeyCard({ order, hidden }: { order?: number; /** FR-UIDS-027
     setPasskeys(listing.passkeys);
     setName(listing.name);
     setSavedName(listing.name);
+    setPasskeyOnly(listing.passkeyOnly ?? status.passkeyOnly ?? false);
   }, []);
 
   useEffect(() => {
@@ -95,6 +100,23 @@ export function PasskeyCard({ order, hidden }: { order?: number; /** FR-UIDS-027
     }
   };
 
+  const togglePasskeyOnly = async (next: boolean) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const saved = await passkeyApi.setPasskeyOnly(next);
+      setPasskeyOnly(saved.passkeyOnly);
+      setNotice(t(saved.passkeyOnly ? 'settings.passkey.onlyEnabled' : 'settings.passkey.onlyDisabled'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onlySwitch = passkeyOnlySwitchState(passkeys.length, passkeyOnly);
+  const removable = canRemovePasskey(passkeys.length, passkeyOnly);
   const trimmedName = name.trim();
   const nameChanged = trimmedName !== savedName && trimmedName.length > 0 && trimmedName.length <= 64;
 
@@ -156,13 +178,47 @@ export function PasskeyCard({ order, hidden }: { order?: number; /** FR-UIDS-027
                           })}
                         </span>
                       </div>
-                      <Button variant="secondary" icon="trash" disabled={busy} onClick={() => setPendingDelete(passkey)}>
+                      <Button variant="secondary" icon="trash" disabled={busy || !removable} onClick={() => setPendingDelete(passkey)}>
                         {t('settings.passkey.remove')}
                       </Button>
                     </li>
                   ))}
                 </ul>
               )}
+
+            {!removable && (
+              <span className="settings-qr-status" data-testid="passkey-remove-last-blocked">
+                <Icon name="info" size={14} />
+                {t('settings.passkey.removeLastBlocked')}
+              </span>
+            )}
+
+            <Field
+              className="settings-field-row"
+              htmlFor="settings-passkey-only"
+              label={t('settings.passkey.only')}
+              help={t('settings.passkey.onlyHelp')}
+            >
+              <div className="settings-passkey-only">
+                <Switch
+                  id="settings-passkey-only"
+                  data-testid="passkey-only-switch"
+                  checked={passkeyOnly}
+                  disabled={busy || onlySwitch.disabled}
+                  onChange={(e) => { void togglePasskeyOnly(e.target.checked); }}
+                />
+                {onlySwitch.needsPasskey && (
+                  <span className="settings-qr-status" data-testid="passkey-only-needs-passkey">
+                    <Icon name="info" size={14} />
+                    {t('settings.passkey.onlyNeedsPasskey')}
+                  </span>
+                )}
+                <span className="settings-qr-status settings-passkey-only-warning" data-testid="passkey-only-warning">
+                  <Icon name="alert" size={14} />
+                  {t('settings.passkey.onlyWarning')}
+                </span>
+              </div>
+            </Field>
 
             <div>
               <Button variant="primary" icon="plus" data-testid="passkey-add" disabled={busy || !supported} onClick={() => { void register(); }}>

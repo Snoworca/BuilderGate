@@ -136,10 +136,12 @@ function createPortableOutputFixture(platform = 'win32', {
     touch(path.join(outputDir, WINDOWS_LAUNCHER_CMD), '@echo off\n');
     touch(path.join(outputDir, WINDOWS_LAUNCHER_PS1), '$root = ""\n');
     touch(path.join(outputDir, 'node', 'node.exe'), 'node');
+    touch(path.join(outputDir, 'node', 'bg-wg.exe'), 'bg-wg');
     touch(path.join(outputDir, ICON_ICO_NAME), 'ico');
   } else {
     touch(path.join(outputDir, POSIX_LAUNCHER), '#!/usr/bin/env sh\n');
     touch(path.join(outputDir, 'node', 'bin', 'node'), 'node');
+    touch(path.join(outputDir, 'node', 'bin', 'bg-wg'), 'bg-wg');
   }
 
   if (platform === 'darwin') {

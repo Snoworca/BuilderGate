@@ -36,7 +36,9 @@ type Caller = { sessionKey: string; sessionId: string; agent: boolean };
 const AGENT: Caller = { sessionKey: 'key-1', sessionId: 'sess-1', agent: true };
 const NOT_AGENT: Caller = { ...AGENT, agent: false };
 
-function setup(options: { resolveCallerSession?: (request: Rec) => Promise<Caller | undefined>; tokenStore?: Rec } = {}) {
+type Recheck = { recheckAfterMs: number };
+
+function setup(options: { resolveCallerSession?: (request: Rec) => Promise<Caller | (Caller & Recheck) | Recheck | undefined>; tokenStore?: Rec } = {}) {
   let fixedKey = 'bgmcp_old';
   const claimCodes = new Map<string, Rec>();
   const issue = (code: string, sessionKey = SESSION.sessionKey) => claimCodes.set(code, {
@@ -258,4 +260,36 @@ test('FR-MCP-026 AC-8 (review M4): inside a terminal, a key holder can still cla
   const claimed = await mcp.call(sid, 'buildergate.session.claim', { claimCode: 'claim_t', sessionKey: SESSION.sessionKey });
   assert.equal(claimed.ok, true, JSON.stringify(claimed));
   assert.equal((await mcp.call(sid, 'buildergate.session.whoami')).sessionKey, SESSION.sessionKey);
+});
+
+
+test('FR-MCP-033 AC-4: a background session is looked up again after its recheck time; until then the answer is reused', async () => {
+  let attached = false;
+  let asked = 0;
+  const mcp = setup({ resolveCallerSession: async () => { asked += 1; return attached ? { ...AGENT, recheckAfterMs: 40 } : { recheckAfterMs: 40 }; } });
+  const sessionId = await mcp.connect();
+  assert.equal((await mcp.call(sessionId, 'buildergate.session.whoami')).code, 'UNBOUND_ACTOR');
+  attached = true;
+  assert.equal((await mcp.call(sessionId, 'buildergate.session.whoami')).code, 'UNBOUND_ACTOR', 'the miss is reused within its recheck time');
+  assert.equal(asked, 1);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const whoami = await mcp.call(sessionId, 'buildergate.session.whoami');
+  assert.equal(whoami.sessionKey, SESSION.sessionKey, JSON.stringify(whoami));
+  assert.equal(asked, 2, 'the tab that attached later is found on the next lookup');
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await mcp.call(sessionId, 'buildergate.session.whoami');
+  assert.equal(asked, 3, 'a found tab is rechecked too, so a session moved to another tab follows it');
+});
+
+test('FR-MCP-033 AC-6: a background session bound to its attached tab may use the decision tools', async () => {
+  const before = setup({ resolveCallerSession: async () => ({ recheckAfterMs: 10_000 }) });
+  const unbound = await before.connect();
+  assert.equal((await before.call(unbound, 'buildergate.decision.guide')).code, 'DECISION_REQUESTER_REQUIRED');
+  const mcp = setup({ resolveCallerSession: async () => ({ ...AGENT, recheckAfterMs: 10_000 }) });
+  const sessionId = await mcp.connect();
+  const guide = await mcp.call(sessionId, 'buildergate.decision.guide');
+  assert.equal(guide.ok, true, JSON.stringify(guide).slice(0, 300));
+  const request = await mcp.call(sessionId, 'buildergate.decision.request', { title: 't', items: [{ type: 'text', question: 'q' }] });
+  assert.notEqual(request.code, 'DECISION_REQUESTER_REQUIRED', JSON.stringify(request));
+  assert.equal((await mcp.call(sessionId, 'buildergate.session.whoami')).sessionKey, SESSION.sessionKey);
 });
