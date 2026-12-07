@@ -1575,6 +1575,11 @@ function setupRoutes(): void {
   const gitService = new GitService({
     sessions: sessionManager,
     listSessionIds: () => sessionManager.getAllSessions().map((s) => s.id),
+    // FR-GIT-017 AC-8: a coding agent in the foreground of a session working in the worktree.
+    sessionAgent: (id) => {
+      const session = sessionManager.getSession(id);
+      return session ? { name: session.name, agentRunning: !!sessionManager.getAgentRuntimeInfo(id)?.foregroundAppId } : null;
+    },
     watchRepo: createRepoWatcher(),
     // PERF-GIT-001 AC-11: the time limits come from the settings at each command.
     runGit: createGitRunner({

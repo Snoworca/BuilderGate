@@ -41,6 +41,13 @@ export function repoAt(dir: string): TestRepo {
   return { dir, git, gitMayFail, write, commit };
 }
 
+/** A bare repository to push to and fetch from: a local "remote". */
+export function initBare(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  execFileSync('git', [...IDENTITY, 'init', '-q', '--bare'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  return dir;
+}
+
 export function initRepo(dir: string): TestRepo {
   const r = repoAt(dir);
   r.git('init', '-q');

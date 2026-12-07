@@ -25,6 +25,7 @@
  * @req SEC-GIT-002 AC-1
  * @req SEC-GIT-002 AC-6
  * @req SEC-GIT-002 AC-7
+ * @req FR-GIT-017 AC-4
  */
 
 import { execFile as nodeExecFile } from 'node:child_process';
@@ -77,6 +78,10 @@ export interface WriteStartOptions { network?: boolean; timeoutMs?: number; sshC
 
 export interface GitWriter {
   repo(target: GitTarget): Promise<RepoDirs>;
+  /** SEC-GIT-002 AC-1: GIT_TOO_OLD below git 2.24; read once per target (native, or a WSL distro). */
+  checkVersion(target: GitTarget): Promise<void>;
+  /** A read that belongs to a write (REL-GIT-001 AC-6): git started directly, any exit code resolved. */
+  read(target: GitTarget, args: readonly string[]): Promise<ExecResult>;
   /** SEC-GIT-002 AC-1: NOT_TOPLEVEL unless the target folder is the top of its repository. */
   checkTopLevel(target: GitTarget): Promise<RepoDirs>;
   /** SEC-GIT-002 AC-1: INVALID_INPUT ('remote') unless git remote lists the name. */
@@ -92,8 +97,9 @@ export interface GitWriter {
 
 const READ_TIMEOUT_MS = 60_000;
 
+// As much output as a read for the screen takes (gitRunner): what the screen checked, a job reads again.
 const defaultExec: ExecRead = (file, args, options) => new Promise((resolve, reject) => {
-  nodeExecFile(file, [...args], { cwd: options.cwd, env: options.env, timeout: READ_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
+  nodeExecFile(file, [...args], { cwd: options.cwd, env: options.env, timeout: READ_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
     if (!err) { resolve({ code: 0, stdout, stderr }); return; }
     if (typeof err.code === 'number') { resolve({ code: err.code, stdout, stderr }); return; }
     reject(classifyGitError(Object.assign(err, { stderr })));
@@ -122,6 +128,14 @@ const REPO_PROBE = [
 
 const isAbsolute = (p: string) => p.startsWith('/') || /^[A-Za-z]:/.test(p);
 
+/** SEC-GIT-002 AC-1: switch came in git 2.23, --end-of-options in 2.24. */
+export const MIN_WRITE_GIT_VERSION: readonly [number, number] = [2, 24];
+
+export function parseGitVersion(out: string): [number, number] | null {
+  const m = /git version (\d+)\.(\d+)/.exec(out);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
 export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecRead; process?: WriteProcessDeps } = {}): GitWriter {
   const platform = deps.platform ?? process.platform;
   const exec = deps.exec ?? defaultExec;
@@ -131,6 +145,7 @@ export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecR
     return exec(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env });
   };
   const failed = (r: ExecResult) => classifyGitError({ stderr: r.stderr, message: 'git exited with ' + r.code });
+  const versions = new Map<string, Promise<[number, number] | null>>();
   // rev-parse reports these relative to the folder it ran in when it can.
   const resolveIn = (cwd: string, p: string) => (isAbsolute(p) ? p : hostPaths.resolve(cwd, p));
 
@@ -175,6 +190,20 @@ export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecR
 
   return {
     repo,
+    async checkVersion(target) {
+      const key = target.kind === 'wsl' ? 'wsl:' + (target.distro ?? '') : 'native';
+      let version = versions.get(key);
+      if (!version) {
+        version = git(target, ['--version']).then((r) => (r.code === 0 ? parseGitVersion(r.stdout) : null));
+        versions.set(key, version);
+        // Only a version that was read is kept.
+        version.then((v) => { if (!v) versions.delete(key); }, () => versions.delete(key));
+      }
+      const v = await version;
+      const [major, minor] = MIN_WRITE_GIT_VERSION;
+      if (!v || v[0] < major || (v[0] === major && v[1] < minor)) throw new GitError('GIT_TOO_OLD', v ? v.join('.') : '');
+    },
+    read: git,
     async checkTopLevel(target) {
       const dirs = await repo(target);
       // fs/promises realpath resolves like fs.realpath.native: junctions and the case on disk.
@@ -242,13 +271,15 @@ export interface WriteJobStatus {
   /** A local write: the screen warns that the work tree may be left half changed, and confirms. */
   confirmAbort: boolean;
   result?: unknown;
-  error?: { code: GitErrorCode; detail?: string };
+  error?: { code: GitErrorCode; detail?: string; data?: Record<string, unknown> };
   /** Lock files an ended git left behind; reported, never removed. */
   lockFiles?: string[];
   /** The Job Object still had processes after the wait. */
   allEnded?: false;
   /** HEAD and the job's refs, read again after git was ended. */
   after?: RefState;
+  /** What the job made that stays however it ends: the stash before a switch (FR-GIT-017 AC-4). */
+  kept?: Record<string, unknown>;
 }
 
 export interface WriteRunOptions { network?: boolean; timeoutMs?: number; ssh?: 'repo' | 'global' }
@@ -261,11 +292,17 @@ export interface WriteContext {
   progress(done: number, total: number): void;
   /** Fields of the job's last log line (SEC-GIT-002 AC-6): branch, before, after, remote. */
   note(fields: Record<string, string | number | null>): void;
+  /** Fields of the status that stay whatever the end (FR-GIT-017 AC-4: a stash made before a failure or a stop). */
+  keep(fields: Record<string, unknown>): void;
+  /** Aborted by a stop (REL-GIT-001 AC-4): a step that starts its own process ends it. */
+  readonly signal: AbortSignal;
   /**
    * One write. Rejects when git was ended (stop or time limit) or failed on another process's lock
    * (GIT_LOCKED); any other result, failures included, is the caller's to judge (REL-GIT-001 AC-5).
    */
   git(dir: GitTarget, args: readonly string[], opts?: WriteRunOptions): Promise<WriteGitResult>;
+  /** A read for the job's checks and results: not a write, not logged, any exit code resolved. */
+  read(dir: GitTarget, args: readonly string[]): Promise<ExecResult>;
   readRefs(dir: GitTarget, refs?: readonly string[]): Promise<RefState>;
   assertUnchanged(dir: GitTarget, expected: { head?: string | null; refs?: Record<string, string | null> }): Promise<RefState>;
   checkRemote(dir: GitTarget, name: string): Promise<void>;
@@ -304,6 +341,7 @@ interface Job {
   killed: boolean;
   proc: WriteProcess | null;
   notes: Record<string, string | number | null>;
+  stop: AbortController;
 }
 
 const repoName = (t: GitTarget) => (t.kind === 'wsl' ? 'wsl:' + (t.distro ?? '') + ':' + t.cwd : t.cwd);
@@ -337,6 +375,7 @@ export class GitWriteJobs {
       killed: false,
       proc: null,
       notes: {},
+      stop: new AbortController(),
     };
     this.jobs.set(id, job);
     void this.execute(job, spec, [release]);
@@ -356,6 +395,7 @@ export class GitWriteJobs {
       job.abortRequested = true;
       job.status.abortable = false;
       job.proc?.abort();
+      job.stop.abort();
     }
     return { ...job.status };
   }
@@ -387,7 +427,10 @@ export class GitWriteJobs {
       step: (name) => { status.step = name; },
       progress: (done, total) => { status.done = done; status.total = total; },
       note: (fields) => { Object.assign(job.notes, fields); },
+      keep: (fields) => { status.kept = { ...status.kept, ...fields }; },
+      signal: job.stop.signal,
       git: (dir, args, opts = {}) => this.runGit(job, dir, args, opts),
+      read: (dir, args) => this.writer.read(dir, args),
       readRefs: (dir, refs) => this.writer.readRefs(dir, refs),
       assertUnchanged: (dir, expected) => this.writer.assertUnchanged(dir, expected),
       checkRemote: (dir, name) => this.writer.checkRemote(dir, name),
@@ -415,7 +458,7 @@ export class GitWriteJobs {
       } else {
         state = 'failed';
         const e = err instanceof GitError ? err : new GitError('GIT_FAILED', err instanceof Error ? err.message : String(err));
-        error = { code: e.code, ...(e.detail ? { detail: redactCredentials(e.detail) } : {}) };
+        error = { code: e.code, ...(e.detail ? { detail: redactCredentials(e.detail) } : {}), ...(e.data ? { data: e.data } : {}) };
       }
     }
     // git was ended half way, or the steps after a stop did not run.
@@ -433,6 +476,7 @@ export class GitWriteJobs {
 
   private async runGit(job: Job, dir: GitTarget, args: readonly string[], opts: WriteRunOptions): Promise<WriteGitResult> {
     if (job.abortRequested || job.status.state !== 'running') throw new WriteAborted();
+    await this.writer.checkVersion(dir);
     const dirs = await this.writer.checkTopLevel(dir);
     const sshCommand = await this.writer.sshCommand(dir, opts.ssh ?? 'repo');
     if (job.abortRequested) throw new WriteAborted();

@@ -42,6 +42,8 @@ function fakeWriter(over: Partial<GitWriter> = {}): { writer: GitWriter; runs: F
     readRefs: async () => STATE,
     assertUnchanged: async () => STATE,
     sshCommand: async () => 'ssh -o BatchMode=yes',
+    checkVersion: async () => {},
+    read: async () => ({ code: 0, stdout: '', stderr: '' }),
     start: (target, args, opts): WriteProcess => {
       let finish!: FakeRun['finish'];
       const done = new Promise<WriteProcessResult>((resolve) => {
@@ -322,6 +324,61 @@ test("REL-GIT-001 AC-1: a job going down one level at a time takes a found repos
   const next = jobs.start({ sessionId: 's3', kind: 'test', target: native('/r/a'), keys: ['/r/.git/modules/a'], confirmAbort: true, run: async () => {} });
   g.open();
   await until(() => jobs.get('s2', holder.jobId).state !== 'running' && jobs.get('s3', next.jobId).state !== 'running');
+});
+
+// @req SEC-GIT-002 AC-1
+test('SEC-GIT-002 AC-1: git older than 2.24 writes nothing (GIT_TOO_OLD); the version is read once per target', async () => {
+  const calls: string[] = [];
+  const version = { native: 'git version 2.23.4\n', wsl: 'git version 2.45.1\n' };
+  const exec: ExecRead = async (file, args) => {
+    if (args.includes('--version')) { calls.push(file); return { code: 0, stdout: file === 'wsl.exe' ? version.wsl : version.native, stderr: '' }; }
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  const writer = createGitWriter({ platform: 'win32', exec });
+  await assert.rejects(writer.checkVersion(native('C:\\r')), isCode('GIT_TOO_OLD', '2.23'));
+  await assert.rejects(writer.checkVersion(native('C:\\other')), isCode('GIT_TOO_OLD'));
+  await writer.checkVersion({ kind: 'wsl', cwd: '/r', distro: 'Ubuntu' });
+  await writer.checkVersion({ kind: 'wsl', cwd: '/s', distro: 'Ubuntu' });
+  assert.deepEqual(calls, ['git', 'wsl.exe'], 'once for native git, once for the distro');
+  version.native = 'git version 2.24.0.windows.1\n';
+  const fresh = createGitWriter({ platform: 'win32', exec });
+  await fresh.checkVersion(native('C:\\r'));
+  const unreadable = createGitWriter({ platform: 'win32', exec: async () => ({ code: 0, stdout: 'something else\n', stderr: '' }) });
+  await assert.rejects(unreadable.checkVersion(native('C:\\r')), isCode('GIT_TOO_OLD'));
+});
+
+// @req SEC-GIT-002 AC-1
+test('SEC-GIT-002 AC-1: a job on a git that is too old fails with GIT_TOO_OLD before any git write starts', async () => {
+  const { writer, runs } = fakeWriter({ checkVersion: async () => { throw new GitError('GIT_TOO_OLD', '2.20'); } });
+  const jobs = new GitWriteJobs({ writer, log: quiet });
+  const { jobId } = jobs.start({ sessionId: 's', kind: 'switch', target: native('/r'), keys: ['k'], confirmAbort: true, run: async (w) => { await w.git(w.target, ['switch', 'x']); } });
+  await until(() => jobs.get('s', jobId).state !== 'running');
+  assert.deepEqual([jobs.get('s', jobId).state, jobs.get('s', jobId).error?.code], ['failed', 'GIT_TOO_OLD']);
+  assert.equal(runs.length, 0);
+});
+
+// @req REL-GIT-001 AC-5, REL-GIT-001 AC-6
+test('REL-GIT-001 AC-6: a job reads through the writer (not as a write); an error carries its data to the job status', async () => {
+  const reads: Array<readonly string[]> = [];
+  const { writer, runs } = fakeWriter({ read: async (_t, args) => { reads.push(args); return { code: 1, stdout: 'out', stderr: '' }; } });
+  const lines: string[] = [];
+  const jobs = new GitWriteJobs({ writer, log: (l) => { lines.push(l); } });
+  const { jobId } = jobs.start({ sessionId: 's', kind: 'switch', target: native('/r'), keys: ['k'], confirmAbort: true, run: async (w) => {
+    const r = await w.read(w.target, ['status', '--porcelain=v2']);
+    throw new GitError('WOULD_OVERWRITE', '', { files: ['a.txt', r.stdout] });
+  } });
+  await until(() => jobs.get('s', jobId).state !== 'running');
+  assert.deepEqual(reads, [['status', '--porcelain=v2']]);
+  assert.equal(runs.length, 0, 'a read starts no write process');
+  assert.deepEqual(jobs.get('s', jobId).error, { code: 'WOULD_OVERWRITE', data: { files: ['a.txt', 'out'] } });
+  assert.equal(lines.filter((l) => l.includes('"args"')).length, 0, 'a read is not logged as a write');
+});
+
+// @req SEC-GIT-002 AC-1
+test('SEC-GIT-002 AC-1: the installed git is new enough for writes', async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const r = initRepo(path.join(root, 'r'));
+  await createGitWriter().checkVersion(native(r.dir));
 });
 
 // ---- the writer on real repositories ----
@@ -636,4 +693,48 @@ test('REL-GIT-001 AC-1: a job that has ended takes no key and runs no git, so no
   assert.equal(runs.length, 0);
   const next = jobs.start({ sessionId: 's2', kind: 'test', target: native('/q'), keys: ['/q/.git'], confirmAbort: true, run: async () => {} });
   await until(() => jobs.get('s2', next.jobId).state !== 'running');
+});
+
+// @req FR-GIT-017 AC-4, REL-GIT-001 AC-5
+test('REL-GIT-001 AC-5: what a job keeps (a stash it made) stays on its status however the job ends', async () => {
+  const { writer, runs } = fakeWriter();
+  const jobs = new GitWriteJobs({ writer, log: quiet });
+  const kept = { stash: { sha: SHA_B, message: 'm' } };
+  const start = (key: string, run: (w: WriteContext) => Promise<unknown>) =>
+    jobs.start({ sessionId: 's', kind: 'x', target: native('/' + key), keys: [key], confirmAbort: true, run }).jobId;
+  const ok = start('a', async (w) => { w.keep(kept); return 'r'; });
+  const failed = start('b', async (w) => { w.keep(kept); throw new GitError('GIT_LOCKED', '/b/.git/index.lock'); });
+  const stopped = start('c', async (w) => { w.keep(kept); await w.git(w.target, ['switch', 'x']); });
+  await until(() => runs.length === 1);
+  jobs.abort('s', stopped, true);
+  for (const id of [ok, failed, stopped]) await until(() => jobs.get('s', id).state !== 'running');
+  assert.deepEqual([ok, failed, stopped].map((id) => [jobs.get('s', id).state, jobs.get('s', id).kept]), [
+    ['succeeded', kept], ['failed', kept], ['aborted', kept],
+  ]);
+});
+
+// @req REL-GIT-001 AC-4
+test('REL-GIT-001 AC-4: a stop aborts the signal a job gives the processes it starts itself', async () => {
+  const { writer } = fakeWriter();
+  const jobs = new GitWriteJobs({ writer, log: quiet });
+  let started = false;
+  const { jobId } = jobs.start({ sessionId: 's', kind: 'x', target: native('/r'), keys: ['k'], confirmAbort: true, run: (w) => new Promise((_resolve, reject) => {
+    started = true;
+    w.signal.addEventListener('abort', () => reject(new Error('stopped')));
+  }) });
+  await until(() => started);
+  jobs.abort('s', jobId, true);
+  await until(() => jobs.get('s', jobId).state !== 'running', 2000);
+  assert.equal(jobs.get('s', jobId).state, 'aborted');
+});
+
+// @req REL-GIT-001 AC-6
+test('REL-GIT-001 AC-6: a read inside a write takes as much output as a read for the screen (32 MB)', async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const r = initRepo(path.join(root, 'r'));
+  const size = 9 * 1024 * 1024;
+  r.write('big.txt', 'a'.repeat(size));
+  const blob = r.git('hash-object', '-w', 'big.txt').trim();
+  const res = await createGitWriter().read(native(r.dir), ['cat-file', 'blob', blob]);
+  assert.deepEqual([res.code, res.stdout.length], [0, size]);
 });

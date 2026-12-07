@@ -1,4 +1,4 @@
-// SEC-GIT-001, FR-GIT-001..008, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-3: the git routes over real HTTP on real repositories.
+// SEC-GIT-001, FR-GIT-001..008, FR-GIT-015..018, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-1/AC-3: the git routes over real HTTP on real repositories.
 // Run: cwd=server/, npm run test:git
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -216,4 +216,92 @@ test('REL-GIT-001: write errors answer their own status: busy, locked, stale and
 test('SEC-GIT-002 AC-3: the git routes, write jobs included, are mounted behind authMiddleware', () => {
   const index = readFileSync(fileURLToPath(new URL('../index.ts', import.meta.url)), 'utf8');
   assert.match(index, /app\.use\('\/api\/sessions', authMiddleware, createGitRoutes\(gitService\)\);/);
+});
+
+// @req FR-GIT-015 AC-2, FR-GIT-016 AC-2, FR-GIT-017 AC-3, FR-GIT-018 AC-5, FR-GIT-018 AC-7, REL-GIT-001 AC-7, SEC-GIT-002 AC-3
+test('FR-GIT-015 ~ FR-GIT-018: branch reads take GET; create, switch, delete and restore take POST and answer a job id', async (t) => {
+  const { r, sha } = sample(t);
+  await withService({ s1: r.dir }, async (_service, call) => {
+    const list = await call('GET', '/api/sessions/s1/git/branches');
+    assert.deepEqual([list.status, list.body.local.map((b: { name: string }) => b.name)], [200, ['main']]);
+    const made = await call('POST', '/api/sessions/s1/git/branches', { name: 'feat', start: sha, startSha: sha, head: sha });
+    assert.equal(made.status, 200);
+    const madeSt = await settled(call, `/api/sessions/s1/git/jobs/${made.body.jobId}`);
+    assert.deepEqual([madeSt.body.kind, madeSt.body.state, madeSt.body.result.branch], ['branch-create', 'succeeded', 'feat']);
+    const check = await call('GET', '/api/sessions/s1/git/branches/switch-check?ref=refs/heads/feat');
+    assert.deepEqual([check.status, check.body.changes.total], [200, 1]);
+    const sw = await call('POST', '/api/sessions/s1/git/branches/switch', { ref: 'refs/heads/feat', sha, head: sha, token: check.body.token, mode: 'carry' });
+    const swSt = await settled(call, `/api/sessions/s1/git/jobs/${sw.body.jobId}`);
+    assert.deepEqual([swSt.body.state, swSt.body.result.branch], ['succeeded', 'feat'], JSON.stringify(swSt.body));
+    const delCheck = await call('GET', '/api/sessions/s1/git/branches/delete-check?name=main');
+    assert.deepEqual([delCheck.status, delCheck.body.unique], [200, 0]);
+    const del = await call('POST', '/api/sessions/s1/git/branches/delete', { name: 'main', sha, unique: 0, head: sha });
+    const delSt = await settled(call, `/api/sessions/s1/git/jobs/${del.body.jobId}`);
+    assert.deepEqual([delSt.body.state, delSt.body.result], ['succeeded', { branch: 'main', sha, upstream: null }]);
+    const back = await call('POST', '/api/sessions/s1/git/branches/restore', { name: 'main', sha, head: sha, upstream: null });
+    const backSt = await settled(call, `/api/sessions/s1/git/jobs/${back.body.jobId}`);
+    assert.deepEqual([backSt.body.state, r.git('rev-parse', 'refs/heads/main').trim()], ['succeeded', sha]);
+    const current = await call('GET', '/api/sessions/s1/git/branches/delete-check?name=feat');
+    assert.deepEqual([current.status, current.body.error.code], [409, 'BRANCH_IS_CURRENT']);
+    const wt = path.join(path.dirname(r.dir), 'wt');
+    r.git('worktree', 'add', '-q', wt, '-b', 'wtb');
+    const elsewhere = await call('GET', '/api/sessions/s1/git/branches/delete-check?name=wtb');
+    assert.deepEqual([elsewhere.status, elsewhere.body.error.code], [409, 'BRANCH_CHECKED_OUT']);
+    assert.ok(elsewhere.body.error.data.worktree, 'the screen shows the worktree path (FR-GIT-018 AC-1)');
+    for (const p of ['/api/sessions/s1/git/branches/switch', '/api/sessions/s1/git/branches/delete', '/api/sessions/s1/git/branches/restore']) {
+      assert.equal((await call('GET', p)).status, 404, `no GET route writes: ${p}`);
+    }
+  });
+});
+
+// @req SEC-GIT-002 AC-1
+test('SEC-GIT-002 AC-1: branch request bodies and queries are checked before any job starts', async (t) => {
+  const { r, sha } = sample(t);
+  await withService({ s1: r.dir }, async (_service, call) => {
+    const create = { name: 'x', start: sha, startSha: sha, head: sha };
+    const sw = { ref: 'refs/heads/main', sha, head: sha, token: '0123456789abcdef0123', mode: 'carry' };
+    const del = { name: 'main', sha, unique: 0, head: sha };
+    const restore = { name: 'main', sha, head: sha, upstream: null };
+    const bad: Array<[string, string, unknown]> = [
+      ['POST', '/api/sessions/s1/git/branches', {}],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, name: 5 }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, name: 'a\nb' }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, start: '--orphan' }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, start: 'refs/tags/v1' }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, start: sha.slice(0, 7) }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, startSha: 'HEAD' }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, head: 'main' }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, switch: { token: 'x', mode: 'carry' } }],
+      ['POST', '/api/sessions/s1/git/branches', { ...create, switch: { token: sw.token, mode: 'force' } }],
+      ['POST', '/api/sessions/s1/git/branches/switch', { ...sw, ref: 'main' }],
+      ['POST', '/api/sessions/s1/git/branches/switch', { ...sw, ref: '--detach' }],
+      ['POST', '/api/sessions/s1/git/branches/switch', { ...sw, sha: undefined }],
+      ['POST', '/api/sessions/s1/git/branches/switch', { ...sw, token: undefined }],
+      ['POST', '/api/sessions/s1/git/branches/switch', { ...sw, mode: 'discard' }],
+      ['POST', '/api/sessions/s1/git/branches/delete', { ...del, name: '-D' }],
+      ['POST', '/api/sessions/s1/git/branches/delete', { ...del, unique: -1 }],
+      ['POST', '/api/sessions/s1/git/branches/delete', { ...del, unique: '0' }],
+      ['POST', '/api/sessions/s1/git/branches/restore', { ...restore, upstream: 'origin' }],
+      ['POST', '/api/sessions/s1/git/branches/restore', { ...restore, upstream: { remote: 1, merge: 'refs/heads/main' } }],
+      ['GET', '/api/sessions/s1/git/branches/switch-check?ref=--all', undefined],
+      ['GET', '/api/sessions/s1/git/branches/switch-check?ref=refs/heads/main&ref=refs/heads/x', undefined],
+      ['GET', '/api/sessions/s1/git/branches/delete-check', undefined],
+      ['GET', '/api/sessions/s1/git/branches/delete-check?name=-x', undefined],
+    ];
+    for (const [method, p, body] of bad) {
+      const res = await call(method, p, body);
+      assert.deepEqual([res.status, res.body?.error?.code], [400, 'INVALID_INPUT'], `${method} ${p} ${JSON.stringify(body)}`);
+    }
+    assert.equal(r.git('for-each-ref', '--format=%(refname)', 'refs/heads').trim(), 'refs/heads/main', 'nothing was written');
+  });
+});
+
+// @req SEC-GIT-002 AC-1, FR-GIT-016 AC-3, FR-GIT-017 AC-4, FR-GIT-017 AC-6, FR-GIT-017 AC-9, FR-GIT-018 AC-1
+test('FR-GIT-016 ~ FR-GIT-018: branch errors answer their own status', () => {
+  assert.deepEqual(
+    [GIT_ERROR_STATUS.GIT_TOO_OLD, GIT_ERROR_STATUS.BRANCH_NAME_INVALID, GIT_ERROR_STATUS.BRANCH_EXISTS, GIT_ERROR_STATUS.BRANCH_NAME_CONFLICT,
+      GIT_ERROR_STATUS.BRANCH_NOT_FOUND, GIT_ERROR_STATUS.BRANCH_CHECKED_OUT, GIT_ERROR_STATUS.BRANCH_IS_CURRENT, GIT_ERROR_STATUS.OPERATION_IN_PROGRESS,
+      GIT_ERROR_STATUS.CONFLICTED_FILES, GIT_ERROR_STATUS.WOULD_OVERWRITE, GIT_ERROR_STATUS.STASH_SUBMODULES, GIT_ERROR_STATUS.STASH_FAILED],
+    [503, 400, 409, 409, 404, 409, 409, 409, 409, 409, 409, 409],
+  );
 });

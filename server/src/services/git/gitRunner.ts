@@ -27,10 +27,14 @@ export type GitErrorCode =
   | 'SESSION_NOT_FOUND' | 'NO_COMMITS' | 'SHALLOW_HISTORY' | 'COMMIT_NOT_FOUND'
   | 'PATH_OUTSIDE_REPO' | 'BASE_NOT_FOUND' | 'DIFF_TOO_LARGE' | 'INVALID_INPUT'
   // REL-GIT-001, SEC-GIT-002: writes.
-  | 'REPO_BUSY' | 'GIT_LOCKED' | 'JOB_NOT_FOUND' | 'STALE' | 'NOT_TOPLEVEL';
+  | 'REPO_BUSY' | 'GIT_LOCKED' | 'JOB_NOT_FOUND' | 'STALE' | 'NOT_TOPLEVEL' | 'GIT_TOO_OLD'
+  // FR-GIT-016 ~ FR-GIT-018: branch create, switch, delete.
+  | 'BRANCH_NAME_INVALID' | 'BRANCH_EXISTS' | 'BRANCH_NAME_CONFLICT' | 'BRANCH_NOT_FOUND' | 'BRANCH_CHECKED_OUT'
+  | 'BRANCH_IS_CURRENT' | 'OPERATION_IN_PROGRESS' | 'CONFLICTED_FILES' | 'WOULD_OVERWRITE' | 'STASH_SUBMODULES' | 'STASH_FAILED';
 
 export class GitError extends Error {
-  constructor(readonly code: GitErrorCode, readonly detail = '') {
+  /** data: what a write job reports with the code (file lists, a stash, a worktree path). */
+  constructor(readonly code: GitErrorCode, readonly detail = '', readonly data?: Record<string, unknown>) {
     super(detail ? `${code}: ${detail}` : code);
     this.name = 'GitError';
   }
