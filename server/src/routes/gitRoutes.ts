@@ -23,6 +23,11 @@
  * @req FR-GIT-022 AC-6
  * @req FR-GIT-022 AC-9
  * @req SEC-GIT-002 AC-1
+ * @req FR-GIT-019 AC-1
+ * @req FR-GIT-019 AC-3
+ * @req FR-GIT-020 AC-4
+ * @req FR-GIT-020 AC-7
+ * @req FR-GIT-023 AC-7
  */
 
 import { Router, type Request, type Response } from 'express';
@@ -72,6 +77,9 @@ export const GIT_ERROR_STATUS: Record<GitErrorCode, number> = {
   REMOTE_GONE: 409,
   REMOTE_BRANCH_ALIAS: 409,
   REMOTE_PARTIAL: 502,
+  // FR-GIT-020 AC-5: the selected node is gone or no longer initialized; FR-GIT-023 AC-1: read-only.
+  REPO_NODE_NOT_FOUND: 404,
+  REPO_READ_ONLY: 409,
 };
 
 const SHA = /^[0-9a-f]{7,64}$/;
@@ -91,6 +99,16 @@ const BRANCH_NAME = /^[^\x00-\x20\x7f-][^\x00-\x20\x7f]*$/;
 const CONTROL = /[\x00-\x1f\x7f]/;
 const TOKEN = /^[0-9a-f]{20}$/;
 const MODES = new Set<SwitchMode>(['clean', 'carry', 'stash']);
+
+/**
+ * FR-GIT-020 AC-4: the node of the repository tree a read or branch request is for, as its path from
+ * the session repository root; none for that repository. The service takes only a node its tree holds.
+ */
+function repoOf(v: unknown): string | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v === 'string' && v.length <= 4096 && isSafeRepoPath(v)) return v;
+  throw new GitError('INVALID_INPUT', 'repo');
+}
 
 const bodyOf = (req: Request): Record<string, unknown> => {
   const b = req.body as unknown;
@@ -156,9 +174,15 @@ function route(handler: (req: Request) => Promise<unknown>) {
 export function createGitRoutes(git: GitService): Router {
   const router = Router();
 
-  router.get('/:id/git/summary', route((req) => git.summary(req.params.id)));
+  router.get('/:id/git/summary', route(async (req) => git.summary(req.params.id, repoOf(req.query.repo))));
 
-  router.get('/:id/git/status', route((req) => git.status(req.params.id)));
+  router.get('/:id/git/status', route(async (req) => git.status(req.params.id, repoOf(req.query.repo))));
+
+  // FR-GIT-019, FR-GIT-023: the repository tree, kept; rescan=1 finds it again (FR-GIT-023 AC-7: the window opening, the rescan button).
+  router.get('/:id/git/repos', route((req) => git.repoTree(req.params.id, { rescan: flag(req.query.rescan) })));
+
+  // FR-GIT-019 AC-3, AC-4: the state of every node of the tree.
+  router.get('/:id/git/repos/state', route((req) => git.repoStates(req.params.id)));
 
   router.get('/:id/git/log', route(async (req) => {
     const scope = (one(req.query.scope) ?? 'head') as LogScope;
@@ -167,12 +191,12 @@ export function createGitRoutes(git: GitService): Router {
     if (limitText !== undefined && !/^\d{1,4}$/.test(limitText)) throw new GitError('INVALID_INPUT', 'limit');
     const after = one(req.query.after);
     if (after !== undefined && !SHA.test(after)) throw new GitError('INVALID_INPUT', 'after');
-    return git.log(req.params.id, { scope, limit: limitText === undefined ? undefined : Number(limitText), after });
+    return git.log(req.params.id, { scope, limit: limitText === undefined ? undefined : Number(limitText), after }, repoOf(req.query.repo));
   }));
 
   router.get('/:id/git/commit/:sha', route(async (req) => {
     if (!SHA.test(req.params.sha)) throw new GitError('INVALID_INPUT', 'sha');
-    return git.commit(req.params.id, req.params.sha);
+    return git.commit(req.params.id, req.params.sha, repoOf(req.query.repo));
   }));
 
   router.get('/:id/git/diff', route(async (req) => {
@@ -186,23 +210,23 @@ export function createGitRoutes(git: GitService): Router {
     return git.diff(req.params.id, {
       src, path: filePath, origPath, sha,
       wt: flag(req.query.wt), ignoreWs: flag(req.query.ignoreWs), full: flag(req.query.full), force: flag(req.query.force),
-    });
+    }, repoOf(req.query.repo));
   }));
 
-  router.get('/:id/git/compare', route((req) => git.compare(req.params.id, { wt: flag(req.query.wt) })));
+  router.get('/:id/git/compare', route(async (req) => git.compare(req.params.id, { wt: flag(req.query.wt) }, repoOf(req.query.repo))));
 
   // FR-GIT-015: local and remote-tracking branches.
-  router.get('/:id/git/branches', route((req) => git.branches(req.params.id)));
+  router.get('/:id/git/branches', route(async (req) => git.branches(req.params.id, repoOf(req.query.repo))));
 
   // FR-GIT-017 AC-3: the state a switch would run in; without ref, a switch to a new branch (FR-GIT-016 AC-4).
   router.get('/:id/git/branches/switch-check', route(async (req) => {
     // ref=a&ref=b is no ref at all: refused, not read as a check for a new branch.
     const ref: unknown = req.query.ref;
-    return git.switchCheck(req.params.id, ref === undefined ? null : branchRef(ref));
+    return git.switchCheck(req.params.id, ref === undefined ? null : branchRef(ref), repoOf(req.query.repo));
   }));
 
   // FR-GIT-018 AC-2 ~ AC-6
-  router.get('/:id/git/branches/delete-check', route(async (req) => git.deleteCheck(req.params.id, name(one(req.query.name), true))));
+  router.get('/:id/git/branches/delete-check', route(async (req) => git.deleteCheck(req.params.id, name(one(req.query.name), true), repoOf(req.query.repo))));
 
   // FR-GIT-016: a start point is a branch ref or a commit; a commit is its own sha.
   router.post('/:id/git/branches', route(async (req) => {
@@ -214,35 +238,35 @@ export function createGitRoutes(git: GitService): Router {
     return git.createBranch(req.params.id, {
       name: name(b.name, false), start, startSha, head: headOf(b.head),
       ...(b.switch === undefined ? {} : { switch: choiceOf(b.switch) }),
-    });
+    }, repoOf(b.repo));
   }));
 
   // FR-GIT-017
   router.post('/:id/git/branches/switch', route(async (req) => {
     const b = bodyOf(req);
-    return git.switchBranch(req.params.id, { ref: branchRef(b.ref), sha: sha(b.sha, 'sha'), head: headOf(b.head), ...choiceOf(b) });
+    return git.switchBranch(req.params.id, { ref: branchRef(b.ref), sha: sha(b.sha, 'sha'), head: headOf(b.head), ...choiceOf(b) }, repoOf(b.repo));
   }));
 
   // FR-GIT-018 AC-5
   router.post('/:id/git/branches/delete', route(async (req) => {
     const b = bodyOf(req);
     if (typeof b.unique !== 'number' || !Number.isInteger(b.unique) || b.unique < 0) throw new GitError('INVALID_INPUT', 'unique');
-    return git.deleteBranch(req.params.id, { name: name(b.name, true), sha: sha(b.sha, 'sha'), unique: b.unique, head: headOf(b.head) });
+    return git.deleteBranch(req.params.id, { name: name(b.name, true), sha: sha(b.sha, 'sha'), unique: b.unique, head: headOf(b.head) }, repoOf(b.repo));
   }));
 
   // FR-GIT-018 AC-7
   router.post('/:id/git/branches/restore', route(async (req) => {
     const b = bodyOf(req);
-    return git.restoreBranch(req.params.id, { name: name(b.name, true), sha: sha(b.sha, 'sha'), head: headOf(b.head), upstream: upstreamOf(b.upstream) });
+    return git.restoreBranch(req.params.id, { name: name(b.name, true), sha: sha(b.sha, 'sha'), head: headOf(b.head), upstream: upstreamOf(b.upstream) }, repoOf(b.repo));
   }));
 
   // FR-GIT-022 AC-3: the first confirmation of a remote branch delete.
-  router.get('/:id/git/branches/remote-delete-check', route(async (req) => git.remoteDeleteCheck(req.params.id, remoteRef(req.query.ref))));
+  router.get('/:id/git/branches/remote-delete-check', route(async (req) => git.remoteDeleteCheck(req.params.id, remoteRef(req.query.ref), repoOf(req.query.repo))));
 
   // FR-GIT-022 AC-5, AC-9, and AC-6: the remote-tracking ref of a branch the remote no longer has.
-  router.post('/:id/git/branches/remote-delete', route(async (req) => git.deleteRemoteBranch(req.params.id, remoteRequestOf(req))));
-  router.post('/:id/git/branches/remote-restore', route(async (req) => git.restoreRemoteBranch(req.params.id, remoteRequestOf(req))));
-  router.post('/:id/git/branches/remote-prune', route(async (req) => git.pruneRemoteBranch(req.params.id, remoteRequestOf(req))));
+  router.post('/:id/git/branches/remote-delete', route(async (req) => git.deleteRemoteBranch(req.params.id, remoteRequestOf(req), repoOf(bodyOf(req).repo))));
+  router.post('/:id/git/branches/remote-restore', route(async (req) => git.restoreRemoteBranch(req.params.id, remoteRequestOf(req), repoOf(bodyOf(req).repo))));
+  router.post('/:id/git/branches/remote-prune', route(async (req) => git.pruneRemoteBranch(req.params.id, remoteRequestOf(req), repoOf(bodyOf(req).repo))));
 
   // REL-GIT-001 AC-7: a write job of this session.
   router.get('/:id/git/jobs/:jobId', route(async (req) => git.writeJob(req.params.id, req.params.jobId)));

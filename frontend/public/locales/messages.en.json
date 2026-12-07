@@ -1762,6 +1762,8 @@
   "apiError.REMOTE_GONE": "The branch is no longer on the remote, so nothing was changed.",
   "apiError.REMOTE_BRANCH_ALIAS": "On the remote this branch points to another branch, and deleting it would delete that branch, so nothing was deleted.",
   "apiError.REMOTE_PARTIAL": "Only some of the remote's push URLs took the change; the others refused it.",
+  "apiError.REPO_NODE_NOT_FOUND": "The selected repository can no longer be opened: its folder was removed or replaced, or the submodule is no longer initialized.",
+  "apiError.REPO_READ_ONLY": "This repository's git directory is outside the session repository, so the Git window only reads it.",
   "apiError.COMMIT_NOT_FOUND": "The commit was not found.",
   "apiError.PATH_OUTSIDE_REPO": "The path is outside the repository.",
   "apiError.BASE_NOT_FOUND": "No base branch to compare with.",

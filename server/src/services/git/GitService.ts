@@ -2,7 +2,8 @@
  * Read-only git state of a terminal session's repository.
  *
  * Every call resolves the session's cwd and launch command into a git target
- * (gitRunner), so a WSL session reads its repository with WSL's git.
+ * (gitRunner), so a WSL session reads its repository with WSL's git. A read or branch call can
+ * name a node of the session's repository tree instead (FR-GIT-020), checked on every call.
  *
  * Writes start here too (gitWriteJobs): the writer, not the read runner, reads the repository,
  * and when a write ends every reuse cache is dropped.
@@ -26,6 +27,17 @@
  * @req FR-GIT-022 AC-5
  * @req FR-GIT-022 AC-6
  * @req FR-GIT-022 AC-9
+ * @req FR-GIT-019 AC-1
+ * @req FR-GIT-019 AC-3
+ * @req FR-GIT-019 AC-4
+ * @req FR-GIT-023 AC-1
+ * @req FR-GIT-023 AC-7
+ * @req FR-GIT-019 AC-6
+ * @req FR-GIT-020 AC-4
+ * @req FR-GIT-020 AC-5
+ * @req FR-GIT-020 AC-7
+ * @req FR-GIT-021 AC-2
+ * @req SEC-GIT-002 AC-1
  */
 
 import { execFile, spawn } from 'node:child_process';
@@ -47,6 +59,7 @@ import {
 import {
   REMOTE_BRANCH_TIMEOUT_MS, remoteDeleteJob, remoteDeleteSnapshot, remotePruneJob, remoteRestoreJob, type RemoteBranchRequest, type RemoteDeleteCheck,
 } from './gitRemoteBranches.js';
+import { checkNode, discoverTree, readNodeStates, TREE_LIMITS, type RepoNode, type RepoNodeState, type RepoTree, type TreeContext, type TreeLimits } from './gitRepoTree.js';
 import { createWslPathConverter } from '../../utils/wslPathConverter.js';
 
 export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'bisect';
@@ -86,13 +99,19 @@ export interface StatusEntry {
   del: number;
   binary: boolean;
   inputs: { old: SideInput; new: SideInput };
+  /** FR-GIT-019 AC-6, FR-GIT-021 AC-2: the row is a submodule or a nested repository of the tree. */
+  node?: RepoNode['kind'];
 }
 export interface GitStatus { summary: Extract<GitSummary, { repo: true }>; files: StatusEntry[]; truncated: boolean }
 
 export type LogScope = 'head' | 'all' | 'cmp';
 export interface GitLog { commits: LogCommit[]; hasMore: boolean; shallow: boolean; noCommits: boolean; sessions: Array<{ sessionId: string; head: string }> }
 
-export interface ChangedFile { path: string; origPath?: string; similarity?: number; kind: FileKind; add: number; del: number; binary: boolean }
+export interface ChangedFile {
+  path: string; origPath?: string; similarity?: number; kind: FileKind; add: number; del: number; binary: boolean;
+  /** FR-GIT-021 AC-2: the row is a submodule or a nested repository of the tree. */
+  node?: RepoNode['kind'];
+}
 export interface GitCommitDetail {
   sha: string; parents: string[]; author: string; email: string; time: number; committer: string;
   refs: Ref[]; message: string; files: ChangedFile[]; truncated: boolean;
@@ -150,7 +169,13 @@ export interface GitServiceDeps {
   sessionAgent?: (sessionId: string) => { name: string; agentRunning: boolean } | null;
   /** REL-GIT-001 AC-4: the time limit of a remote branch delete or restore (2 minutes). */
   remoteBranchTimeoutMs?: number;
+  /** FR-GIT-023 AC-2: the limits of the nested repository search. */
+  treeLimits?: TreeLimits;
 }
+
+/** FR-GIT-023 AC-7: a session's repository tree, kept until the screen asks for a new search. */
+interface TreeEntry { key: string; tree: RepoTree; byPath: Map<string, RepoNode> }
+export interface RepoStates { nodes: RepoNodeState[]; checkedAt: number }
 
 /** `generation` goes up each time a change is taken; a status started before that cannot be reused. */
 interface WatchEntry { watch: RepoWatch; usedAt: number; generation: number; results: Map<string, { summary: GitSummary; gitAt: number }> }
@@ -173,6 +198,7 @@ const MAX_WATCHED_REPOS = 32;
 /** A repository no summary asked about for this long has its watch closed (it holds the folder open). */
 const WATCH_IDLE_MS = 10 * 60_000;
 const MAX_KEPT_STATUS = 64;
+const MAX_KEPT_TREES = 64;
 export const MAX_DIFF_BYTES = 512 * 1024;
 export const MAX_DIFF_LINES = 5000;
 const FORCED_DIFF_BYTES = 8 * 1024 * 1024;
@@ -213,6 +239,14 @@ const BASE_CANDIDATES = ['refs/remotes/origin/main', 'refs/remotes/origin/master
 
 const shortRef = (ref: string) => ref.replace(/^refs\/(?:remotes|heads)\//, '');
 
+/** FR-GIT-021 AC-2: rows that are a node of the tree carry its kind. */
+function withNodes<T extends { path: string }>(rows: T[], nodeOf: (p: string) => RepoNode['kind'] | undefined): T[] {
+  return rows.map((r) => {
+    const node = nodeOf(r.path);
+    return node ? { ...r, node } : r;
+  });
+}
+
 export class GitService {
   private readonly runGit: RunGit;
   private readonly platform: NodeJS.Platform;
@@ -236,6 +270,12 @@ export class GitService {
   private readonly writeJobs: GitWriteJobs;
   /** REL-GIT-001 AC-8: goes up each time a write ends; a read begun before is neither kept nor joined. */
   private writeEpoch = 0;
+  /** By session: its repository tree (FR-GIT-023 AC-7), and the searches and state reads in flight. */
+  private readonly trees = new Map<string, TreeEntry>();
+  private readonly treeInFlight = new Map<string, Promise<TreeEntry>>();
+  private readonly statesInFlight = new Map<string, Promise<RepoStates>>();
+  /** FR-GIT-019 AC-4: the one place tree state reads take, server-wide, in the order they asked. */
+  private treeSlotTail: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: GitServiceDeps) {
     const run = deps.runGit ?? createGitRunner();
@@ -285,8 +325,13 @@ export class GitService {
     return info;
   }
 
-  async summary(sessionId: string): Promise<GitSummary> {
-    const target = this.target(sessionId);
+  /** FR-GIT-020 AC-4: repo, a node of the tree; kept and asked for once per session and node. */
+  async summary(sessionId: string, repo?: string): Promise<GitSummary> {
+    // Without a node, git starts in this very call, as before (no await ahead of it).
+    return this.summaryAt(sessionId, repo === undefined ? this.target(sessionId) : await this.targetFor(sessionId, repo));
+  }
+
+  private async summaryAt(sessionId: string, target: GitTarget): Promise<GitSummary> {
     const key = `${sessionId}\0${JSON.stringify(target)}`;
     const cached = this.summaryCache.get(key);
     if (cached && this.now() - cached.at < SUMMARY_REUSE_MS) return cached.value;
@@ -388,6 +433,131 @@ export class GitService {
   }
 
   /**
+   * FR-GIT-020 AC-4: the session repository, or the node of its tree at repo (its path from the
+   * repository root). SEC-GIT-002 AC-1: only a node the tree holds (an initialized submodule or a
+   * nested repository), looked at again on every call (AC-5) without git: reached through no link,
+   * still a repository. REPO_NODE_NOT_FOUND otherwise, before any git runs in the folder. That git
+   * takes the folder as its top is what git last answered for a read (kept until a write ends), and is
+   * asked again where a write starts (startWriteAt).
+   */
+  private async targetFor(sessionId: string, repo?: string): Promise<GitTarget> {
+    return repo === undefined ? this.target(sessionId) : (await this.nodeTarget(sessionId, repo)).target;
+  }
+
+  /**
+   * write (REL-GIT-001 AC-6): the writer, not the read runner, reads the session repository; the top
+   * folder is checked where the write starts. A tree not kept (the server restarted) is found first,
+   * by the read runner, as for a read.
+   */
+  private async nodeTarget(sessionId: string, rel: string, write = false): Promise<{ target: GitTarget; readOnly: boolean }> {
+    const session = this.target(sessionId);
+    const info: RepoInfo = write
+      ? await this.writer.repo(session).then((d) => ({ root: d.toplevel, gitDir: d.gitDir, commonDir: d.commonDir, subdir: '' }))
+      : await this.repoOrThrow(session);
+    const node = (await this.treeEntry(sessionId, session, info, false)).byPath.get(rel);
+    // FR-GIT-019 AC-5: a gitlink that .gitmodules does not name cannot be picked.
+    if (!node || node.condition === 'unmapped') throw new GitError('REPO_NODE_NOT_FOUND');
+    const found = await checkNode(await this.treeContext(session, info), rel);
+    if (!found) throw new GitError('REPO_NODE_NOT_FOUND');
+    const target: GitTarget = { ...session, cwd: found.dir };
+    if (!write) {
+      const own = await this.repo(target);
+      if (!own || writeLockKey(target, own.root, this.platform) !== writeLockKey(target, found.dir, this.platform)) throw new GitError('REPO_NODE_NOT_FOUND');
+    }
+    return { target, readOnly: found.readOnly };
+  }
+
+  private treeKey(target: GitTarget, info: RepoInfo): string {
+    return JSON.stringify([target.kind, target.kind === 'wsl' ? target.distro ?? '' : '', info.root]);
+  }
+
+  /**
+   * FR-GIT-019 AC-6, FR-GIT-021 AC-2: of the rows read in the node at rel ('' for the session
+   * repository), which are themselves a node of the kept tree, and of which kind. No kept tree: none.
+   */
+  private async rowNodes(sessionId: string, rel: string): Promise<(p: string) => RepoNode['kind'] | undefined> {
+    const kept = this.trees.get(sessionId);
+    const target = this.target(sessionId);
+    const info = kept ? await this.repo(target).catch(() => null) : null;
+    if (!kept || !info || kept.key !== this.treeKey(target, info)) return () => undefined;
+    return (p) => {
+      const n = kept.byPath.get((rel ? `${rel}/` : '') + p.replace(/\/$/, ''));
+      return n?.parent === rel ? n.kind : undefined;
+    };
+  }
+
+  /**
+   * FR-GIT-019, FR-GIT-023: the session repository's tree. Found when first asked and when the screen
+   * asks again (rescan: opening the window, the rescan button); otherwise the kept one (FR-GIT-023 AC-7).
+   */
+  async repoTree(sessionId: string, opts: { rescan?: boolean } = {}): Promise<RepoTree> {
+    const target = this.target(sessionId);
+    return (await this.treeEntry(sessionId, target, await this.repoOrThrow(target), !!opts.rescan)).tree;
+  }
+
+  /** FR-GIT-019 AC-3, AC-4: every node's state; the reads take one server-wide place, one at a time. */
+  async repoStates(sessionId: string): Promise<RepoStates> {
+    const target = this.target(sessionId);
+    const info = await this.repoOrThrow(target);
+    const entry = await this.treeEntry(sessionId, target, info, false);
+    const flight = `${sessionId}\0${entry.key}`;
+    const pending = this.statesInFlight.get(flight);
+    if (pending) return pending;
+    const p = (async () => {
+      const checkedAt = this.now();
+      const nodes = await readNodeStates(await this.treeContext(target, info), entry.tree, (fn) => this.inTreeSlot(fn));
+      return { nodes, checkedAt };
+    })().finally(() => { if (this.statesInFlight.get(flight) === p) this.statesInFlight.delete(flight); });
+    this.statesInFlight.set(flight, p);
+    return p;
+  }
+
+  private async treeEntry(sessionId: string, target: GitTarget, info: RepoInfo, rescan: boolean): Promise<TreeEntry> {
+    const key = this.treeKey(target, info);
+    const kept = this.trees.get(sessionId);
+    if (!rescan && kept && kept.key === key) return kept;
+    const flight = `${sessionId}\0${key}`;
+    const pending = this.treeInFlight.get(flight);
+    if (pending) return pending;
+    const p = this.treeContext(target, info).then(discoverTree).then((tree) => {
+      const entry: TreeEntry = { key, tree, byPath: new Map(tree.nodes.map((n) => [n.path, n])) };
+      this.trees.delete(sessionId);
+      this.trees.set(sessionId, entry);
+      for (const k of this.trees.keys()) {
+        if (this.trees.size <= MAX_KEPT_TREES) break;
+        this.trees.delete(k);
+      }
+      return entry;
+    }).finally(() => { if (this.treeInFlight.get(flight) === p) this.treeInFlight.delete(flight); });
+    this.treeInFlight.set(flight, p);
+    return p;
+  }
+
+  /** The tree's reads go through the read runner; a WSL tree's files under its top are opened without asking WSL for each path. */
+  private async treeContext(target: GitTarget, info: RepoInfo): Promise<TreeContext> {
+    const rootHost = await this.hostPath(target, info.root);
+    const host = async (p: string) => {
+      if (target.kind === 'native') return p;
+      const rel = path.posix.relative(info.root, p);
+      if (rel.startsWith('..') || path.posix.isAbsolute(rel)) return this.hostPath(target, p);
+      return rel ? `${rootHost.replace(/\\+$/, '')}\\${rel.replace(/\//g, '\\')}` : rootHost;
+    };
+    return {
+      target, root: info.root, gitDir: info.gitDir, commonDir: this.commonDirOf(target, info),
+      platform: this.platform, limits: this.deps.treeLimits ?? TREE_LIMITS, now: this.now,
+      git: (cwd, args, opts) => this.runGit({ ...target, cwd }, args, { repoKey: cwd, join: true, ...(opts?.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}) }),
+      host,
+    };
+  }
+
+  /** FR-GIT-019 AC-4 */
+  private inTreeSlot<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.treeSlotTail.then(fn);
+    this.treeSlotTail = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  /**
    * REL-GIT-001 AC-7: starts a write on the session's repository and answers its job id at once.
    * The writer reads the repository, not the read runner (AC-6). The job runs in the top folder;
    * REPO_BUSY while another write holds the repository or one of extraKeys (AC-1).
@@ -396,8 +566,9 @@ export class GitService {
     return this.startWriteAt(sessionId, this.target(sessionId), spec);
   }
 
-  private async startWriteAt<T>(sessionId: string, target: GitTarget, spec: WriteSpec<T>): Promise<{ jobId: string }> {
-    const dirs = await this.writer.repo(target);
+  /** exact: a node's folder, which must be git's top folder (SEC-GIT-002 AC-1); else the session's folder, anywhere in its repository. */
+  private async startWriteAt<T>(sessionId: string, target: GitTarget, spec: WriteSpec<T>, exact = false): Promise<{ jobId: string }> {
+    const dirs = exact ? await this.writer.checkTopLevel(target) : await this.writer.repo(target);
     return this.writeJobs.start({
       sessionId,
       kind: spec.kind,
@@ -409,17 +580,14 @@ export class GitService {
     });
   }
 
-  /**
-   * FR-GIT-020: the folder the branch area reads and writes. The session repository for now; the
-   * repository tree's selected node (an initialized submodule or a nested repository) goes in here.
-   */
-  private branchTarget(sessionId: string): GitTarget {
-    return this.target(sessionId);
+  /** FR-GIT-020 AC-7: the folder the branch area reads and writes: the session repository, or the node selected in the tree. */
+  private branchTarget(sessionId: string, repo?: string): Promise<GitTarget> {
+    return this.targetFor(sessionId, repo);
   }
 
   /** FR-GIT-015: local and remote-tracking branches, from one for-each-ref and the worktree list (AC-6). */
-  async branches(sessionId: string): Promise<BranchList> {
-    const target = this.branchTarget(sessionId);
+  async branches(sessionId: string, repo?: string): Promise<BranchList> {
+    const target = await this.branchTarget(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const [refs, worktrees] = await Promise.all([
       this.git(target, info, ['for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes']),
@@ -429,59 +597,59 @@ export class GitService {
   }
 
   /** FR-GIT-017 AC-3: the state a switch to ref would run in (null: to a new branch, FR-GIT-016 AC-4) and its token. */
-  async switchCheck(sessionId: string, ref: string | null): Promise<SwitchCheck> {
-    const target = this.branchTarget(sessionId);
+  async switchCheck(sessionId: string, ref: string | null, repo?: string): Promise<SwitchCheck> {
+    const target = await this.branchTarget(sessionId, repo);
     return (await switchSnapshot(this.screenReads(target, await this.repoOrThrow(target)), ref)).check;
   }
 
   /** FR-GIT-018 AC-2 ~ AC-6: what the delete confirmation shows. */
-  async deleteCheck(sessionId: string, name: string): Promise<DeleteCheck> {
-    const target = this.branchTarget(sessionId);
+  async deleteCheck(sessionId: string, name: string, repo?: string): Promise<DeleteCheck> {
+    const target = await this.branchTarget(sessionId, repo);
     const info = await this.repoOrThrow(target);
     return deleteSnapshot(this.screenReads(target, info), name, await this.baseRef(target, info));
   }
 
   /** FR-GIT-016: answers the job id at once (REL-GIT-001 AC-7); REPO_BUSY while another write holds the repository. */
-  createBranch(sessionId: string, req: CreateRequest): Promise<{ jobId: string }> {
-    return this.startBranchJob(sessionId, 'branch-create', ['refs/heads/' + req.name.trim()], (job) => createJob(job, req));
+  createBranch(sessionId: string, req: CreateRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-create', ['refs/heads/' + req.name.trim()], (job) => createJob(job, req));
   }
 
   /** FR-GIT-017 */
-  switchBranch(sessionId: string, req: SwitchRequest): Promise<{ jobId: string }> {
-    return this.startBranchJob(sessionId, 'branch-switch', [], (job) => switchJob(job, req));
+  switchBranch(sessionId: string, req: SwitchRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-switch', [], (job) => switchJob(job, req));
   }
 
   /** FR-GIT-018 AC-5 */
-  deleteBranch(sessionId: string, req: DeleteRequest): Promise<{ jobId: string }> {
-    return this.startBranchJob(sessionId, 'branch-delete', ['refs/heads/' + req.name], (job) => deleteJob(job, req));
+  deleteBranch(sessionId: string, req: DeleteRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-delete', ['refs/heads/' + req.name], (job) => deleteJob(job, req));
   }
 
   /** FR-GIT-018 AC-7: serialized like every write. */
-  restoreBranch(sessionId: string, req: RestoreRequest): Promise<{ jobId: string }> {
-    return this.startBranchJob(sessionId, 'branch-restore', ['refs/heads/' + req.name], (job) => restoreJob(job, req));
+  restoreBranch(sessionId: string, req: RestoreRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-restore', ['refs/heads/' + req.name], (job) => restoreJob(job, req));
   }
 
   /** FR-GIT-022 AC-3: what the first confirmation of a remote branch delete shows. */
-  async remoteDeleteCheck(sessionId: string, ref: string): Promise<RemoteDeleteCheck> {
-    const target = this.branchTarget(sessionId);
+  async remoteDeleteCheck(sessionId: string, ref: string, repo?: string): Promise<RemoteDeleteCheck> {
+    const target = await this.branchTarget(sessionId, repo);
     return remoteDeleteSnapshot(this.screenReads(target, await this.repoOrThrow(target)), ref);
   }
 
   /** FR-GIT-022 AC-5: a network write, stopped without the work tree warning (REL-GIT-001 AC-4). */
-  deleteRemoteBranch(sessionId: string, req: RemoteBranchRequest): Promise<{ jobId: string }> {
+  deleteRemoteBranch(sessionId: string, req: RemoteBranchRequest, repo?: string): Promise<{ jobId: string }> {
     const limit = this.deps.remoteBranchTimeoutMs ?? REMOTE_BRANCH_TIMEOUT_MS;
-    return this.startBranchJob(sessionId, 'remote-branch-delete', [req.ref], (job) => remoteDeleteJob(job, req, limit), false);
+    return this.startBranchJob(sessionId, repo, 'remote-branch-delete', [req.ref], (job) => remoteDeleteJob(job, req, limit), false);
   }
 
   /** FR-GIT-022 AC-9: like the delete. */
-  restoreRemoteBranch(sessionId: string, req: RemoteBranchRequest): Promise<{ jobId: string }> {
+  restoreRemoteBranch(sessionId: string, req: RemoteBranchRequest, repo?: string): Promise<{ jobId: string }> {
     const limit = this.deps.remoteBranchTimeoutMs ?? REMOTE_BRANCH_TIMEOUT_MS;
-    return this.startBranchJob(sessionId, 'remote-branch-restore', [req.ref], (job) => remoteRestoreJob(job, req, limit), false);
+    return this.startBranchJob(sessionId, repo, 'remote-branch-restore', [req.ref], (job) => remoteRestoreJob(job, req, limit), false);
   }
 
   /** FR-GIT-022 AC-6: the remote-tracking ref of a branch the remote no longer has; a local write. */
-  pruneRemoteBranch(sessionId: string, req: RemoteBranchRequest): Promise<{ jobId: string }> {
-    return this.startBranchJob(sessionId, 'remote-branch-prune', [req.ref], (job) => remotePruneJob(job, req));
+  pruneRemoteBranch(sessionId: string, req: RemoteBranchRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'remote-branch-prune', [req.ref], (job) => remotePruneJob(job, req));
   }
 
   /** A branch check for the screen: through the read runner, in the top folder. */
@@ -494,9 +662,16 @@ export class GitService {
     };
   }
 
-  /** A branch write; the screen confirms the stop of a local one (REL-GIT-001 AC-4). */
-  private startBranchJob<T>(sessionId: string, kind: string, refs: readonly string[], run: (job: BranchJob) => Promise<T>, confirmAbort = true): Promise<{ jobId: string }> {
-    return this.startWriteAt(sessionId, this.branchTarget(sessionId), { kind, confirmAbort, refs, run: (w, dirs) => run(this.branchJob(w, dirs)) });
+  /**
+   * A branch write; the screen confirms the stop of a local one (REL-GIT-001 AC-4). On a node of the
+   * tree (FR-GIT-020 AC-7), only one whose git directory is in the session repository (FR-GIT-023 AC-1).
+   */
+  private async startBranchJob<T>(sessionId: string, repo: string | undefined, kind: string, refs: readonly string[], run: (job: BranchJob) => Promise<T>, confirmAbort = true): Promise<{ jobId: string }> {
+    const spec: WriteSpec<T> = { kind, confirmAbort, refs, run: (w, dirs) => run(this.branchJob(w, dirs)) };
+    if (repo === undefined) return this.startWriteAt(sessionId, this.target(sessionId), spec);
+    const node = await this.nodeTarget(sessionId, repo, true);
+    if (node.readOnly) throw new GitError('REPO_READ_ONLY');
+    return this.startWriteAt(sessionId, node.target, spec, true);
   }
 
   /** A job's checks read through the writer, not the read runner (REL-GIT-001 AC-6). */
@@ -924,9 +1099,9 @@ export class GitService {
     return kept && summary.repo && kept.checkedAt === summary.checkedAt ? kept.parsed : null;
   }
 
-  async status(sessionId: string): Promise<GitStatus> {
-    const target = this.target(sessionId);
-    const summary = await this.summary(sessionId);
+  async status(sessionId: string, repo?: string): Promise<GitStatus> {
+    const target = await this.targetFor(sessionId, repo);
+    const summary = await this.summaryAt(sessionId, target);
     if (!summary.repo) throw new GitError('NOT_A_REPO');
     const info = await this.repoOrThrow(target);
     const scan = summary.untrackedScan === 'off' ? '-uno' : '-unormal';
@@ -947,8 +1122,10 @@ export class GitService {
     const numFor = (list: ReturnType<typeof parseNumstatZ>) => new Map(list.map((n) => [n.path, n]));
     const staged = numFor(parseNumstatZ(stagedNum));
     const unstaged = numFor(parseNumstatZ(unstagedNum));
+    const nodeOf = await this.rowNodes(sessionId, repo ?? '');
     const entries = await Promise.all(files.map(async (f): Promise<StatusEntry> => {
-      const base = { path: f.path, ...(f.origPath ? { origPath: f.origPath } : {}), ...(f.similarity !== undefined ? { similarity: f.similarity } : {}), kind: f.kind, area: f.area };
+      const node = f.submodule ? 'submodule' : nodeOf(f.path);
+      const base = { path: f.path, ...(f.origPath ? { origPath: f.origPath } : {}), ...(f.similarity !== undefined ? { similarity: f.similarity } : {}), kind: f.kind, area: f.area, ...(node ? { node } : {}) };
       if (f.area === 'staged') {
         const n = staged.get(f.path);
         return { ...base, add: n?.add ?? 0, del: n?.del ?? 0, binary: n?.binary ?? false,
@@ -978,8 +1155,8 @@ export class GitService {
     return ['HEAD'];
   }
 
-  async log(sessionId: string, opts: { scope: LogScope; limit?: number; after?: string }): Promise<GitLog> {
-    const target = this.target(sessionId);
+  async log(sessionId: string, opts: { scope: LogScope; limit?: number; after?: string }, repo?: string): Promise<GitLog> {
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const limit = Math.max(1, Math.min(MAX_LOG_LIMIT, Math.floor(opts.limit ?? 200)));
     if (opts.after !== undefined && !SHA.test(opts.after)) throw new GitError('INVALID_INPUT', 'after');
@@ -1017,9 +1194,9 @@ export class GitService {
     return { files: all.slice(0, MAX_FILES), truncated: all.length > MAX_FILES };
   }
 
-  async commit(sessionId: string, sha: string): Promise<GitCommitDetail> {
+  async commit(sessionId: string, sha: string, repo?: string): Promise<GitCommitDetail> {
     if (!SHA.test(sha)) throw new GitError('INVALID_INPUT', 'sha');
-    const target = this.target(sessionId);
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     let head: string;
     try {
@@ -1032,11 +1209,11 @@ export class GitService {
     const parentList = parents ? parents.split(' ').filter(Boolean) : [];
     const range = parentList.length ? ['diff', `${full}^1`, full] : ['diff-tree', '--no-commit-id', '--root', full];
     const { files, truncated } = await this.changedFiles(target, info, range);
-    return { sha: full, parents: parentList, author, email, time: Number(time), committer, refs: parseRefs(d ?? ''), message: body.join('\x1f').replace(/\s+$/, ''), files, truncated };
+    return { sha: full, parents: parentList, author, email, time: Number(time), committer, refs: parseRefs(d ?? ''), message: body.join('\x1f').replace(/\s+$/, ''), files: withNodes(files, await this.rowNodes(sessionId, repo ?? '')), truncated };
   }
 
-  async compare(sessionId: string, opts: { wt: boolean }): Promise<GitCompare> {
-    const target = this.target(sessionId);
+  async compare(sessionId: string, opts: { wt: boolean }, repo?: string): Promise<GitCompare> {
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const baseFull = await this.baseRef(target, info);
     if (!baseFull) throw new GitError('BASE_NOT_FOUND');
@@ -1062,7 +1239,7 @@ export class GitService {
       fetchedAt = Math.floor((await fs.stat(path.join(await this.hostPath(target, commonAbs), 'FETCH_HEAD'))).mtimeMs);
     } catch { /* never fetched */ }
     return {
-      base: { ref: shortRef(baseFull), sha: baseSha }, mergeBase, commits, files,
+      base: { ref: shortRef(baseFull), sha: baseSha }, mergeBase, commits, files: withNodes(files, await this.rowNodes(sessionId, repo ?? '')),
       add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), fetchedAt, truncated,
     };
   }
@@ -1158,10 +1335,10 @@ export class GitService {
     return this.runGit(target, ['cat-file', 'blob', input.id], { repoKey: info.root, raw: true }).catch(() => null);
   }
 
-  async diff(sessionId: string, req: DiffRequest): Promise<GitDiff> {
+  async diff(sessionId: string, req: DiffRequest, repo?: string): Promise<GitDiff> {
     if (!isSafeRepoPath(req.path) || (req.origPath !== undefined && !isSafeRepoPath(req.origPath))) throw new GitError('PATH_OUTSIDE_REPO');
     if (req.src === 'commit' && !(req.sha && SHA.test(req.sha))) throw new GitError('INVALID_INPUT', 'sha');
-    const target = this.target(sessionId);
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const ext = req.path.includes('.') ? req.path.slice(req.path.lastIndexOf('.') + 1).toLowerCase() : '';
     const language = LANGUAGES[ext];

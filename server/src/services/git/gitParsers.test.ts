@@ -35,6 +35,22 @@ test('FR-GIT-001: porcelain v2 branch headers', () => {
   assert.equal(unborn.branch.head, 'main');
 });
 
+// @req FR-GIT-019 AC-6
+test('FR-GIT-019 AC-6: a gitlink row (sub field S...) says it is a submodule; other rows carry no mark', () => {
+  const s = parseStatusV2(Z(
+    '1 .M SC.. 160000 160000 160000 aaaaaaaa bbbbbbbb libs/one',
+    '1 M. S... 160000 160000 160000 aaaaaaaa cccccccc libs/two',
+    '1 .M N... 100644 100644 100644 aaaaaaaa aaaaaaaa file.txt',
+    'u UU S... 160000 160000 160000 160000 e1 e2 e3 libs/three',
+    '? nested/',
+  ));
+  assert.deepEqual(s.files.map((f) => [f.path, f.area, f.submodule]), [
+    ['libs/one', 'unstaged', true], ['libs/two', 'staged', true], ['file.txt', 'unstaged', undefined],
+    ['libs/three', 'conflict', true], ['nested/', 'untracked', undefined],
+  ]);
+  assert.equal('submodule' in s.files[2], false);
+});
+
 // @req FR-GIT-001
 test('FR-GIT-001: porcelain v2 entries become per-area files, and paths count each path once', () => {
   const s = parseStatusV2(Z(

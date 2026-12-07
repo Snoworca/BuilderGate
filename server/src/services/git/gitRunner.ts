@@ -33,7 +33,9 @@ export type GitErrorCode =
   | 'BRANCH_IS_CURRENT' | 'OPERATION_IN_PROGRESS' | 'CONFLICTED_FILES' | 'WOULD_OVERWRITE' | 'STASH_SUBMODULES' | 'STASH_FAILED'
   // FR-GIT-022: remote branch delete and restore.
   | 'REMOTE_DEFAULT_BRANCH' | 'REMOTE_DEFAULT_UNKNOWN' | 'REMOTE_AUTH_FAILED' | 'REMOTE_PERMISSION_DENIED' | 'REMOTE_REJECTED'
-  | 'REMOTE_CHANGED' | 'REMOTE_GONE' | 'REMOTE_BRANCH_ALIAS' | 'REMOTE_PARTIAL';
+  | 'REMOTE_CHANGED' | 'REMOTE_GONE' | 'REMOTE_BRANCH_ALIAS' | 'REMOTE_PARTIAL'
+  // FR-GIT-020 AC-4, AC-5: a node of the repository tree; FR-GIT-023 AC-1: one the Git window only reads.
+  | 'REPO_NODE_NOT_FOUND' | 'REPO_READ_ONLY';
 
 export class GitError extends Error {
   /** data: what a write job reports with the code (file lists, a stash, a worktree path). */

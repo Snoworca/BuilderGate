@@ -9,7 +9,7 @@ import express from 'express';
 import { createGitRoutes, GIT_ERROR_STATUS } from './gitRoutes.js';
 import { GitService } from '../services/git/GitService.js';
 import { createGitRunner } from '../services/git/gitRunner.js';
-import { initBare, initRepo, repoAt, tempRoot, type TestRepo } from '../services/git/testRepo.js';
+import { addSubmodule, initBare, initRepo, repoAt, tempRoot, type TestRepo } from '../services/git/testRepo.js';
 import { withLocalHttpServer } from '../testing/localHttpTestServer.js';
 
 async function withRoutes(cwd: string, run: (get: (p: string) => Promise<{ status: number; body: any }>) => Promise<void>) {
@@ -363,4 +363,102 @@ test('FR-GIT-022: remote branch errors answer their own status', () => {
       GIT_ERROR_STATUS.REMOTE_REJECTED, GIT_ERROR_STATUS.REMOTE_CHANGED, GIT_ERROR_STATUS.REMOTE_GONE, GIT_ERROR_STATUS.REMOTE_BRANCH_ALIAS, GIT_ERROR_STATUS.REMOTE_PARTIAL],
     [409, 502, 502, 502, 409, 409, 409, 409, 502],
   );
+});
+
+// @req FR-GIT-019 AC-1, FR-GIT-019 AC-3, FR-GIT-019 AC-4, FR-GIT-020 AC-1, FR-GIT-020 AC-4, FR-GIT-020 AC-7, FR-GIT-023 AC-7
+test('FR-GIT-019, FR-GIT-020 AC-4: the tree and its states take GET (rescan=1 finds again); the reads and branch routes act on the node given as repo', { timeout: 120_000 }, async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const lib = initRepo(path.join(root, 'lib'));
+  const libHead = lib.commit('lib', { 'l.txt': 'l\n' });
+  const p = initRepo(path.join(root, 'p'));
+  p.commit('one', { 'a.txt': 'a\n' });
+  const one = addSubmodule(p, lib.dir, 'one');
+  p.commit('sub');
+  one.git('switch', '-q', '-c', 'topic');
+  const topic = one.commit('topic', { 't.txt': 't\n' });
+  one.write('l.txt', 'changed\n');
+  await withService({ s1: p.dir }, async (_service, call) => {
+    const api = '/api/sessions/s1/git';
+    const tree = await call('GET', `${api}/repos`);
+    assert.equal(tree.status, 200);
+    assert.deepEqual(tree.body.nodes.map((n: any) => [n.path, n.kind, n.condition]), [['one', 'submodule', 'ready']]);
+    const laterHead = initRepo(path.join(p.dir, 'later')).commit('l');
+    assert.deepEqual((await call('GET', `${api}/repos`)).body.nodes.map((n: any) => n.path), ['one'], 'kept');
+    assert.deepEqual((await call('GET', `${api}/repos?rescan=1`)).body.nodes.map((n: any) => n.path), ['later', 'one']);
+    const state = await call('GET', `${api}/repos/state`);
+    assert.equal(state.status, 200);
+    assert.deepEqual(state.body.nodes.map((n: any) => [n.path, n.head]), [['later', laterHead], ['one', topic]]);
+
+    const q = 'repo=one';
+    assert.equal((await call('GET', `${api}/summary?${q}`)).body.head, topic);
+    assert.equal((await call('GET', `${api}/summary`)).body.branch, 'main', 'without repo: the session repository');
+    assert.deepEqual((await call('GET', `${api}/status?${q}`)).body.files.map((f: any) => f.path), ['l.txt']);
+    assert.equal((await call('GET', `${api}/log?${q}`)).body.commits[0].sha, topic);
+    assert.equal((await call('GET', `${api}/commit/${libHead}?${q}`)).body.message, 'lib');
+    assert.equal((await call('GET', `${api}/commit/${libHead}`)).status, 404, 'not a commit of the session repository');
+    assert.match(JSON.stringify((await call('GET', `${api}/diff?src=unstaged&path=l.txt&${q}`)).body.hunks), /changed/);
+    assert.deepEqual((await call('GET', `${api}/compare?${q}`)).body.commits, [topic]);
+    assert.deepEqual((await call('GET', `${api}/branches?${q}`)).body.local.map((b: any) => b.name), ['main', 'topic']);
+    assert.equal((await call('GET', `${api}/branches/switch-check?ref=refs/heads/main&${q}`)).status, 200);
+    assert.equal((await call('GET', `${api}/branches/delete-check?name=main&${q}`)).status, 200);
+    const made = await call('POST', `${api}/branches`, { name: 'sub-x', start: topic, startSha: topic, head: topic, repo: 'one' });
+    assert.equal(made.status, 200);
+    assert.equal((await settled(call, `${api}/jobs/${made.body.jobId}`)).body.state, 'succeeded');
+    assert.equal(one.git('rev-parse', 'refs/heads/sub-x').trim(), topic);
+    assert.equal(p.gitMayFail('rev-parse', '--verify', '-q', 'refs/heads/sub-x').trim(), '', 'not in the session repository');
+  });
+});
+
+// @req FR-GIT-020 AC-4, FR-GIT-020 AC-7
+test('FR-GIT-020 AC-4, AC-7: every read and branch route hands repo to the service; a node the tree does not hold answers 404 REPO_NODE_NOT_FOUND', async (t) => {
+  const { r, sha } = sample(t);
+  await withService({ s1: r.dir }, async (_service, call) => {
+    const api = '/api/sessions/s1/git';
+    const q = 'repo=nope';
+    const gets = [`summary?${q}`, `status?${q}`, `log?${q}`, `commit/${sha}?${q}`, `diff?src=unstaged&path=a.txt&${q}`, `compare?${q}`,
+      `branches?${q}`, `branches/switch-check?ref=refs/heads/main&${q}`, `branches/delete-check?name=main&${q}`,
+      `branches/remote-delete-check?ref=refs/remotes/origin/main&${q}`];
+    for (const p of gets) {
+      const res = await call('GET', `${api}/${p}`);
+      assert.deepEqual([res.status, res.body?.error?.code], [404, 'REPO_NODE_NOT_FOUND'], p);
+    }
+    const remote = { ref: 'refs/remotes/origin/main', sha, head: sha, repo: 'nope' };
+    const posts: Array<[string, unknown]> = [
+      ['branches', { name: 'x', start: sha, startSha: sha, head: sha, repo: 'nope' }],
+      ['branches/switch', { ref: 'refs/heads/main', sha, head: sha, token: '0123456789abcdef0123', mode: 'carry', repo: 'nope' }],
+      ['branches/delete', { name: 'main', sha, unique: 0, head: sha, repo: 'nope' }],
+      ['branches/restore', { name: 'main', sha, head: sha, upstream: null, repo: 'nope' }],
+      ['branches/remote-delete', remote], ['branches/remote-restore', remote], ['branches/remote-prune', remote],
+    ];
+    for (const [p, body] of posts) {
+      const res = await call('POST', `${api}/${p}`, body);
+      assert.deepEqual([res.status, res.body?.error?.code], [404, 'REPO_NODE_NOT_FOUND'], p);
+    }
+  });
+});
+
+// @req SEC-GIT-002 AC-1, FR-GIT-020 AC-4
+test('SEC-GIT-002 AC-1: repo is a path inside the session repository, checked before any git runs', async (t) => {
+  const { r, sha } = sample(t);
+  await withService({ s1: r.dir }, async (_service, call) => {
+    const api = '/api/sessions/s1/git';
+    for (const v of ['', '/etc', 'C:/x', 'a\\b', '../x', 'a/../../x', '-x', 'x\0y', 'a'.repeat(5000)]) {
+      for (const p of ['summary', 'status', 'log', 'branches']) {
+        const res = await call('GET', `${api}/${p}?repo=${encodeURIComponent(v)}`);
+        assert.deepEqual([res.status, res.body?.error?.code], [400, 'INVALID_INPUT'], `${p} ${JSON.stringify(v.slice(0, 20))}`);
+      }
+    }
+    const twice = await call('GET', `${api}/summary?repo=a&repo=b`);
+    assert.deepEqual([twice.status, twice.body?.error?.code], [400, 'INVALID_INPUT']);
+    for (const v of [5, '', '../x', ['a'], null]) {
+      const res = await call('POST', `${api}/branches`, { name: 'x', start: sha, startSha: sha, head: sha, repo: v });
+      assert.deepEqual([res.status, res.body?.error?.code], [400, 'INVALID_INPUT'], JSON.stringify(v));
+    }
+    assert.equal(r.git('for-each-ref', '--format=%(refname)', 'refs/heads').trim(), 'refs/heads/main', 'nothing was written');
+  });
+});
+
+// @req FR-GIT-020 AC-5, FR-GIT-023 AC-1
+test('FR-GIT-020 AC-5, FR-GIT-023 AC-1: a node that is gone answers 404, a write on a read-only one 409', () => {
+  assert.deepEqual([GIT_ERROR_STATUS.REPO_NODE_NOT_FOUND, GIT_ERROR_STATUS.REPO_READ_ONLY], [404, 409]);
 });
