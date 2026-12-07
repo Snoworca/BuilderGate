@@ -359,10 +359,9 @@ test('FR-USAGE-002 AC-7: after an account switch, an idle session re-rendering o
 
     render('s1', 31); // s1 again unchanged: still nothing
     assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
-    // FR-USAGE-002 AC-8 (#392): s1 began under A and keeps calling as A after the login moved to B
-    render('s1', 32);
-    assert.equal(accounts()[keyA].seven_day.used_percentage, 32, 's1 is still A\'s session');
-    assert.equal(accounts()[keyB].seven_day.used_percentage, 5, 'A\'s numbers were recorded under B');
+    render('s1', 6); // s1 makes a call now, under B
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 6);
+    assert.equal(accounts()[keyA].seven_day.used_percentage, 31, 'A keeps its own value');
   } finally {
     c.done();
   }
@@ -415,7 +414,8 @@ test('FR-USAGE-002 AC-7: after an account switch, a first-seen session that star
     assert.equal(accounts()[keyB].seven_day.used_percentage, 5, 'A\'s numbers were recorded under B');
     render('nofile', path.join(c.dir, 'missing.jsonl'), 41); // no transcript: its start cannot be told
     assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
-    assert.equal(accounts()[keyA].seven_day.used_percentage, 30, 'A keeps its own value');
+    // FR-USAGE-002 AC-8: 'old' started under A, the only login seen before B, so it is A's session
+    assert.equal(accounts()[keyA].seven_day.used_percentage, 40, 'A gets its own session\'s numbers');
   } finally {
     c.done();
   }
@@ -468,6 +468,7 @@ test('FR-USAGE-002 AC-7: a session that rendered before its first call has that 
 });
 
 
+
 // FR-USAGE-002 AC-6 / AC-8 (#392): the bar stayed at 100% while every session of the account
 // reported 26% in the same weekly window, and a login switch did not change it.
 const LOGIN_B = { oauthAccount: { accountUuid: 'acc-uuid-2', organizationUuid: 'org-uuid-2', emailAddress: 'other@example.com', planDisplayName: 'Pro' } };
@@ -495,77 +496,172 @@ test('FR-USAGE-002 AC-6: a wrong high value in a window is replaced by the next 
   }
 });
 
-test('FR-USAGE-002 AC-8: a session that began under the previous account keeps recording under it after a login switch', () => {
+test('FR-USAGE-002 AC-8: a session that started under the previous account keeps recording under it after a login switch', () => {
   const c = configDir();
   try {
     const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
     const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
     const render = weeklyRender(c.dir);
-    render('s1', transcript(c.dir, 's1'), 30, weekA);
+    const s1 = transcript(c.dir, 's1');
+    render('s1', s1, 30, weekA);
     const [keyA] = Object.keys(usageAccounts(c.dir));
     writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
     render('s2', transcript(c.dir, 's2'), 5, weekB); // B's first session
     const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
-    render('s1', null, 31, weekA); // s1 makes a call: it still runs as A
-    const accounts = usageAccounts(c.dir);
-    assert.equal(accounts[keyA].seven_day.used_percentage, 31, 'A gets its own session\'s call');
+    render('s1', s1, 31, weekA); // s1 makes a call: it still runs as A
+    render('s1', s1, 32, weekA);
+    let accounts = usageAccounts(c.dir);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 32, 'A gets its own session\'s calls');
     assert.equal(accounts[keyB].seven_day.used_percentage, 5, 'B is not touched by A\'s session');
     assert.equal(accounts[keyB].seven_day.resets_at, weekB);
     assert.equal(accounts[keyA].email, 'beom@hancomins.com', 'A keeps its own address');
     assert.equal(accounts[keyB].email, 'other@example.com');
-  } finally {
-    c.done();
-  }
-});
-
-test('FR-USAGE-002 AC-8: a session whose window no longer fits its account moves to the account logged in now', () => {
-  const c = configDir();
-  try {
-    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
-    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
-    const render = weeklyRender(c.dir);
-    render('s1', transcript(c.dir, 's1'), 30, weekA);
-    const [keyA] = Object.keys(usageAccounts(c.dir));
-    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
-    render('s2', transcript(c.dir, 's2'), 5, weekB);
-    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
-    render('s1', null, 7, weekB); // /login ran in s1: its window is B's now
-    const accounts = usageAccounts(c.dir);
-    assert.equal(accounts[keyB].seven_day.used_percentage, 7);
-    assert.equal(accounts[keyA].seven_day.used_percentage, 30, 'A keeps its value');
-    render('s1', null, 8, weekB);
-    assert.equal(usageAccounts(c.dir)[keyB].seven_day.used_percentage, 8, 's1 stays with B');
-  } finally {
-    c.done();
-  }
-});
-
-test('FR-USAGE-002 AC-8: a session of unknown account is recorded only where its window fits one account', () => {
-  const c = configDir();
-  try {
-    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
-    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
-    const weekC = Math.floor(Date.now() / 1000) + 6 * 86400;
-    const old = transcript(c.dir, 'old'); // runs under A, not seen before the switch
-    const render = weeklyRender(c.dir);
-    render('s1', transcript(c.dir, 's1'), 30, weekA);
-    const [keyA] = Object.keys(usageAccounts(c.dir));
-    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
-    render('s2', transcript(c.dir, 's2'), 5, weekB);
-    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
-    render('old', old, 40, weekA); // first sighting from before the login: not recorded (AC-7)
-    assert.equal(usageAccounts(c.dir)[keyA].seven_day.used_percentage, 30);
-    render('old', old, 41, weekA); // its next call: the window is A's
-    let accounts = usageAccounts(c.dir);
-    assert.equal(accounts[keyA].seven_day.used_percentage, 41);
-    assert.equal(accounts[keyA].email, 'beom@hancomins.com');
-    assert.equal(accounts[keyB].seven_day.used_percentage, 5);
-    render('nofile', null, 60, weekC); // no account has this window
-    render('nofile', null, 61, weekC);
+    render('s2', transcript(c.dir, 's2b'), 6, weekB); // B moves on
     accounts = usageAccounts(c.dir);
-    assert.deepEqual(Object.keys(accounts).sort(), [keyA, keyB].sort(), 'nothing is recorded for an account that cannot be told');
+    assert.equal(accounts[keyB].seven_day.used_percentage, 6);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 32);
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: switching back starts a new period, and an unreadable login starts none', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const render = weeklyRender(c.dir);
+    render('a1', transcript(c.dir, 'a1'), 30, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    const loginA = readFileSync(path.join(c.dir, '.claude.json'), 'utf8');
+    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
+    const b1 = transcript(c.dir, 'b1');
+    render('b1', b1, 5, weekB);
+    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
+    rmSync(path.join(c.dir, '.claude.json')); // logged out for a moment
+    render('x1', transcript(c.dir, 'x1'), 7, weekB); // started while the login could not be read: still B's period
+    writeFileSync(path.join(c.dir, '.claude.json'), loginA); // back to A
+    render('a2', transcript(c.dir, 'a2'), 33, weekA);
+    render('b1', b1, 8, weekB); // b1 still runs as B
+    const accounts = usageAccounts(c.dir);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 33);
+    assert.equal(accounts[keyB].seven_day.used_percentage, 8);
+    assert.equal(accounts.unknown, undefined, 'nothing is recorded under an unreadable login');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a session that started before the login the relay remembers is not recorded once the account has a record', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const keyA = createHash('sha256').update('claude\u0000acc-uuid-1\u0000org-uuid-1').digest('hex').slice(0, 16);
+    const old = transcript(c.dir, 'old'); // runs as an account logged in before the remembered login
+    // memory written by a relay before the login history: the login and when it was seen
+    writeFileSync(path.join(c.dir, 'buildergate-usage-sessions.json'), JSON.stringify({ version: 1, login: { key: keyA, since: Date.now() + 200 }, sessions: {} }));
+    const render = weeklyRender(c.dir);
+    setTimeoutSync(300);
+    render('s1', transcript(c.dir, 's1'), 30, week);
+    render('old', old, 90, week);
+    render('old', old, 91, week);
+    const accounts = usageAccounts(c.dir);
+    assert.deepEqual(Object.keys(accounts), [keyA]);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 30);
+  } finally {
+    c.done();
+  }
+});
+
+function setTimeoutSync(ms: number) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+// FR-USAGE-002 AC-8 (#392 review): the start of the conversation file is only a guess of the account.
+function switchToB(dir: string) {
+  writeFileSync(path.join(dir, '.claude.json'), JSON.stringify(LOGIN_B));
+}
+
+test('FR-USAGE-002 AC-8: a conversation resumed after a login switch is recorded under the account logged in now', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const render = weeklyRender(c.dir);
+    const s1 = transcript(c.dir, 's1');
+    render('s1', s1, 99, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    switchToB(c.dir);
+    render('s1', s1, 3, weekB); // claude --resume s1: same id and file, now calling as B
+    render('s1', s1, 4, weekB);
+    const accounts = usageAccounts(c.dir);
+    const keyB = Object.keys(accounts).find((key) => key !== keyA);
+    assert.ok(keyB, 'B has a record');
+    assert.equal(accounts[keyB!].seven_day.used_percentage, 4);
+    assert.equal(accounts[keyB!].email, 'other@example.com');
+    assert.equal(accounts[keyA].seven_day.used_percentage, 99, 'A keeps its own value');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a new conversation in a process still calling as the previous account goes to that account', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const render = weeklyRender(c.dir);
+    render('a1', transcript(c.dir, 'a1'), 40, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    switchToB(c.dir);
+    render('b1', transcript(c.dir, 'b1'), 5, weekB);
+    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
+    render('c1', transcript(c.dir, 'c1'), 41, weekA); // /clear in a1's process: a new file, still A
+    render('b1', null, 6, weekB);
+    const accounts = usageAccounts(c.dir);
     assert.equal(accounts[keyA].seven_day.used_percentage, 41);
-    assert.equal(accounts[keyB].seven_day.used_percentage, 5);
+    assert.equal(accounts[keyB].seven_day.used_percentage, 6, 'B is not frozen by A\'s window');
+    assert.equal(accounts[keyB].seven_day.resets_at, weekB);
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a switch noticed late by an idle session still gives the new session to the account logged in now', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const render = weeklyRender(c.dir);
+    const a1 = transcript(c.dir, 'a1');
+    render('a1', a1, 30, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    switchToB(c.dir);
+    const b1 = transcript(c.dir, 'b1'); // its file exists before its first render
+    render('a1', a1, 30, weekA); // the idle A session notices the switch first
+    render('b1', b1, 5, weekB);
+    render('b1', b1, 6, weekB);
+    const accounts = usageAccounts(c.dir);
+    const keyB = Object.keys(accounts).find((key) => key !== keyA);
+    assert.ok(keyB, 'B has a record');
+    assert.equal(accounts[keyB!].seven_day.used_percentage, 6);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 30);
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: an unreadable login noted by an older relay is not taken as an account', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    writeFileSync(path.join(c.dir, 'buildergate-usage-sessions.json'), JSON.stringify({ version: 1, login: { key: 'unknown', since: Date.now() - 60_000 }, sessions: {} }));
+    const render = weeklyRender(c.dir);
+    render('s1', transcript(c.dir, 's1'), 12, week);
+    render('s1', transcript(c.dir, 's1x'), 13, week);
+    const accounts = usageAccounts(c.dir);
+    assert.equal(accounts.unknown, undefined);
+    assert.equal((Object.values(accounts)[0] as any).seven_day.used_percentage, 13);
   } finally {
     c.done();
   }
