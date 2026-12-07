@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { SETTINGS_CARD_PAIRS, settingsCardOrder } from '../../src/components/Settings/settingsCardLayout.ts';
+import { SETTINGS_CARD_PAIRS, SETTINGS_CARD_SINGLES, settingsCardOrder } from '../../src/components/Settings/settingsCardLayout.ts';
 
 // FR-UIDS-021 AC-8: settings cards that share a row are of similar height and topic.
 // FR-MEM-026 AC-4: the lead and coordinator card is gone, so the memory card has no partner; with an
@@ -10,12 +10,13 @@ import { SETTINGS_CARD_PAIRS, settingsCardOrder } from '../../src/components/Set
 // FR-MSG-026 AC-5 (#362): the Messenger card, one switch like memory, ends the grid alone.
 
 test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of similar size', () => {
-  const ids = SETTINGS_CARD_PAIRS.flat();
+  const ids = [...SETTINGS_CARD_PAIRS.flat(), ...SETTINGS_CARD_SINGLES];
   assert.equal(new Set(ids).size, ids.length, 'a card appears twice');
-  assert.equal(ids.length, 22);
+  assert.equal(ids.length, 23);
   assert.ok((ids as readonly string[]).includes('decision'), 'SEC-DEC-004 AC-8: the decision card has a place');
   assert.ok((ids as readonly string[]).includes('messenger'), 'FR-MSG-026 AC-5: the messenger card has a place');
   assert.ok((ids as readonly string[]).includes('diagnostics'), 'OBS-BGSTAB-012 AC-8: the diagnostics card has a place');
+  assert.ok((ids as readonly string[]).includes('remoteAccess'), 'FR-WG-001 AC-1: the remote access card has a place');
   assert.equal((ids as readonly string[]).includes('sessionRoles'), false, 'FR-MEM-026 AC-4: no lead and coordinator card');
   // measured natural heights (px, 1268px window, ko) on 2026-11-30
   const measured: Record<string, number> = {
@@ -34,6 +35,10 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
     messenger: 114,
     // SEC-DEC-004 AC-8: not measured in a browser. One switch with a one-line help, the memory card's shape.
     decision: 114,
+    // FR-WG-001: not measured in a browser (this lane runs no browser); estimated from its rows
+    // (state, switch, two fields with help, the tunnel-only option, save, the device list and the
+    // add row) at the same width. Re-measure and replace when it is first opened at 1268px.
+    remoteAccess: 690,
   };
   const rows = SETTINGS_CARD_PAIRS as readonly (readonly string[])[];
   rows.forEach((row, index) => {
@@ -49,6 +54,10 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
   rows.forEach((row, index) => {
     row.forEach((id, column) => assert.equal(settingsCardOrder(id), index * 2 + column + 1, id));
   });
+  // a single card takes a row of its own after the pairs
+  SETTINGS_CARD_SINGLES.forEach((id, index) => {
+    assert.equal(settingsCardOrder(id), (SETTINGS_CARD_PAIRS.length + index) * 2 + 1);
+  });
 });
 
 test('FR-UIDS-021 AC-8: the settings page places every card by that order', () => {
@@ -57,6 +66,7 @@ test('FR-UIDS-021 AC-8: the settings page places every card by that order', () =
   assert.ok(cards.length >= 13);
   for (const tag of cards) assert.match(tag, /\border=\{settingsCardOrder\(/, tag);
   assert.match(source, /<PasskeyCard order=\{settingsCardOrder\('passkey'\)\}/);
+  assert.match(source, /<RemoteAccessCard order=\{settingsCardOrder\('remoteAccess'\)\}/);
   // FR-MSG-026 AC-5: the self-saving Messenger card, placed and searchable like the passkey card.
   assert.match(source, /<MessengerCard order=\{settingsCardOrder\('messenger'\)\} hidden=\{!shownCardIds\.has\('messenger'\)\}/);
 });

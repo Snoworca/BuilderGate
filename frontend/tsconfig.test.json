@@ -462,6 +462,8 @@
     "./tests/unit/windowPopoutDom.test.ts",
     "./tests/unit/settingsSearch.test.ts",
     "./tests/unit/settingsSearchPage.test.ts",
+    "./tests/unit/remoteAccessModel.test.ts",
+    "./tests/unit/remoteAccessCard.test.ts",
     "./tests/unit/sessionRolesModel.test.ts",
     "./tests/unit/sessionRolesWiring.test.ts",
     "./tests/unit/sessionRoleIconDom.test.ts",

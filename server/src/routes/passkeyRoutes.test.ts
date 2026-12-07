@@ -132,7 +132,12 @@ async function harness(now: () => number = Date.now) {
       const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers }, (res) => {
         let raw = '';
         res.on('data', (c) => { raw += c; });
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: raw ? JSON.parse(raw) : {} }));
+        res.on('end', () => {
+          // a non-JSON body (an unmounted route's HTML 404) must fail the assertion, not hang the test
+          let body: any = {};
+          try { body = raw ? JSON.parse(raw) : {}; } catch { body = { raw }; }
+          resolve({ status: res.statusCode ?? 0, body });
+        });
       });
       req.on('error', reject);
       if (payload) req.write(payload);
@@ -204,16 +209,16 @@ test('FR-PASSKEY-001 AC-2: status is unavailable until a passkey exists; a verif
   const h = await harness();
   try {
     const before = await h.call('GET', '/api/auth/passkey/status');
-    assert.deepEqual(before.body, { supported: true, available: false });
+    assert.deepEqual(before.body, { supported: true, available: false, passkeyOnly: false });
 
     const authenticator = new SoftAuthenticator();
     assert.equal((await h.register(authenticator)).status, 201);
 
     const after = await h.call('GET', '/api/auth/passkey/status');
-    assert.deepEqual(after.body, { supported: true, available: true });
+    assert.deepEqual(after.body, { supported: true, available: true, passkeyOnly: false });
     // a passkey registered for another host does not light up the button here
     const elsewhere = await h.call('GET', '/api/auth/passkey/status', undefined, { host: 'example.test' });
-    assert.deepEqual(elsewhere.body, { supported: true, available: false });
+    assert.deepEqual(elsewhere.body, { supported: true, available: false, passkeyOnly: false });
 
     const opts = await h.loginOptions();
     assert.equal(opts.status, 200);
@@ -334,7 +339,7 @@ test('FR-PASSKEY-001 AC-6: an IP-address host cannot use passkeys', async () => 
   try {
     for (const host of ['127.0.0.1:2222', '192.168.0.10:2002', '[::1]:2222']) {
       const status = await h.call('GET', '/api/auth/passkey/status', undefined, { host });
-      assert.deepEqual(status.body, { supported: false, available: false }, host);
+      assert.deepEqual(status.body, { supported: false, available: false, passkeyOnly: false }, host);
       const login = await h.loginOptions(host);
       assert.equal(login.status, 400, host);
       assert.equal(login.body.error.code, 'PASSKEY_UNSUPPORTED_HOST', host);
@@ -403,4 +408,117 @@ test('FR-PASSKEY-001 AC-6: the relying party comes from the Host name and refuse
   for (const host of [undefined, '', '127.0.0.1', '10.0.0.5:2002', '[::1]:2222', '[fe80::1]', 'bad host', '.example.com']) {
     assert.equal(resolveRelyingParty(host), null, String(host));
   }
+});
+
+// ---------------------------------------------------------------------------
+// FR-PASSKEY-002: passkey-only mode turns password login off
+// ---------------------------------------------------------------------------
+function countPasswordChecks(authService: AuthService): { count: number } {
+  const counter = { count: 0 };
+  const original = authService.validatePassword.bind(authService);
+  authService.validatePassword = (password: string) => { counter.count += 1; return original(password); };
+  return counter;
+}
+
+test('FR-PASSKEY-002 AC-2: passkey-only cannot be turned on without a registered passkey', async () => {
+  const h = await harness();
+  try {
+    assert.equal((await h.call('PUT', '/api/auth/passkey/settings', { passkeyOnly: true })).status, 401, 'settings need a token');
+    for (const bad of [{}, { passkeyOnly: 'yes' }, { passkeyOnly: 1 }]) {
+      const res = await h.call('PUT', '/api/auth/passkey/settings', bad, { auth: true });
+      assert.equal(res.status, 400, JSON.stringify(bad));
+    }
+    const refused = await h.call('PUT', '/api/auth/passkey/settings', { passkeyOnly: true }, { auth: true });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, 'PASSKEY_REQUIRED');
+    assert.equal((await h.call('GET', '/api/auth/passkey/status')).body.passkeyOnly, false);
+
+    assert.equal((await h.register(new SoftAuthenticator())).status, 201);
+    const on = await h.call('PUT', '/api/auth/passkey/settings', { passkeyOnly: true }, { auth: true });
+    assert.equal(on.status, 200, JSON.stringify(on.body));
+    assert.deepEqual(on.body, { passkeyOnly: true });
+    assert.deepEqual((await h.call('GET', '/api/auth/passkey/status')).body, { supported: true, available: true, passkeyOnly: true });
+    assert.equal((await h.call('GET', '/api/auth/passkey/credentials', undefined, { auth: true })).body.passkeyOnly, true);
+
+    assert.equal(JSON.parse(fs.readFileSync(h.dataPath, 'utf8')).passkeyOnly, true);
+    const reloaded = new PasskeyService({ dataPath: h.dataPath });
+    await reloaded.initialize();
+    assert.equal(reloaded.isPasskeyOnly(), true);
+  } finally { h.close(); }
+});
+
+test('FR-PASSKEY-002 AC-1: while on, password login is refused before the password is checked', async () => {
+  const h = await harness();
+  try {
+    const authenticator = new SoftAuthenticator();
+    assert.equal((await h.register(authenticator)).status, 201);
+    assert.equal((await h.call('PUT', '/api/auth/passkey/settings', { passkeyOnly: true }, { auth: true })).status, 200);
+    const checks = countPasswordChecks(h.authService);
+
+    for (const password of ['test-password', 'wrong']) {
+      const res = await h.call('POST', '/api/auth/login', { password });
+      assert.equal(res.status, 403, password);
+      assert.equal(res.body.error.code, 'PASSWORD_LOGIN_DISABLED', password);
+      assert.equal(res.body.token, undefined, password);
+    }
+    assert.equal(checks.count, 0, 'the password must not be checked, so the answer does not reveal whether it was right');
+    assert.equal(currentAuthDelayMs('127.0.0.1'), 0, 'a refused password-login is not a guess and must not slow the passkey button');
+
+    // the login screen learns it from the public status, also on an IP host where passkeys cannot run
+    assert.equal((await h.call('GET', '/api/auth/passkey/status')).body.passkeyOnly, true);
+    assert.deepEqual((await h.call('GET', '/api/auth/passkey/status', undefined, { host: '192.168.0.10:2002' })).body,
+      { supported: false, available: false, passkeyOnly: true });
+
+    // a passkey still logs in
+    const opts = await h.loginOptions();
+    const login = await h.call('POST', '/api/auth/passkey/login/verify', { challengeId: opts.body.challengeId, response: authenticator.assert(opts.body.options, ORIGIN, RP_ID) });
+    assert.equal(login.status, 200, JSON.stringify(login.body));
+  } finally { h.close(); }
+});
+
+test('FR-PASSKEY-002 AC-3: while on, the last passkey cannot be deleted', async () => {
+  const h = await harness();
+  try {
+    assert.equal((await h.register(new SoftAuthenticator())).status, 201);
+    assert.equal((await h.register(new SoftAuthenticator())).status, 201);
+    assert.equal((await h.call('PUT', '/api/auth/passkey/settings', { passkeyOnly: true }, { auth: true })).status, 200);
+    const [first, second] = h.passkeyService.list();
+
+    assert.equal((await h.call('DELETE', `/api/auth/passkey/credentials/${first.id}`, undefined, { auth: true })).status, 204);
+    const refused = await h.call('DELETE', `/api/auth/passkey/credentials/${second.id}`, undefined, { auth: true });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, 'PASSKEY_LAST_REQUIRED');
+    assert.deepEqual(h.passkeyService.list().map((p) => p.id), [second.id]);
+    // an unknown id is still a 404, not a 409
+    assert.equal((await h.call('DELETE', '/api/auth/passkey/credentials/nope', undefined, { auth: true })).status, 404);
+
+    const off = await h.call('PUT', '/api/auth/passkey/settings', { passkeyOnly: false }, { auth: true });
+    assert.deepEqual(off.body, { passkeyOnly: false });
+    assert.equal((await h.call('DELETE', `/api/auth/passkey/credentials/${second.id}`, undefined, { auth: true })).status, 204);
+  } finally { h.close(); }
+});
+
+test('FR-PASSKEY-002 AC-4: off by default, and off leaves password login and deletion as they were', async () => {
+  const h = await harness();
+  try {
+    assert.equal(h.passkeyService.isPasskeyOnly(), false);
+    assert.deepEqual((await h.call('GET', '/api/auth/passkey/status')).body, { supported: true, available: false, passkeyOnly: false });
+    assert.equal((await h.register(new SoftAuthenticator())).status, 201);
+    const checks = countPasswordChecks(h.authService);
+    assert.equal((await h.call('POST', '/api/auth/login', { password: 'test-password' })).status, 200);
+    assert.equal((await h.call('POST', '/api/auth/login', { password: 'wrong' })).status, 401);
+    assert.equal(checks.count, 2);
+    const [only] = h.passkeyService.list();
+    assert.equal((await h.call('DELETE', `/api/auth/passkey/credentials/${only.id}`, undefined, { auth: true })).status, 204);
+  } finally { h.close(); }
+
+  // a store written before this option existed loads as off
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'passkey-legacy-'));
+  try {
+    const dataPath = path.join(dir, 'passkeys.json');
+    fs.writeFileSync(dataPath, JSON.stringify({ version: 1, credentials: [] }));
+    const legacy = new PasskeyService({ dataPath });
+    await legacy.initialize();
+    assert.equal(legacy.isPasskeyOnly(), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

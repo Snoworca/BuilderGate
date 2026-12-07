@@ -5,6 +5,8 @@ node_modules/
 dist/
 dist-ssr/
 server/dist-pkg/
+# OPS-WG-001: bg-wg sidecar build output (npm run build:wg)
+server/wg-sidecar/dist/
 # CON-MEM-004 AC-2: the Kiwi model is downloaded and hash-checked, never committed
 server/vendor/kiwi-model/
 *.local

@@ -81,6 +81,7 @@ import * as wsSendPolicyModule from './ws/wsSendPolicy.js';
 import { AppError, ErrorCode } from './utils/errors.js';
 import type { CreateTerminalShortcutBindingInput } from './types/terminalShortcut.types.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
+import { PasskeyService } from './services/PasskeyService.js';
 import { createInternalShutdownRoutes } from './routes/internalShutdownRoutes.js';
 import { createCommandPresetRoutes } from './routes/commandPresetRoutes.js';
 import { createTerminalShortcutRoutes } from './routes/terminalShortcutRoutes.js';
@@ -22168,7 +22169,10 @@ async function testDaemonTotpPreflightRejectsInvalidSecrets(): Promise<void> {
 function createAuthTestApp(accessors: Parameters<typeof createAuthRoutes>[0]): express.Express {
   const app = express();
   app.use(express.json());
-  app.use('/api/auth', createAuthRoutes(accessors));
+  // FR-PASSKEY-002: password login reads the passkey-only flag. Point it at an empty store in the temp dir
+  // so these tests never read (or write) the checkout's server/data/passkeys.json.
+  const passkeys = new PasskeyService({ dataPath: path.join(os.tmpdir(), `bg-auth-test-passkeys-${process.pid}.json`) });
+  app.use('/api/auth', createAuthRoutes({ getPasskeyService: () => passkeys, ...accessors }));
   return app;
 }
 

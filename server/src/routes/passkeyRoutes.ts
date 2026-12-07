@@ -1,6 +1,7 @@
 /**
  * Passkey routes, mounted at /api/auth/passkey.
  * @req FR-PASSKEY-001 AC-1 AC-2 AC-3 AC-4 AC-6 AC-8
+ * @req FR-PASSKEY-002 AC-1 AC-2 AC-3
  */
 import net from 'node:net';
 import { Router, type Request, type Response } from 'express';
@@ -70,9 +71,12 @@ export function createPasskeyRoutes(accessors: PasskeyRouteAccessors): Router {
   router.get('/status', async (req: Request, res: Response): Promise<void> => {
     try {
       const rp = resolveRelyingParty(req.headers.host);
+      const instance = await service();
       res.json({
         supported: rp !== null,
-        available: rp !== null && (await service()).hasCredentialsFor(rp.rpId),
+        available: rp !== null && instance.hasCredentialsFor(rp.rpId),
+        // @req FR-PASSKEY-002 AC-1: the login screen hides the password field from this
+        passkeyOnly: instance.isPasskeyOnly(),
       });
     } catch (error) {
       sendError(res, error, '[Passkey] Status error:');
@@ -140,7 +144,7 @@ export function createPasskeyRoutes(accessors: PasskeyRouteAccessors): Router {
   router.get('/credentials', authMiddleware, async (_req: Request, res: Response): Promise<void> => {
     try {
       const instance = await service();
-      res.json({ name: instance.getName(), passkeys: instance.list() });
+      res.json({ name: instance.getName(), passkeys: instance.list(), passkeyOnly: instance.isPasskeyOnly() });
     } catch (error) {
       sendError(res, error, '[Passkey] List error:');
     }
@@ -156,6 +160,17 @@ export function createPasskeyRoutes(accessors: PasskeyRouteAccessors): Router {
       res.status(204).end();
     } catch (error) {
       sendError(res, error, '[Passkey] Delete error:');
+    }
+  });
+
+  // @req FR-PASSKEY-002 AC-2
+  router.put('/settings', authMiddleware, async (req: Request, res: Response): Promise<void> => {
+    try {
+      const passkeyOnly = await (await service()).setPasskeyOnly(req.body?.passkeyOnly);
+      console.log(`[Auth] Passkey-only login ${passkeyOnly ? 'enabled' : 'disabled'}`);
+      res.json({ passkeyOnly });
+    } catch (error) {
+      sendError(res, error, '[Passkey] Settings error:');
     }
   });
 

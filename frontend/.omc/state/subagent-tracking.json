@@ -1,0 +1,24 @@
+{
+  "agents": [
+    {
+      "agent_id": "af285a42b07cdd5dc",
+      "agent_type": "general-purpose",
+      "started_at": "2026-11-30T10:17:11.878Z",
+      "parent_mode": "none",
+      "status": "failed",
+      "completed_at": "2026-11-30T10:19:01.331Z",
+      "duration_ms": 109453
+    },
+    {
+      "agent_id": "af285a42b07cdd5dc",
+      "agent_type": "general-purpose",
+      "started_at": "2026-11-30T10:18:20.250Z",
+      "parent_mode": "none",
+      "status": "running"
+    }
+  ],
+  "total_spawned": 2,
+  "total_completed": 0,
+  "total_failed": 18,
+  "last_updated": "2026-11-30T16:07:05.537Z"
+}

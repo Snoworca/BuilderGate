@@ -350,6 +350,34 @@
   overflow-wrap: anywhere;
 }
 
+/* FR-PASSKEY-002: passkey-only switch, its hints wrap under it on a phone */
+.settings-passkey-only {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.settings-passkey-only > .settings-qr-status {
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.settings-passkey-only > .settings-qr-status > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.settings-passkey-only-warning {
+  color: var(--warn-text);
+}
+
+.settings-page-mobile .settings-passkey-only .ui-switch {
+  min-height: var(--ctl-touch);
+  min-width: var(--ctl-touch);
+}
+
 /* FR-ARCH-007 AC-3: on a phone the heading scrolls with the cards, styled like the bar's. */
 .settings-page-mobile .settings-toolbar {
   padding-top: var(--sp-3);
@@ -464,4 +492,147 @@
 /* a chip-scrolled card lands below the sticky search bar */
 .settings-page-mobile .settings-card {
   scroll-margin-top: 120px;
+}
+
+/* FR-WG-001 / FR-WG-002 / FR-WG-003: the remote access (WireGuard) card and its new-device dialog. */
+.settings-wg-state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--fg);
+}
+
+.settings-wg-switch {
+  align-self: flex-start;
+  min-height: var(--ctl-md);
+}
+
+.settings-wg-subtitle {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-strong);
+}
+
+.settings-wg-device {
+  flex-wrap: wrap;
+}
+
+.settings-wg-device .settings-passkey-meta {
+  flex: 1;
+}
+
+.settings-wg-add-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.settings-wg-add-row > .ui-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-page-mobile .settings-wg-card .ui-input {
+  height: var(--ctl-touch);
+  font-size: var(--fs-lg); /* below 16px iOS zooms the page on focus */
+}
+
+.settings-page-mobile .settings-wg-card .ui-button,
+.settings-page-mobile .settings-wg-card .ui-switch,
+.settings-page-mobile .settings-wg-card .ui-checkbox {
+  min-height: var(--ctl-touch);
+}
+
+.settings-page-mobile .settings-wg-add-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.settings-wg-dialog {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: var(--sp-5);
+  background: var(--bg-chrome);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+}
+
+.settings-wg-dialog .modal-title {
+  margin: 0;
+}
+
+.settings-wg-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--warn-tint);
+  color: var(--warn-text);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.settings-wg-warning > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.settings-wg-qr {
+  align-self: center;
+  width: min(240px, 100%);
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  border-radius: var(--r-sm);
+  background: var(--bg-paper);
+}
+
+.settings-wg-steps {
+  font-size: var(--fs-sm);
+  color: var(--fg);
+}
+
+.settings-wg-steps ol {
+  margin: var(--sp-1) 0 0;
+  padding-left: var(--sp-5);
+  line-height: 1.6;
+}
+
+.settings-wg-config {
+  height: auto;
+  min-height: 160px;
+  padding: var(--sp-2) var(--sp-3);
+  resize: vertical;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.settings-wg-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) and (max-width: 950px) {
+  .settings-wg-dialog {
+    padding: var(--sp-4);
+  }
+
+  .settings-wg-dialog .ui-button {
+    flex: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .settings-wg-dialog .ui-button {
+    min-height: var(--ctl-touch);
+  }
 }
