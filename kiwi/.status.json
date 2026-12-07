@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-07T01:32:06.576Z",
+  "generatedAt": "2026-12-07T16:32:19.893Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "6cc082a8a9febfb079b91948e27c38487d2367b808ffaa6660f03f640e80620e",
+    "value": "75fb82e5fc6bd03dee9432ab3a8b552c4868d42b85a6e5760935f83a3af75dbd",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -86,9 +86,9 @@
       },
       {
         "path": "docs/spec/49.usage-limits.srs.md",
-        "sha256": "e354865db691b6071f61141e1cd5c2903886926502c83ee856b1229402fa4cc2",
-        "size": 32753,
-        "mtimeMs": 1796532956409.1326
+        "sha256": "ff43386971a93b931961e50ae943a39664a4aeac724447f2406f87a8c5a2aecf",
+        "size": 35423,
+        "mtimeMs": 1796661139418.3474
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
