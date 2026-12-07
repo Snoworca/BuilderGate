@@ -114,6 +114,21 @@ test('REL-GIT-001 AC-7: a write returns its job id at once; the status shows the
   assert.equal(typeof end.endedAt, 'number');
 });
 
+// @req REL-GIT-001 AC-7, FR-GIT-024 AC-7
+test('REL-GIT-001 AC-7, FR-GIT-024 AC-7: a submodule job shows the step, the submodule it is on and how many are done', async () => {
+  const { writer } = fakeWriter();
+  const jobs = new GitWriteJobs({ writer, log: quiet });
+  const g = gate();
+  const { jobId } = jobs.start({
+    sessionId: 's1', kind: 'submodule-update', target: native('/r'), keys: ['k1'], confirmAbort: true,
+    run: async (w) => { w.step('fetch'); w.progress(1, 3, 'libs/two'); await g.p; },
+  });
+  const st = jobs.get('s1', jobId);
+  assert.deepEqual([st.step, st.done, st.total, st.current], ['fetch', 1, 3, 'libs/two']);
+  g.open();
+  await until(() => jobs.get('s1', jobId).state !== 'running');
+});
+
 // @req REL-GIT-001 AC-1
 test('REL-GIT-001 AC-1: a write on a repository another write holds is refused at once, from any session; the end frees it', async () => {
   const { writer } = fakeWriter();
@@ -238,6 +253,28 @@ test('REL-GIT-001 AC-4: a write ended by its time limit reports the lock files l
   assert.deepEqual(st.lockFiles, [path.join(gitDir, 'index.lock')]);
   assert.ok(existsSync(path.join(gitDir, 'index.lock')), 'left in place');
   assert.deepEqual(st.after, STATE);
+});
+
+// @req REL-GIT-001 AC-4, FR-GIT-024 AC-6
+test('REL-GIT-001 AC-4, FR-GIT-024 AC-6: a git ended in the parent folder reports the lock files left in the git directories the job names besides', async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const gitDir = path.join(root, 'r', '.git');
+  const sub = path.join(gitDir, 'modules', 'one');
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(path.join(sub, 'index.lock'), '');
+  const { writer, runs } = fakeWriter({ checkTopLevel: async (tg) => ({ toplevel: tg.cwd, gitDir, commonDir: gitDir, key: gitDir }) });
+  const jobs = new GitWriteJobs({ writer, log: quiet });
+  const { jobId } = jobs.start({
+    sessionId: 's1', kind: 'submodule-update', target: native(path.join(root, 'r')), keys: ['k1'], confirmAbort: true,
+    run: (w) => w.git(w.target, ['submodule', 'update'], { network: true, timeoutMs: 1000, lockDirs: [sub] }),
+  });
+  await until(() => runs.length === 1);
+  runs[0].finish({ code: null, timedOut: true });
+  await until(() => jobs.get('s1', jobId).state !== 'running');
+  const st = jobs.get('s1', jobId);
+  assert.deepEqual([st.state, st.error?.code], ['failed', 'GIT_TIMEOUT']);
+  assert.deepEqual(st.lockFiles, [path.join(sub, 'index.lock')]);
+  assert.ok(existsSync(path.join(sub, 'index.lock')), 'left in place');
 });
 
 // @req SEC-GIT-002 AC-6
@@ -413,7 +450,7 @@ test('REL-GIT-001 AC-1: a WSL repository is read inside WSL in one process: link
   const writer = createGitWriter({ platform: 'win32', exec });
   const byDefault = await writer.repo({ kind: 'wsl', cwd: '/home/u/r/sub' });
   const byName = await writer.repo({ kind: 'wsl', cwd: '/home/u/r', distro: 'Ubuntu' });
-  assert.deepEqual(byDefault, { toplevel: '/home/u/r', gitDir: '/home/u/r/.git', commonDir: '/home/u/r/.git', key: 'wsl:Ubuntu:/home/u/r/.git' });
+  assert.deepEqual(byDefault, { toplevel: '/home/u/r', gitDir: '/home/u/r/.git', commonDir: '/home/u/r/.git', key: 'wsl:Ubuntu:/home/u/r/.git', distro: 'Ubuntu' }, 'FR-GIT-024: the distro, for the keys of the repositories below it');
   assert.equal(byName.key, byDefault.key, 'the default distro and the same distro by name share the key');
   assert.deepEqual(calls[0].slice(0, 3), ['-e', 'sh', '-c']);
   assert.match(calls[0][3], /pwd -P/);
@@ -424,6 +461,8 @@ test('REL-GIT-001 AC-1: a WSL repository is read inside WSL in one process: link
   // An old WSL that does not name its distro: the target's distro, as before.
   const old = createGitWriter({ platform: 'win32', exec: async () => ({ code: 0, stdout: '/r\n/r/.git\n/r/.git\n\n', stderr: '' }) });
   assert.equal((await old.repo({ kind: 'wsl', cwd: '/r', distro: 'D' })).key, 'wsl:D:/r/.git');
+  assert.equal((await old.repo({ kind: 'wsl', cwd: '/r', distro: 'D' })).distro, 'D');
+  assert.equal((await old.repo({ kind: 'wsl', cwd: '/r' })).distro, undefined, 'not named anywhere: none');
   const outside = createGitWriter({ platform: 'win32', exec: async () => ({ code: 128, stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git\n' }) });
   await assert.rejects(outside.repo({ kind: 'wsl', cwd: '/tmp' }), isCode('NOT_A_REPO'));
 });

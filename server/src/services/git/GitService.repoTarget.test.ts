@@ -4,7 +4,7 @@
 // Run: cwd=server/, npx tsx --test src/services/git/GitService.repoTarget.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { GitService } from './GitService.js';
 import { createGitRunner, GitError, type GitErrorCode, type GitTarget, type RunGit } from './gitRunner.js';
@@ -166,6 +166,29 @@ test('FR-GIT-020 AC-5: a node that went away, lost its initialization or became 
 
   rmSync(path.join(p.dir, 'sep'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   await assert.rejects(svc.summary('s', 'sep'), isCode('REPO_NODE_NOT_FOUND'), 'gone');
+});
+
+// @req FR-GIT-019 AC-5, FR-GIT-024 AC-9
+test('FR-GIT-019 AC-5: a submodule not fully fetched is refused by the reads and the branch writes, looked at on every call', { timeout: 120_000 }, async (t) => {
+  const { p, one } = fixture(t);
+  const oneHead = head(one);
+  const spy = spyRunner();
+  const svc = service({ s: p.dir }, spy.runGit);
+  await svc.repoTree('s');
+  assert.equal((await svc.summary('s', 'libs/one')).repo, true, 'picked while it was ready');
+  for (const e of readdirSync(one.dir)) if (e !== '.git') rmSync(path.join(one.dir, e), { recursive: true, force: true });
+  rmSync(path.join(p.dir, '.git', 'modules', 'libs', 'one', 'index'));
+  await assert.rejects(svc.summary('s', 'libs/one'), isCode('REPO_NODE_INCOMPLETE'));
+  await assert.rejects(svc.status('s', 'libs/one'), isCode('REPO_NODE_INCOMPLETE'));
+  await assert.rejects(svc.log('s', { scope: 'head' }, 'libs/one'), isCode('REPO_NODE_INCOMPLETE'));
+  await assert.rejects(svc.branches('s', 'libs/one'), isCode('REPO_NODE_INCOMPLETE'));
+  await assert.rejects(svc.switchCheck('s', null, 'libs/one'), isCode('REPO_NODE_INCOMPLETE'));
+  await assert.rejects(svc.createBranch('s', { name: 'x', start: oneHead, startSha: oneHead, head: oneHead }, 'libs/one'), isCode('REPO_NODE_INCOMPLETE'));
+  assert.equal(one.gitMayFail('rev-parse', '-q', '--verify', 'refs/heads/x').trim(), '', 'nothing written');
+  const tree = await svc.repoTree('s', { rescan: true });
+  assert.equal(tree.nodes.find((n) => n.path === 'libs/one')?.condition, 'incomplete');
+  await assert.rejects(svc.summary('s', 'libs/one'), isCode('REPO_NODE_INCOMPLETE'), 'found again: still refused');
+  assert.equal((await svc.summary('s', 'nested')).repo, true, 'the other nodes stay');
 });
 
 // @req FR-GIT-020 AC-7, SEC-GIT-002 AC-1

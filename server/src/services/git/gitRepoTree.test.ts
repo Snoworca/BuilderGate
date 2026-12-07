@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { parseGitlinks, parseSubmodulePaths, readDotGit, SKIPPED_DIRS, TREE_LIMITS, walkFolders, walkWsl, type TreeLimits } from './gitRepoTree.js';
+import { parseGitlinks, parseSubmodulePaths, readDotGit, SKIPPED_DIRS, submoduleFolder, TREE_LIMITS, walkFolders, walkWsl, type TreeContext, type TreeLimits } from './gitRepoTree.js';
 import { initRepo, tempRoot } from './testRepo.js';
 
 const Z = (...records: string[]) => records.map((r) => r + '\0').join('');
@@ -170,4 +170,24 @@ test('FR-GIT-023 AC-2: a WSL repository is walked inside WSL with the same limit
   const few = await walkWsl(target, dir, { limits: limits({ dirs: 2 }), now: Date.now });
   assert.deepEqual(few.found, ['a']);
   assert.deepEqual(few.reached, ['dirs']);
+});
+
+// @req SEC-GIT-002 AC-1, FR-GIT-024 AC-3
+test('SEC-GIT-002 AC-1: a submodule folder that cannot be looked at (lstat fails, as over \\\\wsl.localhost for a Linux link) is taken as a link; only one not there yet is left to git', async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const r = initRepo(path.join(root, 'r'));
+  r.commit('one');
+  mk(r.dir, 'libs/one');
+  const top = slash(r.dir);
+  const gitDir = top + '/.git';
+  const blocked = top + '/libs/one';
+  const ctx: TreeContext = {
+    target: { kind: 'native', cwd: top }, root: top, gitDir, commonDir: gitDir, platform: process.platform, limits: limits(), now: Date.now,
+    git: async () => { throw new Error('no git here'); },
+    // A path lstat refuses (EISDIR over \\wsl.localhost, measured for a Linux link; here an invalid name).
+    host: async (p) => (p === blocked ? p + '\0' : p),
+  };
+  assert.equal((await submoduleFolder(ctx, 'libs/one', gitDir, 'libs/one')).linked, true, 'never followed');
+  const gone = await submoduleFolder(ctx, 'libs/two', gitDir, 'libs/two');
+  assert.deepEqual([gone.linked, gone.condition], [false, 'uninitialized'], 'a folder not there yet: git makes it');
 });

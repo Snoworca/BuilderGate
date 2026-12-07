@@ -26,6 +26,8 @@
  * @req SEC-GIT-002 AC-6
  * @req SEC-GIT-002 AC-7
  * @req FR-GIT-017 AC-4
+ * @req FR-GIT-024 AC-6
+ * @req FR-GIT-024 AC-7
  */
 
 import { execFile as nodeExecFile } from 'node:child_process';
@@ -69,11 +71,14 @@ export interface RepoDirs {
   commonDir: string;
   /** REL-GIT-001 AC-1: the repository's write lock key, the same from every path to it. */
   key: string;
+  /** WSL: the distro it was read in, named even when the session runs the default one (the keys of the repositories below it, FR-GIT-024). */
+  distro?: string;
 }
 export interface RefState { head: { ref: string | null; sha: string | null }; refs: Record<string, string | null> }
 export interface ExecResult { code: number | null; stdout: string; stderr: string }
 /** Resolves for any exit code; rejects only when the program could not run or ran too long. */
-export type ExecRead = (file: string, args: readonly string[], options: { cwd?: string; env: Record<string, string | undefined> }) => Promise<ExecResult>;
+/** maxBuffer: an output that may pass the usual 32 MiB (FR-GIT-019 AC-1: a big repository's index). */
+export type ExecRead = (file: string, args: readonly string[], options: { cwd?: string; env: Record<string, string | undefined>; maxBuffer?: number }) => Promise<ExecResult>;
 export interface WriteStartOptions { network?: boolean; timeoutMs?: number; sshCommand: string }
 
 export interface GitWriter {
@@ -81,7 +86,7 @@ export interface GitWriter {
   /** SEC-GIT-002 AC-1: GIT_TOO_OLD below git 2.24; read once per target (native, or a WSL distro). */
   checkVersion(target: GitTarget): Promise<void>;
   /** A read that belongs to a write (REL-GIT-001 AC-6): git started directly, any exit code resolved. */
-  read(target: GitTarget, args: readonly string[]): Promise<ExecResult>;
+  read(target: GitTarget, args: readonly string[], opts?: { maxBuffer?: number }): Promise<ExecResult>;
   /** SEC-GIT-002 AC-1: NOT_TOPLEVEL unless the target folder is the top of its repository. */
   checkTopLevel(target: GitTarget): Promise<RepoDirs>;
   /** SEC-GIT-002 AC-1: INVALID_INPUT ('remote') unless git remote lists the name. */
@@ -99,7 +104,7 @@ const READ_TIMEOUT_MS = 60_000;
 
 // As much output as a read for the screen takes (gitRunner): what the screen checked, a job reads again.
 const defaultExec: ExecRead = (file, args, options) => new Promise((resolve, reject) => {
-  nodeExecFile(file, [...args], { cwd: options.cwd, env: options.env, timeout: READ_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
+  nodeExecFile(file, [...args], { cwd: options.cwd, env: options.env, timeout: READ_TIMEOUT_MS, maxBuffer: options.maxBuffer ?? 32 * 1024 * 1024, windowsHide: true, encoding: 'utf8' }, (err, stdout, stderr) => {
     if (!err) { resolve({ code: 0, stdout, stderr }); return; }
     if (typeof err.code === 'number') { resolve({ code: err.code, stdout, stderr }); return; }
     reject(classifyGitError(Object.assign(err, { stderr })));
@@ -140,9 +145,9 @@ export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecR
   const platform = deps.platform ?? process.platform;
   const exec = deps.exec ?? defaultExec;
   const hostPaths = platform === 'win32' ? path.win32 : path.posix;
-  const git = (target: GitTarget, args: readonly string[]) => {
+  const git = (target: GitTarget, args: readonly string[], opts: { maxBuffer?: number } = {}) => {
     const cmd = buildGitCommand(target, args);
-    return exec(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env });
+    return exec(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env, ...(opts.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}) });
   };
   const failed = (r: ExecResult) => classifyGitError({ stderr: r.stderr, message: 'git exited with ' + r.code });
   const versions = new Map<string, Promise<[number, number] | null>>();
@@ -155,7 +160,8 @@ export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecR
       if (r.code !== 0) throw failed(r);
       const [toplevel = '', gitDir = '', commonDir = '', distro = ''] = r.stdout.split('\n');
       if (!toplevel) throw new GitError('NOT_TOPLEVEL');
-      return { toplevel, gitDir, commonDir, key: writeLockKey({ ...target, distro: distro || target.distro }, commonDir, platform) };
+      const named = distro || target.distro;
+      return { toplevel, gitDir, commonDir, key: writeLockKey({ ...target, distro: named }, commonDir, platform), ...(named ? { distro: named } : {}) };
     }
     const r = await git(target, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir']);
     if (r.code !== 0) throw failed(r);
@@ -262,9 +268,10 @@ export interface WriteJobStatus {
   kind: string;
   state: WriteJobState;
   step: string | null;
-  /** Submodule jobs: how many are done out of how many. */
+  /** Submodule jobs: how many are done out of how many, and the submodule being fetched (FR-GIT-024 AC-7). */
   done?: number;
   total?: number;
+  current?: string;
   startedAt: number;
   endedAt?: number;
   abortable: boolean;
@@ -282,14 +289,15 @@ export interface WriteJobStatus {
   kept?: Record<string, unknown>;
 }
 
-export interface WriteRunOptions { network?: boolean; timeoutMs?: number; ssh?: 'repo' | 'global' }
+/** lockDirs: git directories besides the folder's own where an ended git can leave lock files (a submodule cloned from its parent). */
+export interface WriteRunOptions { network?: boolean; timeoutMs?: number; ssh?: 'repo' | 'global'; lockDirs?: readonly string[] }
 export interface WriteGitResult { code: number | null; stdout: string; stderr: string }
 
 export interface WriteContext {
   /** The top folder of the repository the job was started for. */
   readonly target: GitTarget;
   step(name: string): void;
-  progress(done: number, total: number): void;
+  progress(done: number, total: number, current?: string): void;
   /** Fields of the job's last log line (SEC-GIT-002 AC-6): branch, before, after, remote. */
   note(fields: Record<string, string | number | null>): void;
   /** Fields of the status that stay whatever the end (FR-GIT-017 AC-4: a stash made before a failure or a stop). */
@@ -425,7 +433,7 @@ export class GitWriteJobs {
     const ctx: WriteContext = {
       target: spec.target,
       step: (name) => { status.step = name; },
-      progress: (done, total) => { status.done = done; status.total = total; },
+      progress: (done, total, current) => { Object.assign(status, { done, total, current }); },
       note: (fields) => { Object.assign(job.notes, fields); },
       keep: (fields) => { status.kept = { ...status.kept, ...fields }; },
       signal: job.stop.signal,
@@ -493,12 +501,12 @@ export class GitWriteJobs {
       job.killed = true;
       if (!res.allEnded) job.status.allEnded = false;
       // The stop or the time limit is what the job reports; a folder that cannot be read only loses the lock list.
-      const found = await Promise.all([this.hostPath(dir, dirs.gitDir), this.hostPath(dir, dirs.commonDir)]).then(findLockFiles, () => []);
+      const found = await Promise.all([dirs.gitDir, dirs.commonDir, ...(opts.lockDirs ?? [])].map((d) => this.hostPath(dir, d))).then(findLockFiles, () => []);
       if (found.length) job.status.lockFiles = [...new Set([...(job.status.lockFiles ?? []), ...found])];
       throw res.aborted ? new WriteAborted() : new GitError('GIT_TIMEOUT');
     }
     if (res.code !== 0) {
-      const lock = lockedPath(res.stderr, [dirs.gitDir, dirs.commonDir]);
+      const lock = lockedPath(res.stderr, [dirs.gitDir, dirs.commonDir, ...(opts.lockDirs ?? [])]);
       if (lock) throw new GitError('GIT_LOCKED', lock);
     }
     return { code: res.code, stdout: res.stdout, stderr: redactCredentials(res.stderr) };

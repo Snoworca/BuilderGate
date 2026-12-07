@@ -34,8 +34,11 @@ export type GitErrorCode =
   // FR-GIT-022: remote branch delete and restore.
   | 'REMOTE_DEFAULT_BRANCH' | 'REMOTE_DEFAULT_UNKNOWN' | 'REMOTE_AUTH_FAILED' | 'REMOTE_PERMISSION_DENIED' | 'REMOTE_REJECTED'
   | 'REMOTE_CHANGED' | 'REMOTE_GONE' | 'REMOTE_BRANCH_ALIAS' | 'REMOTE_PARTIAL'
-  // FR-GIT-020 AC-4, AC-5: a node of the repository tree; FR-GIT-023 AC-1: one the Git window only reads.
-  | 'REPO_NODE_NOT_FOUND' | 'REPO_READ_ONLY';
+  // FR-GIT-020 AC-4, AC-5: a node of the repository tree; FR-GIT-023 AC-1: one the Git window only reads;
+  // FR-GIT-019 AC-5: a submodule cloned but not checked out (FR-GIT-024 AC-9).
+  | 'REPO_NODE_NOT_FOUND' | 'REPO_READ_ONLY' | 'REPO_NODE_INCOMPLETE'
+  // FR-GIT-024 AC-3, AC-4, AC-8: why a submodule was skipped or not brought to its recorded commit.
+  | 'SUBMODULE_CHANGES' | 'SUBMODULE_UPDATE_NONE' | 'SUBMODULE_UNREACHABLE' | 'SUBMODULE_COMMIT_MISSING' | 'SUBMODULE_NOT_UPDATED';
 
 export class GitError extends Error {
   /** data: what a write job reports with the code (file lists, a stash, a worktree path). */

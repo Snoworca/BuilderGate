@@ -33,11 +33,16 @@
  * @req FR-GIT-023 AC-1
  * @req FR-GIT-023 AC-7
  * @req FR-GIT-019 AC-6
+ * @req FR-GIT-019 AC-5
  * @req FR-GIT-020 AC-4
  * @req FR-GIT-020 AC-5
  * @req FR-GIT-020 AC-7
  * @req FR-GIT-021 AC-2
  * @req SEC-GIT-002 AC-1
+ * @req FR-GIT-024 AC-1
+ * @req FR-GIT-024 AC-2
+ * @req FR-GIT-024 AC-4
+ * @req FR-GIT-024 AC-6
  */
 
 import { execFile, spawn } from 'node:child_process';
@@ -59,7 +64,10 @@ import {
 import {
   REMOTE_BRANCH_TIMEOUT_MS, remoteDeleteJob, remoteDeleteSnapshot, remotePruneJob, remoteRestoreJob, type RemoteBranchRequest, type RemoteDeleteCheck,
 } from './gitRemoteBranches.js';
-import { checkNode, discoverTree, readNodeStates, TREE_LIMITS, type RepoNode, type RepoNodeState, type RepoTree, type TreeContext, type TreeLimits } from './gitRepoTree.js';
+import { checkNode, discoverTree, readNodeStates, TREE_LIMITS, treeTools, type RepoNode, type RepoNodeState, type RepoTree, type TreeContext, type TreeLimits } from './gitRepoTree.js';
+import {
+  SUBMODULE_TIMEOUT_MS, submoduleJob, submoduleKeys, submoduleSnapshot, type SubmoduleCheck, type SubmoduleJob, type SubmoduleReads, type SubmoduleRequest,
+} from './gitSubmodules.js';
 import { createWslPathConverter } from '../../utils/wslPathConverter.js';
 
 export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'bisect';
@@ -169,8 +177,14 @@ export interface GitServiceDeps {
   sessionAgent?: (sessionId: string) => { name: string; agentRunning: boolean } | null;
   /** REL-GIT-001 AC-4: the time limit of a remote branch delete or restore (2 minutes). */
   remoteBranchTimeoutMs?: number;
+  /** REL-GIT-001 AC-4: the time limit of one submodule's init or update (10 minutes). */
+  submoduleTimeoutMs?: number;
   /** FR-GIT-023 AC-2: the limits of the nested repository search. */
   treeLimits?: TreeLimits;
+  /** REL-GIT-001 AC-6: the writer (git started directly by default). */
+  writer?: GitWriter;
+  /** Where the server opens a path of the default WSL distro (wslpath by default). */
+  wslPath?: (p: string) => Promise<string>;
 }
 
 /** FR-GIT-023 AC-7: a session's repository tree, kept until the screen asks for a new search. */
@@ -282,7 +296,7 @@ export class GitService {
     this.runGit = ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => run(target, args, { ...opts, epoch: this.writeEpoch })) as RunGit;
     this.platform = deps.platform ?? process.platform;
     this.now = deps.now ?? Date.now;
-    const toHost = createWslPathConverter({ platform: this.platform });
+    const toHost = deps.wslPath ?? createWslPathConverter({ platform: this.platform });
     const hostPath = async (target: GitTarget, p: string) => {
       if (target.kind === 'native') return p;
       if (target.distro) return `\\\\wsl.localhost\\${target.distro}${p.replace(/\//g, '\\')}`;
@@ -295,7 +309,7 @@ export class GitService {
     this.readGitFile = deps.readGitFile ?? (async (target, gitDir, rel) => {
       try { return (await fs.readFile(path.join(await hostPath(target, gitDir), rel), 'utf8')).trim(); } catch { return null; }
     });
-    this.writer = createGitWriter({ platform: this.platform });
+    this.writer = deps.writer ?? createGitWriter({ platform: this.platform });
     this.writeJobs = new GitWriteJobs({ writer: this.writer, hostPath, onFinished: () => this.invalidateReads() });
   }
 
@@ -457,8 +471,10 @@ export class GitService {
     const node = (await this.treeEntry(sessionId, session, info, false)).byPath.get(rel);
     // FR-GIT-019 AC-5: a gitlink that .gitmodules does not name cannot be picked.
     if (!node || node.condition === 'unmapped') throw new GitError('REPO_NODE_NOT_FOUND');
-    const found = await checkNode(await this.treeContext(session, info), rel);
+    const found = await checkNode(await this.treeContext(session, info), rel, node);
     if (!found) throw new GitError('REPO_NODE_NOT_FOUND');
+    // FR-GIT-019 AC-5: nor one cloned but not checked out, as it is now (its reads would show every file deleted).
+    if (found.incomplete) throw new GitError('REPO_NODE_INCOMPLETE');
     const target: GitTarget = { ...session, cwd: found.dir };
     if (!write) {
       const own = await this.repo(target);
@@ -533,8 +549,11 @@ export class GitService {
     return p;
   }
 
-  /** The tree's reads go through the read runner; a WSL tree's files under its top are opened without asking WSL for each path. */
-  private async treeContext(target: GitTarget, info: RepoInfo): Promise<TreeContext> {
+  /**
+   * The tree's reads go through the read runner (git: the writer's, for a write); a WSL tree's files
+   * under its top are opened without asking WSL for each path.
+   */
+  private async treeContext(target: GitTarget, info: RepoInfo, git?: TreeContext['git']): Promise<TreeContext> {
     const rootHost = await this.hostPath(target, info.root);
     const host = async (p: string) => {
       if (target.kind === 'native') return p;
@@ -545,7 +564,7 @@ export class GitService {
     return {
       target, root: info.root, gitDir: info.gitDir, commonDir: this.commonDirOf(target, info),
       platform: this.platform, limits: this.deps.treeLimits ?? TREE_LIMITS, now: this.now,
-      git: (cwd, args, opts) => this.runGit({ ...target, cwd }, args, { repoKey: cwd, join: true, ...(opts?.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}) }),
+      git: git ?? ((cwd, args, opts) => this.runGit({ ...target, cwd }, args, { repoKey: cwd, join: true, ...(opts?.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}) })),
       host,
     };
   }
@@ -652,6 +671,105 @@ export class GitService {
     return this.startBranchJob(sessionId, repo, 'remote-branch-prune', [req.ref], (job) => remotePruneJob(job, req));
   }
 
+  /**
+   * FR-GIT-024 AC-1: whose submodules a request is for. repo: a submodule node (all: its own
+   * submodules); none, with all: the session repository's. The repository whose submodules they are
+   * (parent) must be there, fully fetched (FR-GIT-019 AC-5) and written by the Git window (FR-GIT-023
+   * AC-1). only: the one submodule, as its path in parent.
+   */
+  private async submodulePlan(sessionId: string, session: GitTarget, info: RepoInfo, tree: TreeContext, repo: string | undefined, all: boolean): Promise<{ parent: string; only: string | null }> {
+    if (repo === undefined) {
+      if (!all) throw new GitError('INVALID_INPUT', 'repo');
+      return { parent: '', only: null };
+    }
+    const byPath = (await this.treeEntry(sessionId, session, info, false)).byPath;
+    const node = byPath.get(repo);
+    if (!node || node.condition === 'unmapped') throw new GitError('REPO_NODE_NOT_FOUND');
+    // AC-1: a nested repository has no submodule items.
+    if (node.kind !== 'submodule') throw new GitError('INVALID_INPUT', 'repo');
+    const parent = all ? repo : node.parent;
+    const parentNode = all ? node : byPath.get(parent);
+    if (parent) {
+      const found = parentNode ? await checkNode(tree, parent, parentNode) : null;
+      if (!found) throw new GitError('REPO_NODE_NOT_FOUND');
+      if (found.incomplete) throw new GitError('REPO_NODE_INCOMPLETE');
+      if (found.readOnly) throw new GitError('REPO_READ_ONLY');
+    }
+    return { parent, only: all ? null : parent ? repo.slice(parent.length + 1) : repo };
+  }
+
+  /** FR-GIT-024 AC-2, AC-3: what the confirmation shows, read now. */
+  async submoduleCheck(sessionId: string, repo: string | undefined, all: boolean): Promise<SubmoduleCheck> {
+    const session = this.target(sessionId);
+    const info = await this.repoOrThrow(session);
+    const tree = await this.treeContext(session, info);
+    const { parent, only } = await this.submodulePlan(sessionId, session, info, tree, repo, all);
+    return submoduleSnapshot(this.submoduleReads(session, tree, async (t) => (await this.repo(t))?.root ?? null), parent, only);
+  }
+
+  /**
+   * FR-GIT-024 AC-4: answers the job id at once (REL-GIT-001 AC-7). The job holds the parent and the
+   * submodules it starts with (REL-GIT-001 AC-1); its gits are network writes, stopped only with the
+   * confirmation (REL-GIT-001 AC-4). The writer reads, here and in the job (REL-GIT-001 AC-6).
+   */
+  async updateSubmodules(sessionId: string, req: SubmoduleRequest, repo?: string): Promise<{ jobId: string }> {
+    const session = this.target(sessionId);
+    const d = await this.writer.repo(session);
+    const info: RepoInfo = { root: d.toplevel, gitDir: d.gitDir, commonDir: d.commonDir, subdir: '' };
+    // REL-GIT-001 AC-1: the submodules' keys as the writer makes them: a WSL session in the default distro, with its name.
+    // The folders are opened where the check opened them (FR-GIT-024 AC-2): only the keys take the name.
+    const keyed: GitTarget = session.kind === 'wsl' && d.distro ? { ...session, distro: d.distro } : session;
+    const tree: TreeContext = { ...(await this.treeContext(session, info, this.writerGit(session))), target: keyed };
+    const { parent, only } = await this.submodulePlan(sessionId, session, info, tree, repo, req.all);
+    const target: GitTarget = { ...session, cwd: treeTools(tree).abs(parent) };
+    const dirs = await this.writer.checkTopLevel(target);
+    const keys = await submoduleKeys(tree, parent, only);
+    const limit = this.deps.submoduleTimeoutMs ?? SUBMODULE_TIMEOUT_MS;
+    return this.writeJobs.start({
+      sessionId,
+      kind: 'submodule-update',
+      target: { ...target, cwd: dirs.toplevel },
+      keys: [dirs.key, ...keys],
+      confirmAbort: true,
+      run: (w) => submoduleJob(this.submoduleWork(w, session, tree), parent, only, req, limit),
+    });
+  }
+
+  /** A write's reads through the writer (REL-GIT-001 AC-6); an exit other than 0 is an error, as from the read runner. */
+  private writerGit(session: GitTarget): TreeContext['git'] {
+    return async (cwd, args, opts) => {
+      const r = await this.writer.read({ ...session, cwd }, args, opts);
+      if (r.code !== 0) throw classifyGitError({ stderr: r.stderr, message: `git exited with ${r.code}` });
+      return r.stdout;
+    };
+  }
+
+  /** FR-GIT-024 AC-2, AC-3: the checks of a submodule, in the folders of the session repository's tree. */
+  private submoduleReads(session: GitTarget, tree: TreeContext, rootOf: (t: GitTarget) => Promise<string | null>): SubmoduleReads {
+    return {
+      tree,
+      operation: async (dir, gitDir) => (await this.operation({ ...session, cwd: dir }, { root: dir, gitDir, commonDir: gitDir, subdir: '' }))?.kind ?? null,
+      agents: (top, folders) => this.agentSessions({ ...session, cwd: top }, top, rootOf, folders),
+    };
+  }
+
+  /** The submodule job's checks, writes and status, in folders of the session repository's tree. */
+  private submoduleWork(w: WriteContext, session: GitTarget, tree: TreeContext): SubmoduleJob {
+    const at = (dir: string): GitTarget => ({ ...session, cwd: dir });
+    return {
+      ...this.submoduleReads(session, tree, (t) => this.writer.repo(t).then((d) => d.toplevel, () => null)),
+      git: (dir, args, opts) => w.git(at(dir), args, opts),
+      read: (dir, args) => w.read(at(dir), args),
+      step: (name) => w.step(name),
+      progress: (done, total, current) => w.progress(done, total, current),
+      keep: (fields) => w.keep(fields),
+      note: (fields) => w.note(fields),
+      tryLock: (key) => w.tryLock(key),
+      signal: w.signal,
+      now: () => this.now(),
+    };
+  }
+
   /** A branch check for the screen: through the read runner, in the top folder. */
   private screenReads(target: GitTarget, info: RepoInfo): BranchReads {
     const top: GitTarget = { ...target, cwd: info.root };
@@ -700,12 +818,17 @@ export class GitService {
     };
   }
 
-  /** FR-GIT-017 AC-8: sessions whose repository is this worktree and that run a coding agent. */
-  private async agentSessions(target: GitTarget, top: string, rootOf: (t: GitTarget) => Promise<string | null>): Promise<AgentSession[]> {
+  /**
+   * FR-GIT-017 AC-8: sessions whose repository is this worktree and that run a coding agent; FR-GIT-024
+   * AC-2: or whose repository is one of the folders, or inside one.
+   */
+  private async agentSessions(target: GitTarget, top: string, rootOf: (t: GitTarget) => Promise<string | null>, folders: readonly string[] = []): Promise<AgentSession[]> {
     const agentOf = this.deps.sessionAgent;
     if (!agentOf) return [];
     const key = async (t: GitTarget, p: string) => writeLockKey(t, t.kind === 'native' ? await fs.realpath(p).catch(() => p) : p, this.platform);
     const mine = await key(target, top);
+    const inside = await Promise.all(folders.map((f) => key(target, f)));
+    const ours = (k: string) => k === mine || inside.some((f) => k === f || k.startsWith(f + '/'));
     const list: AgentSession[] = [];
     for (const id of this.deps.listSessionIds?.() ?? []) {
       const agent = agentOf(id);
@@ -713,7 +836,7 @@ export class GitService {
       let t: GitTarget;
       try { t = this.target(id); } catch { continue; }
       const root = t.kind === target.kind ? await rootOf(t).catch(() => null) : null;
-      if (root !== null && (await key(t, root)) === mine) list.push({ sessionId: id, name: agent.name });
+      if (root !== null && ours(await key(t, root))) list.push({ sessionId: id, name: agent.name });
     }
     return list;
   }

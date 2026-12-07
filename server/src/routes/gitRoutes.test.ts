@@ -1,4 +1,4 @@
-// SEC-GIT-001, FR-GIT-001..008, FR-GIT-015..018, FR-GIT-022, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-1/AC-3: the git routes over real HTTP on real repositories.
+// SEC-GIT-001, FR-GIT-001..008, FR-GIT-015..018, FR-GIT-022, FR-GIT-024, REL-GIT-001 AC-4/AC-7, SEC-GIT-002 AC-1/AC-3: the git routes over real HTTP on real repositories.
 // Run: cwd=server/, npm run test:git
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -461,4 +461,63 @@ test('SEC-GIT-002 AC-1: repo is a path inside the session repository, checked be
 // @req FR-GIT-020 AC-5, FR-GIT-023 AC-1
 test('FR-GIT-020 AC-5, FR-GIT-023 AC-1: a node that is gone answers 404, a write on a read-only one 409', () => {
   assert.deepEqual([GIT_ERROR_STATUS.REPO_NODE_NOT_FOUND, GIT_ERROR_STATUS.REPO_READ_ONLY], [404, 409]);
+});
+
+// @req FR-GIT-024 AC-1, FR-GIT-024 AC-2, FR-GIT-024 AC-4, FR-GIT-024 AC-8, REL-GIT-001 AC-7, SEC-GIT-002 AC-1, SEC-GIT-002 AC-3
+test('FR-GIT-024: the submodule check takes GET; the update takes POST and answers a job id; inputs are checked first', { timeout: 120_000 }, async (t) => {
+  const { root, cleanup } = tempRoot(); t.after(cleanup);
+  const lib = initRepo(path.join(root, 'lib'));
+  const libHead = lib.commit('lib', { 'l.txt': 'l\n' });
+  const p = initRepo(path.join(root, 'p'));
+  p.commit('one', { 'a.txt': 'a\n' });
+  const one = addSubmodule(p, lib.dir, 'one');
+  p.commit('sub');
+  const moved = one.commit('moved', { 'm.txt': 'm\n' });
+  await withService({ s1: p.dir }, async (_service, call) => {
+    const api = '/api/sessions/s1/git/submodules';
+    const all = await call('GET', `${api}/check?all=1`);
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    assert.deepEqual(all.body.targets.map((x: any) => [x.path, x.condition, x.recorded, x.head, x.branch]), [['one', 'ready', libHead, moved, 'main']]);
+    const node = await call('GET', `${api}/check?repo=one`);
+    assert.deepEqual([node.status, node.body.repo, node.body.targets.length], [200, '', 1]);
+    const up = await call('POST', `${api}/update`, { all: false, recursive: true, token: node.body.token, repo: 'one' });
+    assert.equal(up.status, 200, JSON.stringify(up.body));
+    const st = await settled(call, `/api/sessions/s1/git/jobs/${up.body.jobId}`);
+    assert.deepEqual([st.body.kind, st.body.state, st.body.result?.submodules.map((r: any) => [r.path, r.outcome, r.branch])], ['submodule-update', 'succeeded', [['one', 'success', 'main']]], JSON.stringify(st.body));
+    assert.deepEqual([st.body.done, st.body.total], [1, 1]);
+    assert.equal(one.git('rev-parse', 'HEAD').trim(), libHead);
+    assert.equal(one.git('rev-parse', 'refs/heads/main').trim(), moved, 'the branch stays');
+    assert.equal((await call('GET', `${api}/update`)).status, 404, 'no GET route writes');
+    const gone = await call('GET', `${api}/check?repo=nope`);
+    assert.deepEqual([gone.status, gone.body?.error?.code], [404, 'REPO_NODE_NOT_FOUND']);
+    const goneUp = await call('POST', `${api}/update`, { all: false, recursive: false, token: node.body.token, repo: 'nope' });
+    assert.deepEqual([goneUp.status, goneUp.body?.error?.code], [404, 'REPO_NODE_NOT_FOUND']);
+    const body = { all: true, recursive: false, token: all.body.token };
+    const bad: Array<[string, string, unknown]> = [
+      ['GET', `${api}/check`, undefined],
+      ['GET', `${api}/check?repo=../x`, undefined],
+      ['GET', `${api}/check?repo=a&repo=b`, undefined],
+      ['POST', `${api}/update`, { ...body, all: 'yes' }],
+      ['POST', `${api}/update`, { ...body, all: undefined }],
+      ['POST', `${api}/update`, { ...body, recursive: 1 }],
+      ['POST', `${api}/update`, { ...body, recursive: undefined }],
+      ['POST', `${api}/update`, { ...body, token: 'abc' }],
+      ['POST', `${api}/update`, { ...body, token: undefined }],
+      ['POST', `${api}/update`, { ...body, repo: '../x' }],
+      ['POST', `${api}/update`, { ...body, all: false }],
+    ];
+    for (const [method, url, b] of bad) {
+      const res = await call(method, url, b);
+      assert.deepEqual([res.status, res.body?.error?.code], [400, 'INVALID_INPUT'], method + ' ' + url + ' ' + JSON.stringify(b));
+    }
+  });
+});
+
+// @req FR-GIT-024 AC-3, FR-GIT-024 AC-4, FR-GIT-024 AC-8, FR-GIT-019 AC-5
+test('FR-GIT-024, FR-GIT-019 AC-5: a node not fully fetched and the reasons of a submodule answer 409', () => {
+  assert.deepEqual(
+    [GIT_ERROR_STATUS.REPO_NODE_INCOMPLETE, GIT_ERROR_STATUS.SUBMODULE_CHANGES, GIT_ERROR_STATUS.SUBMODULE_UPDATE_NONE, GIT_ERROR_STATUS.SUBMODULE_UNREACHABLE,
+      GIT_ERROR_STATUS.SUBMODULE_COMMIT_MISSING, GIT_ERROR_STATUS.SUBMODULE_NOT_UPDATED],
+    [409, 409, 409, 409, 409, 409],
+  );
 });

@@ -28,6 +28,9 @@
  * @req FR-GIT-020 AC-4
  * @req FR-GIT-020 AC-7
  * @req FR-GIT-023 AC-7
+ * @req FR-GIT-024 AC-1
+ * @req FR-GIT-024 AC-2
+ * @req FR-GIT-024 AC-4
  */
 
 import { Router, type Request, type Response } from 'express';
@@ -80,6 +83,14 @@ export const GIT_ERROR_STATUS: Record<GitErrorCode, number> = {
   // FR-GIT-020 AC-5: the selected node is gone or no longer initialized; FR-GIT-023 AC-1: read-only.
   REPO_NODE_NOT_FOUND: 404,
   REPO_READ_ONLY: 409,
+  // FR-GIT-019 AC-5: a submodule not fully fetched; only "fetch again" (FR-GIT-024 AC-9) takes it.
+  REPO_NODE_INCOMPLETE: 409,
+  // FR-GIT-024: reasons of one submodule in a job's result.
+  SUBMODULE_CHANGES: 409,
+  SUBMODULE_UPDATE_NONE: 409,
+  SUBMODULE_UNREACHABLE: 409,
+  SUBMODULE_COMMIT_MISSING: 409,
+  SUBMODULE_NOT_UPDATED: 409,
 };
 
 const SHA = /^[0-9a-f]{7,64}$/;
@@ -267,6 +278,18 @@ export function createGitRoutes(git: GitService): Router {
   router.post('/:id/git/branches/remote-delete', route(async (req) => git.deleteRemoteBranch(req.params.id, remoteRequestOf(req), repoOf(bodyOf(req).repo))));
   router.post('/:id/git/branches/remote-restore', route(async (req) => git.restoreRemoteBranch(req.params.id, remoteRequestOf(req), repoOf(bodyOf(req).repo))));
   router.post('/:id/git/branches/remote-prune', route(async (req) => git.pruneRemoteBranch(req.params.id, remoteRequestOf(req), repoOf(bodyOf(req).repo))));
+
+  // FR-GIT-024 AC-2, AC-3: what the submodule confirmation shows: repo, a submodule node (all=1: its submodules); without repo, all=1: the session repository's.
+  router.get('/:id/git/submodules/check', route(async (req) => git.submoduleCheck(req.params.id, repoOf(req.query.repo), flag(req.query.all))));
+
+  // FR-GIT-024 AC-4: init and update, for the check the screen confirmed (token); recursive: "submodules of submodules too" (AC-2).
+  router.post('/:id/git/submodules/update', route(async (req) => {
+    const b = bodyOf(req);
+    if (typeof b.all !== 'boolean') throw new GitError('INVALID_INPUT', 'all');
+    if (typeof b.recursive !== 'boolean') throw new GitError('INVALID_INPUT', 'recursive');
+    if (typeof b.token !== 'string' || !TOKEN.test(b.token)) throw new GitError('INVALID_INPUT', 'token');
+    return git.updateSubmodules(req.params.id, { all: b.all, recursive: b.recursive, token: b.token }, repoOf(b.repo));
+  }));
 
   // REL-GIT-001 AC-7: a write job of this session.
   router.get('/:id/git/jobs/:jobId', route(async (req) => git.writeJob(req.params.id, req.params.jobId)));

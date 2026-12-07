@@ -21,7 +21,11 @@
  * @req FR-GIT-023 AC-1
  * @req FR-GIT-023 AC-2
  * @req FR-GIT-023 AC-4
+ * @req FR-GIT-024 AC-1
+ * @req FR-GIT-024 AC-3
  * @req FR-GIT-024 AC-9
+ * @req REL-GIT-001 AC-1
+ * @req FR-GIT-019 AC-5
  * @req FR-GIT-020 AC-4
  * @req FR-GIT-020 AC-5
  * @req SEC-GIT-002 AC-1
@@ -293,7 +297,7 @@ export interface TreeContext {
   host: (p: string) => Promise<string>;
 }
 
-function treeTools(ctx: TreeContext) {
+export function treeTools(ctx: TreeContext) {
   const win32 = ctx.target.kind === 'native' && ctx.platform === 'win32';
   const p = win32 ? path.win32 : path.posix;
   const base = ctx.root.replace(/[\\/]+$/, '');
@@ -314,11 +318,17 @@ function treeTools(ctx: TreeContext) {
         await dir.close().catch(() => {});
       }
     },
+    /** FR-GIT-024 AC-3: the folder holds nothing, or is not there yet (git makes it). */
+    empty: async (rel: string) => {
+      let dir;
+      try { dir = await fs.opendir(await ctx.host(abs(rel))); } catch (err) { return (err as NodeJS.ErrnoException).code === 'ENOENT'; }
+      try { return !(await dir.read()); } finally { await dir.close().catch(() => {}); }
+    },
     /** A folder as compared: links resolved (native), the case folded on Windows. */
     key: async (dir: string) => writeLockKey(ctx.target, ctx.target.kind === 'native' ? await fs.realpath(dir).catch(() => dir) : dir, ctx.platform),
   };
 }
-type TreeTools = ReturnType<typeof treeTools>;
+export type TreeTools = ReturnType<typeof treeTools>;
 
 /** FR-GIT-019 AC-1: an index is listed whole to find its gitlinks; a big repository's list passes the read runner's usual 32 MiB. */
 const INDEX_LIST_MAX = 256 * 1024 * 1024;
@@ -441,13 +451,72 @@ export async function discoverTree(ctx: TreeContext): Promise<RepoTree> {
   return { root: ctx.root, nodes: [...nodes.values()].sort((a, b) => byName(a.path, b.path)), limits: unreadable ? [...walked.reached, 'gitlinks'] : walked.reached, checkedAt };
 }
 
+/** FR-GIT-024 AC-1: a submodule of a repository: a gitlink its index records that its .gitmodules names. */
+export interface SubmoduleEntry {
+  /** From the session repository's top folder. */
+  path: string;
+  name: string;
+  /** The commit stage 0 records; null when the gitlink is in conflict. */
+  recorded: string | null;
+}
+
+/** FR-GIT-024 AC-1: the submodules of the repository at rel, in path order; only: the one at that path in it. */
+export async function listSubmodules(ctx: TreeContext, rel: string, only?: string): Promise<SubmoduleEntry[]> {
+  const t = treeTools(ctx);
+  const dir = t.abs(rel);
+  const links = parseGitlinks(await ctx.git(dir, ['--literal-pathspecs', 'ls-files', '--stage', '-z', ...(only === undefined ? [] : ['--', only])], { maxBuffer: INDEX_LIST_MAX }));
+  if (!links.size) return [];
+  const names = await submoduleNames(ctx, t, dir);
+  const list: SubmoduleEntry[] = [];
+  for (const [p, link] of links) {
+    const name = names.get(p);
+    if (name !== undefined && (only === undefined || p === only)) list.push({ path: rel ? `${rel}/${p}` : p, name, recorded: link.sha });
+  }
+  return list.sort((a, b) => byName(a.path, b.path));
+}
+
+/** FR-GIT-024: a submodule's folder as it is now, before the job runs anything there. */
+export interface SubmoduleFolder {
+  dir: string;
+  /** uninitialized: no .git leading to a git directory (git there would read the parent); incomplete: AC-9. */
+  condition: 'uninitialized' | 'incomplete' | 'ready';
+  /** Its git directory; not initialized: where git clones it, <parent git dir>/modules/<name> (AC-9). */
+  gitDir: string;
+  /** REL-GIT-001 AC-1: the write lock key of the repository it is, or will be. */
+  key: string;
+  /** SEC-GIT-002 AC-1: a folder on the way to it is a link or a junction, or not a folder: never written. */
+  linked: boolean;
+  /** FR-GIT-023 AC-1: its git directory is outside the session repository. */
+  readOnly: boolean;
+}
+
+/** FR-GIT-024 AC-3, AC-9, REL-GIT-001 AC-1: a submodule's folder looked at now; git runs only in one with a repository of its own. */
+export async function submoduleFolder(ctx: TreeContext, rel: string, parentGitDir: string, name: string): Promise<SubmoduleFolder> {
+  const t = treeTools(ctx);
+  const parts = rel.split('/');
+  let linked = false;
+  for (let i = 1; i <= parts.length && !linked; i += 1) {
+    // A folder not there yet is made by git; one lstat refuses (a Linux link over \\wsl.localhost, EISDIR) is taken as a link.
+    const st = await fs.lstat(await ctx.host(t.abs(parts.slice(0, i).join('/')))).catch((err: NodeJS.ErrnoException) => (err.code === 'ENOENT' ? null : err));
+    if (!st) break;
+    linked = st instanceof Error || !st.isDirectory() || st.isSymbolicLink();
+  }
+  const dot = linked ? null : await t.dotGit(rel);
+  const condition = !dot ? 'uninitialized' : (await isIncomplete(ctx, t, rel, dot, parentGitDir, name)) ? 'incomplete' : 'ready';
+  const gitDir = dot?.gitDir ?? t.join(parentGitDir, 'modules', name);
+  const inside = await insideSession(ctx, t);
+  return { dir: t.abs(rel), condition, gitDir, key: await t.key(dot?.commonDir ?? gitDir), linked, readOnly: !(await inside(gitDir)) };
+}
+
 /**
  * FR-GIT-020 AC-4, AC-5, SEC-GIT-002 AC-1: a node the screen picked, looked at now without git:
  * every folder from the session repository down to it is a folder (not a link or a junction), and
  * it still has a .git leading to a git directory. Null when not: gone, no longer initialized, a link.
- * readOnly: its git directory is outside the session repository (FR-GIT-023 AC-1).
+ * readOnly: its git directory is outside the session repository (FR-GIT-023 AC-1). incomplete: a
+ * submodule cloned but not checked out (FR-GIT-024 AC-9), which cannot be picked (FR-GIT-019 AC-5);
+ * git runs only in a folder that holds nothing but .git and no index.
  */
-export async function checkNode(ctx: TreeContext, rel: string): Promise<{ dir: string; readOnly: boolean } | null> {
+export async function checkNode(ctx: TreeContext, rel: string, node?: Pick<RepoNode, 'kind' | 'parent' | 'name'>): Promise<{ dir: string; readOnly: boolean; incomplete: boolean } | null> {
   const t = treeTools(ctx);
   const parts = rel.split('/');
   for (let i = 1; i <= parts.length; i += 1) {
@@ -457,7 +526,9 @@ export async function checkNode(ctx: TreeContext, rel: string): Promise<{ dir: s
   }
   const dot = await t.dotGit(rel);
   if (!dot) return null;
-  return { dir: t.abs(rel), readOnly: !(await (await insideSession(ctx, t))(dot.gitDir)) };
+  const parentGitDir = node?.kind === 'submodule' ? (node.parent ? (await t.dotGit(node.parent))?.gitDir : ctx.gitDir) : undefined;
+  const incomplete = !!(parentGitDir && node?.name) && (await isIncomplete(ctx, t, rel, dot, parentGitDir, node.name));
+  return { dir: t.abs(rel), readOnly: !(await (await insideSession(ctx, t))(dot.gitDir)), incomplete };
 }
 
 /**
