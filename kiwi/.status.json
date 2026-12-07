@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-07T12:58:23.134Z",
+  "generatedAt": "2026-12-07T13:03:30.177Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "a6dd337c5917706df879ddd5a0700ebe7eb0a9f33f228ab68f0b61aa1a44fabd",
+    "value": "06f88669c685b40877d0b69b69274c2b7b4c0c8fcb93d04b6a5d32a6cf6e7ac6",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "e8d96cbf8d362d5689950ab015120670af09673ad12a82cf547a42892a6adb15",
+        "sha256": "67034e28ea2ddc9a9ead2ace3d8ab04a73327c1d8c52520b43b033210c02ee17",
         "size": 266249,
-        "mtimeMs": 1796648302957.9717
+        "mtimeMs": 1796648610091.364
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
