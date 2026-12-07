@@ -1,4 +1,8 @@
-import type { TerminalDeliveryAckIdentity, TerminalOutputMessage } from '../types/ws-protocol.ts';
+import {
+  isCanonicalOrdinal64,
+  type TerminalDeliveryAckIdentity,
+  type TerminalOutputMessage,
+} from '../types/ws-protocol.ts';
 import type { OutputWireMessage } from './binaryFrameCodec.ts';
 import { getOutputUtf8ByteLength } from './terminalOutputHotPath.ts';
 import type { TerminalOutputWriteData } from './terminalOutputScheduler.ts';
@@ -44,6 +48,8 @@ export interface TerminalOutputDelivery {
   readonly hasSourceSegments: boolean;
   readonly replayToken?: string;
   readonly repairToken?: string;
+  /** The terminal-authority sourceSeq of the whole payload, when the server sent one. */
+  readonly sourceSeq?: string;
   readonly ack?: Readonly<TerminalDeliveryAckIdentity & { connectionEpoch: string }>;
   /**
    * A deferred call so a byte-backed adapter can decode on demand rather than up
@@ -58,6 +64,13 @@ export interface TerminalOutputDelivery {
 
 function optional<T>(key: string, value: T | undefined): Record<string, T> {
   return value === undefined ? {} : { [key]: value };
+}
+
+// `sourceSeq` 0 is the binary encoder's "absent" value (`WsRouter.buildTerminalBinaryFrame`),
+// and a reserved output is numbered from 1, so 0 never numbers one. The JSON adapter reads
+// it the same way so both codecs build the same delivery.
+function readSourceSeq(value: unknown): string | undefined {
+  return isCanonicalOrdinal64(value) && value !== '0' ? value : undefined;
 }
 
 /**
@@ -106,6 +119,7 @@ export function fromJsonOutputMessage(
     hasSourceSegments: sourceSegments !== undefined,
     ...optional('replayToken', message.replayToken),
     ...optional('repairToken', message.repairToken),
+    ...optional('sourceSeq', readSourceSeq(message.sourceSeq)),
     // Half an identity cannot be acknowledged, so it is treated as absent rather
     // than partially populated.
     ...(message.connectionEpoch !== undefined && message.deliverySeq !== undefined
@@ -161,7 +175,12 @@ export function fromBinaryOutputFrame(
   identity: BinaryOutputIdentity = {},
 ): TerminalOutputDelivery {
   const { prologue, segments, body } = message;
-  const screenSeq = narrowOrdinal(prologue.screenSeq, 'screenSeq');
+  // `screenSeq` 0 is the encoder's "absent" value too. The server numbers an
+  // output only after it bumps the counter, so 0 never numbers one, and output on
+  // the terminal-authority delivery path is sent with no screenSeq at all. Read
+  // as a number it would place every such chunk before any snapshot.
+  const screenSeqBase = narrowOrdinal(prologue.screenSeq, 'screenSeq');
+  const screenSeq = screenSeqBase === 0 ? undefined : screenSeqBase;
   const ack = identity.ackConnectionEpoch === undefined ? undefined : {
     connectionEpoch: identity.ackConnectionEpoch,
     kind: 'sourceSeq' as const,
@@ -178,7 +197,7 @@ export function fromBinaryOutputFrame(
   const whole: TerminalOutputDeliveryChunk = {
     data: body,
     byteLength: body.byteLength,
-    screenSeq,
+    ...optional('screenSeq', screenSeq),
     ...optional('authorityEpoch', identity.authorityEpoch),
     authorityRevision: prologue.authorityRevision,
     ...optional('chunkId', chunkIdBase),
@@ -194,6 +213,7 @@ export function fromBinaryOutputFrame(
       hasSourceSegments: false,
       ...optional('replayToken', identity.replayToken),
       ...optional('repairToken', identity.repairToken),
+      ...optional('sourceSeq', readSourceSeq(message.sourceSeq)),
       ...(ack === undefined ? {} : { ack }),
       previewText: () => previewDecoder.decode(body),
     };
@@ -206,7 +226,7 @@ export function fromBinaryOutputFrame(
   const resolved: VisibleOutputSourceSegment[] = segments.map(segment => ({
     byteStart: segment.byteStart,
     byteEnd: segment.byteEnd,
-    screenSeq: screenSeq + segment.screenSeqDelta,
+    ...optional('screenSeq', screenSeq === undefined ? undefined : screenSeq + segment.screenSeqDelta),
     ...optional('authorityEpoch', identity.authorityEpoch),
     authorityRevision: prologue.authorityRevision + segment.authorityRevisionDelta,
     chunkId: chunkIdBase === undefined
@@ -218,7 +238,7 @@ export function fromBinaryOutputFrame(
     ? resolved.map(segment => ({
       data: body.subarray(segment.byteStart, segment.byteEnd),
       byteLength: segment.byteEnd - segment.byteStart,
-      screenSeq: segment.screenSeq,
+      ...optional('screenSeq', segment.screenSeq),
       ...optional('authorityEpoch', segment.authorityEpoch),
       authorityRevision: segment.authorityRevision,
       chunkId: segment.chunkId,
@@ -232,6 +252,7 @@ export function fromBinaryOutputFrame(
     hasSourceSegments: true,
     ...optional('replayToken', identity.replayToken),
     ...optional('repairToken', identity.repairToken),
+    ...optional('sourceSeq', readSourceSeq(message.sourceSeq)),
     ...(ack === undefined ? {} : { ack }),
     previewText: () => previewDecoder.decode(body),
   };

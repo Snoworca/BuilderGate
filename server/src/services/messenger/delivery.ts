@@ -110,6 +110,15 @@ export function isForSession(message: RoomMessage, sessionId: string): boolean {
   return message.to.includes(sessionId);
 }
 
+/**
+ * @req FR-MSG-010 AC-6
+ * Whether the host numbered `message` after `joinSeq`, the number at which a session came into the room. A session with no
+ * such number was in the room from its start here; a message with no number yet is new.
+ */
+export function numberedSinceJoin(message: RoomMessage, joinSeq: number | undefined): boolean {
+  return joinSeq === undefined || message.seq === null || message.seq > joinSeq;
+}
+
 function hhmm(iso: string): string {
   const date = new Date(iso);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
@@ -123,13 +132,16 @@ export function planDelivery(input: {
   now: Date;
   /** Security: sessions this server may paste into (an agent runs there). Default: all. */
   canPaste?: (sessionKey: string) => boolean;
+  /** @req FR-MSG-010 AC-6: the host's number at which a local session came into the room. Default: none, so every message counts. */
+  joinSeq?: (sessionKey: string) => number | undefined;
 }): PasteJob[] {
   const { room, selfNode, pasted, now } = input;
   const jobs: PasteJob[] = [];
   for (const session of room.sessions) {
     if (!sameNode(session.node, selfNode)) continue;
     if (input.canPaste && !input.canPaste(session.sessionKey)) continue;
-    const mine = input.messages.filter((message) => !pasted.has(message.clientMsgId) && isForSession(message, session.id));
+    const joinSeq = input.joinSeq?.(session.sessionKey);
+    const mine = input.messages.filter((message) => !pasted.has(message.clientMsgId) && isForSession(message, session.id) && numberedSinceJoin(message, joinSeq));
     if (mine.length === 0) continue;
     const oldest = Math.min(...mine.map((message) => Date.parse(message.at)));
     const backlog = mine.length > BACKLOG_COUNT || now.getTime() - oldest > BACKLOG_AGE_MS;

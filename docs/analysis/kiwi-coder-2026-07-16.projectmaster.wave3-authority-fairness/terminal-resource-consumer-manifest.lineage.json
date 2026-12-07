@@ -7,14 +7,14 @@
   },
   "current": {
     "path": "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json",
-    "sha256": "1d53a97b89aa4737a853641e68a055d1309be49c688786a08f3819228e77158f",
+    "sha256": "8838909a36f219e0b2c5b45323884b173bd6b4fd0cb4a009f7cc0b082f71e967",
     "sourceCount": 42,
-    "sourceSetSha256": "3503576d3df31a2c3e4fee4116bcf882c28bcb1c3dc24afca7fb72492d2124ad",
+    "sourceSetSha256": "9af4266ec890aea40eaf9d6c9764cabb5cf07417d03335bf9a66ce708233b824",
     "exactConsumerTuples": 88,
     "classifications": 13
   },
   "semanticInventory": {
-    "sha256": "70b8a6f63461d966af897a572d2d3f7b91a4ac2b1c724be3b9e77f0d99db0f9b",
+    "sha256": "cfee7464f5d4911a833b8f4bacba4ecab8c82ce082d8c262f66daab0f53dd670",
     "historicalEqualsCurrent": false,
     "divergence": {
       "reason": "evidence moved: xterm option assembly extracted to terminalViewAttributes, the scheduler byte enqueue was renamed, and the terminal runtime callbacks were named so the catalog can pin symbols instead of useEffect source offsets. decisions changed: REL-BGSTAB-007 AC-1 retired the scrollbackLines divergence, so all three scrollback consumers now read the canonical resourceLimits.terminal.scrollbackLines decision instead of a legacy source; REL-BGSTAB-023 registered resourceLimits.terminal.checkpointMaxBytes, adding one decision to browser.terminal.recovery-scheduler at the checkpoint-write-coordinator boundary; and REL-BGSTAB-009 extracted the grace lane out of WebSocketProvider#bufferGraceMessage into terminalGraceBuffer#applyGraceBufferedMessage with an identical body, relocating the four visibleOutputQueueMaxBytes/visibleOutputMaxChunks grace tuples without changing any decision",
@@ -156,7 +156,7 @@
           ]
         }
       ],
-      "evidenceHashOnlyChangedTuples": 14
+      "evidenceHashOnlyChangedTuples": 16
     }
   },
   "currentSlice": {

@@ -151,3 +151,12 @@
   height: var(--ctl-md);
   border-width: 3px;
 }
+
+/* FR-PASSKEY-002 AC-1: shown when password login is off */
+.auth-notice {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--fg-muted);
+  text-align: center;
+}

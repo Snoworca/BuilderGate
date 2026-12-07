@@ -71,6 +71,9 @@ function resetMs(window) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// @req FR-USAGE-002 AC-6: within one window the newest report wins. An idle re-render is not
+// recorded (AC-7), so a new value is the session's latest call, and a wrong high value does not
+// stay until the window resets (#392).
 function mergeWindow(previous, next, now) {
   if (!next) {
     const reset = resetMs(previous);
@@ -80,14 +83,14 @@ function mergeWindow(previous, next, now) {
   const before = resetMs(previous);
   const after = resetMs(next);
   if (before === null || after === null) return next;
-  if (Math.abs(after - before) <= 5 * 60 * 1000) {
-    return next.used_percentage >= previous.used_percentage ? next : previous;
-  }
+  if (Math.abs(after - before) <= 5 * 60 * 1000) return next;
   return after > before ? next : previous;
 }
 
 const SESSION_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
 const SESSION_MAX = 200;
+/** FR-USAGE-002 AC-8: the logins kept to tell which account a session started under. */
+const LOGIN_HISTORY_MAX = 50;
 
 const SESSIONS_FILE = path.join(dir, '${CLAUDE_SESSIONS_FILE}');
 
@@ -113,11 +116,14 @@ function writeAtomic(file, text) {
 function readMemory() {
   const stored = readJson(SESSIONS_FILE);
   const valid = stored && stored.version === 1 && stored.sessions;
-  return { sessions: valid ? stored.sessions : {}, login: valid && stored.login ? stored.login : null };
+  const known = (entry) => entry && typeof entry.key === 'string' && entry.key !== 'unknown' && typeof entry.since === 'number';
+  // Records written before the history kept only the last login, and an older relay noted an unreadable one.
+  const logins = (valid && Array.isArray(stored.logins) ? stored.logins : valid && stored.login ? [stored.login] : []).filter(known);
+  return { sessions: valid ? stored.sessions : {}, login: logins.length > 0 ? logins[logins.length - 1] : null, logins };
 }
 
 function saveMemory(memory) {
-  try { writeAtomic(SESSIONS_FILE, JSON.stringify({ version: 1, login: memory.login, sessions: memory.sessions })); } catch {}
+  try { writeAtomic(SESSIONS_FILE, JSON.stringify({ version: 1, login: memory.login, logins: memory.logins, sessions: memory.sessions })); } catch {}
 }
 
 /** Stores what this session reported. Called only once the report is settled (recorded or skipped). */
@@ -132,16 +138,57 @@ function rememberSession(memory, sessionId, signature, now) {
 
 // @req FR-USAGE-002 AC-7: the time the relay first saw the account logged in now. A switch back
 // and forth starts it again, so sessions begun under the other account count as older.
-function noteLogin(memory, key, now) {
-  if (memory.login && memory.login.key === key) return false;
-  memory.login = { key, since: now };
+// A login that cannot be read is not a login: it does not start a new period (FR-USAGE-002 AC-8).
+// The relay sees a switch only at the next render, so a session seen for the first time then, and
+// started after the previous login, dates the switch back to its own start.
+function noteLogin(memory, key, now, firstSeenStart) {
+  if (key === 'unknown' || (memory.login && memory.login.key === key)) return false;
+  // Before the first login the relay sees, no other account is known: every session counts as that one.
+  const previous = memory.login ? memory.login.since : null;
+  const since = previous === null ? 0
+    : firstSeenStart !== null && firstSeenStart > previous && firstSeenStart < now ? firstSeenStart : now;
+  memory.login = { key, since };
+  memory.logins = [...memory.logins, memory.login].slice(-LOGIN_HISTORY_MAX);
   return true;
+}
+
+// @req FR-USAGE-002 AC-8: whether a weekly window can be this account's: 'match', 'mismatch', or
+// 'none' when the record has no unexpired weekly window to compare with. The weekly reset time is
+// fixed until it passes and differs between accounts; the five-hour window is rolling.
+function weeklyFit(entry, sevenDay, now) {
+  const before = resetMs(entry && entry.seven_day);
+  const after = resetMs(sevenDay);
+  if (!sevenDay || before === null || before <= now || after === null) return 'none';
+  return Math.abs(after - before) <= 5 * 60 * 1000 ? 'match' : 'mismatch';
+}
+
+// @req FR-USAGE-002 AC-8: a resumed conversation, /clear or a late-noticed switch can make the start
+// point at the wrong login. When the weekly window shows the guess is wrong, the one other account
+// whose window it is takes the numbers, else the account logged in now if its window does not refuse them.
+function correctedOwner(guess, current, accounts, sevenDay, now) {
+  if (weeklyFit(accounts[guess], sevenDay, now) !== 'mismatch') return guess;
+  const others = Object.keys(accounts).filter((key) => key !== guess && weeklyFit(accounts[key], sevenDay, now) === 'match');
+  if (others.length === 1) return others[0];
+  if (current !== guess && current !== 'unknown' && weeklyFit(accounts[current], sevenDay, now) !== 'mismatch') return current;
+  return guess;
+}
+
+// @req FR-USAGE-002 AC-8: the account logged in when the session started. A running Claude Code
+// keeps calling as the account it started with, so a later login does not move its numbers.
+// Null when the session started before the first login the relay saw.
+function accountAtStart(memory, started) {
+  let key = null;
+  for (const login of memory.logins) {
+    if (login.since - CLOCK_SLACK_MS <= started) key = login.key;
+  }
+  return key;
 }
 
 /** When the session began: its transcript's creation. Null when that cannot be told. */
 function sessionStart(input) {
   const file = typeof input.transcript_path === 'string' ? input.transcript_path : null;
-  const stat = file ? statSync(file, { throwIfNoEntry: false }) : undefined;
+  let stat;
+  try { stat = file ? statSync(file, { throwIfNoEntry: false }) : undefined; } catch { stat = undefined; }
   return stat && stat.birthtimeMs > 0 ? stat.birthtimeMs : null;
 }
 
@@ -159,7 +206,9 @@ function record(input) {
   const key = who ? who.key : 'unknown';
   const now = Date.now();
   const memory = sessionId ? readMemory() : null;
-  const loginMoved = memory ? noteLogin(memory, key, now) : false;
+  const started = sessionId ? sessionStart(input) : null;
+  const firstSeen = memory ? !memory.sessions[sessionId] : false;
+  const loginMoved = memory ? noteLogin(memory, key, now, firstSeen ? started : null) : false;
   if (!fiveHour && !sevenDay) {
     // @req FR-USAGE-002 AC-7: a new session renders before its first call. Remembered with no
     // numbers, its first call counts as news; the render also marks the login it runs under.
@@ -170,25 +219,34 @@ function record(input) {
   const file = path.join(dir, '${CLAUDE_USAGE_FILE}');
   const current = readJson(file);
   const data = current && current.version === 1 && current.accounts ? current : { version: 1, accounts: {} };
-  const previous = data.accounts[key] || {};
-  // FR-USAGE-002 AC-7: a re-render with the numbers this session already reported is not news, and
-  // after an account switch those numbers may belong to the previous account. Only a change means
-  // the session has just made a call, which runs as the account logged in now.
+  // FR-USAGE-002 AC-7: a re-render with the numbers this session already reported is not news. Only
+  // a change means the session has just made a call.
   const signature = JSON.stringify([fiveHour, sevenDay]);
+  let owner = key;
   if (sessionId) {
     const seen = memory.sessions[sessionId];
-    // @req FR-USAGE-002 AC-7: a first sighting is news when the account has no record yet or the
-    // session began after this login; a session older than the login may hold the previous account's numbers.
-    const started = seen ? null : sessionStart(input);
-    const isNew = seen ? seen.signature !== signature : !data.accounts[key] || (started !== null && started >= memory.login.since - CLOCK_SLACK_MS);
-    if (!isNew) {
+    if (seen && seen.signature === signature) {
       rememberSession(memory, sessionId, signature, now);
       return;
     }
+    // @req FR-USAGE-002 AC-8: a session with a known start belongs to the login of that moment. One
+    // that started before the first login seen, or whose start cannot be told and is seen for the
+    // first time, is written only while the account logged in now has no record (AC-7).
+    const atStart = started === null ? null : accountAtStart(memory, started);
+    if (atStart) owner = atStart;
+    else if ((started !== null || !seen) && data.accounts[key]) owner = null;
+    if (!owner) {
+      rememberSession(memory, sessionId, signature, now);
+      return;
+    }
+    owner = correctedOwner(owner, key, data.accounts, sevenDay, now);
   }
-  data.accounts[key] = {
-    email: who ? who.email : null,
-    plan: who ? who.plan : null,
+  const previous = data.accounts[owner] || {};
+  // @req FR-USAGE-002 AC-8: another account's record keeps its own address and plan.
+  const self = owner === key;
+  data.accounts[owner] = {
+    email: self ? (who ? who.email : null) : previous.email ?? null,
+    plan: self ? (who ? who.plan : null) : previous.plan ?? null,
     observedAt: new Date(now).toISOString(),
     five_hour: mergeWindow(previous.five_hour, fiveHour, now),
     seven_day: mergeWindow(previous.seven_day, sevenDay, now),

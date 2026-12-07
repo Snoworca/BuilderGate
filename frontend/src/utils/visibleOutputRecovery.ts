@@ -1,3 +1,5 @@
+import { isCanonicalOrdinal64 } from '../types/ws-protocol.ts';
+
 export interface VisibleOutputRecoveryState {
   pending: boolean;
   retryCount: number;
@@ -589,6 +591,8 @@ export interface TerminalCompatibilityPostAckConvergenceState
   readonly lastAcceptedScreenSeq: number;
   readonly receivedOutputChunks: number;
   readonly receivedOutputBytes: number;
+  /** The last terminal-authority sourceSeq the snapshot holds, when the server sent it. */
+  readonly coversThroughSourceSeq?: string;
 }
 
 export interface TerminalCompatibilityPostAckConvergenceLimits {
@@ -596,11 +600,17 @@ export interface TerminalCompatibilityPostAckConvergenceLimits {
   readonly maxHeldChunks: number;
 }
 
+export interface TerminalCompatibilityPostAckSnapshotCoverage {
+  readonly coversThroughSourceSeq?: string;
+}
+
 export type TerminalCompatibilityPostAckConvergenceEvent =
   | (TerminalCompatibilityPostAckIdentity & {
       readonly type: 'output-arrived';
       readonly outputId: string;
-      readonly screenSeq: number;
+      /** Absent on the terminal-authority delivery path, which numbers output by sourceSeq only. */
+      readonly screenSeq?: number;
+      readonly sourceSeq?: string;
       readonly byteLength: number;
     })
   | (TerminalCompatibilityPostAckIdentity & {
@@ -611,11 +621,40 @@ export type TerminalCompatibilityPostAckConvergenceEvent =
       readonly type: 'server-ready-latched';
     });
 
-export interface TerminalCompatibilityPostAckConvergenceResult {
-  readonly accepted: boolean;
-  readonly converged: boolean;
-  readonly state: TerminalCompatibilityPostAckConvergenceState;
-}
+// @req FR-BGSTAB-022 AC-8
+export const TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS = [
+  'already-converged',
+  'identity-mismatch',
+  'invalid-output-id',
+  'invalid-screen-seq',
+  'covered-screen-seq',
+  'invalid-byte-length',
+  'held-byte-cap',
+  'pending-chunk-cap',
+  'seen-chunk-cap',
+  'duplicate-output-id',
+  'output-not-pending',
+] as const;
+
+export type TerminalCompatibilityPostAckRejection =
+  typeof TERMINAL_COMPATIBILITY_POST_ACK_REJECTIONS[number];
+
+export type TerminalCompatibilityPostAckConvergenceResult =
+  | {
+      readonly accepted: true;
+      readonly rejection: null;
+      readonly converged: boolean;
+      readonly state: TerminalCompatibilityPostAckConvergenceState;
+      /** The snapshot already holds this output: it is neither held nor written. */
+      readonly coveredBySnapshot?: true;
+    }
+  | {
+      readonly accepted: false;
+      readonly rejection: TerminalCompatibilityPostAckRejection;
+      readonly converged: false;
+      readonly state: TerminalCompatibilityPostAckConvergenceState;
+      readonly coveredBySnapshot?: undefined;
+    };
 
 function hasSameTerminalCompatibilityPostAckIdentity(
   state: TerminalCompatibilityPostAckIdentity,
@@ -635,6 +674,7 @@ export function createTerminalCompatibilityPostAckConvergence(
     maxHeldBytes: Number.MAX_SAFE_INTEGER,
     maxHeldChunks: Number.MAX_SAFE_INTEGER,
   },
+  coverage: TerminalCompatibilityPostAckSnapshotCoverage = {},
 ): TerminalCompatibilityPostAckConvergenceState {
   const maxHeldBytes = Number.isSafeInteger(limits.maxHeldBytes) && limits.maxHeldBytes >= 0
     ? limits.maxHeldBytes
@@ -656,35 +696,78 @@ export function createTerminalCompatibilityPostAckConvergence(
     lastAcceptedScreenSeq: identity.snapshotSeq,
     receivedOutputChunks: 0,
     receivedOutputBytes: 0,
+    ...(isCanonicalOrdinal64(coverage.coversThroughSourceSeq)
+      ? { coversThroughSourceSeq: coverage.coversThroughSourceSeq }
+      : {}),
   };
+}
+
+function refuseTerminalCompatibilityPostAckEvent(
+  state: TerminalCompatibilityPostAckConvergenceState,
+  rejection: TerminalCompatibilityPostAckRejection,
+): TerminalCompatibilityPostAckConvergenceResult {
+  return { accepted: false, rejection, converged: false, state };
+}
+
+// @req FR-BGSTAB-022
+// An unnumbered output at or below the snapshot's source coverage was written into the
+// server model before the snapshot was taken and sent after it, so the snapshot already
+// shows it. A value that cannot be compared keeps the output: keeping can show an output
+// twice, skipping could lose one.
+function isTerminalCompatibilityPostAckOutputCoveredBySnapshot(
+  state: TerminalCompatibilityPostAckConvergenceState,
+  output: { readonly screenSeq?: number; readonly sourceSeq?: string },
+): boolean {
+  return output.screenSeq === undefined
+    && state.coversThroughSourceSeq !== undefined
+    && isCanonicalOrdinal64(output.sourceSeq)
+    && BigInt(output.sourceSeq) <= BigInt(state.coversThroughSourceSeq);
+}
+
+// @req FR-BGSTAB-022 AC-8
+function findTerminalCompatibilityPostAckOutputRejection(
+  state: TerminalCompatibilityPostAckConvergenceState,
+  output: { readonly outputId: string; readonly screenSeq?: number; readonly byteLength: number },
+  nextHeldOutputBytes: number,
+): TerminalCompatibilityPostAckRejection | null {
+  if (output.outputId.length === 0) return 'invalid-output-id';
+  // @req FR-BGSTAB-022
+  // An output with no screen sequence has nothing to compare with the snapshot.
+  // It was sent after the snapshot on the same socket, so it is kept in the
+  // order it arrived -- the rule the visible-resync coordinator already applies.
+  if (output.screenSeq !== undefined) {
+    if (!Number.isSafeInteger(output.screenSeq)) return 'invalid-screen-seq';
+    if (output.screenSeq <= state.lastAcceptedScreenSeq) return 'covered-screen-seq';
+  }
+  if (!Number.isSafeInteger(output.byteLength) || output.byteLength < 0) return 'invalid-byte-length';
+  if (!Number.isSafeInteger(nextHeldOutputBytes) || nextHeldOutputBytes > state.maxHeldBytes) {
+    return 'held-byte-cap';
+  }
+  if (state.pendingOutputs.length >= state.maxHeldChunks) return 'pending-chunk-cap';
+  if (state.seenOutputIds.length >= state.maxHeldChunks) return 'seen-chunk-cap';
+  if (state.seenOutputIds.includes(output.outputId)) return 'duplicate-output-id';
+  return null;
 }
 
 export function advanceTerminalCompatibilityPostAckConvergence(
   state: TerminalCompatibilityPostAckConvergenceState,
   event: TerminalCompatibilityPostAckConvergenceEvent,
 ): TerminalCompatibilityPostAckConvergenceResult {
-  if (
-    state.currentViewTransactionReady
-    || !hasSameTerminalCompatibilityPostAckIdentity(state, event)
-  ) {
-    return { accepted: false, converged: false, state };
+  if (state.currentViewTransactionReady) {
+    return refuseTerminalCompatibilityPostAckEvent(state, 'already-converged');
+  }
+  if (!hasSameTerminalCompatibilityPostAckIdentity(state, event)) {
+    return refuseTerminalCompatibilityPostAckEvent(state, 'identity-mismatch');
   }
 
   if (event.type === 'output-arrived') {
+    if (isTerminalCompatibilityPostAckOutputCoveredBySnapshot(state, event)) {
+      return { accepted: true, rejection: null, converged: false, state, coveredBySnapshot: true };
+    }
     const nextHeldOutputBytes = state.heldOutputBytes + event.byteLength;
-    if (
-      event.outputId.length === 0
-      || !Number.isSafeInteger(event.screenSeq)
-      || event.screenSeq <= state.lastAcceptedScreenSeq
-      || !Number.isSafeInteger(event.byteLength)
-      || event.byteLength < 0
-      || !Number.isSafeInteger(nextHeldOutputBytes)
-      || nextHeldOutputBytes > state.maxHeldBytes
-      || state.pendingOutputs.length >= state.maxHeldChunks
-      || state.seenOutputIds.length >= state.maxHeldChunks
-      || state.seenOutputIds.includes(event.outputId)
-    ) {
-      return { accepted: false, converged: false, state };
+    const rejection = findTerminalCompatibilityPostAckOutputRejection(state, event, nextHeldOutputBytes);
+    if (rejection !== null) {
+      return refuseTerminalCompatibilityPostAckEvent(state, rejection);
     }
     const next = {
       ...state,
@@ -695,11 +778,11 @@ export function advanceTerminalCompatibilityPostAckConvergence(
         { outputId: event.outputId, byteLength: event.byteLength },
       ],
       seenOutputIds: [...state.seenOutputIds, event.outputId],
-      lastAcceptedScreenSeq: event.screenSeq,
+      lastAcceptedScreenSeq: event.screenSeq ?? state.lastAcceptedScreenSeq,
       receivedOutputChunks: state.receivedOutputChunks + 1,
       receivedOutputBytes: state.receivedOutputBytes + event.byteLength,
     };
-    return { accepted: true, converged: false, state: next };
+    return { accepted: true, rejection: null, converged: false, state: next };
   }
 
   if (event.type === 'output-drained') {
@@ -707,11 +790,11 @@ export function advanceTerminalCompatibilityPostAckConvergence(
       pending => pending.outputId === event.outputId,
     );
     if (outputIndex < 0) {
-      return { accepted: false, converged: false, state };
+      return refuseTerminalCompatibilityPostAckEvent(state, 'output-not-pending');
     }
     const drainedOutput = state.pendingOutputs[outputIndex];
     if (!drainedOutput) {
-      return { accepted: false, converged: false, state };
+      return refuseTerminalCompatibilityPostAckEvent(state, 'output-not-pending');
     }
     const pendingOutputIds = state.pendingOutputIds.filter((_, index) => index !== outputIndex);
     const pendingOutputs = state.pendingOutputs.filter((_, index) => index !== outputIndex);
@@ -724,7 +807,7 @@ export function advanceTerminalCompatibilityPostAckConvergence(
       heldOutputBytes,
       currentViewTransactionReady: converged,
     };
-    return { accepted: true, converged, state: next };
+    return { accepted: true, rejection: null, converged, state: next };
   }
 
   const converged = state.pendingOutputIds.length === 0;
@@ -733,7 +816,7 @@ export function advanceTerminalCompatibilityPostAckConvergence(
     serverReadyLatched: true,
     currentViewTransactionReady: converged,
   };
-  return { accepted: true, converged, state: next };
+  return { accepted: true, rejection: null, converged, state: next };
 }
 
 export interface TerminalCompatibilityProgressTimeout {

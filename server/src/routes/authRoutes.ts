@@ -149,6 +149,13 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
   // the same door, and rate-limiting only the first leaves the second open to the same attack.
   const throttle = createAuthAttemptThrottle();
 
+  // FR-PASSKEY-002: password login (and its TOTP second step) is off while passkey-only is on.
+  const passkeyOnlyEnabled = async (): Promise<boolean> => {
+    const passkeys = (accessors.getPasskeyService ?? getDefaultPasskeyService)();
+    await passkeys.ensureInitialized();
+    return passkeys.isPasskeyOnly();
+  };
+
   router.post('/login', throttle, async (req: Request, res: Response): Promise<void> => {
     try {
       const parseResult = loginSchema.safeParse(req.body);
@@ -157,6 +164,14 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
           ErrorCode.VALIDATION_ERROR, 'Invalid request body',
           { issues: parseResult.error.issues }
         ));
+        return;
+      }
+
+      // @req FR-PASSKEY-002 AC-1 AC-4: refused before the password is checked, so the answer
+      // says nothing about whether it was right. Not counted as a failure either: it is not a
+      // guess, and the shared throttle would only slow down the passkey button.
+      if (await passkeyOnlyEnabled()) {
+        res.status(403).json(createErrorResponse(ErrorCode.PASSWORD_LOGIN_DISABLED));
         return;
       }
 
@@ -283,6 +298,12 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
           ErrorCode.VALIDATION_ERROR, 'Invalid request body',
           { issues: parseResult.error.issues }
         ));
+        return;
+      }
+
+      // @req FR-PASSKEY-002 AC-1: a TOTP step begun before passkey-only was turned on cannot finish.
+      if (await passkeyOnlyEnabled()) {
+        res.status(403).json(createErrorResponse(ErrorCode.PASSWORD_LOGIN_DISABLED));
         return;
       }
 
