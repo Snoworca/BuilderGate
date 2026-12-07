@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-07T01:29:56.769Z",
+  "generatedAt": "2026-12-07T01:32:06.576Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "fd435a3b19f669ce8c46e403c0dc7b77c6a7ccb58233a3f918e2215bd5ea5fff",
+    "value": "6cc082a8a9febfb079b91948e27c38487d2367b808ffaa6660f03f640e80620e",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "fe1c130157c9d705fbb8bf9ef9af4f5a410bac5d1cbf9426904117f620dc03a1",
-        "size": 20933,
-        "mtimeMs": 1796461721752.444
+        "sha256": "ad0149f854e85ac43bc3a3551c938ad4108115984c3ace0a41d4246a4e051ced",
+        "size": 21182,
+        "mtimeMs": 1796607118469.3135
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -74,9 +74,9 @@
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
-        "sha256": "04eb9ba94fc5c2edd1fb775cd62066634f44747d5e9cc6baee8a1d1beb9c54d7",
-        "size": 48636,
-        "mtimeMs": 1796189496856.6335
+        "sha256": "8ebccf052f497c6e0a24694bab8fb4e7d4a05748110daa90bfcf8e655c11cb07",
+        "size": 112814,
+        "mtimeMs": 1796607118469.3135
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
@@ -145,7 +145,7 @@
       "FOP": 8,
       "UIDS": 33,
       "MKB": 15,
-      "GIT": 14,
+      "GIT": 24,
       "LOOP": 8,
       "USAGE": 8,
       "MSG": 39,
@@ -170,7 +170,7 @@
       "MCP": 4,
       "MDE": 2,
       "FOP": 3,
-      "GIT": 1,
+      "GIT": 2,
       "MSG": 2,
       "MEM": 3,
       "DEC": 4
@@ -178,12 +178,13 @@
     "reliability": {
       "AITUI": 1,
       "BGSTAB": 62,
-      "MCP": 1
+      "MCP": 1,
+      "GIT": 1
     },
     "non_functional": {
       "AITUI": 1,
       "UIDS": 1,
-      "GIT": 2,
+      "GIT": 3,
       "DEC": 1
     },
     "observability": {
