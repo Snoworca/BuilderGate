@@ -282,7 +282,7 @@ test('FR-USAGE-002 AC-5: when the login cannot be read nothing is marked logged 
 
 // FR-USAGE-002 AC-6 (#298): an idle Claude session re-rendering its statusline must not roll the
 // recorded usage back to the value of its own last API call.
-test('FR-USAGE-002 AC-6: windows merge by reset time instead of last write wins', () => {
+test('FR-USAGE-002 AC-6: windows merge by reset time; within one window the newest report wins', () => {
   const c = configDir();
   try {
     const future = Math.floor(Date.now() / 1000) + 3 * 3600;
@@ -291,10 +291,10 @@ test('FR-USAGE-002 AC-6: windows merge by reset time instead of last write wins'
     const read = () => Object.values(JSON.parse(readFileSync(path.join(c.dir, CLAUDE_USAGE_FILE), 'utf8')).accounts)[0] as any;
 
     write({ five_hour: { used_percentage: 30, resets_at: future }, seven_day: { used_percentage: 44, resets_at: week } });
-    // a stale session: same windows, older (lower) numbers, and no five-hour window at all
+    // the session's next call reports the same weekly window (reset within 5 minutes) and no five-hour window
     write({ seven_day: { used_percentage: 40, resets_at: week + 20 } });
     let entry = read();
-    assert.equal(entry.seven_day.used_percentage, 44, 'a lower value for the same window does not win');
+    assert.equal(entry.seven_day.used_percentage, 40, 'the newest report of the same window wins (#392)');
     assert.equal(entry.five_hour?.used_percentage, 30, 'a missing window keeps the unexpired value');
 
     // the active session moves on within the same windows
@@ -359,9 +359,10 @@ test('FR-USAGE-002 AC-7: after an account switch, an idle session re-rendering o
 
     render('s1', 31); // s1 again unchanged: still nothing
     assert.equal(accounts()[keyB].seven_day.used_percentage, 5);
-    render('s1', 6); // s1 makes a call now, under B
-    assert.equal(accounts()[keyB].seven_day.used_percentage, 6);
-    assert.equal(accounts()[keyA].seven_day.used_percentage, 31, 'A keeps its own value');
+    // FR-USAGE-002 AC-8 (#392): s1 began under A and keeps calling as A after the login moved to B
+    render('s1', 32);
+    assert.equal(accounts()[keyA].seven_day.used_percentage, 32, 's1 is still A\'s session');
+    assert.equal(accounts()[keyB].seven_day.used_percentage, 5, 'A\'s numbers were recorded under B');
   } finally {
     c.done();
   }
@@ -461,6 +462,110 @@ test('FR-USAGE-002 AC-7: a session that rendered before its first call has that 
     runRelay(c.dir, JSON.stringify({ session_id: 's2' })); // a new session's statusline before its first call
     runRelay(c.dir, JSON.stringify({ session_id: 's2', rate_limits: { seven_day: { used_percentage: 55, resets_at: week } } }));
     assert.equal(recorded(), 55);
+  } finally {
+    c.done();
+  }
+});
+
+
+// FR-USAGE-002 AC-6 / AC-8 (#392): the bar stayed at 100% while every session of the account
+// reported 26% in the same weekly window, and a login switch did not change it.
+const LOGIN_B = { oauthAccount: { accountUuid: 'acc-uuid-2', organizationUuid: 'org-uuid-2', emailAddress: 'other@example.com', planDisplayName: 'Pro' } };
+
+function weeklyRender(dir: string) {
+  return (session: string, file: string | null, used: number, resetsAt: number) =>
+    runRelay(dir, JSON.stringify({ session_id: session, ...(file ? { transcript_path: file } : {}), rate_limits: { seven_day: { used_percentage: used, resets_at: resetsAt } } }));
+}
+
+function usageAccounts(dir: string) {
+  return JSON.parse(readFileSync(path.join(dir, CLAUDE_USAGE_FILE), 'utf8')).accounts as Record<string, any>;
+}
+
+test('FR-USAGE-002 AC-6: a wrong high value in a window is replaced by the next report of that window', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const render = weeklyRender(c.dir);
+    render('s1', transcript(c.dir, 's1'), 100, week);
+    render('s2', transcript(c.dir, 's2'), 26, week);
+    const [entry] = Object.values(usageAccounts(c.dir));
+    assert.equal(entry.seven_day.used_percentage, 26, 'the newest report of the window is shown');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a session that began under the previous account keeps recording under it after a login switch', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const render = weeklyRender(c.dir);
+    render('s1', transcript(c.dir, 's1'), 30, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
+    render('s2', transcript(c.dir, 's2'), 5, weekB); // B's first session
+    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
+    render('s1', null, 31, weekA); // s1 makes a call: it still runs as A
+    const accounts = usageAccounts(c.dir);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 31, 'A gets its own session\'s call');
+    assert.equal(accounts[keyB].seven_day.used_percentage, 5, 'B is not touched by A\'s session');
+    assert.equal(accounts[keyB].seven_day.resets_at, weekB);
+    assert.equal(accounts[keyA].email, 'beom@hancomins.com', 'A keeps its own address');
+    assert.equal(accounts[keyB].email, 'other@example.com');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a session whose window no longer fits its account moves to the account logged in now', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const render = weeklyRender(c.dir);
+    render('s1', transcript(c.dir, 's1'), 30, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
+    render('s2', transcript(c.dir, 's2'), 5, weekB);
+    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
+    render('s1', null, 7, weekB); // /login ran in s1: its window is B's now
+    const accounts = usageAccounts(c.dir);
+    assert.equal(accounts[keyB].seven_day.used_percentage, 7);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 30, 'A keeps its value');
+    render('s1', null, 8, weekB);
+    assert.equal(usageAccounts(c.dir)[keyB].seven_day.used_percentage, 8, 's1 stays with B');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a session of unknown account is recorded only where its window fits one account', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 2 * 86400;
+    const weekB = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const weekC = Math.floor(Date.now() / 1000) + 6 * 86400;
+    const old = transcript(c.dir, 'old'); // runs under A, not seen before the switch
+    const render = weeklyRender(c.dir);
+    render('s1', transcript(c.dir, 's1'), 30, weekA);
+    const [keyA] = Object.keys(usageAccounts(c.dir));
+    writeFileSync(path.join(c.dir, '.claude.json'), JSON.stringify(LOGIN_B));
+    render('s2', transcript(c.dir, 's2'), 5, weekB);
+    const keyB = Object.keys(usageAccounts(c.dir)).find((key) => key !== keyA)!;
+    render('old', old, 40, weekA); // first sighting from before the login: not recorded (AC-7)
+    assert.equal(usageAccounts(c.dir)[keyA].seven_day.used_percentage, 30);
+    render('old', old, 41, weekA); // its next call: the window is A's
+    let accounts = usageAccounts(c.dir);
+    assert.equal(accounts[keyA].seven_day.used_percentage, 41);
+    assert.equal(accounts[keyA].email, 'beom@hancomins.com');
+    assert.equal(accounts[keyB].seven_day.used_percentage, 5);
+    render('nofile', null, 60, weekC); // no account has this window
+    render('nofile', null, 61, weekC);
+    accounts = usageAccounts(c.dir);
+    assert.deepEqual(Object.keys(accounts).sort(), [keyA, keyB].sort(), 'nothing is recorded for an account that cannot be told');
+    assert.equal(accounts[keyA].seven_day.used_percentage, 41);
+    assert.equal(accounts[keyB].seven_day.used_percentage, 5);
   } finally {
     c.done();
   }
