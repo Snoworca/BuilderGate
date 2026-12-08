@@ -1987,6 +1987,7 @@
   "git.remoteDelete.branch": "브랜치: {branch}",
   "git.remoteDelete.upstreamOf": "이 원격 브랜치를 upstream 으로 쓰는 로컬 브랜치:",
   "git.remoteDelete.unique.other": "이 원격 브랜치에만 있는 커밋이 {count}개 있습니다:",
+  "git.remoteDelete.uniqueNone": "이 원격 브랜치에만 있는 커밋은 0개입니다.",
   "git.remoteDelete.prNote": "호스팅 서비스에서 이 브랜치를 head 로 쓰는 열린 PR 이 닫힐 수 있고, 되살려도 다시 열리지 않습니다.",
   "git.remoteDelete.typeTitle": "원격 삭제 확인",
   "git.remoteDelete.typeHint": "원격에서 지우려면 브랜치 이름을 그대로 입력하세요: {name}",

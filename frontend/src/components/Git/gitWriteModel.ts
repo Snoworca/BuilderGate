@@ -262,7 +262,9 @@ export function remoteDeleteLines(c: RemoteDeleteCheck): NoticeLine[] {
     { text: t('git.remoteDelete.branch', { branch: c.name }) },
     { text: t('git.delete.last', { sha: short(c.sha), subject: c.subject }) },
     ...(c.upstreamOf.length ? [{ text: t('git.remoteDelete.upstreamOf'), list: c.upstreamOf }] : []),
-    { text: tn('git.remoteDelete.unique', c.unique), ...(c.commits.length ? { list: c.commits.map(commitLine) } : {}) },
+    c.unique
+      ? { text: tn('git.remoteDelete.unique', c.unique), ...(c.commits.length ? { list: c.commits.map(commitLine) } : {}) }
+      : { text: t('git.remoteDelete.uniqueNone') },
     { text: t('git.remoteDelete.prNote') },
   ];
 }

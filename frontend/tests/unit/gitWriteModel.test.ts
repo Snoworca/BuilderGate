@@ -159,6 +159,9 @@ test('FR-GIT-018 AC-3, AC-4, AC-6: the delete confirmation shows the last commit
 test('FR-GIT-022 AC-1, AC-3: the first remote confirmation', () => {
   const lines = text(remoteDeleteLines({ remote: 'origin', name: 'old', ref: 'refs/remotes/origin/old', sha: '2'.repeat(40), subject: 'tip', upstreamOf: ['old'], unique: 0, commits: [] }));
   for (const re of [/last fetch/, /Remote: origin/, /Branch: old/, /Last commit: 2222222 tip/, /use it as their upstream:\|old/, /0 commits are only on this remote branch/, /pull request/]) assert.match(lines, re);
+  assert.doesNotMatch(lines, /only on this remote branch:/, 'no list follows a count of 0');
+  const some = text(remoteDeleteLines({ remote: 'origin', name: 'old', ref: 'refs/remotes/origin/old', sha: '2'.repeat(40), subject: 'tip', upstreamOf: [], unique: 1, commits: [{ sha: '2'.repeat(40), parents: [], refs: [], author: 'a', time: 0, subject: 'tip' } as never] }));
+  assert.match(some, /1 commit is only on this remote branch:\|2222222 tip/);
 });
 
 test('FR-GIT-022 AC-6 ~ AC-8, AC-2: the remote refusals keep their details', () => {

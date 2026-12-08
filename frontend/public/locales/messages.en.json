@@ -2047,6 +2047,7 @@
   "git.remoteDelete.upstreamOf": "Local branches that use it as their upstream:",
   "git.remoteDelete.unique.one": "{count} commit is only on this remote branch:",
   "git.remoteDelete.unique.other": "{count} commits are only on this remote branch:",
+  "git.remoteDelete.uniqueNone": "0 commits are only on this remote branch.",
   "git.remoteDelete.prNote": "An open pull request with this branch as its head can close on the hosting service, and restoring the branch does not reopen it.",
   "git.remoteDelete.typeTitle": "Confirm the delete on the remote",
   "git.remoteDelete.typeHint": "To delete it on the remote, type the branch name: {name}",
