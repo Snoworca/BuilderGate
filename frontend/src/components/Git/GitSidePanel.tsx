@@ -287,14 +287,14 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /** Arrow keys move a row splitter by 16 px; anything else is not a resize. */
-function rowResizeKeyStep(e: React.KeyboardEvent): number {
+export function rowResizeKeyStep(e: React.KeyboardEvent): number {
   if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return 0;
   e.preventDefault();
   return e.key === 'ArrowDown' ? 16 : -16;
 }
 
 /** Follows the pointer from `startHeight` until it is released. */
-function startRowResizeDrag(e: React.PointerEvent<HTMLDivElement>, startHeight: number, onHeight: (height: number) => void): void {
+export function startRowResizeDrag(e: React.PointerEvent<HTMLDivElement>, startHeight: number, onHeight: (height: number) => void): void {
   const startY = e.clientY;
   const handle = e.currentTarget;
   handle.setPointerCapture?.(e.pointerId);

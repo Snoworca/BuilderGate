@@ -328,3 +328,167 @@ test('FR-GIT-020 AC-3: the request a window was opened with is not applied again
     disposeGitWindowKeep(keep);
   }
 });
+
+// @req FR-GIT-015
+test('FR-GIT-015 AC-1: the left column has a splitter to the body that resizes it by drag and arrow keys, within bounds, and a double click restores 220 px', async () => {
+  const s = setup([]);
+  await render(React.createElement(GitWindow, props(s)));
+  await wait(20);
+  const nav = document.querySelector('nav.git-nav') as HTMLElement;
+  const handle = document.querySelector(`[role="separator"][aria-label="${en['git.window.navSplitter']}"]`) as HTMLElement;
+  assert.ok(handle, 'FR-GIT-015 AC-1: the left column has a splitter');
+  assert.equal(handle.getAttribute('aria-orientation'), 'vertical');
+  assert.equal(handle.previousElementSibling, nav, 'FR-GIT-015 AC-1: between the left column and the body');
+  assert.equal(handle.getAttribute('aria-valuenow'), '220');
+  assert.equal(nav.style.width, '220px');
+  const key = (k: string) => act(async () => { handle.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
+  await key('ArrowRight');
+  assert.equal(nav.style.width, '236px', 'FR-GIT-015 AC-1: ArrowRight widens by 16 px');
+  await key('ArrowLeft');
+  await key('ArrowLeft');
+  assert.equal(nav.style.width, '204px');
+  for (let i = 0; i < 10; i += 1) await key('ArrowLeft');
+  assert.equal(nav.style.width, '160px', 'FR-GIT-015 AC-1: not narrower than 160 px');
+  assert.equal(handle.getAttribute('aria-valuenow'), '160');
+  const pointer = (type: string, clientX = 0) => act(async () => { handle.dispatchEvent(new win.MouseEvent(type, { bubbles: true, clientX })); });
+  await pointer('pointerdown', 160);
+  await pointer('pointermove', 300);
+  assert.equal(nav.style.width, '300px', 'FR-GIT-015 AC-1: a drag follows the pointer');
+  // jsdom lays nothing out: the row counts as 1000 px, so the body keeps 250 + 6 + 270 px and the splitter 6 px.
+  await pointer('pointermove', 10_000);
+  assert.equal(nav.style.width, '468px', 'FR-GIT-015 AC-1: the body keeps its minimum width');
+  await pointer('pointerup');
+  await pointer('pointermove', 200);
+  assert.equal(nav.style.width, '468px', 'a released drag no longer follows the pointer');
+  await act(async () => { handle.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true })); });
+  assert.equal(nav.style.width, '220px', 'FR-GIT-015 AC-1: a double click restores the default width');
+});
+
+// @req FR-GIT-015
+test('FR-GIT-015 AC-1: with the repository tree, a splitter between the tree and the branch area resizes the tree by drag and arrow keys; a double click restores it', async () => {
+  const none = setup([]);
+  const r = await render(React.createElement(GitWindow, props(none)));
+  await wait(20);
+  assert.equal(document.querySelector(`[role="separator"][aria-label="${en['git.tree.splitter']}"]`), null, 'FR-GIT-015 AC-1: no tree, no splitter');
+  await r.cleanup();
+  const s = setup();
+  await render(React.createElement(GitWindow, props(s)));
+  await wait(20);
+  const repos = document.querySelector('section.git-repos') as HTMLElement;
+  const handle = document.querySelector(`[role="separator"][aria-label="${en['git.tree.splitter']}"]`) as HTMLElement;
+  assert.ok(handle, 'FR-GIT-015 AC-1: the tree has a splitter');
+  assert.equal(handle.getAttribute('aria-orientation'), 'horizontal');
+  assert.equal(handle.previousElementSibling, repos, 'FR-GIT-015 AC-1: between the tree and the branch area');
+  assert.equal(handle.nextElementSibling?.classList.contains('git-branches'), true);
+  assert.equal(repos.style.height, '', 'the default height is the stylesheet\'s');
+  const key = (k: string) => act(async () => { handle.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
+  // jsdom lays nothing out: the tree starts at its 60 px floor.
+  await key('ArrowDown');
+  assert.equal(repos.style.height, '76px', 'FR-GIT-015 AC-1: ArrowDown grows the tree by 16 px');
+  await key('ArrowUp');
+  await key('ArrowUp');
+  assert.equal(repos.style.height, '60px', 'FR-GIT-015 AC-1: not lower than 60 px');
+  const pointer = (type: string, clientY = 0) => act(async () => { handle.dispatchEvent(new win.MouseEvent(type, { bubbles: true, clientY })); });
+  await pointer('pointerdown', 100);
+  await pointer('pointermove', 200);
+  assert.equal(repos.style.height, '160px', 'FR-GIT-015 AC-1: a drag follows the pointer');
+  // The column counts as 600 px: the branch area keeps 120 px and the splitter 6 px.
+  await pointer('pointermove', 10_000);
+  assert.equal(repos.style.height, '474px', 'FR-GIT-015 AC-1: the branch area keeps its minimum height');
+  await pointer('pointerup');
+  await act(async () => { handle.dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true })); });
+  assert.equal(repos.style.height, '', 'FR-GIT-015 AC-1: a double click restores the default height');
+});
+
+// @req FR-GIT-015
+test('FR-GIT-015 AC-1: the phone layout has no splitter in the left column', async () => {
+  const s = setup();
+  await render(React.createElement(GitWindow, props(s, { mobile: true })));
+  await wait(20);
+  assert.equal(document.querySelector(`[role="separator"][aria-label="${en['git.window.navSplitter']}"]`), null);
+  assert.equal(document.querySelector(`[role="separator"][aria-label="${en['git.tree.splitter']}"]`), null);
+  assert.equal((document.querySelector('section.git-repos') as HTMLElement | null)?.style.height ?? '', '');
+});
+
+/** Stands in for the ResizeObserver of jsdom, which lays nothing out: `fire` reports a new size. */
+function observeSizes() {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const before = g.ResizeObserver;
+  const callbacks = new Set<() => void>();
+  g.ResizeObserver = class {
+    private cb: () => void;
+    constructor(cb: () => void) { this.cb = cb; }
+    observe() { callbacks.add(this.cb); }
+    unobserve() {}
+    disconnect() { callbacks.delete(this.cb); }
+  };
+  return {
+    fire: () => act(async () => { for (const cb of [...callbacks]) cb(); }),
+    restore: () => { g.ResizeObserver = before; },
+  };
+}
+const sized = (el: Element, prop: 'clientWidth' | 'clientHeight', value: number) => Object.defineProperty(el, prop, { configurable: true, value });
+
+// @req FR-GIT-015
+test('FR-GIT-015 AC-1: a narrower window narrows the left column again so the body keeps its minimum width; aria-valuemax is the current ceiling', async () => {
+  const sizes = observeSizes();
+  try {
+    const s = setup([]);
+    await render(React.createElement(GitWindow, props(s)));
+    await wait(20);
+    const main = document.querySelector('.git-window-main') as HTMLElement;
+    const nav = document.querySelector('nav.git-nav') as HTMLElement;
+    const handle = document.querySelector(`[role="separator"][aria-label="${en['git.window.navSplitter']}"]`) as HTMLElement;
+    sized(main, 'clientWidth', 1400);
+    await sizes.fire();
+    assert.equal(handle.getAttribute('aria-valuemax'), '868', 'FR-GIT-015 AC-1: 1400 - 526 - 6');
+    await act(async () => { handle.dispatchEvent(new win.MouseEvent('pointerdown', { bubbles: true, clientX: 220 })); });
+    await act(async () => { handle.dispatchEvent(new win.MouseEvent('pointermove', { bubbles: true, clientX: 700 })); });
+    await act(async () => { handle.dispatchEvent(new win.MouseEvent('pointerup', { bubbles: true })); });
+    assert.equal(nav.style.width, '700px');
+    sized(main, 'clientWidth', 900);
+    await sizes.fire();
+    assert.equal(nav.style.width, '368px', 'FR-GIT-015 AC-1: the body keeps 526 px in a narrower window');
+    assert.equal(handle.getAttribute('aria-valuenow'), '368');
+    assert.equal(handle.getAttribute('aria-valuemax'), '368');
+    sized(main, 'clientWidth', 1400);
+    await sizes.fire();
+    assert.equal(nav.style.width, '700px', 'the width set by hand comes back in a wider window');
+  } finally {
+    sizes.restore();
+  }
+});
+
+// @req FR-GIT-015
+test('FR-GIT-015 AC-1: a lower window lowers the repository tree again so its splitter and the branch area stay', async () => {
+  const sizes = observeSizes();
+  try {
+    const s = setup();
+    await render(React.createElement(GitWindow, props(s)));
+    await wait(20);
+    const nav = document.querySelector('nav.git-nav') as HTMLElement;
+    const repos = document.querySelector('section.git-repos') as HTMLElement;
+    const handle = document.querySelector(`[role="separator"][aria-label="${en['git.tree.splitter']}"]`) as HTMLElement;
+    sized(nav, 'clientHeight', 800);
+    await sizes.fire();
+    await act(async () => { handle.dispatchEvent(new win.MouseEvent('pointerdown', { bubbles: true, clientY: 60 })); });
+    await act(async () => { handle.dispatchEvent(new win.MouseEvent('pointermove', { bubbles: true, clientY: 500 })); });
+    await act(async () => { handle.dispatchEvent(new win.MouseEvent('pointerup', { bubbles: true })); });
+    assert.equal(repos.style.height, '500px');
+    sized(nav, 'clientHeight', 400);
+    await sizes.fire();
+    assert.equal(repos.style.height, '274px', 'FR-GIT-015 AC-1: 400 - branch area 120 - splitter 6');
+    assert.equal(handle.getAttribute('aria-valuenow'), '274');
+    sized(nav, 'clientHeight', 800);
+    await sizes.fire();
+    assert.equal(repos.style.height, '500px', 'the height set by hand comes back in a higher window');
+  } finally {
+    sizes.restore();
+  }
+});
+
+// @req FR-GIT-015
+test('FR-GIT-015 AC-1: in the window the tree draws no border of its own under it; its splitter is the line', () => {
+  const css = readFileSync(new URL('../../src/components/Git/gitViewer.css', import.meta.url), 'utf8');
+  assert.match(css, /\.git-window-main \.git-repos\s*\{[^}]*border-bottom:\s*0/);
+});
