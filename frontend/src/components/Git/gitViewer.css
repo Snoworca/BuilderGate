@@ -246,7 +246,9 @@
 /* FR-GIT-015, FR-GIT-019, FR-GIT-023: the branches and the repository tree on the left. */
 .git-window-main { flex: 1; min-height: 0; display: flex; }
 .git-window-main > .git-window-body { flex: 1; min-width: 0; }
-.git-nav { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); overflow: hidden; }
+.git-nav { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.git-window-main > .git-vsplit { width: 6px; flex-shrink: 0; }
+.git-window-main .git-repos { border-bottom: 0; }
 .git-mobile-step.git-nav { width: auto; border-right: 0; }
 .git-repos { flex-shrink: 0; max-height: 40%; display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--line); }
 .git-branches { flex: 1; display: flex; flex-direction: column; min-height: 0; }

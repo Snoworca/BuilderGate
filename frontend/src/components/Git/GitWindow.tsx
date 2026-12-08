@@ -24,7 +24,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { GitApiError, scopeGitClient, type BranchList, type GitClient, type LogScope, type RepoNodeState, type RepoTree, type WriteJobKind } from './gitApi.ts';
 import { GitGraphList } from './GitGraphList.tsx';
 import { GitWindowBanner, pickGitBanner } from './GitWindowBanner.tsx';
-import { GitSidePanel, type GitDiffContext, type GitFileEntry } from './GitSidePanel.tsx';
+import { GitSidePanel, rowResizeKeyStep, startRowResizeDrag, type GitDiffContext, type GitFileEntry } from './GitSidePanel.tsx';
 import { editorPathFor, GitDiffView } from './GitDiffView.tsx';
 import type { GitCompare, GitLogCommit } from './gitApi.ts';
 import { GitBranchPanel } from './GitBranchPanel.tsx';
@@ -62,6 +62,12 @@ const CHECKED_TICK_MS = 10_000;
 const STATES_MS = 15_000;
 /** The branch area and the repository tree on the left (FR-GIT-015 AC-1, FR-GIT-019 AC-2). */
 const NAV_PX = 220;
+const NAV_MIN = 160;
+/** The body's grid minimums (250 + 6 + 270 px) and the left column's splitter. */
+const BODY_MIN = 526;
+const SPLITTER_PX = 6;
+const TREE_MIN = 60;
+const BRANCHES_MIN = 120;
 export const GIT_MOBILE_BELOW = 900;
 
 /** True while the viewport is narrower than the phone breakpoint, or the app shows its mobile layout (FR-UIDS-015). */
@@ -85,6 +91,21 @@ export function graphColumns(width: number): { author: boolean; sha: boolean } {
 
 export function clampSplit(ratio: number): number {
   return Math.min(0.7, Math.max(0.3, ratio));
+}
+
+/** @req FR-GIT-015 AC-1: the left column is at least 160 px and leaves the body its minimum width. */
+function navMaxWidth(mainWidth: number): number {
+  return Math.max(NAV_MIN, (mainWidth || 1000) - BODY_MIN - SPLITTER_PX);
+}
+function clampNavWidth(width: number, mainWidth: number): number {
+  return Math.round(Math.min(navMaxWidth(mainWidth), Math.max(NAV_MIN, width)));
+}
+/** @req FR-GIT-015 AC-1: the repository tree is at least 60 px and leaves the branch area 120 px. */
+function treeMaxHeight(navHeight: number): number {
+  return Math.max(TREE_MIN, (navHeight || 600) - BRANCHES_MIN - SPLITTER_PX);
+}
+function clampTreeHeight(height: number, navHeight: number): number {
+  return Math.round(Math.min(treeMaxHeight(navHeight), Math.max(TREE_MIN, height)));
 }
 
 export function defaultGitWindowRect(cascade: number, viewport = { width: typeof window === 'undefined' ? 1440 : window.innerWidth, height: typeof window === 'undefined' ? 900 : window.innerHeight }) {
@@ -208,6 +229,14 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   const repo = summary ? summary.root.split(/[\\/]/).filter(Boolean).pop() ?? summary.root : '';
   const branch = summary ? (summary.detached ? (summary.head ?? '').slice(0, 7) : summary.branch ?? '') : '';
   const [split, setSplit] = useState(DEFAULT_SPLIT);
+  // @req FR-GIT-015 AC-1
+  const [navWidth, setNavWidth] = useState(NAV_PX);
+  // @req FR-GIT-015 AC-1
+  const [treeHeight, setTreeHeight] = useState<number | null>(null);
+  // @req FR-GIT-015 AC-1: what is drawn is limited by the window's size now; the set size stays for a larger window.
+  const [mainSize, setMainSize] = useState({ width: 0, height: 0 });
+  const navWidthShown = clampNavWidth(navWidth, mainSize.width);
+  const treeHeightShown = treeHeight === null ? null : clampTreeHeight(treeHeight, mainSize.height);
   const [scope, setScope] = useState<LogScope>('head');
   const [selected, setSelected] = useState<string>('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -436,6 +465,39 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
   }, []);
+  // @req FR-GIT-015 AC-1
+  const onNavSplitKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const mainWidth = e.currentTarget.parentElement?.clientWidth ?? 0;
+    setNavWidth(clampNavWidth(navWidthShown + (e.key === 'ArrowRight' ? 1 : -1) * SPLIT_STEP, mainWidth));
+  };
+  const onNavSplitDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const handle = e.currentTarget;
+    const main = handle.parentElement;
+    if (!main) return;
+    handle.setPointerCapture?.(e.pointerId);
+    const move = (ev: PointerEvent) => setNavWidth(clampNavWidth(ev.clientX - main.getBoundingClientRect().left, main.clientWidth));
+    const ends = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      for (const type of ends) handle.removeEventListener(type, up);
+    };
+    handle.addEventListener('pointermove', move);
+    for (const type of ends) handle.addEventListener(type, up);
+  }, []);
+  // @req FR-GIT-015 AC-1
+  const navHeightOf = (handle: HTMLElement) => handle.parentElement?.clientHeight ?? 0;
+  const treeStart = (handle: HTMLElement) => treeHeightShown ?? Math.max(TREE_MIN, (handle.previousElementSibling as HTMLElement | null)?.offsetHeight ?? 0);
+  const onTreeSplitKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const handle = e.currentTarget;
+    const step = rowResizeKeyStep(e);
+    if (step) setTreeHeight(clampTreeHeight(treeStart(handle) + step, navHeightOf(handle)));
+  };
+  const onTreeSplitDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const handle = e.currentTarget;
+    startRowResizeDrag(e, treeStart(handle), (h) => setTreeHeight(clampTreeHeight(h, navHeightOf(handle))));
+  };
   // FR-GIT-010: on a phone the window is a stack of list (0), commit (1) and diff (2).
   // Each step has a history entry, so the browser's back steps out and finally closes.
   // NFR-GIT-003 AC-4: the branches and the tree open as step 1 of their own.
@@ -496,6 +558,21 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     // the window the panes are in now is used, and made again when they change window.
     const observer = new (popped?.window ?? globalThis).ResizeObserver(() => setSideWidth(el.clientWidth || 800));
     observer.observe(el);
+    return () => observer.disconnect();
+  }, [mobile, popped]);
+  // @req FR-GIT-015 AC-1: the row width limits the left column and the column height the tree.
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const read = () => setMainSize((prev) => {
+      const next = { width: main.clientWidth, height: navRef.current?.clientHeight ?? 0 };
+      return prev.width === next.width && prev.height === next.height ? prev : next;
+    });
+    read();
+    const observer = new (popped?.window ?? globalThis).ResizeObserver(read);
+    observer.observe(main);
     return () => observer.disconnect();
   }, [mobile, popped]);
   useLayoutEffect(() => {
@@ -573,6 +650,21 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
           onPick={pickNode}
           onRescan={() => { void scan(); }}
           menuFor={(row) => repoNodeMenu({ row, tree, onOpen: pickNode, onSubmodules: writes.submodules })}
+          height={mobile ? null : treeHeightShown}
+        />
+      )}
+      {/* @req FR-GIT-015 AC-1 */}
+      {hasNodes && tree && !mobile && (
+        <div
+          className="git-hsplit"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t('git.tree.splitter')}
+          aria-valuenow={treeHeightShown ?? undefined}
+          tabIndex={0}
+          onKeyDown={onTreeSplitKey}
+          onPointerDown={onTreeSplitDrag}
+          onDoubleClick={() => setTreeHeight(null)}
         />
       )}
       <GitBranchPanel
@@ -678,8 +770,22 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
       {bannerEl}
       {writes.element}
       {toolsEl}
-      <div className="git-window-main" onPointerDown={onFocus} onKeyDown={onWindowKey}>
-      <nav className="git-nav" aria-label={t('git.window.nav')}>{navEl}</nav>
+      <div className="git-window-main" ref={mainRef} onPointerDown={onFocus} onKeyDown={onWindowKey}>
+      <nav className="git-nav" ref={navRef} aria-label={t('git.window.nav')} style={{ width: navWidthShown }}>{navEl}</nav>
+      {/* @req FR-GIT-015 AC-1 */}
+      <div
+        className="git-vsplit"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('git.window.navSplitter')}
+        aria-valuemin={NAV_MIN}
+        aria-valuemax={navMaxWidth(mainSize.width)}
+        aria-valuenow={navWidthShown}
+        tabIndex={0}
+        onKeyDown={onNavSplitKey}
+        onPointerDown={onNavSplitDrag}
+        onDoubleClick={() => setNavWidth(NAV_PX)}
+      />
       <div className="git-window-body" style={{ gridTemplateColumns: `minmax(250px, ${Math.round(split * 100)}%) 6px minmax(270px, 1fr)` }}>
         <div className="git-pane-graph" data-pane="graph" ref={graphRef}>{graphEl}</div>
         <div

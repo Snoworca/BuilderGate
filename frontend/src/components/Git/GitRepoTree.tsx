@@ -27,9 +27,11 @@ export interface GitRepoTreeProps {
   onPick: (path: string) => void;
   onRescan: () => void;
   menuFor: (row: RepoTreeRow) => ContextMenuItem[];
+  /** FR-GIT-015 AC-1: the height set by the splitter below; null keeps the stylesheet's. */
+  height?: number | null;
 }
 
-export function GitRepoTree({ sessionId, rows, target, limits, onPick, onRescan, menuFor }: GitRepoTreeProps) {
+export function GitRepoTree({ sessionId, rows, target, limits, onPick, onRescan, menuFor, height = null }: GitRepoTreeProps) {
   const [active, setActive] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
   const menu = useGitRowMenu();
@@ -46,7 +48,7 @@ export function GitRepoTree({ sessionId, rows, target, limits, onPick, onRescan,
     else if ('activate' in action) { const row = rows.find((r) => r.path === action.activate); if (row) pick(row); }
   };
   return (
-    <section className="git-repos" aria-label={t('git.tree.title')}>
+    <section className="git-repos" aria-label={t('git.tree.title')} style={height === null ? undefined : { height, maxHeight: 'none' }}>
       <div className="git-nav-head">
         <span className="git-nav-title">{t('git.tree.title')}</span>
         <button type="button" className="git-btn" onClick={onRescan}>{t('git.tree.rescan')}</button>

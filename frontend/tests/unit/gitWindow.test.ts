@@ -58,7 +58,7 @@ test('FR-GIT-004: a modeless window titled by repository and session; Escape doe
   const min = dialog.querySelector('[aria-label="Minimize"]') as HTMLButtonElement;
   await act(async () => { min.click(); });
   assert.deepEqual(calls, ['min']);
-  const split = dialog.querySelector('[role="separator"][aria-orientation="vertical"]') as HTMLElement;
+  const split = dialog.querySelector('.git-window-body > [role="separator"][aria-orientation="vertical"]') as HTMLElement;
   assert.equal(split.getAttribute('aria-valuenow'), '46');
   await act(async () => { split.dispatchEvent(new (document.defaultView as Window & typeof globalThis).KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
   assert.ok(Number(split.getAttribute('aria-valuenow')) > 46);
