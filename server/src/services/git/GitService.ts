@@ -2,21 +2,72 @@
  * Read-only git state of a terminal session's repository.
  *
  * Every call resolves the session's cwd and launch command into a git target
- * (gitRunner), so a WSL session reads its repository with WSL's git.
+ * (gitRunner), so a WSL session reads its repository with WSL's git. A read or branch call can
+ * name a node of the session's repository tree instead (FR-GIT-020), checked on every call.
+ *
+ * Writes start here too (gitWriteJobs): the writer, not the read runner, reads the repository,
+ * and when a write ends every reuse cache is dropped.
  *
  * @req FR-GIT-001
  * @req FR-GIT-008
  * @req PERF-GIT-001
+ * @req REL-GIT-001 AC-6
+ * @req REL-GIT-001 AC-7
+ * @req REL-GIT-001 AC-8
+ * @req FR-GIT-015 AC-6
+ * @req FR-GIT-016 AC-4
+ * @req FR-GIT-017 AC-3
+ * @req FR-GIT-017 AC-6
+ * @req FR-GIT-017 AC-8
+ * @req FR-GIT-017 AC-11
+ * @req REL-GIT-001 AC-4
+ * @req FR-GIT-018 AC-6
+ * @req FR-GIT-018 AC-7
+ * @req FR-GIT-022 AC-3
+ * @req FR-GIT-022 AC-5
+ * @req FR-GIT-022 AC-6
+ * @req FR-GIT-022 AC-9
+ * @req FR-GIT-019 AC-1
+ * @req FR-GIT-019 AC-3
+ * @req FR-GIT-019 AC-4
+ * @req FR-GIT-023 AC-1
+ * @req FR-GIT-023 AC-7
+ * @req FR-GIT-019 AC-6
+ * @req FR-GIT-019 AC-5
+ * @req FR-GIT-020 AC-4
+ * @req FR-GIT-020 AC-5
+ * @req FR-GIT-020 AC-7
+ * @req FR-GIT-021 AC-2
+ * @req SEC-GIT-002 AC-1
+ * @req FR-GIT-024 AC-1
+ * @req FR-GIT-024 AC-2
+ * @req FR-GIT-024 AC-4
+ * @req FR-GIT-024 AC-6
  */
 
+import { execFile, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { RepoWatch, WatchRepo } from './gitRepoWatcher.js';
-import { createGitRunner, gitTargetForSession, GitError, type GitTarget, type RunGit, type SessionGitSource } from './gitRunner.js';
+import { buildGitCommand, classifyGitError, createGitRunner, gitTargetForSession, GitError, type GitTarget, type RunGit, type RunGitOptions, type SessionGitSource } from './gitRunner.js';
+import { createGitWriter, GitWriteJobs, writeLockKey, type GitWriter, type RepoDirs, type WriteContext, type WriteJobStatus } from './gitWriteJobs.js';
+import {
+  BRANCH_FORMAT, branchList, createJob, deleteJob, deleteSnapshot, FilteredBatchReader, parseRefRows, parseWorktrees, restoreJob, switchJob, switchSnapshot,
+  type AgentSession, type BranchJob, type BranchList, type BranchReads, type CreateRequest, type DeleteCheck, type DeleteRequest, type GitRead,
+  type RestoreRequest, type SwitchCheck, type SwitchRequest, type Worktree,
+} from './gitBranches.js';
 import {
   LOG_FORMAT, parseLfsPointer, parseLog, parseNameStatusZ, parseNumstatZ, parseRefs, parseStatusV2, parseUnifiedDiff,
   type DiffHunk, type FileArea, type FileKind, type LogCommit, type ParsedStatus, type Ref, type StatusFile,
 } from './gitParsers.js';
+import {
+  REMOTE_BRANCH_TIMEOUT_MS, remoteDeleteJob, remoteDeleteSnapshot, remotePruneJob, remoteRestoreJob, type RemoteBranchRequest, type RemoteDeleteCheck,
+} from './gitRemoteBranches.js';
+import { checkNode, discoverTree, readNodeStates, TREE_LIMITS, treeTools, type RepoNode, type RepoNodeState, type RepoTree, type TreeContext, type TreeLimits } from './gitRepoTree.js';
+import {
+  SUBMODULE_TIMEOUT_MS, submoduleJob, submoduleKeys, submoduleSnapshot, type SubmoduleCheck, type SubmoduleJob, type SubmoduleReads, type SubmoduleRequest,
+} from './gitSubmodules.js';
 import { createWslPathConverter } from '../../utils/wslPathConverter.js';
 
 export type OperationKind = 'merge' | 'rebase' | 'cherryPick' | 'revert' | 'bisect';
@@ -56,13 +107,19 @@ export interface StatusEntry {
   del: number;
   binary: boolean;
   inputs: { old: SideInput; new: SideInput };
+  /** FR-GIT-019 AC-6, FR-GIT-021 AC-2: the row is a submodule or a nested repository of the tree. */
+  node?: RepoNode['kind'];
 }
 export interface GitStatus { summary: Extract<GitSummary, { repo: true }>; files: StatusEntry[]; truncated: boolean }
 
 export type LogScope = 'head' | 'all' | 'cmp';
 export interface GitLog { commits: LogCommit[]; hasMore: boolean; shallow: boolean; noCommits: boolean; sessions: Array<{ sessionId: string; head: string }> }
 
-export interface ChangedFile { path: string; origPath?: string; similarity?: number; kind: FileKind; add: number; del: number; binary: boolean }
+export interface ChangedFile {
+  path: string; origPath?: string; similarity?: number; kind: FileKind; add: number; del: number; binary: boolean;
+  /** FR-GIT-021 AC-2: the row is a submodule or a nested repository of the tree. */
+  node?: RepoNode['kind'];
+}
 export interface GitCommitDetail {
   sha: string; parents: string[]; author: string; email: string; time: number; committer: string;
   refs: Ref[]; message: string; files: ChangedFile[]; truncated: boolean;
@@ -116,18 +173,46 @@ export interface GitServiceDeps {
   listSessionIds?: () => string[];
   /** PERF-GIT-001 AC-10: a file watch that lets a quiet repository skip git (none by default). */
   watchRepo?: WatchRepo;
+  /** FR-GIT-017 AC-8: a session's name and whether a coding agent runs in it. */
+  sessionAgent?: (sessionId: string) => { name: string; agentRunning: boolean } | null;
+  /** REL-GIT-001 AC-4: the time limit of a remote branch delete or restore (2 minutes). */
+  remoteBranchTimeoutMs?: number;
+  /** REL-GIT-001 AC-4: the time limit of one submodule's init or update (10 minutes). */
+  submoduleTimeoutMs?: number;
+  /** FR-GIT-023 AC-2: the limits of the nested repository search. */
+  treeLimits?: TreeLimits;
+  /** REL-GIT-001 AC-6: the writer (git started directly by default). */
+  writer?: GitWriter;
+  /** Where the server opens a path of the default WSL distro (wslpath by default). */
+  wslPath?: (p: string) => Promise<string>;
 }
+
+/** FR-GIT-023 AC-7: a session's repository tree, kept until the screen asks for a new search. */
+interface TreeEntry { key: string; tree: RepoTree; byPath: Map<string, RepoNode> }
+export interface RepoStates { nodes: RepoNodeState[]; checkedAt: number }
 
 /** `generation` goes up each time a change is taken; a status started before that cannot be reused. */
 interface WatchEntry { watch: RepoWatch; usedAt: number; generation: number; results: Map<string, { summary: GitSummary; gitAt: number }> }
 
+/** A write: what the job is, the keys it holds besides its repository's and what it runs. */
+export interface WriteSpec<T> {
+  kind: string;
+  confirmAbort: boolean;
+  extraKeys?: readonly string[];
+  refs?: readonly string[];
+  run: (w: WriteContext, dirs: RepoDirs) => Promise<T>;
+}
+
 const SUMMARY_REUSE_MS = 1000;
+/** FR-GIT-017 AC-11: cat-file --filters silent this long (a filter that hangs) ends the check. */
+const FILTER_IDLE_MS = 60_000;
 /** PERF-GIT-001 AC-10: a quiet file watch stands in for git at most this long. */
 const WATCH_TRUST_MS = 30_000;
 const MAX_WATCHED_REPOS = 32;
 /** A repository no summary asked about for this long has its watch closed (it holds the folder open). */
 const WATCH_IDLE_MS = 10 * 60_000;
 const MAX_KEPT_STATUS = 64;
+const MAX_KEPT_TREES = 64;
 export const MAX_DIFF_BYTES = 512 * 1024;
 export const MAX_DIFF_LINES = 5000;
 const FORCED_DIFF_BYTES = 8 * 1024 * 1024;
@@ -168,6 +253,14 @@ const BASE_CANDIDATES = ['refs/remotes/origin/main', 'refs/remotes/origin/master
 
 const shortRef = (ref: string) => ref.replace(/^refs\/(?:remotes|heads)\//, '');
 
+/** FR-GIT-021 AC-2: rows that are a node of the tree carry its kind. */
+function withNodes<T extends { path: string }>(rows: T[], nodeOf: (p: string) => RepoNode['kind'] | undefined): T[] {
+  return rows.map((r) => {
+    const node = nodeOf(r.path);
+    return node ? { ...r, node } : r;
+  });
+}
+
 export class GitService {
   private readonly runGit: RunGit;
   private readonly platform: NodeJS.Platform;
@@ -187,12 +280,23 @@ export class GitService {
   private readonly baseAheadCache = new Map<string, number>();
   private readonly baseRefCache = new Map<string, { ref: string | null; at: number }>();
   private readonly hostPath: (target: GitTarget, p: string) => Promise<string>;
+  private readonly writer: GitWriter;
+  private readonly writeJobs: GitWriteJobs;
+  /** REL-GIT-001 AC-8: goes up each time a write ends; a read begun before is neither kept nor joined. */
+  private writeEpoch = 0;
+  /** By session: its repository tree (FR-GIT-023 AC-7), and the searches and state reads in flight. */
+  private readonly trees = new Map<string, TreeEntry>();
+  private readonly treeInFlight = new Map<string, Promise<TreeEntry>>();
+  private readonly statesInFlight = new Map<string, Promise<RepoStates>>();
+  /** FR-GIT-019 AC-4: the one place tree state reads take, server-wide, in the order they asked. */
+  private treeSlotTail: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: GitServiceDeps) {
-    this.runGit = deps.runGit ?? createGitRunner();
+    const run = deps.runGit ?? createGitRunner();
+    this.runGit = ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => run(target, args, { ...opts, epoch: this.writeEpoch })) as RunGit;
     this.platform = deps.platform ?? process.platform;
     this.now = deps.now ?? Date.now;
-    const toHost = createWslPathConverter({ platform: this.platform });
+    const toHost = deps.wslPath ?? createWslPathConverter({ platform: this.platform });
     const hostPath = async (target: GitTarget, p: string) => {
       if (target.kind === 'native') return p;
       if (target.distro) return `\\\\wsl.localhost\\${target.distro}${p.replace(/\//g, '\\')}`;
@@ -205,6 +309,8 @@ export class GitService {
     this.readGitFile = deps.readGitFile ?? (async (target, gitDir, rel) => {
       try { return (await fs.readFile(path.join(await hostPath(target, gitDir), rel), 'utf8')).trim(); } catch { return null; }
     });
+    this.writer = deps.writer ?? createGitWriter({ platform: this.platform });
+    this.writeJobs = new GitWriteJobs({ writer: this.writer, hostPath, onFinished: () => this.invalidateReads() });
   }
 
   /** The session's git target, or SESSION_NOT_FOUND. */
@@ -219,6 +325,7 @@ export class GitService {
     const key = JSON.stringify(target);
     const hit = this.repoCache.get(key);
     if (hit && (hit.info || this.now() - hit.at < 10_000)) return hit.info;
+    const epoch = this.writeEpoch;
     let info: RepoInfo | null;
     try {
       const out = await this.runGit(target, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-prefix'], { repoKey: target.cwd, quick: true, join: true });
@@ -228,26 +335,35 @@ export class GitService {
       if (err instanceof GitError && err.code === 'NOT_A_REPO') info = null;
       else throw err;
     }
-    this.repoCache.set(key, { info, at: this.now() });
+    if (this.writeEpoch === epoch) this.repoCache.set(key, { info, at: this.now() });
     return info;
   }
 
-  async summary(sessionId: string): Promise<GitSummary> {
-    const target = this.target(sessionId);
+  /** FR-GIT-020 AC-4: repo, a node of the tree; kept and asked for once per session and node. */
+  async summary(sessionId: string, repo?: string): Promise<GitSummary> {
+    // Without a node, git starts in this very call, as before (no await ahead of it).
+    return this.summaryAt(sessionId, repo === undefined ? this.target(sessionId) : await this.targetFor(sessionId, repo));
+  }
+
+  private async summaryAt(sessionId: string, target: GitTarget): Promise<GitSummary> {
     const key = `${sessionId}\0${JSON.stringify(target)}`;
     const cached = this.summaryCache.get(key);
     if (cached && this.now() - cached.at < SUMMARY_REUSE_MS) return cached.value;
     const pending = this.summaryInFlight.get(key);
     if (pending) return pending;
-    const p = this.computeSummary(target).then((value) => {
-      this.summaryCache.set(key, { at: this.now(), value });
+    const epoch = this.writeEpoch;
+    const p: Promise<GitSummary> = this.computeSummary(target, epoch).then((value) => {
+      // REL-GIT-001 AC-8: a summary begun before a write ended is answered, not kept.
+      if (this.writeEpoch === epoch) this.summaryCache.set(key, { at: this.now(), value });
       return value;
-    }).finally(() => this.summaryInFlight.delete(key));
+    }).finally(() => {
+      if (this.summaryInFlight.get(key) === p) this.summaryInFlight.delete(key);
+    });
     this.summaryInFlight.set(key, p);
     return p;
   }
 
-  private async computeSummary(target: GitTarget): Promise<GitSummary> {
+  private async computeSummary(target: GitTarget, epoch: number): Promise<GitSummary> {
     const info = await this.repo(target);
     const checkedAt = this.now();
     if (!info) return { repo: false, checkedAt };
@@ -287,12 +403,15 @@ export class GitService {
       throw err;
     }
     const status = parseStatusV2(out);
-    // PERF-GIT-001 AC-7: the file list and the first diff reuse this status (with its blob ids).
-    this.statusCache.delete(targetKey);
-    this.statusCache.set(targetKey, { checkedAt, parsed: status });
-    for (const k of this.statusCache.keys()) {
-      if (this.statusCache.size <= MAX_KEPT_STATUS) break;
-      this.statusCache.delete(k);
+    // PERF-GIT-001 AC-7: the file list and the first diff reuse this status (with its blob ids),
+    // unless a write ended since it began (REL-GIT-001 AC-8).
+    if (this.writeEpoch === epoch) {
+      this.statusCache.delete(targetKey);
+      this.statusCache.set(targetKey, { checkedAt, parsed: status });
+      for (const k of this.statusCache.keys()) {
+        if (this.statusCache.size <= MAX_KEPT_STATUS) break;
+        this.statusCache.delete(k);
+      }
     }
     const operation = await operationLookup;
     let branch = status.branch.head;
@@ -325,6 +444,528 @@ export class GitService {
     // Only when no change was taken (by any session or folder) since this status started.
     if (watched && watched.generation === generation) watched.results.set(targetKey, { summary, gitAt: checkedAt });
     return summary;
+  }
+
+  /**
+   * FR-GIT-020 AC-4: the session repository, or the node of its tree at repo (its path from the
+   * repository root). SEC-GIT-002 AC-1: only a node the tree holds (an initialized submodule or a
+   * nested repository), looked at again on every call (AC-5) without git: reached through no link,
+   * still a repository. REPO_NODE_NOT_FOUND otherwise, before any git runs in the folder. That git
+   * takes the folder as its top is what git last answered for a read (kept until a write ends), and is
+   * asked again where a write starts (startWriteAt).
+   */
+  private async targetFor(sessionId: string, repo?: string): Promise<GitTarget> {
+    return repo === undefined ? this.target(sessionId) : (await this.nodeTarget(sessionId, repo)).target;
+  }
+
+  /**
+   * write (REL-GIT-001 AC-6): the writer, not the read runner, reads the session repository; the top
+   * folder is checked where the write starts. A tree not kept (the server restarted) is found first,
+   * by the read runner, as for a read.
+   */
+  private async nodeTarget(sessionId: string, rel: string, write = false): Promise<{ target: GitTarget; readOnly: boolean }> {
+    const session = this.target(sessionId);
+    const info: RepoInfo = write
+      ? await this.writer.repo(session).then((d) => ({ root: d.toplevel, gitDir: d.gitDir, commonDir: d.commonDir, subdir: '' }))
+      : await this.repoOrThrow(session);
+    const node = (await this.treeEntry(sessionId, session, info, false)).byPath.get(rel);
+    // FR-GIT-019 AC-5: a gitlink that .gitmodules does not name cannot be picked.
+    if (!node || node.condition === 'unmapped') throw new GitError('REPO_NODE_NOT_FOUND');
+    const found = await checkNode(await this.treeContext(session, info), rel, node);
+    if (!found) throw new GitError('REPO_NODE_NOT_FOUND');
+    // FR-GIT-019 AC-5: nor one cloned but not checked out, as it is now (its reads would show every file deleted).
+    if (found.incomplete) throw new GitError('REPO_NODE_INCOMPLETE');
+    const target: GitTarget = { ...session, cwd: found.dir };
+    if (!write) {
+      const own = await this.repo(target);
+      if (!own || writeLockKey(target, own.root, this.platform) !== writeLockKey(target, found.dir, this.platform)) throw new GitError('REPO_NODE_NOT_FOUND');
+    }
+    return { target, readOnly: found.readOnly };
+  }
+
+  private treeKey(target: GitTarget, info: RepoInfo): string {
+    return JSON.stringify([target.kind, target.kind === 'wsl' ? target.distro ?? '' : '', info.root]);
+  }
+
+  /**
+   * FR-GIT-019 AC-6, FR-GIT-021 AC-2: of the rows read in the node at rel ('' for the session
+   * repository), which are themselves a node of the kept tree, and of which kind. No kept tree: none.
+   */
+  private async rowNodes(sessionId: string, rel: string): Promise<(p: string) => RepoNode['kind'] | undefined> {
+    const kept = this.trees.get(sessionId);
+    const target = this.target(sessionId);
+    const info = kept ? await this.repo(target).catch(() => null) : null;
+    if (!kept || !info || kept.key !== this.treeKey(target, info)) return () => undefined;
+    return (p) => {
+      const n = kept.byPath.get((rel ? `${rel}/` : '') + p.replace(/\/$/, ''));
+      return n?.parent === rel ? n.kind : undefined;
+    };
+  }
+
+  /**
+   * FR-GIT-019, FR-GIT-023: the session repository's tree. Found when first asked and when the screen
+   * asks again (rescan: opening the window, the rescan button); otherwise the kept one (FR-GIT-023 AC-7).
+   */
+  async repoTree(sessionId: string, opts: { rescan?: boolean } = {}): Promise<RepoTree> {
+    const target = this.target(sessionId);
+    return (await this.treeEntry(sessionId, target, await this.repoOrThrow(target), !!opts.rescan)).tree;
+  }
+
+  /** FR-GIT-019 AC-3, AC-4: every node's state; the reads take one server-wide place, one at a time. */
+  async repoStates(sessionId: string): Promise<RepoStates> {
+    const target = this.target(sessionId);
+    const info = await this.repoOrThrow(target);
+    const entry = await this.treeEntry(sessionId, target, info, false);
+    const flight = `${sessionId}\0${entry.key}`;
+    const pending = this.statesInFlight.get(flight);
+    if (pending) return pending;
+    const p = (async () => {
+      const checkedAt = this.now();
+      const nodes = await readNodeStates(await this.treeContext(target, info), entry.tree, (fn) => this.inTreeSlot(fn));
+      return { nodes, checkedAt };
+    })().finally(() => { if (this.statesInFlight.get(flight) === p) this.statesInFlight.delete(flight); });
+    this.statesInFlight.set(flight, p);
+    return p;
+  }
+
+  private async treeEntry(sessionId: string, target: GitTarget, info: RepoInfo, rescan: boolean): Promise<TreeEntry> {
+    const key = this.treeKey(target, info);
+    const kept = this.trees.get(sessionId);
+    if (!rescan && kept && kept.key === key) return kept;
+    const flight = `${sessionId}\0${key}`;
+    const pending = this.treeInFlight.get(flight);
+    if (pending) return pending;
+    const epoch = this.writeEpoch;
+    const p = this.treeContext(target, info).then(discoverTree).then((tree) => {
+      const entry: TreeEntry = { key, tree, byPath: new Map(tree.nodes.map((n) => [n.path, n])) };
+      // REL-GIT-001 AC-8: a tree found across a write is answered but not kept.
+      if (epoch !== this.writeEpoch) return entry;
+      this.trees.delete(sessionId);
+      this.trees.set(sessionId, entry);
+      for (const k of this.trees.keys()) {
+        if (this.trees.size <= MAX_KEPT_TREES) break;
+        this.trees.delete(k);
+      }
+      return entry;
+    }).finally(() => { if (this.treeInFlight.get(flight) === p) this.treeInFlight.delete(flight); });
+    this.treeInFlight.set(flight, p);
+    return p;
+  }
+
+  /**
+   * The tree's reads go through the read runner (git: the writer's, for a write); a WSL tree's files
+   * under its top are opened without asking WSL for each path.
+   */
+  private async treeContext(target: GitTarget, info: RepoInfo, git?: TreeContext['git']): Promise<TreeContext> {
+    const rootHost = await this.hostPath(target, info.root);
+    const host = async (p: string) => {
+      if (target.kind === 'native') return p;
+      const rel = path.posix.relative(info.root, p);
+      if (rel.startsWith('..') || path.posix.isAbsolute(rel)) return this.hostPath(target, p);
+      return rel ? `${rootHost.replace(/\\+$/, '')}\\${rel.replace(/\//g, '\\')}` : rootHost;
+    };
+    return {
+      target, root: info.root, gitDir: info.gitDir, commonDir: this.commonDirOf(target, info),
+      platform: this.platform, limits: this.deps.treeLimits ?? TREE_LIMITS, now: this.now,
+      git: git ?? ((cwd, args, opts) => this.runGit({ ...target, cwd }, args, { repoKey: cwd, join: true, ...(opts?.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}) })),
+      host,
+    };
+  }
+
+  /** FR-GIT-019 AC-4 */
+  private inTreeSlot<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.treeSlotTail.then(fn);
+    this.treeSlotTail = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  /**
+   * REL-GIT-001 AC-7: starts a write on the session's repository and answers its job id at once.
+   * The writer reads the repository, not the read runner (AC-6). The job runs in the top folder;
+   * REPO_BUSY while another write holds the repository or one of extraKeys (AC-1).
+   */
+  async startWrite<T>(sessionId: string, spec: WriteSpec<T>): Promise<{ jobId: string }> {
+    return this.startWriteAt(sessionId, this.target(sessionId), spec);
+  }
+
+  /** exact: a node's folder, which must be git's top folder (SEC-GIT-002 AC-1); else the session's folder, anywhere in its repository. */
+  private async startWriteAt<T>(sessionId: string, target: GitTarget, spec: WriteSpec<T>, exact = false): Promise<{ jobId: string }> {
+    const dirs = exact ? await this.writer.checkTopLevel(target) : await this.writer.repo(target);
+    return this.writeJobs.start({
+      sessionId,
+      kind: spec.kind,
+      target: { ...target, cwd: dirs.toplevel },
+      keys: [dirs.key, ...(spec.extraKeys ?? [])],
+      confirmAbort: spec.confirmAbort,
+      refs: spec.refs,
+      run: (w) => spec.run(w, dirs),
+    });
+  }
+
+  /** FR-GIT-020 AC-7: the folder the branch area reads and writes: the session repository, or the node selected in the tree. */
+  private branchTarget(sessionId: string, repo?: string): Promise<GitTarget> {
+    return this.targetFor(sessionId, repo);
+  }
+
+  /** FR-GIT-015: local and remote-tracking branches, from one for-each-ref and the worktree list (AC-6). */
+  async branches(sessionId: string, repo?: string): Promise<BranchList> {
+    const target = await this.branchTarget(sessionId, repo);
+    const info = await this.repoOrThrow(target);
+    const [refs, worktrees] = await Promise.all([
+      this.git(target, info, ['for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes']),
+      this.git(target, info, ['worktree', 'list', '--porcelain']).then(parseWorktrees),
+    ]);
+    return branchList(parseRefRows(refs), worktrees, await this.currentWorktree(target, info.root, worktrees));
+  }
+
+  /** FR-GIT-017 AC-3: the state a switch to ref would run in (null: to a new branch, FR-GIT-016 AC-4) and its token. */
+  async switchCheck(sessionId: string, ref: string | null, repo?: string): Promise<SwitchCheck> {
+    const target = await this.branchTarget(sessionId, repo);
+    return (await switchSnapshot(this.screenReads(target, await this.repoOrThrow(target)), ref)).check;
+  }
+
+  /** FR-GIT-018 AC-2 ~ AC-6: what the delete confirmation shows. */
+  async deleteCheck(sessionId: string, name: string, repo?: string): Promise<DeleteCheck> {
+    const target = await this.branchTarget(sessionId, repo);
+    const info = await this.repoOrThrow(target);
+    return deleteSnapshot(this.screenReads(target, info), name, await this.baseRef(target, info));
+  }
+
+  /** FR-GIT-016: answers the job id at once (REL-GIT-001 AC-7); REPO_BUSY while another write holds the repository. */
+  createBranch(sessionId: string, req: CreateRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-create', ['refs/heads/' + req.name.trim()], (job) => createJob(job, req));
+  }
+
+  /** FR-GIT-017 */
+  switchBranch(sessionId: string, req: SwitchRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-switch', [], (job) => switchJob(job, req));
+  }
+
+  /** FR-GIT-018 AC-5 */
+  deleteBranch(sessionId: string, req: DeleteRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-delete', ['refs/heads/' + req.name], (job) => deleteJob(job, req));
+  }
+
+  /** FR-GIT-018 AC-7: serialized like every write. */
+  restoreBranch(sessionId: string, req: RestoreRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'branch-restore', ['refs/heads/' + req.name], (job) => restoreJob(job, req));
+  }
+
+  /** FR-GIT-022 AC-3: what the first confirmation of a remote branch delete shows. */
+  async remoteDeleteCheck(sessionId: string, ref: string, repo?: string): Promise<RemoteDeleteCheck> {
+    const target = await this.branchTarget(sessionId, repo);
+    return remoteDeleteSnapshot(this.screenReads(target, await this.repoOrThrow(target)), ref);
+  }
+
+  /** FR-GIT-022 AC-5: a network write, stopped without the work tree warning (REL-GIT-001 AC-4). */
+  deleteRemoteBranch(sessionId: string, req: RemoteBranchRequest, repo?: string): Promise<{ jobId: string }> {
+    const limit = this.deps.remoteBranchTimeoutMs ?? REMOTE_BRANCH_TIMEOUT_MS;
+    return this.startBranchJob(sessionId, repo, 'remote-branch-delete', [req.ref], (job) => remoteDeleteJob(job, req, limit), false);
+  }
+
+  /** FR-GIT-022 AC-9: like the delete. */
+  restoreRemoteBranch(sessionId: string, req: RemoteBranchRequest, repo?: string): Promise<{ jobId: string }> {
+    const limit = this.deps.remoteBranchTimeoutMs ?? REMOTE_BRANCH_TIMEOUT_MS;
+    return this.startBranchJob(sessionId, repo, 'remote-branch-restore', [req.ref], (job) => remoteRestoreJob(job, req, limit), false);
+  }
+
+  /** FR-GIT-022 AC-6: the remote-tracking ref of a branch the remote no longer has; a local write. */
+  pruneRemoteBranch(sessionId: string, req: RemoteBranchRequest, repo?: string): Promise<{ jobId: string }> {
+    return this.startBranchJob(sessionId, repo, 'remote-branch-prune', [req.ref], (job) => remotePruneJob(job, req));
+  }
+
+  /**
+   * FR-GIT-024 AC-1: whose submodules a request is for. repo: a submodule node (all: its own
+   * submodules); none, with all: the session repository's. The repository whose submodules they are
+   * (parent) must be there, fully fetched (FR-GIT-019 AC-5) and written by the Git window (FR-GIT-023
+   * AC-1). only: the one submodule, as its path in parent.
+   */
+  private async submodulePlan(sessionId: string, session: GitTarget, info: RepoInfo, tree: TreeContext, repo: string | undefined, all: boolean): Promise<{ parent: string; only: string | null }> {
+    if (repo === undefined) {
+      if (!all) throw new GitError('INVALID_INPUT', 'repo');
+      return { parent: '', only: null };
+    }
+    const byPath = (await this.treeEntry(sessionId, session, info, false)).byPath;
+    const node = byPath.get(repo);
+    if (!node || node.condition === 'unmapped') throw new GitError('REPO_NODE_NOT_FOUND');
+    // AC-1: a nested repository has no submodule items.
+    if (node.kind !== 'submodule') throw new GitError('INVALID_INPUT', 'repo');
+    const parent = all ? repo : node.parent;
+    const parentNode = all ? node : byPath.get(parent);
+    if (parent) {
+      const found = parentNode ? await checkNode(tree, parent, parentNode) : null;
+      if (!found) throw new GitError('REPO_NODE_NOT_FOUND');
+      if (found.incomplete) throw new GitError('REPO_NODE_INCOMPLETE');
+      if (found.readOnly) throw new GitError('REPO_READ_ONLY');
+    }
+    return { parent, only: all ? null : parent ? repo.slice(parent.length + 1) : repo };
+  }
+
+  /** FR-GIT-024 AC-2, AC-3: what the confirmation shows, read now. */
+  async submoduleCheck(sessionId: string, repo: string | undefined, all: boolean): Promise<SubmoduleCheck> {
+    const session = this.target(sessionId);
+    const info = await this.repoOrThrow(session);
+    const tree = await this.treeContext(session, info);
+    const { parent, only } = await this.submodulePlan(sessionId, session, info, tree, repo, all);
+    return submoduleSnapshot(this.submoduleReads(session, tree, async (t) => (await this.repo(t))?.root ?? null), parent, only);
+  }
+
+  /**
+   * FR-GIT-024 AC-4: answers the job id at once (REL-GIT-001 AC-7). The job holds the parent and the
+   * submodules it starts with (REL-GIT-001 AC-1); its gits are network writes, stopped only with the
+   * confirmation (REL-GIT-001 AC-4). The writer reads, here and in the job (REL-GIT-001 AC-6).
+   */
+  async updateSubmodules(sessionId: string, req: SubmoduleRequest, repo?: string): Promise<{ jobId: string }> {
+    const session = this.target(sessionId);
+    const d = await this.writer.repo(session);
+    const info: RepoInfo = { root: d.toplevel, gitDir: d.gitDir, commonDir: d.commonDir, subdir: '' };
+    // REL-GIT-001 AC-1: the submodules' keys as the writer makes them: a WSL session in the default distro, with its name.
+    // The folders are opened where the check opened them (FR-GIT-024 AC-2): only the keys take the name.
+    const keyed: GitTarget = session.kind === 'wsl' && d.distro ? { ...session, distro: d.distro } : session;
+    const tree: TreeContext = { ...(await this.treeContext(session, info, this.writerGit(session))), target: keyed };
+    const { parent, only } = await this.submodulePlan(sessionId, session, info, tree, repo, req.all);
+    const target: GitTarget = { ...session, cwd: treeTools(tree).abs(parent) };
+    const dirs = await this.writer.checkTopLevel(target);
+    const keys = await submoduleKeys(tree, parent, only);
+    const limit = this.deps.submoduleTimeoutMs ?? SUBMODULE_TIMEOUT_MS;
+    return this.writeJobs.start({
+      sessionId,
+      kind: 'submodule-update',
+      target: { ...target, cwd: dirs.toplevel },
+      keys: [dirs.key, ...keys],
+      confirmAbort: true,
+      run: (w) => submoduleJob(this.submoduleWork(w, session, tree), parent, only, req, limit),
+    });
+  }
+
+  /** A write's reads through the writer (REL-GIT-001 AC-6); an exit other than 0 is an error, as from the read runner. */
+  private writerGit(session: GitTarget): TreeContext['git'] {
+    return async (cwd, args, opts) => {
+      const r = await this.writer.read({ ...session, cwd }, args, opts);
+      if (r.code !== 0) throw classifyGitError({ stderr: r.stderr, message: `git exited with ${r.code}` });
+      return r.stdout;
+    };
+  }
+
+  /** FR-GIT-024 AC-2, AC-3: the checks of a submodule, in the folders of the session repository's tree. */
+  private submoduleReads(session: GitTarget, tree: TreeContext, rootOf: (t: GitTarget) => Promise<string | null>): SubmoduleReads {
+    return {
+      tree,
+      operation: async (dir, gitDir) => (await this.operation({ ...session, cwd: dir }, { root: dir, gitDir, commonDir: gitDir, subdir: '' }))?.kind ?? null,
+      agents: (top, folders) => this.agentSessions({ ...session, cwd: top }, top, rootOf, folders),
+    };
+  }
+
+  /** The submodule job's checks, writes and status, in folders of the session repository's tree. */
+  private submoduleWork(w: WriteContext, session: GitTarget, tree: TreeContext): SubmoduleJob {
+    const at = (dir: string): GitTarget => ({ ...session, cwd: dir });
+    return {
+      ...this.submoduleReads(session, tree, (t) => this.writer.repo(t).then((d) => d.toplevel, () => null)),
+      git: (dir, args, opts) => w.git(at(dir), args, opts),
+      read: (dir, args) => w.read(at(dir), args),
+      step: (name) => w.step(name),
+      progress: (done, total, current) => w.progress(done, total, current),
+      keep: (fields) => w.keep(fields),
+      note: (fields) => w.note(fields),
+      tryLock: (key) => w.tryLock(key),
+      signal: w.signal,
+      now: () => this.now(),
+    };
+  }
+
+  /** A branch check for the screen: through the read runner, in the top folder. */
+  private screenReads(target: GitTarget, info: RepoInfo): BranchReads {
+    const top: GitTarget = { ...target, cwd: info.root };
+    return {
+      read: (args) => this.git(top, info, [...args]),
+      operation: async () => (await this.operation(top, info))?.kind ?? null,
+      agents: () => this.agentSessions(top, info.root, async (t) => (await this.repo(t))?.root ?? null),
+    };
+  }
+
+  /**
+   * A branch write; the screen confirms the stop of a local one (REL-GIT-001 AC-4). On a node of the
+   * tree (FR-GIT-020 AC-7), only one whose git directory is in the session repository (FR-GIT-023 AC-1).
+   */
+  private async startBranchJob<T>(sessionId: string, repo: string | undefined, kind: string, refs: readonly string[], run: (job: BranchJob) => Promise<T>, confirmAbort = true): Promise<{ jobId: string }> {
+    const spec: WriteSpec<T> = { kind, confirmAbort, refs, run: (w, dirs) => run(this.branchJob(w, dirs)) };
+    if (repo === undefined) return this.startWriteAt(sessionId, this.target(sessionId), spec);
+    const node = await this.nodeTarget(sessionId, repo, true);
+    if (node.readOnly) throw new GitError('REPO_READ_ONLY');
+    return this.startWriteAt(sessionId, node.target, spec, true);
+  }
+
+  /** A job's checks read through the writer, not the read runner (REL-GIT-001 AC-6). */
+  private branchJob(w: WriteContext, dirs: RepoDirs): BranchJob {
+    const top = w.target;
+    const info: RepoInfo = { root: dirs.toplevel, gitDir: dirs.gitDir, commonDir: dirs.commonDir, subdir: '' };
+    const read: GitRead = async (args) => {
+      const r = await w.read(top, args);
+      if (r.code !== 0) throw classifyGitError({ stderr: r.stderr, message: `git exited with ${r.code}` });
+      return r.stdout;
+    };
+    return {
+      read,
+      operation: async () => (await this.operation(top, info))?.kind ?? null,
+      agents: () => this.agentSessions(top, dirs.toplevel, (t) => this.writer.repo(t).then((d) => d.toplevel, () => null)),
+      git: (args, opts) => w.git(top, args, opts),
+      step: (name) => w.step(name),
+      note: (fields) => w.note(fields),
+      keep: (fields) => w.keep(fields),
+      readRefs: (refs) => w.readRefs(top, refs),
+      assertUnchanged: (expected) => w.assertUnchanged(top, expected),
+      filtered: (items, each) => this.filteredBlobs(top, items, each, w.signal),
+      workFile: (rel) => this.workFile(top, dirs.toplevel, rel),
+      entry: (rel) => this.workEntry(top, dirs.toplevel, rel),
+      now: () => this.now(),
+    };
+  }
+
+  /**
+   * FR-GIT-017 AC-8: sessions whose repository is this worktree and that run a coding agent; FR-GIT-024
+   * AC-2: or whose repository is one of the folders, or inside one.
+   */
+  private async agentSessions(target: GitTarget, top: string, rootOf: (t: GitTarget) => Promise<string | null>, folders: readonly string[] = []): Promise<AgentSession[]> {
+    const agentOf = this.deps.sessionAgent;
+    if (!agentOf) return [];
+    const key = async (t: GitTarget, p: string) => writeLockKey(t, t.kind === 'native' ? await fs.realpath(p).catch(() => p) : p, this.platform);
+    const mine = await key(target, top);
+    const inside = await Promise.all(folders.map((f) => key(target, f)));
+    const ours = (k: string) => k === mine || inside.some((f) => k === f || k.startsWith(f + '/'));
+    const list: AgentSession[] = [];
+    for (const id of this.deps.listSessionIds?.() ?? []) {
+      const agent = agentOf(id);
+      if (!agent?.agentRunning) continue;
+      let t: GitTarget;
+      try { t = this.target(id); } catch { continue; }
+      const root = t.kind === target.kind ? await rootOf(t).catch(() => null) : null;
+      if (root !== null && ours(await key(t, root))) list.push({ sessionId: id, name: agent.name });
+    }
+    return list;
+  }
+
+  /**
+   * FR-GIT-017 AC-11: one `git cat-file --batch --filters` for all the blobs; each answer in order.
+   * A stop ends it (REL-GIT-001 AC-4).
+   */
+  private filteredBlobs(target: GitTarget, items: ReadonlyArray<{ sha: string; path: string }>, each: (index: number, content: Buffer | null) => Promise<void>, signal: AbortSignal): Promise<void> {
+    if (!items.length) return Promise.resolve();
+    if (signal.aborted) return Promise.reject(new GitError('GIT_FAILED', 'stopped'));
+    // No object name: in a partial clone cat-file would fetch a missing object from the remote.
+    const sentinel = 'bg-end-' + randomBytes(20).toString('hex');
+    const cmd = buildGitCommand(target, ['cat-file', '--batch', '--filters']);
+    // REL-GIT-001 AC-4: a stop ends what git started too (a filter), as for a local write: the process
+    // tree on Windows, the process group elsewhere.
+    const posix = process.platform !== 'win32';
+    return new Promise<void>((resolve, reject) => {
+      const child = spawn(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env, windowsHide: true, detached: posix, stdio: ['pipe', 'pipe', 'ignore'] });
+      const reader = new FilteredBatchReader(sentinel);
+      let next = 0;
+      let chain = Promise.resolve();
+      let idle: ReturnType<typeof setTimeout> | undefined;
+      let ended = false;
+      const endTree = () => new Promise<void>((done) => {
+        if (child.pid === undefined) { done(); return; }
+        if (posix) {
+          try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+          done();
+        } else {
+          execFile('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, timeout: 30_000 }, () => done());
+        }
+      });
+      const stop = () => fail(new GitError('GIT_FAILED', 'stopped'));
+      // The job goes on (and reads the state again) once they have ended.
+      const fail = (err: unknown) => {
+        if (ended) return;
+        ended = true;
+        clearTimeout(idle);
+        signal.removeEventListener('abort', stop);
+        void endTree().then(() => reject(err));
+      };
+      signal.addEventListener('abort', stop, { once: true });
+      // Only git's silence counts: the timer stops while the answers are compared.
+      const arm = () => { clearTimeout(idle); idle = setTimeout(() => fail(new GitError('GIT_TIMEOUT')), FILTER_IDLE_MS); };
+      arm();
+      child.on('error', fail);
+      child.stdin.on('error', () => { /* git ended first: reported on close */ });
+      child.stdout.on('data', (chunk: Buffer) => {
+        if (ended) return;
+        let done: Array<Buffer | null>;
+        try { done = reader.push(chunk); } catch (err) { fail(err); return; }
+        if (!done.length) return;
+        clearTimeout(idle);
+        child.stdout.pause();
+        chain = chain.then(async () => { for (const content of done) await each(next++, content); })
+          .then(() => { if (!ended) { arm(); child.stdout.resume(); } }, fail);
+      });
+      child.on('close', () => {
+        void chain.then(() => {
+          if (ended) return;
+          ended = true;
+          clearTimeout(idle);
+          signal.removeEventListener('abort', stop);
+          if (next === items.length) resolve(); else reject(new GitError('GIT_FAILED', 'cat-file ended early'));
+        });
+      });
+      child.stdin.end(items.map((it) => `${it.sha} ${it.path}\n${sentinel}\n`).join(''));
+    });
+  }
+
+  /** FR-GIT-017 AC-11: a work tree file's bytes (a link: its target); null when there is no file. */
+  private async workFile(target: GitTarget, top: string, rel: string): Promise<Buffer | null> {
+    const p = await this.hostPath(target, `${top.replace(/\/+$/, '')}/${rel}`);
+    try {
+      const st = await fs.lstat(p);
+      if (st.isSymbolicLink()) return Buffer.from(await fs.readlink(p));
+      return st.isFile() ? await fs.readFile(p) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** FR-GIT-017 AC-11: what a work tree path holds; only "no such file" says nothing (a file held open is there). */
+  private async workEntry(target: GitTarget, top: string, rel: string): Promise<'dir' | 'other' | null> {
+    const p = await this.hostPath(target, `${top.replace(/\/+$/, '')}/${rel}`);
+    return fs.lstat(p).then((st) => (st.isDirectory() ? 'dir' : 'other'), (e: NodeJS.ErrnoException) => (e.code === 'ENOENT' || e.code === 'ENOTDIR' ? null : 'other'));
+  }
+
+  /** The worktree list's entry for a top folder: compared with links resolved, and without case on Windows. */
+  private async currentWorktree(target: GitTarget, top: string, worktrees: readonly Worktree[]): Promise<Worktree | null> {
+    const key = async (p: string) => writeLockKey(target, target.kind === 'native' ? await fs.realpath(p).catch(() => p) : p, this.platform);
+    const mine = await key(top);
+    for (const w of worktrees) if (!w.bare && (await key(w.path)) === mine) return w;
+    return null;
+  }
+
+  writeJob(sessionId: string, jobId: string): WriteJobStatus {
+    return this.writeJobs.get(sessionId, jobId);
+  }
+
+  abortWriteJob(sessionId: string, jobId: string, confirm: boolean): WriteJobStatus {
+    return this.writeJobs.abort(sessionId, jobId, confirm);
+  }
+
+  /**
+   * REL-GIT-001 AC-8: when a write ends, every repository is read from git again: no summary
+   * reuse, no watch result, no kept status, base ref, base distance or repository identity ("not
+   * a repository" too: a write can make one), and a read begun before is neither kept nor joined.
+   * Every repository, not only the written one: a repository can be reached by several paths (a
+   * junction, a WSL distro by name or as the default), and writes are rare.
+   */
+  invalidateReads(): void {
+    this.writeEpoch += 1;
+    this.repoCache.clear();
+    this.statusCache.clear();
+    this.summaryCache.clear();
+    this.summaryInFlight.clear();
+    this.statesInFlight.clear();
+    this.treeInFlight.clear();
+    this.baseRefCache.clear();
+    this.baseAheadCache.clear();
+    for (const entry of this.watches.values()) {
+      entry.results.clear();
+      entry.generation += 1;
+    }
   }
 
   /** Closes idle watches even when no summary is asked any more (a watch holds the folder open). */
@@ -407,6 +1048,13 @@ export class GitService {
     if (names.has('CHERRY_PICK_HEAD')) return { kind: 'cherryPick' };
     if (names.has('REVERT_HEAD')) return { kind: 'revert' };
     if (names.has('BISECT_LOG')) return { kind: 'bisect' };
+    // FR-GIT-017 AC-6: a pick or revert of several commits stays in progress without its HEAD file
+    // (a stop committed by hand), as git status says; the first command of the sequence tells which.
+    if (names.has('sequencer')) {
+      const command = (await this.readGitFile(target, info.gitDir, 'sequencer/todo'))?.split(/\s/, 1)[0];
+      if (command === 'pick' || command === 'p') return { kind: 'cherryPick' };
+      if (command === 'revert') return { kind: 'revert' };
+    }
     return null;
   }
 
@@ -414,8 +1062,9 @@ export class GitService {
   async baseRef(target: GitTarget, info: RepoInfo): Promise<string | null> {
     const hit = this.baseRefCache.get(info.root);
     if (hit && this.now() - hit.at < 30_000) return hit.ref;
+    const epoch = this.writeEpoch;
     const ref = await this.findBaseRef(target, info);
-    this.baseRefCache.set(info.root, { ref, at: this.now() });
+    if (this.writeEpoch === epoch) this.baseRefCache.set(info.root, { ref, at: this.now() });
     return ref;
   }
 
@@ -507,11 +1156,14 @@ export class GitService {
     const key = `${info.root}\0${head}\0${ref}`;
     let ahead = this.baseAheadCache.get(key);
     if (ahead === undefined) {
+      const epoch = this.writeEpoch;
       const out = await this.runGit(target, ['rev-list', '--count', `${ref}..HEAD`], { repoKey: info.root, quick: true, join: true }).catch(() => null);
       if (out === null) return null;
       ahead = Number(out.trim()) || 0;
-      if (this.baseAheadCache.size > 512) this.baseAheadCache.clear();
-      this.baseAheadCache.set(key, ahead);
+      if (this.writeEpoch === epoch) {
+        if (this.baseAheadCache.size > 512) this.baseAheadCache.clear();
+        this.baseAheadCache.set(key, ahead);
+      }
     }
     return { ref: shortRef(ref), ahead };
   }
@@ -575,9 +1227,9 @@ export class GitService {
     return kept && summary.repo && kept.checkedAt === summary.checkedAt ? kept.parsed : null;
   }
 
-  async status(sessionId: string): Promise<GitStatus> {
-    const target = this.target(sessionId);
-    const summary = await this.summary(sessionId);
+  async status(sessionId: string, repo?: string): Promise<GitStatus> {
+    const target = await this.targetFor(sessionId, repo);
+    const summary = await this.summaryAt(sessionId, target);
     if (!summary.repo) throw new GitError('NOT_A_REPO');
     const info = await this.repoOrThrow(target);
     const scan = summary.untrackedScan === 'off' ? '-uno' : '-unormal';
@@ -598,8 +1250,10 @@ export class GitService {
     const numFor = (list: ReturnType<typeof parseNumstatZ>) => new Map(list.map((n) => [n.path, n]));
     const staged = numFor(parseNumstatZ(stagedNum));
     const unstaged = numFor(parseNumstatZ(unstagedNum));
+    const nodeOf = await this.rowNodes(sessionId, repo ?? '');
     const entries = await Promise.all(files.map(async (f): Promise<StatusEntry> => {
-      const base = { path: f.path, ...(f.origPath ? { origPath: f.origPath } : {}), ...(f.similarity !== undefined ? { similarity: f.similarity } : {}), kind: f.kind, area: f.area };
+      const node = f.submodule ? 'submodule' : nodeOf(f.path);
+      const base = { path: f.path, ...(f.origPath ? { origPath: f.origPath } : {}), ...(f.similarity !== undefined ? { similarity: f.similarity } : {}), kind: f.kind, area: f.area, ...(node ? { node } : {}) };
       if (f.area === 'staged') {
         const n = staged.get(f.path);
         return { ...base, add: n?.add ?? 0, del: n?.del ?? 0, binary: n?.binary ?? false,
@@ -629,8 +1283,8 @@ export class GitService {
     return ['HEAD'];
   }
 
-  async log(sessionId: string, opts: { scope: LogScope; limit?: number; after?: string }): Promise<GitLog> {
-    const target = this.target(sessionId);
+  async log(sessionId: string, opts: { scope: LogScope; limit?: number; after?: string }, repo?: string): Promise<GitLog> {
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const limit = Math.max(1, Math.min(MAX_LOG_LIMIT, Math.floor(opts.limit ?? 200)));
     if (opts.after !== undefined && !SHA.test(opts.after)) throw new GitError('INVALID_INPUT', 'after');
@@ -668,9 +1322,9 @@ export class GitService {
     return { files: all.slice(0, MAX_FILES), truncated: all.length > MAX_FILES };
   }
 
-  async commit(sessionId: string, sha: string): Promise<GitCommitDetail> {
+  async commit(sessionId: string, sha: string, repo?: string): Promise<GitCommitDetail> {
     if (!SHA.test(sha)) throw new GitError('INVALID_INPUT', 'sha');
-    const target = this.target(sessionId);
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     let head: string;
     try {
@@ -683,11 +1337,11 @@ export class GitService {
     const parentList = parents ? parents.split(' ').filter(Boolean) : [];
     const range = parentList.length ? ['diff', `${full}^1`, full] : ['diff-tree', '--no-commit-id', '--root', full];
     const { files, truncated } = await this.changedFiles(target, info, range);
-    return { sha: full, parents: parentList, author, email, time: Number(time), committer, refs: parseRefs(d ?? ''), message: body.join('\x1f').replace(/\s+$/, ''), files, truncated };
+    return { sha: full, parents: parentList, author, email, time: Number(time), committer, refs: parseRefs(d ?? ''), message: body.join('\x1f').replace(/\s+$/, ''), files: withNodes(files, await this.rowNodes(sessionId, repo ?? '')), truncated };
   }
 
-  async compare(sessionId: string, opts: { wt: boolean }): Promise<GitCompare> {
-    const target = this.target(sessionId);
+  async compare(sessionId: string, opts: { wt: boolean }, repo?: string): Promise<GitCompare> {
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const baseFull = await this.baseRef(target, info);
     if (!baseFull) throw new GitError('BASE_NOT_FOUND');
@@ -713,7 +1367,7 @@ export class GitService {
       fetchedAt = Math.floor((await fs.stat(path.join(await this.hostPath(target, commonAbs), 'FETCH_HEAD'))).mtimeMs);
     } catch { /* never fetched */ }
     return {
-      base: { ref: shortRef(baseFull), sha: baseSha }, mergeBase, commits, files,
+      base: { ref: shortRef(baseFull), sha: baseSha }, mergeBase, commits, files: withNodes(files, await this.rowNodes(sessionId, repo ?? '')),
       add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), fetchedAt, truncated,
     };
   }
@@ -809,10 +1463,10 @@ export class GitService {
     return this.runGit(target, ['cat-file', 'blob', input.id], { repoKey: info.root, raw: true }).catch(() => null);
   }
 
-  async diff(sessionId: string, req: DiffRequest): Promise<GitDiff> {
+  async diff(sessionId: string, req: DiffRequest, repo?: string): Promise<GitDiff> {
     if (!isSafeRepoPath(req.path) || (req.origPath !== undefined && !isSafeRepoPath(req.origPath))) throw new GitError('PATH_OUTSIDE_REPO');
     if (req.src === 'commit' && !(req.sha && SHA.test(req.sha))) throw new GitError('INVALID_INPUT', 'sha');
-    const target = this.target(sessionId);
+    const target = await this.targetFor(sessionId, repo);
     const info = await this.repoOrThrow(target);
     const ext = req.path.includes('.') ? req.path.slice(req.path.lastIndexOf('.') + 1).toLowerCase() : '';
     const language = LANGUAGES[ext];

@@ -19,6 +19,8 @@ export interface StatusFile {
   /** Blob ids from porcelain v2 (hH, hI): HEAD and index sides; absent for untracked/conflicts. */
   headId?: string | null;
   indexId?: string | null;
+  /** FR-GIT-019 AC-6: the path is a gitlink (the sub field starts with S). */
+  submodule?: true;
 }
 
 export interface StatusBranch {
@@ -79,14 +81,16 @@ export function parseStatusV2(out: string): ParsedStatus {
       const blob = (id: string) => (/^0+$/.test(id) ? null : id);
       const headId = blob(head[6]);
       const indexId = blob(head[7]);
+      const sub = head[2].startsWith('S') ? { submodule: true as const } : {};
       if (KINDS.has(x)) {
-        const f: StatusFile = { path: rest, kind: x as FileKind, area: 'staged', headId, indexId };
+        const f: StatusFile = { path: rest, kind: x as FileKind, area: 'staged', headId, indexId, ...sub };
         if (origPath !== undefined && (x === 'R' || x === 'C')) { f.origPath = origPath; if (similarity !== undefined) f.similarity = similarity; }
         files.push(f);
       }
-      if (KINDS.has(y)) files.push({ path: rest, kind: y as FileKind, area: 'unstaged', headId, indexId });
+      if (KINDS.has(y)) files.push({ path: rest, kind: y as FileKind, area: 'unstaged', headId, indexId, ...sub });
     } else if (type === 'u') {
-      files.push({ path: fields(r, 10).rest, kind: 'X', area: 'conflict' });
+      const { head, rest } = fields(r, 10);
+      files.push({ path: rest, kind: 'X', area: 'conflict', ...(head[2].startsWith('S') ? { submodule: true as const } : {}) });
     } else if (type === '?') {
       files.push({ path: r.slice(2), kind: '?', area: 'untracked' });
     }

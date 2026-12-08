@@ -4,6 +4,7 @@
 // or stops a process.
 import { execFile } from 'node:child_process';
 import { detectAgentFromProcesses, type ProcessInfo } from './agentSession/agentSessionResolver.js';
+import { claudeAttachTarget } from './agentSession/resumeCommand.js';
 
 /** The two ports of one TCP connection, seen from the MCP listener. */
 export interface McpConnectionPorts {
@@ -29,9 +30,22 @@ export interface McpCallerSession {
   sessionId: string;
   /** AC-7: claude, codex, ... -- not a tunnel or a script that happens to run in the terminal. */
   agent: boolean;
+  /** FR-MCP-033 AC-4: look again after this long instead of keeping the answer for the socket. */
+  recheckAfterMs?: number;
 }
 
-export type McpCallerSessionResolver = (request: McpCallerRequest) => Promise<McpCallerSession | undefined>;
+/** FR-MCP-033 AC-3/AC-4: a background session with no attached tab yet; not bound, asked again soon. */
+export interface McpCallerRecheck {
+  recheckAfterMs: number;
+  sessionKey?: undefined;
+  sessionId?: undefined;
+  agent?: undefined;
+}
+
+export type McpCallerSessionResolver = (request: McpCallerRequest) => Promise<McpCallerSession | McpCallerRecheck | undefined>;
+
+/** FR-MCP-033 AC-4 */
+export const BACKGROUND_ATTACH_RECHECK_MS = 10_000;
 
 /** AC-4: how far up the parent chain a client may be from its terminal shell. */
 export const MAX_ANCESTOR_STEPS = 64;
@@ -52,11 +66,22 @@ export function createMcpCallerSessionResolver(deps: McpCallerSessionDeps): McpC
       let processes = await listProcesses();
       // A client that started after the shared listing is not in it yet: read once more.
       if (!processes.some((info) => info.pid === clientPid)) processes = await listProcesses.fresh();
-      const sessionId = findShellAncestor(processes, clientPid, deps.listShells());
-      const sessionKey = sessionId === undefined ? undefined : deps.sessionKeyFor(sessionId);
-      if (sessionId === undefined || !sessionKey) return undefined;
+      const shells = deps.listShells();
       const client = processes.find((info) => info.pid === clientPid);
-      return { sessionKey, sessionId, agent: client !== undefined && detectAgentFromProcesses([client]) !== null };
+      const agent = client !== undefined && detectAgentFromProcesses([client]) !== null;
+      const sessionId = findShellAncestor(processes, clientPid, shells);
+      if (sessionId !== undefined) {
+        const sessionKey = deps.sessionKeyFor(sessionId);
+        return sessionKey ? { sessionKey, sessionId, agent } : undefined;
+      }
+      // @req FR-MCP-033 AC-1 AC-3 AC-4
+      const backgroundId = findBackgroundClaudeSessionId(processes, clientPid);
+      if (backgroundId === undefined) return undefined;
+      const recheck = { recheckAfterMs: BACKGROUND_ATTACH_RECHECK_MS };
+      const attachedId = findAttachedTerminal(processes, backgroundId, shells);
+      const attachedKey = attachedId === undefined ? undefined : deps.sessionKeyFor(attachedId);
+      if (attachedId === undefined || !attachedKey) return recheck;
+      return { sessionKey: attachedKey, sessionId: attachedId, agent, ...recheck };
     } catch {
       // AC-3: a failed lookup leaves the connection on the MCP key alone.
       return undefined;
@@ -115,6 +140,82 @@ export function findShellAncestor(
     pid = child?.ppid;
   }
   return undefined;
+}
+
+const SESSION_ID_ARG = /(?:^|\s)--session-id(?:=|\s+)"?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"?(?=\s|$)/i;
+const ATTACH_PREFIX = /^[0-9a-f]{8}[0-9a-f-]{0,28}$/i;
+const SCRIPT_HOSTS = new Set(['node', 'bun', 'deno']);
+
+// @req FR-MCP-033 AC-1 AC-5
+/** The `--session-id` of the nearest claude process at or above the client. */
+export function findBackgroundClaudeSessionId(processes: readonly ProcessInfo[], clientPid: number): string | undefined {
+  const byPid = new Map<number, ProcessInfo>();
+  for (const info of processes) byPid.set(info.pid, info);
+  const seen = new Set<number>();
+  let info = byPid.get(clientPid);
+  for (let step = 0; info && step <= MAX_ANCESTOR_STEPS && !seen.has(info.pid); step += 1) {
+    seen.add(info.pid);
+    if (detectAgentFromProcesses([info])?.agent === 'claude') {
+      const match = SESSION_ID_ARG.exec(info.commandLine ?? '');
+      if (match) return match[1].toLowerCase();
+    }
+    const parent = byPid.get(info.ppid);
+    if (parent?.createdAtMs !== undefined && info.createdAtMs !== undefined && parent.createdAtMs > info.createdAtMs) return undefined;
+    info = parent;
+  }
+  return undefined;
+}
+
+// @req FR-MCP-033 AC-1 AC-2 AC-3 AC-5
+/** The terminal whose shell runs `claude attach <prefix of sessionId>`; the one attached last wins. */
+export function findAttachedTerminal(
+  processes: readonly ProcessInfo[],
+  sessionId: string,
+  shells: ReadonlyArray<{ sessionId: string; shellPid: number | null }>,
+): string | undefined {
+  const wanted = sessionId.toLowerCase();
+  let best: { terminal: string; at: number } | undefined;
+  for (const info of processes) {
+    const target = attachTargetOf(info);
+    if (!target || !ATTACH_PREFIX.test(target) || !wanted.startsWith(target.toLowerCase())) continue;
+    const terminal = findShellAncestor(processes, info.pid, shells);
+    if (terminal === undefined) continue;
+    const at = info.createdAtMs ?? Number.NEGATIVE_INFINITY;
+    if (!best || at >= best.at) best = { terminal, at };
+  }
+  return best?.terminal;
+}
+
+function attachTargetOf(info: ProcessInfo): string | null {
+  if (detectAgentFromProcesses([info])?.agent !== 'claude' || !info.commandLine) return null;
+  const words = splitCommandLine(info.commandLine);
+  const host = baseName(words[0] ?? '');
+  const args = SCRIPT_HOSTS.has(host) ? words.slice(2) : words.slice(1);
+  return claudeAttachTarget(args);
+}
+
+function baseName(file: string): string {
+  return (file.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
+}
+
+function splitCommandLine(line: string): string[] {
+  const words: string[] = [];
+  let current = '';
+  let quoted = false;
+  let started = false;
+  for (const char of line) {
+    if (char === '"') { quoted = !quoted; started = true; continue; }
+    if (!quoted && /\s/.test(char)) {
+      if (started) words.push(current);
+      current = '';
+      started = false;
+      continue;
+    }
+    current += char;
+    started = true;
+  }
+  if (started) words.push(current);
+  return words;
 }
 
 /** `netstat -ano -p TCP` (Windows): the row whose local end is the client port and remote end the listener. */
