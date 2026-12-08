@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-08T03:10:41.581Z",
+  "generatedAt": "2026-12-08T04:09:29.572Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "33e88d7faf5901986fab382b7fec1384250086a1f4bcb366d801d460e830417f",
+    "value": "7c917c48d6ffd4c5c68720065875261c4742a1501b65fb2d799d6ef45405c843",
     "files": [
       {
         "path": "docs/spec/00.index.md",
         "sha256": "8370e7dfa0c201c042680213a0db7195608432b4fa2a6b2b7b529cb259fa6580",
         "size": 21448,
-        "mtimeMs": 1796687953871.517
+        "mtimeMs": 1796702782099.2368
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -28,19 +28,19 @@
         "path": "docs/spec/30.buildergate-stability.srs.md",
         "sha256": "65f0634e1f94676e238dfea84f35165385da8b31db581d16578ecb5ec14dd514",
         "size": 1673057,
-        "mtimeMs": 1796687953878.035
+        "mtimeMs": 1796702782104.7458
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
         "sha256": "67034e28ea2ddc9a9ead2ace3d8ab04a73327c1d8c52520b43b033210c02ee17",
         "size": 266249,
-        "mtimeMs": 1796687953879.0347
+        "mtimeMs": 1796702782105.7458
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
         "sha256": "d65d8e657cfdfa809f72ef83f24171274680b6f4272803598b7ede9ad33d9b08",
         "size": 353046,
-        "mtimeMs": 1796597243430.9478
+        "mtimeMs": 1796702782107.746
       },
       {
         "path": "docs/spec/42.file-explorer.srs.md",
@@ -58,7 +58,7 @@
         "path": "docs/spec/44.ui-design-system.srs.md",
         "sha256": "8edaa4f1159a4ff3d5b4de900507631f5db4a971c87b0689c45036b85c7962e1",
         "size": 135041,
-        "mtimeMs": 1796698898477.8198
+        "mtimeMs": 1796702782108.7478
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -74,9 +74,9 @@
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
-        "sha256": "1d7d77d46f01a5468ed6ccc1d91674709dfd335ca6e540eeb521b9363a90c282",
-        "size": 117461,
-        "mtimeMs": 1796699439595.9456
+        "sha256": "1c492ad9e71ce3019573e4bee35c7d764cdfd98c0d3989dcbe6382079581ad47",
+        "size": 126129,
+        "mtimeMs": 1796702929964.3638
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
@@ -88,13 +88,13 @@
         "path": "docs/spec/49.usage-limits.srs.md",
         "sha256": "ff43386971a93b931961e50ae943a39664a4aeac724447f2406f87a8c5a2aecf",
         "size": 35423,
-        "mtimeMs": 1796687953879.0347
+        "mtimeMs": 1796702782110.26
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
         "sha256": "44855f1b2d07e9912eb18b50ba4706b8a0f3227ad5e9dfe104d6524d2f0e9377",
         "size": 320278,
-        "mtimeMs": 1796687953880.0347
+        "mtimeMs": 1796702782111.2595
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -106,13 +106,13 @@
         "path": "docs/spec/52.todo-panel.srs.md",
         "sha256": "6a995f05dd2fcd5ab17a00321e931c5486c32fdacf8ba4931ec93564cd5208cf",
         "size": 38154,
-        "mtimeMs": 1796597243443.2124
+        "mtimeMs": 1796702782111.2595
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
         "sha256": "f4621b57af3e5b325fc939a6b60c4d51e7853213b236b4abdb5e06f73db7d68d",
         "size": 8461,
-        "mtimeMs": 1796687953881.0344
+        "mtimeMs": 1796702782112.2595
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
@@ -124,13 +124,13 @@
         "path": "docs/spec/55.decision-request.srs.md",
         "sha256": "5afd6fd33b669ae233f55d85504e3da869d1991fcdb361e9b8364ee12aec373d",
         "size": 343011,
-        "mtimeMs": 1796597243445.947
+        "mtimeMs": 1796702782113.2595
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
         "sha256": "38653dea2d2c6b8ec8501bd9631608f0e3993bf3b2ee9a28fed8a3de90632a65",
         "size": 9270,
-        "mtimeMs": 1796687953881.0344
+        "mtimeMs": 1796702782113.2595
       },
       {
         "path": "docs/spec/90.appendix.md",
