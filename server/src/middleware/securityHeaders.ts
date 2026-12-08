@@ -58,7 +58,10 @@ export function createSecurityHeadersMiddleware(
     ? { ...defaultCspDirectives, ...cspDirectives }
     : defaultCspDirectives;
 
-  return helmet({
+  const headers = helmet({
+    // @req FR-UIDS-028 AC-11
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+
     // HSTS - force HTTPS connections
     hsts: enableHSTS
       ? {
@@ -109,7 +112,17 @@ export function createSecurityHeadersMiddleware(
     // Origin-Agent-Cluster - hint for process isolation
     originAgentCluster: true
   }) as RequestHandler;
+
+  return (req, res, next) => {
+    headers(req, res, (error?: unknown) => {
+      // @req FR-UIDS-028 AC-11
+      if (req.path === POPOUT_PAGE_PATH) res.removeHeader('Cross-Origin-Opener-Policy');
+      next(error);
+    });
+  };
 }
+
+const POPOUT_PAGE_PATH = '/popout.html';
 
 /**
  * Create a middleware that adds Cache-Control headers for security
