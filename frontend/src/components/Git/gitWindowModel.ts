@@ -7,7 +7,8 @@
  * @req FR-GIT-004
  */
 
-export type GitOpenTarget = 'auto' | 'worktree' | 'compare';
+/** 'switch': the chip menu's branch switch (FR-GIT-017 AC-1) opens the window's branch picker. */
+export type GitOpenTarget = 'auto' | 'worktree' | 'compare' | 'switch';
 
 export interface GitWindowRecord {
   sessionId: string;
@@ -57,6 +58,8 @@ export interface OpenGitWindowInput {
   now: number;
   /** Sessions whose window is out in a separate browser window. @req FR-GIT-014 AC-3 */
   detached?: ReadonlySet<string>;
+  /** FR-GIT-020 AC-3: the tray brings the window back; it is not a new open request. */
+  keepRequest?: boolean;
 }
 
 export function openGitWindow(state: GitWindowsState, input: OpenGitWindowInput): {
@@ -74,7 +77,7 @@ export function openGitWindow(state: GitWindowsState, input: OpenGitWindowInput)
     effect = existing.minimized ? 'restored' : 'focused';
     // @req FR-UIDS-032 AC-2: the window belongs to the workspace it is opened from now. A terminal
     // tab moved to another workspace takes its Git window along, so the window is drawn there.
-    windows = state.windows.map((w) => (w === existing ? { ...w, workspaceId: input.workspaceId, minimized: false, lastUsed: input.now, request, repoRoot: input.repoRoot ?? w.repoRoot } : w));
+    windows = state.windows.map((w) => (w === existing ? { ...w, workspaceId: input.workspaceId, minimized: false, lastUsed: input.now, request: input.keepRequest ? w.request : request, repoRoot: input.repoRoot ?? w.repoRoot } : w));
   } else {
     effect = 'opened';
     const cascade = state.windows.filter((w) => w.repoRoot !== null && w.repoRoot === input.repoRoot).length;

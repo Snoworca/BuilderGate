@@ -615,7 +615,7 @@ export class GitService {
       this.git(target, info, ['for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes']),
       this.git(target, info, ['worktree', 'list', '--porcelain']).then(parseWorktrees),
     ]);
-    return branchList(parseRefRows(refs), worktrees, await this.currentWorktree(target, info.root, worktrees));
+    return branchList(parseRefRows(refs), worktrees, await this.currentWorktree(target, [info.root, info.gitDir], worktrees));
   }
 
   /** FR-GIT-017 AC-3: the state a switch to ref would run in (null: to a new branch, FR-GIT-016 AC-4) and its token. */
@@ -929,11 +929,15 @@ export class GitService {
     return fs.lstat(p).then((st) => (st.isDirectory() ? 'dir' : 'other'), (e: NodeJS.ErrnoException) => (e.code === 'ENOENT' || e.code === 'ENOTDIR' ? null : 'other'));
   }
 
-  /** The worktree list's entry for a top folder: compared with links resolved, and without case on Windows. */
-  private async currentWorktree(target: GitTarget, top: string, worktrees: readonly Worktree[]): Promise<Worktree | null> {
+  /**
+   * The worktree list's entry for a top folder or its git directory: compared with links resolved, and
+   * without case on Windows. FR-GIT-015 AC-2, AC-5: git names the main worktree of a repository whose git
+   * directory is not <top>/.git (a submodule's .git/modules/<name>) by that git directory (git 2.45).
+   */
+  private async currentWorktree(target: GitTarget, folders: readonly string[], worktrees: readonly Worktree[]): Promise<Worktree | null> {
     const key = async (p: string) => writeLockKey(target, target.kind === 'native' ? await fs.realpath(p).catch(() => p) : p, this.platform);
-    const mine = await key(top);
-    for (const w of worktrees) if (!w.bare && (await key(w.path)) === mine) return w;
+    const mine = new Set(await Promise.all(folders.map(key)));
+    for (const w of worktrees) if (!w.bare && mine.has(await key(w.path))) return w;
     return null;
   }
 

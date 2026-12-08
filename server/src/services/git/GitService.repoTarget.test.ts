@@ -218,6 +218,34 @@ test('FR-GIT-020 AC-7: branch list, create and switch work on the selected node 
   assert.equal(p.git('symbolic-ref', '--short', 'HEAD').trim(), 'main');
 });
 
+// @req FR-GIT-015 AC-2, FR-GIT-015 AC-5, FR-GIT-020 AC-7
+test('FR-GIT-015 AC-2, AC-5: a submodule\'s branch list reads its own HEAD, detached or on a branch no other worktree holds', { timeout: 120_000 }, async (t) => {
+  const { root, p, one } = fixture(t);
+  const h = head(one);
+  const svc = service({ s: p.dir });
+  await svc.repoTree('s');
+  // git worktree list names a submodule's main worktree by its git directory (.git/modules/<name>).
+  const onBranch = await svc.branches('s', 'libs/one');
+  const main = onBranch.local.find((b) => b.name === 'main');
+  assert.equal(main?.current, true);
+  assert.equal(main?.worktree, null, 'checked out in this folder, not in another worktree');
+  one.git('switch', '-q', '--detach', 'HEAD');
+  svc.invalidateReads();
+  const detached = await svc.branches('s', 'libs/one');
+  assert.deepEqual(detached.head, { branch: null, detached: true, sha: h });
+  assert.equal(detached.local.find((b) => b.name === 'main')?.worktree, null);
+  // A linked worktree of the submodule is not its main worktree, though both share the git directory's common part.
+  const linked = path.join(root, 'sub-wt');
+  one.git('switch', '-q', 'main');
+  one.git('worktree', 'add', '-q', '-b', 'subwt', linked);
+  const fromLinked = await service({ w: linked }).branches('w');
+  const byName = Object.fromEntries(fromLinked.local.map((b) => [b.name, b]));
+  assert.equal(byName.subwt?.current, true);
+  assert.equal(byName.subwt?.worktree, null);
+  assert.equal(byName.main?.current, false);
+  assert.ok(byName.main?.worktree, 'main is checked out in the submodule folder');
+});
+
 // @req REL-GIT-001 AC-6, FR-GIT-020 AC-7
 test('REL-GIT-001 AC-6: a branch write on a node starts while every read is stuck, and asks the read runner for nothing', { timeout: 120_000 }, async (t) => {
   const { p, one } = fixture(t);

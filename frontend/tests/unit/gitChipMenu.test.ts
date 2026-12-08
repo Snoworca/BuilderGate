@@ -18,38 +18,40 @@ const calls: string[] = [];
 const handlers = {
   onOpen: () => calls.push('open'), onOpenWorktree: () => calls.push('wt'), onCompare: () => calls.push('cmp'),
   onCopy: (v: string) => calls.push(`copy:${v}`), onCopyPath: () => calls.push('copyPath'), onPathMenu: () => calls.push('pathMenu'),
+  onSwitch: () => calls.push('switch'),
 };
 const labels = (items: ReturnType<typeof buildGitChipMenu>) => items.map((i) => ('separator' in i && i.separator ? '---' : (i as { label: string }).label));
 
 // @req FR-GIT-003
-test('FR-GIT-003: menu items, with the uncommitted count and the base name', () => {
+// @req FR-GIT-017
+test('FR-GIT-003, FR-GIT-017 AC-1: menu items, with the uncommitted count, the base name and the branch switch', () => {
   const items = buildGitChipMenu({ summary: repo, cwdHidden: false, ...handlers });
-  assert.deepEqual(labels(items), ['Open Git window', 'Show uncommitted changes (3)', 'Compare: origin/main', '---', 'Copy branch name']);
+  assert.deepEqual(labels(items), ['Open Git window', 'Switch branch…', 'Show uncommitted changes (3)', 'Compare: origin/main', '---', 'Copy branch name']);
   for (const i of items) if (!('separator' in i && i.separator)) (i as { onClick?: () => void }).onClick?.();
-  assert.deepEqual(calls.splice(0), ['open', 'wt', 'cmp', 'copy:feat/x']);
+  assert.deepEqual(calls.splice(0), ['open', 'switch', 'wt', 'cmp', 'copy:feat/x']);
 });
 
 // @req FR-GIT-003
 test('FR-GIT-003: disabled items stay and say why', () => {
   const clean = buildGitChipMenu({ summary: { ...repo, counts: { ...repo.counts, paths: 0 }, compare: { blocked: 'sameAsBase' } }, cwdHidden: false, ...handlers });
-  const wt = clean[1] as { disabled?: boolean; description?: string; label: string };
+  const wt = clean[2] as { disabled?: boolean; description?: string; label: string };
   assert.deepEqual([wt.label, wt.disabled, wt.description], ['Show uncommitted changes', true, 'No changes']);
-  const cmp = clean[2] as { disabled?: boolean; description?: string; label: string };
+  const cmp = clean[3] as { disabled?: boolean; description?: string; label: string };
   assert.deepEqual([cmp.label, cmp.disabled, cmp.description], ['Compare', true, 'The current branch is the base']);
   const noBase = buildGitChipMenu({ summary: { ...repo, compare: { blocked: 'noBase' } }, cwdHidden: false, ...handlers });
-  assert.equal((noBase[2] as { description?: string }).description, 'Base branch not found');
+  assert.equal((noBase[3] as { description?: string }).description, 'Base branch not found');
   const detached = buildGitChipMenu({ summary: { ...repo, branch: null, detached: true }, cwdHidden: false, ...handlers });
-  assert.equal((detached[4] as { label: string }).label, 'Copy commit hash');
-  (detached[4] as { onClick: () => void }).onClick();
+  assert.equal((detached[5] as { label: string }).label, 'Copy commit hash');
+  (detached[5] as { onClick: () => void }).onClick();
   assert.deepEqual(calls.splice(0), [`copy:${'b'.repeat(40)}`]);
 });
 
 // @req FR-GIT-003
 test('FR-GIT-003: when the bar hides the path, its copy and its menu move into the chip menu', () => {
   const items = buildGitChipMenu({ summary: repo, cwdHidden: true, ...handlers });
-  assert.deepEqual(labels(items).slice(5), ['---', 'Copy path', 'Path menu…']);
-  (items[6] as { onClick: () => void }).onClick();
+  assert.deepEqual(labels(items).slice(6), ['---', 'Copy path', 'Path menu…']);
   (items[7] as { onClick: () => void }).onClick();
+  (items[8] as { onClick: () => void }).onClick();
   assert.deepEqual(calls.splice(0), ['copyPath', 'pathMenu']);
 });
 
