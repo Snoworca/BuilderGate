@@ -139,3 +139,27 @@ test('FR-GIT-016 AC-1: a commit row\'s menu holds New branch from this commit; t
   await act(async () => { items()[0].click(); });
   assert.deepEqual(made, ['c2'], 'Shift+F10 opens the selected commit\'s menu');
 });
+
+// @req FR-GIT-020
+test('FR-GIT-020 AC-4: another target empties the list at once, and a More answer for the previous target is dropped', async () => {
+  let release: (v: unknown) => void = () => {};
+  const before = {
+    log: (_s: string, q: { after?: string }) => (q.after
+      ? new Promise((res) => { release = res; })
+      : Promise.resolve({ commits: LOG.slice(0, 2), hasMore: true, shallow: false, noCommits: false, sessions: [] })),
+    compare: async () => null,
+  };
+  let answer: (v: unknown) => void = () => {};
+  const after = { log: () => new Promise((res) => { answer = res; }), compare: async () => null };
+  const base = { sessionId: 's1', summary: summary(0) as never, scope: 'head' as const, onScope: () => {}, selected: 'c3', onSelect: () => {}, width: 600, reloadKey: 0, nameOf: (s: string) => s };
+  const r = await render(React.createElement(GitGraphList, { ...base, client: before as never }));
+  const keys = () => [...r.container.querySelectorAll('[role="option"]')].map((e) => e.getAttribute('data-key'));
+  assert.deepEqual(keys(), ['c3', 'c2']);
+  await act(async () => { (r.container.querySelector('[data-load-more]') as HTMLButtonElement).click(); });
+  await act(async () => { r.root.render(React.createElement(GitGraphList, { ...base, client: after as never })); });
+  assert.deepEqual(keys(), [], 'nothing of the previous target');
+  await act(async () => { answer({ commits: [commit('d1', [], 'other')], hasMore: false, shallow: false, noCommits: false, sessions: [] }); await new Promise((res) => setTimeout(res, 0)); });
+  assert.deepEqual(keys(), ['d1']);
+  await act(async () => { release({ commits: LOG.slice(2), hasMore: false, shallow: false, noCommits: false, sessions: [] }); await new Promise((res) => setTimeout(res, 0)); });
+  assert.deepEqual(keys(), ['d1'], 'the late page of the previous target is not appended');
+});

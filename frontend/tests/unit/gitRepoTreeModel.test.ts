@@ -38,6 +38,16 @@ test('FR-GIT-019 AC-2, AC-3, FR-GIT-023 AC-3: the session repository is the root
   assert.deepEqual([rows[2].flags, rows[3].flags, rows[4].flags], [['not initialized'], ['not fully fetched'], ['not mapped']]);
 });
 
+test('FR-GIT-023 AC-3: a node is drawn right under its parent even when the paths sort another way', () => {
+  const t2: RepoTree = { root: 'D:/work/app', limits: [], checkedAt: 1, nodes: [
+    { path: 'lib', kind: 'submodule', parent: '', name: 'lib', condition: 'ready' },
+    { path: 'lib-extra', kind: 'submodule', parent: '', name: 'lib-extra', condition: 'ready' },
+    { path: 'lib/inner', kind: 'submodule', parent: 'lib', name: 'inner', condition: 'ready' },
+  ] };
+  const rows = repoTreeRows(t2, new Map(), { name: 'app', branch: 'main' });
+  assert.deepEqual(rows.map((r) => [r.depth, r.path]), [[0, ''], [1, 'lib'], [2, 'lib/inner'], [1, 'lib-extra']]);
+});
+
 test('FR-GIT-019 AC-5: uninitialized, incomplete and unmapped nodes cannot be picked and say why', () => {
   const rows = repoTreeRows(tree, states, { name: 'app', branch: 'main' });
   assert.deepEqual(rows.map((r) => r.selectable), [true, true, false, false, false, true]);

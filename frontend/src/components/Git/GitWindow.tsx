@@ -14,6 +14,8 @@
  * @req FR-GIT-020 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7
  * @req FR-GIT-021 AC-1 AC-4
  * @req FR-GIT-023 AC-1 AC-6 AC-7 AC-8
+ * @req FR-GIT-018 AC-7
+ * @req REL-GIT-001 AC-4 AC-7
  * @req FR-GIT-024 AC-1
  * @req NFR-GIT-003 AC-4
  * @req PERF-GIT-001 AC-2
@@ -31,6 +33,7 @@ import { nodeAvailability, repoNodeMenu, repoTreeRows, treeLimitsText } from './
 import { buildGitFileMenu, isOutsideFolder, nodePathOf } from './gitFileMenu.ts';
 import { codeText } from './gitWriteModel.ts';
 import { useGitWrites } from './useGitWrites.tsx';
+import { createGitWindowKeep, type GitWindowKeep } from './gitWindowKeep.ts';
 import { gitSummaryKey } from './gitSummaryStore.ts';
 import { pollInterval } from './gitPollPolicy.ts';
 import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
@@ -117,6 +120,8 @@ export interface GitWindowProps {
   readOutsideSetting?: () => Promise<boolean | null>;
   /** PERF-GIT-001 AC-2: the session's shell is WSL, so its reads are spaced wider. */
   wsl?: boolean;
+  /** What the window keeps while it is open, though it is drawn again; without one it starts afresh each time. */
+  keep?: GitWindowKeep;
 }
 
 // FR-GIT-014 AC-5: in the page, the window reads nothing while the main tab is hidden.
@@ -129,7 +134,7 @@ const readOutsideFromSettings = () => settingsApi.getSettings().then((s) => s.va
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const errorCode = (e: unknown) => (e instanceof GitApiError ? e.code : 'GIT_FAILED');
 
-export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose, onFocus, store, client = gitApi, request, nameOf = (id) => id, cwd = null, ended = false, renderDiff, onOpenEditor, mobile: mobileProp, readOutsideSetting = readOutsideFromSettings, wsl = false }: GitWindowProps) {
+export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose, onFocus, store, client = gitApi, request, nameOf = (id) => id, cwd = null, ended = false, renderDiff, onOpenEditor, mobile: mobileProp, readOutsideSetting = readOutsideFromSettings, wsl = false, keep: keepProp }: GitWindowProps) {
   const narrow = useNarrowViewport();
   // @req FR-GIT-014: the separate browser window this window is in, when it has been taken out.
   const popoutId = gitPopoutId(sessionId);
@@ -149,11 +154,17 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     return () => doc.removeEventListener('visibilitychange', read);
   }, [popped]);
   // FR-GIT-020: the repository the window shows: '' the session's, else a node of the tree.
-  const [target, setTarget] = useState('');
+  // AC-3: the picked node stays while the window is open, though it is drawn again.
+  const [ownKeep] = useState(createGitWindowKeep);
+  const keep = keepProp ?? ownKeep;
   const nonce = request?.nonce ?? 0;
+  if (keep.nonce === null) keep.nonce = nonce;
+  const [target, setTargetState] = useState(keep.target);
+  const setTarget = useCallback((next: string) => { keep.target = next; setTargetState(next); }, [keep]);
   // AC-3: a new open request returns to the session repository.
-  const [seenNonce, setSeenNonce] = useState(nonce);
+  const [seenNonce, setSeenNonce] = useState(keep.nonce);
   if (seenNonce !== nonce) {
+    keep.nonce = nonce;
     setSeenNonce(nonce);
     setTarget('');
   }
@@ -217,7 +228,6 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     setCompare(null);
   }
   const applied = useRef('');
-  const requestUsed = useRef(-1);
   // FR-GIT-003: what the chip or menu asked for: the uncommitted row when there are
   // changes (or when asked), else HEAD; "compare" switches the scope. FR-GIT-020 AC-3: the
   // request applies to the session repository; a node opens as automatic.
@@ -226,13 +236,14 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     const key = `${nonce}|${summaryKey}`;
     if (applied.current === key) return;
     applied.current = key;
-    const fromRequest = !target && requestUsed.current !== nonce;
-    requestUsed.current = nonce;
+    // FR-GIT-020 AC-3: kept with the window, so the tray (the same request) does not apply it again.
+    const fromRequest = !target && keep.requestUsed !== nonce;
+    keep.requestUsed = nonce;
     const want = fromRequest ? request?.target ?? 'auto' : 'auto';
     if (want === 'compare' && 'ref' in summary.compare) { setScope('cmp'); setSelected('CMP'); return; }
     setScope('head');
     setSelected(want === 'worktree' || summary.counts.paths > 0 ? 'WORKTREE' : summary.head ?? '');
-  }, [request, summary, summaryKey, target, nonce]);
+  }, [request, summary, summaryKey, target, nonce, keep]);
   // A new HEAD or a changed working tree reloads the list; the selection stays by sha.
   const headKey = summary ? `${summary.head}:${summary.counts.paths}` : '';
   useEffect(() => { setReloadKey((k) => k + 1); }, [headKey]);
@@ -365,6 +376,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   const treeRows = useMemo(() => (tree ? repoTreeRows(tree, states, { name: sessionRepoName, branch: rootBranch }) : []), [tree, states, sessionRepoName, rootBranch]);
 
   const writes = useGitWrites({
+    store: keepProp?.writes,
     sessionId,
     client,
     repo: target,
@@ -527,7 +539,12 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   const bannerEl = (
     <GitWindowBanner
       banner={banner}
-      onFollow={() => { setRoot0(live?.repo ? live.root : null); setShown(live); setSelected(''); applied.current = ''; requestUsed.current = -1; }}
+      onFollow={() => {
+        setRoot0(live?.repo ? live.root : null); setShown(live); setSelected(''); applied.current = ''; keep.requestUsed = -1;
+        // FR-GIT-023 AC-7: the session repository the window follows changed: back to it, and the tree is found again.
+        setTarget('');
+        void scan();
+      }}
       onStay={() => setFrozen(true)}
       onLatestHead={() => setSelected(summary?.head ?? '')}
     />

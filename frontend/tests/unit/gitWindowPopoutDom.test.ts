@@ -284,3 +284,25 @@ test('FR-GIT-014 AC-2: in the page, a window of another workspace is not drawn',
   await settle();
   assertAbsent(document.querySelector(WINDOW), 'the page shows only the active workspace\'s windows');
 });
+
+// @req FR-GIT-020 AC-3
+// @req REL-GIT-001 AC-7
+test('FR-GIT-020 AC-3, REL-GIT-001 AC-7: a window keeps one holder while it is open; the tray brings it back without a new request; closing disposes the holder', async () => {
+  const store = liveStore();
+  await render(h(Host, { active: 'w1', store }));
+  await act(async () => { api?.open('s1'); });
+  await settle();
+  const keep = api!.keepOf('s1');
+  const request = api!.state.windows[0].request;
+  await act(async () => { api?.minimize('s1'); });
+  await act(async () => { api?.restore('s1'); });
+  await settle();
+  assert.equal(api!.state.windows[0].minimized, false);
+  assert.equal(api!.state.windows[0].request, request, 'not a new open request');
+  assert.equal(api!.keepOf('s1'), keep, 'the same holder');
+  await act(async () => { api?.close('s1'); });
+  await settle();
+  assert.equal(keep.writes.life.signal.aborted, true, 'its writes stop being followed');
+  assert.notEqual(api!.keepOf('s1'), keep, 'a new window starts afresh');
+  await act(async () => { api?.close('s1'); });
+});

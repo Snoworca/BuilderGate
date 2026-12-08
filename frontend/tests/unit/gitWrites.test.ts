@@ -11,7 +11,7 @@ installCatalog('en', en);
 const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
-const { useGitWrites } = await import('../../src/components/Git/useGitWrites.tsx');
+const { useGitWrites, createGitWritesStore, disposeGitWritesStore } = await import('../../src/components/Git/useGitWrites.tsx');
 const { GitApiError } = await import('../../src/components/Git/gitApi.ts');
 
 const win = document.defaultView as Window & typeof globalThis;
@@ -62,10 +62,10 @@ function jobMaker() {
 }
 let api: Record<string, (...args: Args) => unknown> = {};
 const written: string[] = [];
-function Host(p: { client: unknown; readOnly?: boolean; repo?: string }) {
+function Host(p: { client: unknown; readOnly?: boolean; repo?: string; store?: unknown }) {
   const w = useGitWrites({
     sessionId: 's1', client: p.client as never, repo: p.repo ?? '', readOnly: p.readOnly ?? false, submodule: false, head: H,
-    onWritten: (k: string) => written.push(k), timing: { pollMs: 5, slowMs: 60 },
+    onWritten: (k: string) => written.push(k), timing: { pollMs: 5, slowMs: 60 }, store: p.store as never,
   });
   api = w as never;
   return React.createElement('div', null, w.element);
@@ -410,4 +410,69 @@ test('FR-GIT-023 AC-1: nothing writes into a read-only repository', async () => 
   await wait(10);
   assert.equal(c.calls.length, 0);
   assert.match(notes(), /only reads it/);
+});
+
+// @req FR-GIT-018
+// @req REL-GIT-001
+test('FR-GIT-018 AC-7, REL-GIT-001 AC-4, AC-7: with the window\'s kept store, a write in progress, its Stop and a Restore notice stay when the window is drawn again; the job is followed by its ID', async () => {
+  const c = fakeClient();
+  const store = createGitWritesStore();
+  try {
+    let state = 'running';
+    let reads = 0;
+    c.answers.job = () => { reads += 1; return { id: 'long', kind: 'branch-switch', state, step: 'switch', startedAt: 0, abortable: true, confirmAbort: true, ...(state === 'succeeded' ? { result: SWITCHED } : {}) }; };
+    c.answers.switchCheck = () => CHECK;
+    c.answers.switchBranch = () => ({ jobId: 'long' });
+    const first = await host(c, { store });
+    await act(async () => { api.switchTo('refs/heads/feat'); });
+    await wait(100);
+    assert.ok(btn('Stop'), 'Stop past the slow mark');
+    // Minimized, or another workspace: the window is not drawn.
+    await first.cleanup();
+    await wait(20);
+    await host(c, { store });
+    assert.match(document.querySelector('.git-jobs')?.textContent ?? '', /Still running/, 'REL-GIT-001 AC-4: the write in progress is still shown');
+    assert.ok(btn('Stop'), 'with its Stop');
+    const before = reads;
+    await wait(30);
+    assert.ok(reads > before, 'REL-GIT-001 AC-7: the job is still read by its ID');
+    state = 'succeeded';
+    await wait(40);
+    assert.match(notes(), /Switched to feat\./);
+    assert.equal(document.querySelector('.git-jobs'), null);
+    // FR-GIT-018 AC-7: the Restore notice stays until it is closed.
+    c.answers.deleteCheck = () => ({ name: 'old', sha: 'o'.repeat(40), unique: 0, commits: [], upstream: null, base: false });
+    c.answers.deleteBranch = () => ({ jobId: 'del' });
+    c.answers.job = () => ({ id: 'del', kind: 'branch-delete', state: 'succeeded', step: null, startedAt: 0, abortable: false, confirmAbort: true, result: { branch: 'old', sha: 'o'.repeat(40), upstream: null } });
+    await act(async () => { api.remove({ name: 'old', ref: 'refs/heads/old' }); });
+    await wait(10);
+    await click(btn('Delete', ask()!));
+    await wait(40);
+    assert.match(notes(), /Deleted old; it was at ooooooo\./);
+    for (const c2 of [...mounted]) await c2();
+    await host(c, { store });
+    assert.match(notes(), /Deleted old; it was at ooooooo\./, 'the notice is back with the window');
+    assert.ok(btn('Restore'), 'with Restore');
+  } finally {
+    disposeGitWritesStore(store);
+  }
+});
+
+// @req REL-GIT-001
+test('REL-GIT-001 AC-7: closing the window disposes its kept store, and the job is no longer read', async () => {
+  const c = fakeClient();
+  const store = createGitWritesStore();
+  let reads = 0;
+  c.answers.job = () => { reads += 1; return { id: 'long', kind: 'branch-switch', state: 'running', step: 'switch', startedAt: 0, abortable: true, confirmAbort: true }; };
+  c.answers.switchCheck = () => CHECK;
+  c.answers.switchBranch = () => ({ jobId: 'long' });
+  const r = await host(c, { store });
+  await act(async () => { api.switchTo('refs/heads/feat'); });
+  await wait(20);
+  await r.cleanup();
+  disposeGitWritesStore(store);
+  await wait(10);
+  const after = reads;
+  await wait(40);
+  assert.equal(reads, after);
 });

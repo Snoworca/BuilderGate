@@ -14,6 +14,7 @@ const { createRoot } = await import('react-dom/client');
 const { GitWindow } = await import('../../src/components/Git/GitWindow.tsx');
 const { createGitSummaryStore, gitSummaryKey } = await import('../../src/components/Git/gitSummaryStore.ts');
 const { useGitSummary } = await import('../../src/components/Git/useGitSummary.ts');
+const { createGitWindowKeep, disposeGitWindowKeep } = await import('../../src/components/Git/gitWindowKeep.ts');
 
 const win = document.defaultView as Window & typeof globalThis;
 const mounted = new Set<() => Promise<void>>();
@@ -258,4 +259,72 @@ test('FR-GIT-017 AC-1: a Switch branch request opens the picker once, even when 
   await render(React.createElement(GitWindow, props(s, { request })));
   await wait(40);
   assert.ok(!document.querySelector('.git-ask'), 'not again for the same request');
+});
+
+// @req FR-GIT-020
+test('FR-GIT-020 AC-3: the picked node stays while the window is open, though it is drawn again (minimized, another workspace, the tray); a new open request returns to the session repository', async () => {
+  const s = setup();
+  const keep = createGitWindowKeep();
+  try {
+    const request = { target: 'auto', nonce: 1 };
+    const first = await render(React.createElement(GitWindow, props(s, { request, keep })));
+    await wait(20);
+    await mouse(treeNode('libs/a'), 'click');
+    await wait(30);
+    assert.match(document.body.textContent ?? '', /Git · app\/libs\/a/);
+    await first.cleanup();
+    const again = await render(React.createElement(GitWindow, props(s, { request, keep })));
+    await wait(30);
+    assert.match(document.body.textContent ?? '', /Git · app\/libs\/a/, 'the node is still the target');
+    assert.equal(treeNode('libs/a').getAttribute('aria-selected'), 'true');
+    await again.cleanup();
+    await render(React.createElement(GitWindow, props(s, { request: { target: 'auto', nonce: 2 }, keep })));
+    await wait(30);
+    assert.doesNotMatch(document.body.textContent ?? '', /Git · app\/libs\/a/, 'a chip request returns to the session repository');
+  } finally {
+    disposeGitWindowKeep(keep);
+  }
+});
+
+// @req FR-GIT-023
+test('FR-GIT-023 AC-7: Follow after the session moved to another repository finds the tree again and returns to the session repository', async () => {
+  const s = setup();
+  let moved = false;
+  const store = createGitSummaryStore({ fetchSummary: async (key: string) => (moved ? repoSummary('C:/work/other', 'dev') : key === NODE_KEY ? repoSummary('C:/work/app/libs/a', 'sub-main') : repoSummary('C:/work/app', 'main')) as never });
+  await render(React.createElement(GitWindow, props(s, { store, cwd: 'C:/work/other' })));
+  await wait(20);
+  await mouse(treeNode('libs/a'), 'click');
+  await wait(30);
+  assert.match(document.body.textContent ?? '', /Git · app\/libs\/a/);
+  const scans = s.calls.filter((x) => x === 'repos:true').length;
+  moved = true;
+  await act(async () => { store.refresh(NODE_KEY); });
+  await wait(20);
+  const follow = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Follow') as HTMLButtonElement;
+  assert.ok(follow, 'the moved banner offers Follow');
+  await act(async () => { follow.click(); });
+  await wait(30);
+  assert.ok(s.calls.filter((x) => x === 'repos:true').length > scans, 'the tree is found again');
+  assert.doesNotMatch(document.body.textContent ?? '', /Git · app\/libs\/a/, 'back to the session repository');
+});
+
+// @req FR-GIT-020
+test('FR-GIT-020 AC-3: the request a window was opened with is not applied again when the window is drawn again with the same request (the tray)', async () => {
+  const s = setup([]);
+  let compares = 0;
+  (s.c as Record<string, unknown>).compare = async () => { compares += 1; return { base: { ref: 'b', sha: 'b' }, mergeBase: 'm', commits: [], files: [], add: 0, del: 0, fetchedAt: null, truncated: false }; };
+  const keep = createGitWindowKeep();
+  try {
+    const request = { target: 'compare', nonce: 1 };
+    const first = await render(React.createElement(GitWindow, props(s, { request, keep })));
+    await wait(30);
+    assert.ok(compares > 0, 'the chip request opened the comparison');
+    await first.cleanup();
+    const seen = compares;
+    await render(React.createElement(GitWindow, props(s, { request, keep })));
+    await wait(30);
+    assert.equal(compares, seen, 'restored, the window does not compare again on its own');
+  } finally {
+    disposeGitWindowKeep(keep);
+  }
 });

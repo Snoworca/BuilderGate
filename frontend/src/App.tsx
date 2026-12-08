@@ -1597,6 +1597,7 @@ function AppContent() {
                         sessionName={wm.tabs.find((tab) => tab.sessionId === w.sessionId)?.name ?? w.sessionId}
                         cascade={w.cascade}
                         request={w.request}
+                        keep={gitWindows.keepOf(w.sessionId)}
                         cwd={wm.tabs.find((tab) => tab.sessionId === w.sessionId)?.cwd ?? null}
                         wsl={wm.tabs.find((tab) => tab.sessionId === w.sessionId)?.shellType === 'wsl'}
                         ended={!wm.tabs.some((tab) => tab.sessionId === w.sessionId)}
@@ -1613,7 +1614,7 @@ function AppContent() {
                   <GitWindowTray
                     windows={gitWindows.state.windows.filter((w) => w.workspaceId === wm.activeWorkspaceId && w.minimized)}
                     nameOf={(sessionId) => wm.tabs.find((tab) => tab.sessionId === sessionId)?.name ?? sessionId}
-                    onRestore={(sessionId) => gitWindows.open(sessionId)}
+                    onRestore={(sessionId) => gitWindows.restore(sessionId)}
                   />
                 </TerminalRuntimeProvider>
                 </SessionComposerHostContext.Provider>

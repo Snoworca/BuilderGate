@@ -13,7 +13,7 @@
  * @req REL-GIT-001 AC-1 AC-2 AC-3 AC-4 AC-7
  * @req NFR-GIT-003 AC-1 AC-2 AC-3
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   GitApiError, type BranchList, type CreateResult, type DeleteCheck, type DeleteResult, type GitClient, type JobError, type JobStart,
   type LocalBranch, type RemoteDeleteCheck, type RemoteDeleteResult, type RemoteRestoreResult, type RestoreResult, type SubmoduleCheck,
@@ -49,6 +49,8 @@ export interface GitWritesInput {
   /** A write ended: the window reads again (REL-GIT-001 AC-8). */
   onWritten: (kind: WriteJobKind) => void;
   timing?: { pollMs?: number; slowMs?: number };
+  /** The Git window's own store, kept while the window is open; without one the writes end with the hook. */
+  store?: GitWritesStore;
 }
 
 export interface GitWrites {
@@ -83,6 +85,60 @@ type Outcome =
   | { state: 'failed'; error: JobError; status: WriteJobStatus | null }
   | { state: 'aborted'; status: WriteJobStatus }
   | { state: 'lost' };
+
+interface AskEntry { id: number; spec: AskSpec; done: (a: AskAnswer | null) => void }
+interface CreateState { start: CreateStart; repo: string | undefined; head: string | null; busy: boolean; error: NoticeLine[] | null }
+
+export interface GitWritesState {
+  asks: AskEntry[];
+  notices: Notice[];
+  jobs: Job[];
+  creating: CreateState | null;
+  picking: { load: () => Promise<BranchList> } | null;
+  acting: number | null;
+}
+
+/**
+ * FR-GIT-018 AC-7, FR-GIT-022 AC-9, REL-GIT-001 AC-4, AC-7: what the writes show and the jobs they
+ * follow. The Git window keeps one while it is open, so a window drawn again (minimized, another
+ * workspace, the tray) shows its writes in progress with Stop and its notices; closing it disposes it.
+ */
+export interface GitWritesStore {
+  get(): GitWritesState;
+  set<K extends keyof GitWritesState>(key: K, next: GitWritesState[K] | ((value: GitWritesState[K]) => GitWritesState[K])): void;
+  subscribe(listener: () => void): () => void;
+  /** Ends the following of the jobs. */
+  life: AbortController;
+  seq: number;
+  /** The input of the hook drawn last. */
+  input: GitWritesInput | null;
+}
+
+export function createGitWritesStore(): GitWritesStore {
+  let state: GitWritesState = { asks: [], notices: [], jobs: [], creating: null, picking: null, acting: null };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => state,
+    set(key, next) {
+      const value = typeof next === 'function' ? (next as (v: GitWritesState[typeof key]) => GitWritesState[typeof key])(state[key]) : next;
+      if (value === state[key]) return;
+      state = { ...state, [key]: value };
+      for (const l of [...listeners]) l();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    life: new AbortController(),
+    seq: 0,
+    input: null,
+  };
+}
+
+/** The Git window closed: its jobs are no longer followed. */
+export function disposeGitWritesStore(store: GitWritesStore): void {
+  store.life.abort();
+}
 
 const MAX_NOTICES = 5;
 const short = (sha: string | null | undefined): string => (sha ?? '').slice(0, 7);
@@ -195,8 +251,6 @@ function JobRow({ job, onStop }: { job: Job; onStop: (job: Job) => void }) {
     </div>
   );
 }
-
-interface CreateState { start: CreateStart; repo: string | undefined; head: string | null; busy: boolean; error: NoticeLine[] | null }
 
 /** FR-GIT-016 AC-2 ~ AC-5: the name, Switch after creating on, and the errors inside; it stays open until the branch is made. */
 function GitCreateDialog({ state, job, onSubmit, onCancel, onStop }: {
@@ -337,31 +391,36 @@ function GitPickDialog({ load, onPick, onCancel }: { load: () => Promise<BranchL
 }
 
 export function useGitWrites(input: GitWritesInput): GitWrites {
-  const props = useRef(input);
-  props.current = input;
-  const [asks, setAsks] = useState<Array<{ id: number; spec: AskSpec; done: (a: AskAnswer | null) => void }>>([]);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [creating, setCreating] = useState<CreateState | null>(null);
-  const [picking, setPicking] = useState<{ load: () => Promise<BranchList> } | null>(null);
-  const [acting, setActing] = useState<number | null>(null);
-  const seq = useRef(0);
-  const life = useRef(new AbortController());
+  const [own] = useState(createGitWritesStore);
+  const store = input.store ?? own;
+  store.input = input;
+  // Without the window's store, the writes end with the hook.
   useEffect(() => {
+    if (store !== own) return undefined;
     const c = new AbortController();
-    life.current = c;
+    own.life = c;
     return () => c.abort();
-  }, []);
+  }, [store, own]);
+  const { asks, notices, jobs, creating, picking, acting } = useSyncExternalStore(store.subscribe, store.get);
+  const setNotices = (next: (v: Notice[]) => Notice[]) => store.set('notices', next);
+  const setCreating = (next: CreateState | null) => store.set('creating', next);
+  const setPicking = (next: GitWritesState['picking']) => store.set('picking', next);
+  const setActing = (next: number | null) => store.set('acting', next);
 
   const api = useMemo(() => {
-    const p = () => props.current;
+    const p = () => store.input as GitWritesInput;
+    const setAsks = (next: (v: AskEntry[]) => AskEntry[]) => store.set('asks', next);
+    const setNotices = (next: (v: Notice[]) => Notice[]) => store.set('notices', next);
+    const setJobs = (next: (v: Job[]) => Job[]) => store.set('jobs', next);
+    const setCreating = (next: CreateState | null | ((c: CreateState | null) => CreateState | null)) => store.set('creating', next);
+    const setPicking = (next: GitWritesState['picking']) => store.set('picking', next);
     const repoArg = () => p().repo || undefined;
     const ask = (spec: AskSpec) => new Promise<AskAnswer | null>((resolve) => {
-      const id = ++seq.current;
+      const id = ++store.seq;
       setAsks((list) => [...list, { id, spec, done: (a) => { setAsks((l) => l.filter((x) => x.id !== id)); resolve(a); } }]);
     });
     const notify = (lines: NoticeLine[], actions: NoticeAction[] = []) => setNotices((list) => {
-      const next = [...list, { id: ++seq.current, lines, actions }];
+      const next = [...list, { id: ++store.seq, lines, actions }];
       // FR-GIT-018 AC-7: a notice that can still undo something stays until it is closed.
       while (next.length > MAX_NOTICES) {
         const old = next.findIndex((n) => n.actions.length === 0);
@@ -403,7 +462,7 @@ export function useGitWrites(input: GitWritesInput): GitWrites {
       }
       setJobs((list) => [...list, { id: jobId, kind, status: null, slow: false, inDialog, stopping: false }]);
       const { sessionId, client, timing } = p();
-      const signal = life.current.signal;
+      const signal = store.life.signal;
       let final: WriteJobStatus | null = null;
       try {
         final = await followGitJob({
@@ -714,7 +773,7 @@ export function useGitWrites(input: GitWritesInput): GitWrites {
         setPicking({ load: () => client.branches(sessionId, undefined, repo) });
       },
     };
-  }, []);
+  }, [store]);
 
   const runAction = async (n: Notice, a: NoticeAction) => {
     setActing(n.id);

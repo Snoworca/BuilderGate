@@ -6,6 +6,7 @@
  * @req FR-GIT-005
  * @req FR-GIT-008
  * @req FR-GIT-016 AC-1
+ * @req FR-GIT-020 AC-4
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
@@ -117,6 +118,17 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
   const [sessions, setSessions] = useState<Array<{ sessionId: string; head: string }>>([]);
   const [range, setRange] = useState<Set<string> | null>(null);
   const loading = useRef(false);
+  const more = useRef<AbortController | null>(null);
+  // FR-GIT-020 AC-4: another target (a new scoped client) shows nothing of the previous one.
+  const [listOf, setListOf] = useState({ client, sessionId });
+  if (listOf.client !== client || listOf.sessionId !== sessionId) {
+    setListOf({ client, sessionId });
+    setCommits([]);
+    setHasMore(false);
+    setShallow(false);
+    setSessions([]);
+    setRange(null);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -130,7 +142,12 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
     if (scope === 'cmp') {
       client.compare(sessionId, false, controller.signal).then((c) => { setRange(new Set(c.commits)); onCompare?.(c); }, () => { setRange(new Set()); onCompare?.(null); });
     } else { setRange(null); onCompare?.(null); }
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      // A page asked for the list being replaced is not appended to the new one.
+      more.current?.abort();
+      more.current = null;
+    };
     // onCompare is a notification; a new function identity is not a reason to refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, sessionId, scope, reloadKey]);
@@ -140,10 +157,15 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
     const last = commits[commits.length - 1];
     if (!last || loading.current) return;
     loading.current = true;
-    client.log(sessionId, { scope, limit: PAGE, after: last.sha }).then((page) => {
+    const controller = new AbortController();
+    more.current = controller;
+    client.log(sessionId, { scope, limit: PAGE, after: last.sha }, controller.signal).then((page) => {
+      if (controller.signal.aborted) return;
       setCommits((prev) => [...prev, ...page.commits]);
       setHasMore(page.hasMore);
-    }, () => {}).finally(() => { loading.current = false; });
+    }, () => {}).finally(() => {
+      if (more.current === controller) { more.current = null; loading.current = false; }
+    });
   }, [client, commits, scope, sessionId]);
 
   const withSessions = useMemo(() => commits.map((c) => {

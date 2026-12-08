@@ -26,6 +26,16 @@ test('FR-GIT-004: one window per session; opening again brings it forward, resto
   assert.equal(closeGitWindow(r.state, 's1').windows.length, 0);
 });
 
+// @req FR-GIT-020
+test('FR-GIT-020 AC-3: restoring from the tray is not a new open request, so the picked node stays', () => {
+  const r = open(emptyGitWindows(), 's1', 1, { target: 'worktree' });
+  const request = r.state.windows[0].request;
+  const back = openGitWindow(minimizeGitWindow(r.state, 's1'), { sessionId: 's1', workspaceId: 'w1', repoRoot: 'C:/r/s1', target: 'auto', now: 2, keepRequest: true });
+  assert.equal(back.effect, 'restored');
+  assert.equal(back.state.windows[0].minimized, false);
+  assert.equal(back.state.windows[0].request, request, 'the same request');
+});
+
 // @req FR-GIT-004
 test('FR-GIT-004: the fifth open window in a workspace minimizes the least recently used one', () => {
   assert.equal(MAX_OPEN_PER_WORKSPACE, 4);

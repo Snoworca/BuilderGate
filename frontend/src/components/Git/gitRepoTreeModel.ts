@@ -51,17 +51,26 @@ export function nodeAvailability(condition: NodeCondition): { selectable: boolea
 
 /** FR-GIT-019 AC-2, AC-3, FR-GIT-023 AC-3, AC-4: the rows, the session repository first. */
 export function repoTreeRows(tree: RepoTree, states: ReadonlyMap<string, RepoNodeState>, session: { name: string; branch: string }): RepoTreeRow[] {
-  const depthOf = new Map<string, number>([['', 0]]);
   const rows: RepoTreeRow[] = [{
     path: '', depth: 0, label: session.name, kind: 'session', condition: 'ready', badge: null, head: session.branch, flags: [],
     selectable: true, why: null, readOnly: false, differs: false,
     ariaLabel: [t('git.tree.session', { name: session.name }), session.branch].filter(Boolean).join(', '),
   }];
+  // FR-GIT-023 AC-3: each node right under its parent; the server sorts by path, so lib-extra
+  // would come between lib and lib/inner.
+  const paths = new Set(tree.nodes.map((n) => n.path));
+  const children = new Map<string, RepoNode[]>();
   for (const node of tree.nodes) {
-    const depth = (depthOf.get(node.parent) ?? 0) + 1;
-    depthOf.set(node.path, depth);
-    rows.push(nodeRow(node, states.get(node.path), depth));
+    const parent = paths.has(node.parent) ? node.parent : '';
+    children.set(parent, [...(children.get(parent) ?? []), node]);
   }
+  const visit = (parent: string, depth: number) => {
+    for (const node of children.get(parent) ?? []) {
+      rows.push(nodeRow(node, states.get(node.path), depth));
+      visit(node.path, depth + 1);
+    }
+  };
+  visit('', 1);
   return rows;
 }
 
