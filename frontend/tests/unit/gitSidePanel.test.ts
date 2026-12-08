@@ -161,3 +161,36 @@ test('FR-GIT-012: a sized detail is re-clamped when the files grow, and a cancel
   }
   assert.equal(detail.style.height, '254px');
 });
+
+// @req FR-GIT-021
+// @req FR-GIT-019
+test('FR-GIT-021 AC-1, AC-5, FR-GIT-019 AC-6: a file row\'s menu opens by right click, Shift+F10 and the menu key; a submodule row has its badge', async () => {
+  const c = client();
+  c.status = async () => { c.calls.push('status'); return { ...STATUS, files: [...STATUS.files, { path: 'libs/a', kind: 'M', area: 'unstaged', add: 0, del: 0, binary: false, inputs, node: 'submodule' }] }; };
+  const asked: string[] = [];
+  const fileMenu = (f: { path: string }, ctx: { worktree: boolean; showDiff: () => void }) => {
+    asked.push(`${f.path}:${ctx.worktree}`);
+    return [{ label: `Copy ${f.path}`, onClick: () => asked.push(`copy:${f.path}`) }];
+  };
+  const r = await render(React.createElement(GitSidePanel, base(c, 'WORKTREE', { fileMenu })));
+  const W = document.defaultView as Window & typeof globalThis;
+  const rowOf = (p: string) => [...r.container.querySelectorAll('.git-file')].find((e) => (e.getAttribute('aria-label') ?? '').includes(p)) as HTMLElement;
+  assert.match(rowOf('libs/a').getAttribute('aria-label') ?? '', /Submodule/, 'FR-GIT-019 AC-6: the label says it is a submodule');
+  assert.match(rowOf('libs/a').textContent ?? '', /Submodule/);
+  await act(async () => { rowOf('n.txt').dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
+  assert.equal(rowOf('n.txt').getAttribute('aria-selected'), 'true', 'the row the menu is for is selected');
+  const item = [...document.querySelectorAll('.context-menu-item')].find((e) => e.textContent === 'Copy n.txt') as HTMLElement;
+  assert.ok(item);
+  await act(async () => { item.click(); });
+  assert.deepEqual(asked.splice(0), ['n.txt:true', 'copy:n.txt']);
+  const list = r.container.querySelector('[role="listbox"]') as HTMLElement;
+  assert.equal(document.activeElement, list, 'the focus returns to the list');
+  await act(async () => { list.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true })); });
+  assert.deepEqual(asked.splice(0), ['n.txt:true'], 'the menu key opens the menu of the selected row');
+  await act(async () => { (document.querySelector('.context-menu-item') as HTMLElement).click(); });
+  asked.splice(0);
+  await act(async () => { r.root.render(React.createElement(GitSidePanel, base(c, 'c1', { fileMenu }))); });
+  await act(async () => { await new Promise((res) => setTimeout(res, 10)); });
+  await act(async () => { list.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })); });
+  assert.deepEqual(asked.splice(0), ['img.png:false'], 'AC-5: a commit\'s file');
+});

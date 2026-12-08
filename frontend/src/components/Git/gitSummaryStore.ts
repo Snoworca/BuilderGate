@@ -7,10 +7,24 @@
  * @req FR-GIT-009
  * @req FR-GIT-011
  * @req REL-BGSTAB-052
+ * @req FR-GIT-020 AC-4
  */
 
 import { pollInterval, type GitDemand } from './gitPollPolicy.ts';
 import { GitApiError, type GitSummary } from './gitApi.ts';
+
+/**
+ * FR-GIT-020 AC-4: the key of a session's repository node in the store, so polling and the
+ * one-request rule apply per (session, node). The session's own repository keeps the session id.
+ */
+export function gitSummaryKey(sessionId: string, repo: string): string {
+  return repo ? `${sessionId}\u0000${repo}` : sessionId;
+}
+
+export function parseGitSummaryKey(key: string): { sessionId: string; repo: string } {
+  const at = key.indexOf('\u0000');
+  return at < 0 ? { sessionId: key, repo: '' } : { sessionId: key.slice(0, at), repo: key.slice(at + 1) };
+}
 
 export interface GitSummaryState {
   summary: GitSummary | null;

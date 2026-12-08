@@ -98,7 +98,7 @@ interface MosaicContainerProps {
   /** Forwarded to each tile's metadata row. @req FR-MDE-007 */
   onPathContextMenu?: (x: number, y: number, tabId: string) => void;
   /** Opens a session's Git window from its branch chip. @req FR-GIT-003 */
-  onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare') => void;
+  onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare' | 'switch') => void;
   /** Opens the file explorer for a tile's tab. @req FR-FEX-010 */
   onOpenFileExplorer?: (tabId: string) => void;
   /** The terminal menu's "redraw screen". @req REL-BGSTAB-050 */

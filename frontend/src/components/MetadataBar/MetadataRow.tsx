@@ -30,7 +30,7 @@ interface Props {
   /** Right click on the cwd path. Both render sites pass it. @req FR-MDE-007 */
   onPathContextMenu?: (x: number, y: number) => void;
   /** Opens the session's Git window; passing it turns the branch chip on. @req FR-GIT-003 */
-  onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare') => void;
+  onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare' | 'switch') => void;
   /** Tests pass their own store; passing it also turns the chip on. */
   gitStore?: GitSummaryStore;
   /** FR-UIDS-024 AC-5: the phone row — no tab name (the tab strip shows it), a fingertip toggle. */
@@ -171,7 +171,7 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
   const suppressTipOnFocus = useRef(false);
   const longPress = useRef<{ timer: ReturnType<typeof setTimeout> | null; at: number }>({ timer: null, at: 0 });
   const tipId = `git-tip-${tab.id}`;
-  const openGit = useCallback((target?: 'auto' | 'worktree' | 'compare') => onOpenGitWindow?.(tab.sessionId, target), [onOpenGitWindow, tab.sessionId]);
+  const openGit = useCallback((target?: 'auto' | 'worktree' | 'compare' | 'switch') => onOpenGitWindow?.(tab.sessionId, target), [onOpenGitWindow, tab.sessionId]);
   const showTip = useCallback(() => {
     if (tipHide.current) { clearTimeout(tipHide.current); tipHide.current = null; }
     setTipOpen(true);
@@ -192,6 +192,7 @@ export function MetadataRow({ tab, onRename, onPathContextMenu, onOpenGitWindow,
     summary: repoSummary,
     cwdHidden: !view.showCwd,
     onOpen: () => openGit('auto'),
+    onSwitch: () => openGit('switch'),
     onOpenWorktree: () => openGit('worktree'),
     onCompare: () => openGit('compare'),
     onCopy: (text) => { void copyTextToClipboard(text).catch(() => {}); },

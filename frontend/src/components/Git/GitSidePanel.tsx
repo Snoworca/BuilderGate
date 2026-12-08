@@ -5,9 +5,13 @@
  *
  * @req FR-GIT-006
  * @req FR-GIT-008
+ * @req FR-GIT-019 AC-6
+ * @req FR-GIT-021 AC-1 AC-5
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
 import type { FileArea, FileKind, GitClient, GitCommitDetail, GitCompare, GitStatus, RepoSummary, SideInput } from './gitApi.ts';
+import { useGitRowMenu } from './useGitRowMenu.tsx';
 import { activeLanguage, t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import './gitViewer.css';
@@ -23,6 +27,8 @@ export interface GitFileEntry {
   del: number;
   binary: boolean;
   inputs?: { old: SideInput; new: SideInput };
+  /** FR-GIT-019 AC-6: a submodule's gitlink or a nested repository's folder. */
+  node?: 'submodule' | 'nested';
 }
 
 export interface GitDiffContext {
@@ -45,6 +51,8 @@ export interface GitSidePanelProps {
   layout?: 'files' | 'diff';
   /** A file was picked by click or Enter (the phone layout moves to the diff). */
   onOpenFile?: () => void;
+  /** FR-GIT-021: a file row's menu; worktree is false for a commit's or the comparison's files (AC-5). */
+  fileMenu?: (file: GitFileEntry, ctx: { worktree: boolean; showDiff: () => void }) => ContextMenuItem[];
 }
 
 type Loaded =
@@ -58,7 +66,7 @@ const AREA_BASE = { staged: 'git.files.base.staged', unstaged: 'git.files.base.u
 const KIND_LABEL = { A: 'git.kind.A', M: 'git.kind.M', D: 'git.kind.D', R: 'git.kind.R', C: 'git.kind.C', T: 'git.kind.T', X: 'git.kind.X', '?': 'git.kind.untracked' } as const satisfies Record<FileKind, MessageKey>;
 const keyOf = (area: FileArea | null, path: string) => `${area ?? ''}:${path}`;
 
-export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, onSelectCommit, diff, layout, onOpenFile }: GitSidePanelProps) {
+export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, onSelectCommit, diff, layout, onOpenFile, fileMenu }: GitSidePanelProps) {
   const [loaded, setLoaded] = useState<Loaded>(null);
   const [wt, setWt] = useState(false);
   const [fileKey, setFileKey] = useState<string | null>(null);
@@ -67,6 +75,8 @@ export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, 
   const [detailHeight, setDetailHeight] = useState<number | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const filesRef = useRef<HTMLDivElement | null>(null);
+  const menu = useGitRowMenu();
 
   useEffect(() => {
     if (!selected) { setLoaded(null); return; }
@@ -99,7 +109,12 @@ export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, 
     const i = Math.max(0, files.findIndex((f) => f.key === current?.key));
     setFileKey(files[Math.max(0, Math.min(files.length - 1, i + d))].key);
   };
+  const itemsFor = (f: GitFileEntry | null) => (f && fileMenu
+    ? fileMenu(f, { worktree: loaded?.kind === 'worktree', showDiff: () => { setFileKey(f.key); onOpenFile?.(); } })
+    : null);
   const onFilesKey = (e: React.KeyboardEvent) => {
+    const at = current ? files.indexOf(current) : -1;
+    if (menu.onKey(e, () => itemsFor(current), at >= 0 ? filesRef.current?.ownerDocument.getElementById(`git-file-${sessionId}-${at}`) ?? null : null)) return;
     const map: Record<string, () => void> = {
       ArrowDown: () => move(1), j: () => move(1), ArrowUp: () => move(-1), k: () => move(-1),
       Home: () => files[0] && setFileKey(files[0].key), End: () => files.length && setFileKey(files[files.length - 1].key),
@@ -184,20 +199,25 @@ export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, 
     const name = f.path.slice(slash + 1);
     const shown = f.origPath ? `${f.origPath.split('/').pop()} → ${name}` : name;
     const sel = f.key === current?.key;
+    const badge = f.node ? t(f.node === 'submodule' ? 'git.tree.badge.submodule' : 'git.tree.badge.nested') : null;
+    const bound = menu.bind(() => itemsFor(f), () => filesRef.current);
     rows.push(
       <div
         key={f.key}
         id={`git-file-${sessionId}-${i}`}
         role="option"
         aria-selected={sel}
-        aria-label={`${t(KIND_LABEL[f.kind])}, ${f.origPath ? `${f.origPath} → ${f.path}` : f.path}`}
+        aria-label={`${t(KIND_LABEL[f.kind])}, ${f.origPath ? `${f.origPath} → ${f.path}` : f.path}${badge ? `, ${badge}` : ''}`}
         className="git-file"
         title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
         onClick={() => { setFileKey(f.key); onOpenFile?.(); }}
+        {...bound}
+        onContextMenu={(e) => { setFileKey(f.key); bound.onContextMenu(e); }}
       >
         <span className="git-file-kind" data-kind={f.kind} aria-hidden="true">{f.kind === 'X' ? '!' : f.kind}</span>
         <span className="git-file-dir"><bdi>{dir}</bdi></span>
         <span className="git-file-name">{shown}</span>
+        {badge && <span className="git-pill git-file-node">{badge}</span>}
         {f.similarity !== undefined && <span className="git-file-sim">R{f.similarity}%</span>}
         <span className="git-file-gap" />
         {f.binary
@@ -231,6 +251,7 @@ export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, 
         />
       )}
       <div
+        ref={filesRef}
         className="git-files"
         role="listbox"
         tabIndex={0}
@@ -253,6 +274,7 @@ export function GitSidePanel({ sessionId, client, summary, selected, reloadKey, 
         onDoubleClick={() => setFilesHeight(150)}
       />
       <div className="git-diff-slot">{diff(current, { selected, wt, position: { index: Math.max(0, activeIndex), total: files.length }, moveFile: move })}</div>
+      {menu.element}
     </div>
   );
 }

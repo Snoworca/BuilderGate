@@ -17,7 +17,7 @@ interface MosaicTileProps {
   /** Right click on this tile's cwd path. @req FR-MDE-007 */
   onPathContextMenu?: (x: number, y: number, tabId: string) => void;
   /** Opens the session's Git window from the branch chip. @req FR-GIT-003 */
-  onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare') => void;
+  onOpenGitWindow?: (sessionId: string, target?: 'auto' | 'worktree' | 'compare' | 'switch') => void;
   onRestart: () => void;
   /** Called when the user presses down on this tile (focus tracking) */
   onFocus?: () => void;

@@ -1598,6 +1598,7 @@ function AppContent() {
                         cascade={w.cascade}
                         request={w.request}
                         cwd={wm.tabs.find((tab) => tab.sessionId === w.sessionId)?.cwd ?? null}
+                        wsl={wm.tabs.find((tab) => tab.sessionId === w.sessionId)?.shellType === 'wsl'}
                         ended={!wm.tabs.some((tab) => tab.sessionId === w.sessionId)}
                         onOpenEditor={(path) => {
                           const tab = wm.tabs.find((candidate) => candidate.sessionId === w.sessionId);

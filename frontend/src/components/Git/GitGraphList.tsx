@@ -5,9 +5,12 @@
  *
  * @req FR-GIT-005
  * @req FR-GIT-008
+ * @req FR-GIT-016 AC-1
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
 import type { GitClient, GitCompare, GitLogCommit, GitRef, LogScope, RepoSummary } from './gitApi.ts';
+import { useGitRowMenu } from './useGitRowMenu.tsx';
 import { graphRowHeight, layoutGraph, MAX_LANES, type GraphRow } from './gitGraphLayout.ts';
 import { graphColumns } from './GitWindow.tsx';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
@@ -41,6 +44,8 @@ export interface GitGraphListProps {
   onCompare?: (compare: GitCompare | null) => void;
   /** FR-GIT-013: subjects wrap onto further lines instead of ending in an ellipsis. */
   wrapSubjects?: boolean;
+  /** FR-GIT-016 AC-1: a commit row's menu; the uncommitted row has none. */
+  rowMenu?: (commit: GitLogCommit) => ContextMenuItem[];
 }
 
 interface Row { key: string; commit: GitLogCommit | null; graph: GraphRow | null; kind: 'commit' | 'worktree' | 'vanished' }
@@ -105,7 +110,7 @@ function RefBadges({ refs }: { refs: GitRef[] }) {
   );
 }
 
-export function GitGraphList({ sessionId, client, summary, scope, onScope, selected, onSelect, onOpen, width, reloadKey, nameOf, vanished, onLoaded, onCompare, wrapSubjects = false }: GitGraphListProps) {
+export function GitGraphList({ sessionId, client, summary, scope, onScope, selected, onSelect, onOpen, width, reloadKey, nameOf, vanished, onLoaded, onCompare, wrapSubjects = false, rowMenu }: GitGraphListProps) {
   const [commits, setCommits] = useState<GitLogCommit[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [shallow, setShallow] = useState(false);
@@ -179,7 +184,10 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
     return () => observer?.disconnect();
   }, [hasRows, owner]);
   const activeId = (key: string) => `git-row-${sessionId}-${key}`;
+  const menu = useGitRowMenu();
+  const itemsFor = (commit: GitLogCommit | null) => (commit && rowMenu ? rowMenu(commit) : null);
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (menu.onKey(e, () => itemsFor(rows.find((r) => r.key === selected)?.commit ?? null), owner.document.getElementById(activeId(selected)))) return;
     const i = Math.max(0, rows.findIndex((r) => r.key === selected));
     const moves: Record<string, number> = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1, PageDown: 10, PageUp: -10 };
     let next: number | null = null;
@@ -227,6 +235,7 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
           const subject = r.kind === 'worktree'
             ? t('git.graph.uncommitted', { count: summary?.counts.paths ?? 0 })
             : r.kind === 'vanished' ? t('git.graph.vanishedRow', { subject: vanished?.subject ?? '' }) : c?.subject ?? '';
+          const bound = c && rowMenu ? menu.bind(() => itemsFor(c), () => listRef.current) : null;
           const label = c
             ? [c.subject, c.sha.slice(0, 7), c.author, new Date(c.time * 1000).toLocaleString(lang), c.parents.length > 1 ? t('git.graph.merge') : '', ...c.refs.map((x) => x.name)].filter(Boolean).join(', ')
             : subject;
@@ -242,6 +251,7 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
               data-range={range_}
               className="git-row"
               onClick={() => { onSelect(r.key); onOpen?.(r.key); }}
+              {...bound}
             >
               {r.graph ? <RowGraph g={r.graph} lanes={laneCount} dashed={r.kind === 'worktree'} h={rowH} stretch={wrapSubjects} /> : <span style={{ width: 10 + laneCount * LANE_W, flexShrink: 0 }} />}
               <span className="git-row-subject">{c && <RefBadges refs={c.refs} />}<span className="git-row-text">{subject}</span></span>
@@ -254,6 +264,7 @@ export function GitGraphList({ sessionId, client, summary, scope, onScope, selec
         {hasMore && <button type="button" className="git-more" data-load-more="" onClick={loadMore}>{t('git.graph.loadMore', { count: PAGE })}</button>}
         {!hasMore && shallow && <div className="git-more">{t('git.graph.shallow')}</div>}
       </div>
+      {menu.element}
     </div>
   );
 }

@@ -7,7 +7,8 @@
  * @req FR-GIT-004
  */
 
-export type GitOpenTarget = 'auto' | 'worktree' | 'compare';
+/** 'switch': the chip menu's branch switch (FR-GIT-017 AC-1) opens the window's branch picker. */
+export type GitOpenTarget = 'auto' | 'worktree' | 'compare' | 'switch';
 
 export interface GitWindowRecord {
   sessionId: string;

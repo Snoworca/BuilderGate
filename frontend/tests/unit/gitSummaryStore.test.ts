@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pollInterval } from '../../src/components/Git/gitPollPolicy.ts';
-import { createGitSummaryStore } from '../../src/components/Git/gitSummaryStore.ts';
+import { createGitSummaryStore, gitSummaryKey, parseGitSummaryKey } from '../../src/components/Git/gitSummaryStore.ts';
 import { GitApiError } from '../../src/components/Git/gitApi.ts';
 
 // @req FR-GIT-009
@@ -196,4 +196,19 @@ test('REL-BGSTAB-052 AC-4: coming back to the tab spreads the refreshes of many 
   assert.equal(h.calls.length, 5, 'one session asks at once');
   await h.advance(1_000);
   assert.equal(h.calls.length, 8, 'the others follow within a second');
+});
+
+// @req FR-GIT-020
+test('FR-GIT-020 AC-4: one summary per (session, node); the session repository keeps the session id as its key', async () => {
+  assert.equal(gitSummaryKey('s1', ''), 's1');
+  const key = gitSummaryKey('s1', 'libs/a');
+  assert.notEqual(key, 's1');
+  assert.deepEqual(parseGitSummaryKey(key), { sessionId: 's1', repo: 'libs/a' });
+  assert.deepEqual(parseGitSummaryKey('s1'), { sessionId: 's1', repo: '' });
+  const h = harness();
+  h.store.subscribe('s1', { visible: true, running: false, mode: 'window' }, () => {});
+  h.store.subscribe(key, { visible: true, running: false, mode: 'window' }, () => {});
+  h.store.subscribe(key, { visible: true, running: false, mode: 'chip' }, () => {});
+  await h.flush();
+  assert.deepEqual(h.calls.map((c) => c.sessionId), ['s1', key], 'one request per key, shared by its subscribers');
 });

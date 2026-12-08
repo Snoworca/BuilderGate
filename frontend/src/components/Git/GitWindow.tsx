@@ -7,14 +7,35 @@
  * @req FR-GIT-009
  * @req FR-GIT-010
  * @req FR-GIT-014
+ * @req FR-GIT-015 AC-1 AC-6
+ * @req FR-GIT-016 AC-1
+ * @req FR-GIT-017 AC-1
+ * @req FR-GIT-019 AC-2 AC-4 AC-6
+ * @req FR-GIT-020 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7
+ * @req FR-GIT-021 AC-1 AC-4
+ * @req FR-GIT-023 AC-1 AC-6 AC-7 AC-8
+ * @req FR-GIT-024 AC-1
+ * @req NFR-GIT-003 AC-4
+ * @req PERF-GIT-001 AC-2
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
-import type { GitClient, LogScope } from './gitApi.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from 'react';
+import { GitApiError, scopeGitClient, type BranchList, type GitClient, type LogScope, type RepoNodeState, type RepoTree, type WriteJobKind } from './gitApi.ts';
 import { GitGraphList } from './GitGraphList.tsx';
 import { GitWindowBanner, pickGitBanner } from './GitWindowBanner.tsx';
 import { GitSidePanel, type GitDiffContext, type GitFileEntry } from './GitSidePanel.tsx';
-import { GitDiffView } from './GitDiffView.tsx';
+import { editorPathFor, GitDiffView } from './GitDiffView.tsx';
 import type { GitCompare, GitLogCommit } from './gitApi.ts';
+import { GitBranchPanel } from './GitBranchPanel.tsx';
+import { GitRepoTree } from './GitRepoTree.tsx';
+import { nodeAvailability, repoNodeMenu, repoTreeRows, treeLimitsText } from './gitRepoTreeModel.ts';
+import { buildGitFileMenu, isOutsideFolder, nodePathOf } from './gitFileMenu.ts';
+import { codeText } from './gitWriteModel.ts';
+import { useGitWrites } from './useGitWrites.tsx';
+import { gitSummaryKey } from './gitSummaryStore.ts';
+import { pollInterval } from './gitPollPolicy.ts';
+import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
+import { settingsApi } from '../../services/api.ts';
+import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import type { GitOpenTarget } from './gitWindowModel.ts';
 import { gitApi } from '../../services/api.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
@@ -34,6 +55,10 @@ export const GIT_WINDOW_MIN_SIZE = { width: 760, height: 420 } as const;
 const DEFAULT_SPLIT = 0.46;
 const SPLIT_STEP = 16;
 const CHECKED_TICK_MS = 10_000;
+/** FR-GIT-019 AC-4: the tree's node states, while it shows. */
+const STATES_MS = 15_000;
+/** The branch area and the repository tree on the left (FR-GIT-015 AC-1, FR-GIT-019 AC-2). */
+const NAV_PX = 220;
 export const GIT_MOBILE_BELOW = 900;
 
 /** True while the viewport is narrower than the phone breakpoint, or the app shows its mobile layout (FR-UIDS-015). */
@@ -60,7 +85,7 @@ export function clampSplit(ratio: number): number {
 }
 
 export function defaultGitWindowRect(cascade: number, viewport = { width: typeof window === 'undefined' ? 1440 : window.innerWidth, height: typeof window === 'undefined' ? 900 : window.innerHeight }) {
-  const width = Math.max(GIT_WINDOW_MIN_SIZE.width, Math.round(viewport.width * 0.5));
+  const width = Math.max(GIT_WINDOW_MIN_SIZE.width, Math.min(viewport.width - 16, Math.round(viewport.width * 0.5) + NAV_PX));
   const height = Math.max(GIT_WINDOW_MIN_SIZE.height, Math.round(viewport.height * 0.9));
   const offset = cascade * CASCADE_PX;
   return { x: Math.max(0, viewport.width - width - 16) - offset, y: 16 + offset, width, height };
@@ -88,9 +113,23 @@ export interface GitWindowProps {
   onOpenEditor?: (path: string) => void;
   /** Phone layout (FR-GIT-010); by default the viewport width decides. */
   mobile?: boolean;
+  /** FR-GIT-021 AC-4: whether Settings allow opening files outside the session folder (FR-MDE-035); null when unknown. */
+  readOutsideSetting?: () => Promise<boolean | null>;
+  /** PERF-GIT-001 AC-2: the session's shell is WSL, so its reads are spaced wider. */
+  wsl?: boolean;
 }
 
-export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose, onFocus, store, client = gitApi, request, nameOf = (id) => id, cwd = null, ended = false, renderDiff, onOpenEditor, mobile: mobileProp }: GitWindowProps) {
+// FR-GIT-014 AC-5: in the page, the window reads nothing while the main tab is hidden.
+const subscribePage = (fn: () => void) => { document.addEventListener('visibilitychange', fn); return () => document.removeEventListener('visibilitychange', fn); };
+const pageVisible = () => document.visibilityState !== 'hidden';
+// FR-GIT-017 AC-1: the Switch branch requests whose picker has opened; the window record keeps the request object.
+const pickedRequests = new WeakSet<object>();
+
+const readOutsideFromSettings = () => settingsApi.getSettings().then((s) => s.values.fileManager.allowOutsideSessionFiles === true, () => null);
+const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+const errorCode = (e: unknown) => (e instanceof GitApiError ? e.code : 'GIT_FAILED');
+
+export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose, onFocus, store, client = gitApi, request, nameOf = (id) => id, cwd = null, ended = false, renderDiff, onOpenEditor, mobile: mobileProp, readOutsideSetting = readOutsideFromSettings, wsl = false }: GitWindowProps) {
   const narrow = useNarrowViewport();
   // @req FR-GIT-014: the separate browser window this window is in, when it has been taken out.
   const popoutId = gitPopoutId(sessionId);
@@ -109,9 +148,24 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     doc.addEventListener('visibilitychange', read);
     return () => doc.removeEventListener('visibilitychange', read);
   }, [popped]);
+  // FR-GIT-020: the repository the window shows: '' the session's, else a node of the tree.
+  const [target, setTarget] = useState('');
+  const nonce = request?.nonce ?? 0;
+  // AC-3: a new open request returns to the session repository.
+  const [seenNonce, setSeenNonce] = useState(nonce);
+  if (seenNonce !== nonce) {
+    setSeenNonce(nonce);
+    setTarget('');
+  }
+  const summaryKey = gitSummaryKey(sessionId, target);
+  const view = useMemo(() => scopeGitClient(client, target), [client, target]);
   // "Keep this window" after a move freezes the window on what it showed.
   const [frozen, setFrozen] = useState(false);
-  const git = useGitSummary(sessionId, { visible: !ended && !frozen && (!detached || outVisible), running: false, mode: 'window', detached, store, cwd });
+  const visible = !ended && !frozen && (!detached || outVisible);
+  const pageShown = useSyncExternalStore(subscribePage, pageVisible, () => true);
+  // @req FR-GIT-014 AC-5: the branches and the tree states stop with the main tab, unless the window is out.
+  const polling = visible && (detached || pageShown);
+  const git = useGitSummary(summaryKey, { visible, running: false, mode: 'window', wsl, detached, store, cwd });
   const live = git.summary;
   const [root0, setRoot0] = useState<string | null>(null);
   const [shown, setShown] = useState(live);
@@ -136,7 +190,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   }, [live, frozen, root0, auto]);
   const summary = shown?.repo ? shown : null;
   const pending = !auto && live?.repo && summary && live.root === summary.root && (live.head !== summary.head || JSON.stringify(live.counts) !== JSON.stringify(summary.counts));
-  const refresh = useCallback(() => { (store ?? gitSummaryStore()).refresh(sessionId); }, [store, sessionId]);
+  const refresh = useCallback(() => { (store ?? gitSummaryStore()).refresh(summaryKey); }, [store, summaryKey]);
   const moved = !frozen && root0 !== null && live !== null && (!live.repo || live.root !== root0)
     ? { path: cwd ?? '', repo: live.repo }
     : null;
@@ -146,24 +200,43 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   const [scope, setScope] = useState<LogScope>('head');
   const [selected, setSelected] = useState<string>('');
   const [reloadKey, setReloadKey] = useState(0);
-  const applied = useRef<number>(-1);
+  const [toast, setToast] = useState<'committed' | 'discarded' | null>(null);
+  const [loadedKeys, setLoadedKeys] = useState<Set<string> | null>(null);
+  const [compare, setCompare] = useState<GitCompare | null>(null);
+  // FR-GIT-020 AC-4: another target never shows what the previous one showed.
+  const [shownKey, setShownKey] = useState(summaryKey);
+  if (shownKey !== summaryKey) {
+    setShownKey(summaryKey);
+    setRoot0(null);
+    setShown(null);
+    setFrozen(false);
+    setScope('head');
+    setSelected('');
+    setToast(null);
+    setLoadedKeys(null);
+    setCompare(null);
+  }
+  const applied = useRef('');
+  const requestUsed = useRef(-1);
   // FR-GIT-003: what the chip or menu asked for: the uncommitted row when there are
-  // changes (or when asked), else HEAD; "compare" switches the scope.
+  // changes (or when asked), else HEAD; "compare" switches the scope. FR-GIT-020 AC-3: the
+  // request applies to the session repository; a node opens as automatic.
   useEffect(() => {
     if (!summary) return;
-    const nonce = request?.nonce ?? 0;
-    if (applied.current === nonce) return;
-    applied.current = nonce;
-    const target = request?.target ?? 'auto';
-    if (target === 'compare' && 'ref' in summary.compare) { setScope('cmp'); setSelected('CMP'); return; }
+    const key = `${nonce}|${summaryKey}`;
+    if (applied.current === key) return;
+    applied.current = key;
+    const fromRequest = !target && requestUsed.current !== nonce;
+    requestUsed.current = nonce;
+    const want = fromRequest ? request?.target ?? 'auto' : 'auto';
+    if (want === 'compare' && 'ref' in summary.compare) { setScope('cmp'); setSelected('CMP'); return; }
     setScope('head');
-    setSelected(target === 'worktree' || summary.counts.paths > 0 ? 'WORKTREE' : summary.head ?? '');
-  }, [request, summary]);
+    setSelected(want === 'worktree' || summary.counts.paths > 0 ? 'WORKTREE' : summary.head ?? '');
+  }, [request, summary, summaryKey, target, nonce]);
   // A new HEAD or a changed working tree reloads the list; the selection stays by sha.
   const headKey = summary ? `${summary.head}:${summary.counts.paths}` : '';
   useEffect(() => { setReloadKey((k) => k + 1); }, [headKey]);
   // The uncommitted row vanishing (a commit, a stash, a reset) moves to HEAD with a note.
-  const [toast, setToast] = useState<'committed' | 'discarded' | null>(null);
   const prevSummary = useRef(summary);
   useEffect(() => {
     const prev = prevSummary.current;
@@ -181,7 +254,6 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   }, [toast]);
   // FR-GIT-009: the selected commit vanishing (amend, reset, rebase) keeps it on screen.
   const subjects = useRef(new Map<string, string>());
-  const [loadedKeys, setLoadedKeys] = useState<Set<string> | null>(null);
   const onLoaded = useCallback((commits: GitLogCommit[]) => {
     for (const c of commits) subjects.current.set(c.sha, c.subject);
     setLoadedKeys(new Set(commits.map((c) => c.sha)));
@@ -189,7 +261,6 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   const vanished = loadedKeys && selected && selected !== 'WORKTREE' && selected !== 'CMP' && !loadedKeys.has(selected) && subjects.current.has(selected)
     ? { sha: selected, subject: subjects.current.get(selected) ?? '' }
     : null;
-  const [compare, setCompare] = useState<GitCompare | null>(null);
   const banner = pickGitBanner({
     ended,
     moved,
@@ -197,6 +268,142 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     compare: scope === 'cmp' && compare ? { base: compare.base.ref, mergeBase: compare.mergeBase, commits: compare.commits.length, fetchedAt: compare.fetchedAt } : null,
   });
   const [graphWidth, setGraphWidth] = useState(600);
+
+  // FR-GIT-019 AC-2, FR-GIT-023 AC-7: the repository tree, found when the window opens and on Find again.
+  const [tree, setTree] = useState<RepoTree | null>(null);
+  const [states, setStates] = useState<ReadonlyMap<string, RepoNodeState>>(() => new Map());
+  const [statesTick, setStatesTick] = useState(0);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const scan = useCallback(async () => {
+    try {
+      const next = await client.repos(sessionId, true);
+      if (alive.current) setTree(next);
+    } catch {
+      // No tree: the window is as it was without one.
+    }
+    if (alive.current) setStatesTick((n) => n + 1);
+  }, [client, sessionId]);
+  useEffect(() => { void scan(); }, [scan]);
+  const hasNodes = (tree?.nodes.length ?? 0) > 0;
+  const [navOpen, setNavOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const navShown = navOpen && step === 1;
+  // FR-GIT-019 AC-4: the node states every 15 s while the tree shows, after a write and on Find again.
+  const treeShows = polling && hasNodes && (!mobile || navShown);
+  useEffect(() => {
+    if (!treeShows) return undefined;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = async () => {
+      try {
+        const s = await client.repoStates(sessionId, controller.signal);
+        if (!controller.signal.aborted) {
+          setStates((prev) => {
+            const next = new Map(s.nodes.map((n) => [n.path, n]));
+            return JSON.stringify([...prev]) === JSON.stringify([...next]) ? prev : next;
+          });
+        }
+      } catch {
+        // The last states stay.
+      }
+      if (!controller.signal.aborted) timer = setTimeout(read, STATES_MS);
+    };
+    void read();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
+  }, [client, sessionId, treeShows, statesTick]);
+
+  // FR-GIT-015 AC-6: the target's branches on the window's period, and at once after a write.
+  const [branchState, setBranchState] = useState<{ key: string; list: BranchList | null; error: string | null }>({ key: '', list: null, error: null });
+  const [branchTick, setBranchTick] = useState(0);
+  useEffect(() => {
+    if (!polling) return undefined;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    // PERF-GIT-001 AC-2, FR-GIT-011: the window's period, wider for WSL, a slow repository and a list that stays the same.
+    const poll = { lastDurationMs: 0, sameCount: 0, json: '' };
+    const read = async () => {
+      const started = Date.now();
+      try {
+        const list = await client.branches(sessionId, controller.signal, target || undefined);
+        const json = JSON.stringify(list);
+        poll.sameCount = json === poll.json ? poll.sameCount + 1 : 0;
+        poll.json = json;
+        if (!controller.signal.aborted) {
+          setBranchState((prev) => (prev.key === summaryKey && !prev.error && JSON.stringify(prev.list) === json ? prev : { key: summaryKey, list, error: null }));
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) setBranchState((prev) => ({ key: summaryKey, list: prev.key === summaryKey ? prev.list : null, error: errorCode(e) }));
+      }
+      poll.lastDurationMs = Date.now() - started;
+      const ms = pollInterval([{ visible: true, running: false, mode: 'window', wsl, detached }], poll);
+      if (!controller.signal.aborted && ms !== null) timer = setTimeout(read, ms);
+    };
+    void read();
+    return () => { controller.abort(); if (timer) clearTimeout(timer); };
+  }, [client, sessionId, target, summaryKey, polling, branchTick, wsl, detached]);
+  const branches = branchState.key === summaryKey ? branchState : { list: null, error: null };
+
+  // FR-GIT-021 AC-4: FR-MDE-035's switch decides how a file outside the session folder opens.
+  const [outsideAllowed, setOutsideAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    let on = true;
+    readOutsideSetting().then((v) => { if (on) setOutsideAllowed(v); }, () => {});
+    return () => { on = false; };
+    // Read once per window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const node = target ? tree?.nodes.find((n) => n.path === target) ?? null : null;
+  // FR-GIT-023 AC-1: a node whose git directory is outside the session repository is only read.
+  const readOnly = !!node?.readOnly;
+  const sessionBranch = useRef('');
+  if (!target && summary) sessionBranch.current = summary.detached ? (summary.head ?? '').slice(0, 7) : summary.branch ?? '';
+  const sessionRepoName = tree ? baseName(tree.root) : !target && summary ? baseName(summary.root) : sessionName;
+  // FR-GIT-019 AC-3: the session repository row follows the session branch.
+  const rootBranch = sessionBranch.current;
+  const treeRows = useMemo(() => (tree ? repoTreeRows(tree, states, { name: sessionRepoName, branch: rootBranch }) : []), [tree, states, sessionRepoName, rootBranch]);
+
+  const writes = useGitWrites({
+    sessionId,
+    client,
+    repo: target,
+    readOnly,
+    submodule: node?.kind === 'submodule',
+    head: (live?.repo ? live.head : summary?.head) ?? null,
+    onWritten: (kind: WriteJobKind) => {
+      const s = store ?? gitSummaryStore();
+      s.refresh(summaryKey);
+      if (summaryKey !== sessionId) s.refresh(sessionId);
+      setReloadKey((k) => k + 1);
+      setBranchTick((k) => k + 1);
+      // FR-GIT-024: the job can initialize submodules, so the tree is found again.
+      if (kind === 'submodule-update') void scan();
+      else setStatesTick((k) => k + 1);
+    },
+  });
+
+  // FR-GIT-020 AC-5: the node went away or cannot be opened any more: back to the session repository.
+  const lost = !!target && (
+    (tree !== null && !node)
+    || (node !== null && !nodeAvailability(states.get(target)?.condition ?? node.condition).selectable)
+    || git.error === 'REPO_NODE_NOT_FOUND' || git.error === 'REPO_NODE_INCOMPLETE'
+  );
+  useEffect(() => {
+    if (!lost) return;
+    setTarget('');
+    writes.notify([{ text: t('git.target.lost', { path: target }) }]);
+    // Runs when the target turns lost.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost]);
+
+  // FR-GIT-017 AC-1: Switch branch from the chip menu opens the picker, once per request, even when
+  // the window is drawn again (another workspace and back).
+  useEffect(() => {
+    if (request?.target !== 'switch' || pickedRequests.has(request)) return;
+    pickedRequests.add(request);
+    writes.pick();
+  }, [request, writes]);
 
   const onSplitKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -219,7 +426,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
   }, []);
   // FR-GIT-010: on a phone the window is a stack of list (0), commit (1) and diff (2).
   // Each step has a history entry, so the browser's back steps out and finally closes.
-  const [step, setStep] = useState(0);
+  // NFR-GIT-003 AC-4: the branches and the tree open as step 1 of their own.
   const stepRef = useRef(0);
   const closing = useRef(false);
   const onCloseRef = useRef(onClose);
@@ -234,7 +441,12 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     setStep(0);
     const onPop = () => {
       if (closing.current) return;
-      if (stepRef.current > 0) { stepRef.current -= 1; setStep(stepRef.current); return; }
+      if (stepRef.current > 0) {
+        stepRef.current -= 1;
+        setStep(stepRef.current);
+        if (stepRef.current === 0) setNavOpen(false);
+        return;
+      }
       closing.current = true;
       onCloseRef.current();
     };
@@ -282,12 +494,40 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
     return () => observer.disconnect();
   }, [mobile, popped]);
 
-  const title = t('git.window.title', { repo: repo || sessionName });
+  const pickNode = (path: string) => {
+    setTarget(path);
+    if (mobile && navShown) window.history.back();
+  };
+  const fileMenu = (file: GitFileEntry, ctx: { worktree: boolean; showDiff: () => void }): ContextMenuItem[] => {
+    const absPath = summary?.root ? editorPathFor(summary.root, file.path) : null;
+    // FR-GIT-020 AC-2, FR-GIT-023 AC-8: the row of a submodule or a nested repository leads to its node.
+    const nodePath = file.node ? nodePathOf(target, file.path) : null;
+    const row = nodePath === null ? undefined : treeRows.find((r) => r.path === nodePath);
+    return buildGitFileMenu({
+      file,
+      worktree: ctx.worktree,
+      absPath,
+      outside: absPath !== null && isOutsideFolder(absPath, cwd),
+      outsideAllowed,
+      move: nodePath === null ? null : { path: nodePath, why: row ? (row.selectable ? null : row.why) : codeText('REPO_NODE_NOT_FOUND') },
+      onOpenEditor,
+      onShowDiff: ctx.showDiff,
+      onCopy: (text) => { void copyTextToClipboard(text, clipboardDepsOf(popped?.window ?? window)).catch(() => {}); },
+      onMove: pickNode,
+    });
+  };
+  // FR-GIT-016 AC-1: a commit row starts a branch at that commit.
+  const rowMenu = (c: GitLogCommit): ContextMenuItem[] => [readOnly
+    ? { label: t('git.graph.menu.newBranch'), disabled: true, description: codeText('REPO_READ_ONLY') }
+    : { label: t('git.graph.menu.newBranch'), onClick: () => writes.create({ start: c.sha, startSha: c.sha, label: t('git.create.startCommit', { sha: c.sha.slice(0, 7), subject: c.subject }), tracks: null }) }];
+
+  // FR-GIT-020 AC-1: the title holds the path of the target.
+  const title = target ? t('git.window.titleNode', { repo: sessionRepoName, path: target }) : t('git.window.title', { repo: repo || sessionName });
   const subtitle = t('git.window.subtitle', { session: sessionName, branch });
   const bannerEl = (
     <GitWindowBanner
       banner={banner}
-      onFollow={() => { setRoot0(live?.repo ? live.root : null); setShown(live); setSelected(''); applied.current = -1; }}
+      onFollow={() => { setRoot0(live?.repo ? live.root : null); setShown(live); setSelected(''); applied.current = ''; requestUsed.current = -1; }}
       onStay={() => setFrozen(true)}
       onLatestHead={() => setSelected(summary?.head ?? '')}
     />
@@ -305,16 +545,41 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
       </span>
     </div>
   );
+  const navEl = (
+    <>
+      {hasNodes && tree && (
+        <GitRepoTree
+          sessionId={sessionId}
+          rows={treeRows}
+          target={target}
+          limits={treeLimitsText(tree.limits)}
+          onPick={pickNode}
+          onRescan={() => { void scan(); }}
+          menuFor={(row) => repoNodeMenu({ row, tree, onOpen: pickNode, onSubmodules: writes.submodules })}
+        />
+      )}
+      <GitBranchPanel
+        sessionId={sessionId}
+        list={branches.list}
+        error={branches.error}
+        readOnly={readOnly}
+        onSwitch={writes.switchTo}
+        onNewBranch={writes.create}
+        onDelete={writes.remove}
+        onDeleteRemote={writes.removeRemote}
+      />
+    </>
+  );
   const graphEl = (
     <GitGraphList
       sessionId={sessionId}
-      client={client}
+      client={view}
       summary={summary}
       scope={scope}
       onScope={(next) => { setScope(next); if (next === 'cmp') setSelected('CMP'); else if (selected === 'CMP') setSelected(summary?.head ?? ''); }}
       selected={selected}
       onSelect={setSelected}
-      onOpen={mobile ? () => goStep(1) : undefined}
+      onOpen={mobile ? () => { setNavOpen(false); goStep(1); } : undefined}
       width={graphWidth}
       reloadKey={reloadKey}
       nameOf={nameOf}
@@ -322,22 +587,24 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
       onLoaded={onLoaded}
       onCompare={setCompare}
       wrapSubjects={wrapSubjects}
+      rowMenu={rowMenu}
     />
   );
   const sideEl = (
     <GitSidePanel
       sessionId={sessionId}
-      client={client}
+      client={view}
       summary={summary}
       selected={selected}
       reloadKey={reloadKey}
       onSelectCommit={setSelected}
       layout={mobile ? (step === 2 ? 'diff' : 'files') : undefined}
       onOpenFile={mobile ? () => goStep(2) : undefined}
+      fileMenu={fileMenu}
       diff={(file, ctx) => (renderDiff ? renderDiff(file, ctx) : (
         <GitDiffView
           sessionId={sessionId}
-          client={client}
+          client={view}
           file={file}
           selected={ctx.selected}
           wt={ctx.wt}
@@ -359,12 +626,15 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
         <div className="git-mobile-head">
           <button type="button" className="git-mobile-btn" data-back="" aria-label={t('git.window.back')} onClick={() => window.history.back()}><Icon name="chevron-left" size={20} /></button>
           <span className="git-mobile-title"><b>{title}</b><span className="git-window-sub">{subtitle}</span></span>
+          <button type="button" className="git-mobile-btn" data-nav="tree" aria-label={t('git.window.nav')} aria-pressed={navShown} onClick={() => { setNavOpen(true); if (stepRef.current > 1) window.history.back(); else goStep(1); }}><Icon name="hierarchy" size={20} /></button>
           <button type="button" className="git-mobile-btn" data-close="" aria-label={t('common.close')} onClick={closeMobile}><Icon name="close" size={20} /></button>
         </div>
         {bannerEl}
+        {writes.element}
         {toolsEl}
         <div className="git-mobile-step" data-pane="graph" ref={graphRef} hidden={step !== 0}>{graphEl}</div>
-        <div className="git-mobile-step" data-pane="side" ref={sideRef} hidden={step === 0}>{sideEl}</div>
+        <nav className="git-mobile-step git-nav" data-pane="nav" aria-label={t('git.window.nav')} hidden={!navShown}>{navEl}</nav>
+        <div className="git-mobile-step" data-pane="side" ref={sideRef} hidden={step === 0 || navShown}>{sideEl}</div>
       </div>
     );
   }
@@ -389,8 +659,11 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
       )}
     >
       {bannerEl}
+      {writes.element}
       {toolsEl}
-      <div className="git-window-body" onPointerDown={onFocus} onKeyDown={onWindowKey} style={{ gridTemplateColumns: `minmax(380px, ${Math.round(split * 100)}%) 6px minmax(360px, 1fr)` }}>
+      <div className="git-window-main" onPointerDown={onFocus} onKeyDown={onWindowKey}>
+      <nav className="git-nav" aria-label={t('git.window.nav')}>{navEl}</nav>
+      <div className="git-window-body" style={{ gridTemplateColumns: `minmax(250px, ${Math.round(split * 100)}%) 6px minmax(270px, 1fr)` }}>
         <div className="git-pane-graph" data-pane="graph" ref={graphRef}>{graphEl}</div>
         <div
           className="git-vsplit"
@@ -406,6 +679,7 @@ export function GitWindow({ sessionId, sessionName, cascade, onMinimize, onClose
           onDoubleClick={() => setSplit(DEFAULT_SPLIT)}
         />
         <div className="git-pane-side" data-pane="side" ref={sideRef}>{sideEl}</div>
+      </div>
       </div>
     </WindowDialog>
   );

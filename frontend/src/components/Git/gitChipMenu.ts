@@ -4,6 +4,7 @@
  * so nothing the path offered is lost.
  *
  * @req FR-GIT-003
+ * @req FR-GIT-017 AC-1
  */
 import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
 import type { RepoSummary } from './gitApi.ts';
@@ -13,6 +14,8 @@ export interface GitChipMenuInput {
   summary: RepoSummary;
   cwdHidden: boolean;
   onOpen: () => void;
+  /** FR-GIT-017 AC-1: opens the window's branch picker. */
+  onSwitch: () => void;
   onOpenWorktree: () => void;
   onCompare: () => void;
   onCopy: (text: string) => void;
@@ -25,6 +28,7 @@ export function buildGitChipMenu(input: GitChipMenuInput): ContextMenuItem[] {
   const changes = summary.counts.paths;
   const items: ContextMenuItem[] = [
     { label: t('git.chip.open'), onClick: input.onOpen },
+    { label: t('git.menu.switchBranch'), onClick: input.onSwitch },
     changes
       ? { label: t('git.menu.uncommitted', { count: changes }), onClick: input.onOpenWorktree }
       : { label: t('git.menu.uncommittedNone'), disabled: true, description: t('git.why.noChanges') },

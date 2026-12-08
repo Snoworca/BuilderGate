@@ -20,7 +20,7 @@ const clean = {
 test('FR-ARCH-001 AC-5 AC-6 AC-7 repro #275: a disabled item without an action stays in the normalized menu with its reason', () => {
   const items = buildGitChipMenu({
     summary: clean as never, cwdHidden: false,
-    onOpen: noop, onOpenWorktree: noop, onCompare: noop, onCopy: noop, onCopyPath: noop, onPathMenu: noop,
+    onOpen: noop, onSwitch: noop, onOpenWorktree: noop, onCompare: noop, onCopy: noop, onCopyPath: noop, onPathMenu: noop,
   });
   const rendered = normalizeContextMenuItems(items);
   const disabled = rendered.filter((item) => 'disabled' in item && item.disabled);
