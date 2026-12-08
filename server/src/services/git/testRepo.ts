@@ -41,6 +41,19 @@ export function repoAt(dir: string): TestRepo {
   return { dir, git, gitMayFail, write, commit };
 }
 
+/** A bare repository to push to and fetch from: a local "remote". */
+export function initBare(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  execFileSync('git', [...IDENTITY, 'init', '-q', '--bare'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  return dir;
+}
+
+/** A submodule of parent at rel, cloned from url (a local repository); the file protocol is allowed for this command only. */
+export function addSubmodule(parent: TestRepo, url: string, rel: string): TestRepo {
+  parent.git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', url, rel);
+  return repoAt(path.join(parent.dir, rel));
+}
+
 export function initRepo(dir: string): TestRepo {
   const r = repoAt(dir);
   r.git('init', '-q');

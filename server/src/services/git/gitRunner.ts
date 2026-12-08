@@ -14,6 +14,7 @@
  * @req FR-GIT-001
  * @req PERF-GIT-001
  * @req SEC-GIT-001
+ * @req REL-GIT-001 AC-8
  */
 
 import path from 'node:path';
@@ -24,10 +25,24 @@ import { createWslGitHelper, type WslGitHelper } from './gitWslHelper.js';
 export type GitErrorCode =
   | 'GIT_UNAVAILABLE' | 'GIT_UNSAFE_REPO' | 'NOT_A_REPO' | 'GIT_TIMEOUT' | 'GIT_FAILED'
   | 'SESSION_NOT_FOUND' | 'NO_COMMITS' | 'SHALLOW_HISTORY' | 'COMMIT_NOT_FOUND'
-  | 'PATH_OUTSIDE_REPO' | 'BASE_NOT_FOUND' | 'DIFF_TOO_LARGE' | 'INVALID_INPUT';
+  | 'PATH_OUTSIDE_REPO' | 'BASE_NOT_FOUND' | 'DIFF_TOO_LARGE' | 'INVALID_INPUT'
+  // REL-GIT-001, SEC-GIT-002: writes.
+  | 'REPO_BUSY' | 'GIT_LOCKED' | 'JOB_NOT_FOUND' | 'STALE' | 'NOT_TOPLEVEL' | 'GIT_TOO_OLD'
+  // FR-GIT-016 ~ FR-GIT-018: branch create, switch, delete.
+  | 'BRANCH_NAME_INVALID' | 'BRANCH_EXISTS' | 'BRANCH_NAME_CONFLICT' | 'BRANCH_NOT_FOUND' | 'BRANCH_CHECKED_OUT'
+  | 'BRANCH_IS_CURRENT' | 'OPERATION_IN_PROGRESS' | 'CONFLICTED_FILES' | 'WOULD_OVERWRITE' | 'STASH_SUBMODULES' | 'STASH_FAILED'
+  // FR-GIT-022: remote branch delete and restore.
+  | 'REMOTE_DEFAULT_BRANCH' | 'REMOTE_DEFAULT_UNKNOWN' | 'REMOTE_AUTH_FAILED' | 'REMOTE_PERMISSION_DENIED' | 'REMOTE_REJECTED'
+  | 'REMOTE_CHANGED' | 'REMOTE_GONE' | 'REMOTE_BRANCH_ALIAS' | 'REMOTE_PARTIAL'
+  // FR-GIT-020 AC-4, AC-5: a node of the repository tree; FR-GIT-023 AC-1: one the Git window only reads;
+  // FR-GIT-019 AC-5: a submodule cloned but not checked out (FR-GIT-024 AC-9).
+  | 'REPO_NODE_NOT_FOUND' | 'REPO_READ_ONLY' | 'REPO_NODE_INCOMPLETE'
+  // FR-GIT-024 AC-3, AC-4, AC-8: why a submodule was skipped or not brought to its recorded commit.
+  | 'SUBMODULE_CHANGES' | 'SUBMODULE_UPDATE_NONE' | 'SUBMODULE_UNREACHABLE' | 'SUBMODULE_COMMIT_MISSING' | 'SUBMODULE_NOT_UPDATED';
 
 export class GitError extends Error {
-  constructor(readonly code: GitErrorCode, readonly detail = '') {
+  /** data: what a write job reports with the code (file lists, a stash, a worktree path). */
+  constructor(readonly code: GitErrorCode, readonly detail = '', readonly data?: Record<string, unknown>) {
     super(detail ? `${code}: ${detail}` : code);
     this.name = 'GitError';
   }
@@ -141,6 +156,8 @@ export interface RunGitOptions {
   quick?: boolean;
   /** Share one process with an identical request already in flight. */
   join?: boolean;
+  /** REL-GIT-001 AC-8: requests of different epochs never share one (a write ended between them). */
+  epoch?: number;
   raw?: boolean;
   maxBuffer?: number;
   /** Filled with the run time after a slot was free (not the wait); left alone for a joined request. */
@@ -244,7 +261,7 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
 
   return ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => {
     if (!opts.join) return execute(target, args, opts);
-    const key = JSON.stringify([target, args, !!opts.raw]);
+    const key = JSON.stringify([target, args, !!opts.raw, opts.epoch ?? 0]);
     const existing = inFlight.get(key);
     if (existing) return existing;
     const p = execute(target, args, opts).finally(() => inFlight.delete(key));

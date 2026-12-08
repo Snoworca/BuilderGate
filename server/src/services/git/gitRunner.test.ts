@@ -158,6 +158,21 @@ test('PERF-GIT-001: identical requests in flight share one process', async () =>
   assert.equal(await c, 'next');
 });
 
+// @req REL-GIT-001 AC-8
+test('REL-GIT-001 AC-8: requests of different epochs never share a process (a write ended between them)', async () => {
+  const { calls, run } = deferredRunner();
+  const runGit = createGitRunner({ run });
+  const t = { kind: 'native' as const, cwd: 'C:\\r' };
+  const a = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 1 });
+  const b = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 2 });
+  const c = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 2 });
+  await tick();
+  assert.equal(calls.length, 2, 'b does not join a; c joins b');
+  calls[0].resolve({ stdout: 'before' });
+  calls[1].resolve({ stdout: 'after' });
+  assert.deepEqual(await Promise.all([a, b, c]), ['before', 'after', 'after']);
+});
+
 // @req PERF-GIT-001
 test('PERF-GIT-001: a failure is classified and the slot is released', async () => {
   const { calls, run } = deferredRunner();
