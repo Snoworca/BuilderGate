@@ -55,7 +55,10 @@ export interface PopOutRequest {
   opener?: Window;
   /**
    * The separate window closed, reloaded or navigated by itself -- the user closed it -- and the
-   * window is back in the page. Not called when the app puts the window back or the page hides.
+   * window is back in the page. Not called when the app puts the window back or the page hides,
+   * nor when the main tab starts to leave within USER_CLOSE_GRACE_MS of that close: a browser that
+   * quits may close the separate window first. Called that long after the close, and not when the
+   * window has been taken out again by then.
    * @req FR-DEC-020 AC-5
    */
   onClosed?: () => void;
@@ -84,6 +87,12 @@ const POPOUT_PAGE_PATH = '/popout.html';
  * of a window it closes.
  */
 const CLOSED_POLL_MS = 500;
+/**
+ * How long a separate window that closed by itself waits before it counts as closed by the user:
+ * a main tab that starts to leave within this time, before or after, closed it with the browser.
+ * @req FR-DEC-020 AC-5
+ */
+export const USER_CLOSE_GRACE_MS = 1000;
 const PAGE_TOKEN = Math.random().toString(36).slice(2, 10);
 
 const entries = new Map<string, Entry>();
@@ -91,6 +100,8 @@ const entries = new Map<string, Entry>();
 const requests = new Map<string, PopOutAsk>();
 const listeners = new Set<() => void>();
 const watchedHomes = new WeakSet<Window>();
+/** When each main tab last started to leave (beforeunload or pagehide), in the clock of `Date.now`. */
+const homeLeavingAt = new WeakMap<Window, number>();
 let snapshot: ReadonlyMap<string, PoppedWindow> = new Map();
 /** The separate window the user last pressed or typed in; null once they do so in the page. */
 let lastActedId: string | null = null;
@@ -247,8 +258,17 @@ export function popOutWindow({ id, element, rect, title, opener, onClosed }: Pop
     // @req FR-UIDS-028 AC-4: a separate window that closed, reloaded or navigated brings the
     // window back.
     onClosed: () => {
+      const closedAt = Date.now();
       dockWindow(id);
-      onClosed?.();
+      if (onClosed === undefined) return;
+      // @req FR-DEC-020 AC-5: a browser quit closes the separate window too, before or after the main tab.
+      homeWindow.setTimeout(() => {
+        const leftAt = homeLeavingAt.get(homeWindow);
+        if (homeWindow.closed || (leftAt !== undefined && Math.abs(leftAt - closedAt) <= USER_CLOSE_GRACE_MS)) return;
+        // Taken out again meanwhile: that later choice stands.
+        if (entries.has(id)) return;
+        onClosed();
+      }, USER_CLOSE_GRACE_MS);
     },
   });
   if (page === null) return 'blocked';
@@ -416,6 +436,9 @@ export function closeAllPopouts(): void {
 function watchHome(homeWindow: Window): void {
   if (watchedHomes.has(homeWindow)) return;
   watchedHomes.add(homeWindow);
+  const markLeaving = () => { homeLeavingAt.set(homeWindow, Date.now()); };
+  homeWindow.addEventListener('beforeunload', markLeaving);
+  homeWindow.addEventListener('pagehide', markLeaving);
   homeWindow.addEventListener('pagehide', closeAllPopouts);
   const markPage = () => { lastActedId = null; };
   homeWindow.addEventListener('pointerdown', markPage, true);

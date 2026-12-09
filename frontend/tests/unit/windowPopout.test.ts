@@ -600,6 +600,9 @@ test('FR-UIDS-032: a window whose separate window has not loaded its page yet is
   assert.equal(popup.closes, 1);
 });
 
+/** Longer than the wait popOutWindow gives the main tab to show it is leaving too (FR-DEC-020 AC-5). */
+const USER_CLOSE_WAIT_MS = 1300;
+
 test('FR-DEC-020 AC-5: a separate window that closes by itself tells its window once; a window put back by the app does not', async () => {
   const popup = fakePopup();
   const tab = mainTab(() => popup.win);
@@ -608,9 +611,10 @@ test('FR-DEC-020 AC-5: a separate window that closes by itself tells its window 
   await loaded(popup.win);
   popup.setClosed(true);
   popup.win.dispatchEvent(new popup.win.Event('pagehide'));
-  assert.equal(closedCalls, 1);
   assert.equal(getPoppedWindow('w-told'), null);
-  assert.ok(childOf(tab.element, tab.win.document.body), 'the window is back in the page');
+  assert.ok(childOf(tab.element, tab.win.document.body), 'the window is back in the page at once');
+  await new Promise((resolve) => setTimeout(resolve, USER_CLOSE_WAIT_MS));
+  assert.equal(closedCalls, 1);
 
   const second = fakePopup();
   const other = mainTab(() => second.win);
@@ -621,4 +625,42 @@ test('FR-DEC-020 AC-5: a separate window that closes by itself tells its window 
   popOutWindow({ id: 'w-quiet', element: other.element, rect: RECT, title: 'Decision', onClosed: () => { otherCalls += 1; } });
   closeAllPopouts();
   assert.equal(otherCalls, 0, 'Return to page and the main tab hiding are not the user closing the separate window');
+});
+
+// @req FR-DEC-020 AC-5
+test('FR-DEC-020 AC-5: a separate window closed by a browser quit is not the user closing it, whichever window goes first', async () => {
+  for (const order of ['popup-first', 'home-leaves-first'] as const) {
+    const popup = fakePopup();
+    const tab = mainTab(() => popup.win);
+    let closedCalls = 0;
+    const id = 'w-quit-' + order;
+    popOutWindow({ id, element: tab.element, rect: RECT, title: 'Decision', onClosed: () => { closedCalls += 1; } });
+    await loaded(popup.win);
+    if (order === 'home-leaves-first') tab.win.dispatchEvent(new tab.win.Event('beforeunload'));
+    popup.setClosed(true);
+    popup.win.dispatchEvent(new popup.win.Event('pagehide'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (order === 'popup-first') tab.win.dispatchEvent(new tab.win.Event('pagehide'));
+    await new Promise((resolve) => setTimeout(resolve, USER_CLOSE_WAIT_MS));
+    assert.equal(closedCalls, 0, order + ': the main tab was leaving too');
+    assert.equal(getPoppedWindow(id), null, order + ': the window is back in the page');
+  }
+});
+
+// @req FR-DEC-020 AC-5
+test('FR-DEC-020 AC-5: a window taken out again before the wait is over is not told about the earlier close', async () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  let closedCalls = 0;
+  const onClosed = () => { closedCalls += 1; };
+  popOutWindow({ id: 'w-again', element: tab.element, rect: RECT, title: 'Decision', onClosed });
+  await loaded(popup.win);
+  popup.setClosed(true);
+  popup.win.dispatchEvent(new popup.win.Event('pagehide'));
+  const second = fakePopup();
+  tab.win.open = (() => second.win) as View['open'];
+  popOutWindow({ id: 'w-again', element: tab.element, rect: RECT, title: 'Decision', onClosed });
+  await new Promise((resolve) => setTimeout(resolve, USER_CLOSE_WAIT_MS));
+  assert.equal(closedCalls, 0, 'the user took the window out again; the earlier close no longer stands');
+  discardPopout('w-again');
 });
