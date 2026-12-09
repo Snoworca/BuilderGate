@@ -985,6 +985,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       waiting: waitingItems.includes(item.no),
     }));
     const fillable = readOnly ? 0 : fillWithRecommendations(doc, choices).filled.length;
+    // @req FR-DEC-020 AC-4: a tab has no close button; one whose request can no longer be decided closes with Close.
+    const closeUndecidable = tab !== undefined && readOnly ? () => tabRef.current?.close() : undefined;
     // @req FR-DEC-007 AC-12: on the phone the pager carries Decide, so the line there only reports.
     const decideBar = (
       <DecisionDecideBar
@@ -993,6 +995,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         busy={busy}
         error={error}
         onDecide={readOnly || paged ? undefined : () => { void decide(); }}
+        onClose={closeUndecidable}
       />
     );
     const deliveryBar = deliveryShown ? (
@@ -1150,7 +1153,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         </div>
         {paged
           ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}{deliveryBar === null && decideBar}</div>
-          : <>{summary}{deliveryBar ?? decideBar}</>}
+          : <>{summary}{deliveryBar}{(deliveryBar === null || closeUndecidable !== undefined) && decideBar}</>}
       </div>
     );
     // @req FR-DEC-010 AC-5: the delivery bar sits outside the scrolling area, directly above the pager.

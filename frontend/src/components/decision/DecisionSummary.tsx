@@ -124,12 +124,14 @@ export interface DecisionDecideBarProps {
   error: string | null;
   /** Absent where there is nothing to decide, or where another bar carries Decide (the phone pager). */
   onDecide?: () => void;
+  /** FR-DEC-020 AC-4: a tab whose request can no longer be decided closes here, in the place of Decide. */
+  onClose?: () => void;
 }
 
 // @req FR-DEC-007 AC-12
 // @req FR-DEC-003 AC-8
 /** The one line fixed at the bottom of the window and page surfaces: the answered progress and Decide. */
-export function DecisionDecideBar({ answered, total, busy, error, onDecide }: DecisionDecideBarProps) {
+export function DecisionDecideBar({ answered, total, busy, error, onDecide, onClose }: DecisionDecideBarProps) {
   return (
     <div className="decision-decide-bar">
       {error !== null && <span className="decision-error" role="alert">{error}</span>}
@@ -137,6 +139,11 @@ export function DecisionDecideBar({ answered, total, busy, error, onDecide }: De
       {onDecide !== undefined && (
         <Button variant="primary" size="md" className="decision-decide" aria-busy={busy} onClick={onDecide}>
           {t('decision.summary.decide')}
+        </Button>
+      )}
+      {onClose !== undefined && (
+        <Button size="md" className="decision-close-request" onClick={onClose}>
+          {t('common.close')}
         </Button>
       )}
     </div>

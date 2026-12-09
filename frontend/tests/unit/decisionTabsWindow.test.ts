@@ -32,11 +32,13 @@ type DecisionListSource = import('../../src/components/decision/decisionListMode
 
 const h = React.createElement;
 const TITLES: Record<string, string> = { a: 'Alpha choice', b: 'Beta choice', c: 'Gamma choice' };
+/** Requests that can no longer be decided; the rest are pending. */
+const STATUSES: Record<string, string> = { x: 'cancelled', y: 'decided' };
 
 function record(id: string): DecisionRecord {
   const title = TITLES[id] ?? id;
   return {
-    id, title, status: 'pending', revision: 0, formTypes: ['single'],
+    id, title, status: STATUSES[id] ?? 'pending', revision: 0, formTypes: ['single'],
     requesterSessionKey: 'k-' + id, requesterAlias: 'agent-' + id, requesterTabId: null, agentKind: 'claude',
     workspaceId: 'w1', workspaceName: 'A', cwd: '/work', docHash: 'h', urlPath: '/?decision=' + id, replacesId: null,
     overallNote: null, createdAt: '2026-12-09T03:00:00.000Z', decidedAt: null, deliveryState: 'none', deliveryFailureCode: null,
@@ -582,4 +584,22 @@ test('FR-DEC-020 AC-4: Escape on a tab or in a request while tabs show stops at 
   }
   assert.deepEqual(reached, [], 'no other part of the app saw the Escape');
   assert.deepEqual(openDecisionIds(), ['a', 'b']);
+});
+
+test('FR-DEC-020 AC-4: a tab whose request can no longer be decided shows Close in the place of Decide, and it closes that tab only', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('x'); addDecisionTab('y'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('x') && loaded('y')));
+  assert.equal(panelOf('a')?.querySelector('.decision-close-request'), null, 'a pending request closes by its decision only');
+  assert.ok(panelOf('a')?.querySelector('.decision-decide'));
+  for (const id of ['x', 'y']) {
+    const close = panelOf(id)?.querySelector<HTMLElement>('.decision-close-request');
+    assert.ok(close, id + ' shows Close');
+    assert.equal(close.textContent, en['common.close']);
+    assert.equal(panelOf(id)?.querySelector('.decision-decide'), null, id + ' has no Decide');
+  }
+  await store(() => { activateDecisionTab('x'); });
+  await press(panelOf('x')?.querySelector('.decision-close-request'));
+  assert.deepEqual(openDecisionIds(), ['a', 'y']);
+  assert.ok(windowEl(), 'the window stays for the others');
 });

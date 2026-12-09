@@ -843,7 +843,8 @@
 
 .decision-progress,
 .decision-fill,
-.decision-decide {
+.decision-decide,
+.decision-close-request {
   order: 2;
 }
 
@@ -897,6 +898,7 @@
 .decision-replaced-open,
 .decision-item-change,
 .decision-decide,
+.decision-close-request,
 .decision-decide-again,
 .decision-correction-keep,
 .decision-fill-recommended,
