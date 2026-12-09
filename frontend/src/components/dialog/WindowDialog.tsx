@@ -21,7 +21,7 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { isHTMLElementNode, mainOwnerDocument, MovableWindowContext, OwnerDocumentContext, useOwnerDocument, type OwnerDocument } from '../popout/ownerDocument.ts';
 import { moveKeepingScroll } from '../popout/popoutDocument.ts';
 import { mustDockBack, popoutControls } from '../popout/popoutModel.ts';
-import { discardPopout, dockWindow, popOutWindow, takePopOutRequest, usePopOutRequest, usePoppedWindow } from '../popout/popoutStore.ts';
+import { actedInPoppedWindow, discardPopout, dockWindow, popOutWindow, takePopOutRequest, usePopOutRequest, usePoppedWindow } from '../popout/popoutStore.ts';
 
 function getViewportSize(owner: OwnerDocument): DialogSize {
   // @req FR-UIDS-028 AC-8: a window opened inside a separate browser window measures that window.
@@ -35,6 +35,24 @@ function getViewportSize(owner: OwnerDocument): DialogSize {
 /** A window that is out fills its separate window, which draws the frame. @req FR-UIDS-028 AC-2 */
 const POPPED_SIZE = { width: '100%', height: '100%' };
 const POPPED_POSITION = { x: 0, y: 0 };
+
+/** How a window that can pop out goes out on its own and tells its host where the user put it. */
+export interface WindowPopoutOptions {
+  /**
+   * Goes out into a separate window as it opens. A refused separate window leaves it in the page
+   * with the notice named by openBlockedKey.
+   * @req FR-DEC-020 AC-6 AC-7
+   */
+  openOut?: boolean;
+  /** The notice shown when openOut is refused; the generic pop-up notice when left out. @req FR-DEC-020 AC-7 */
+  openBlockedKey?: MessageKey;
+  /**
+   * The user took the window out with its button ('out'), or put it back with Return to page or by
+   * closing its separate window ('page'). Not called when the window closes or the page hides.
+   * @req FR-DEC-020 AC-5
+   */
+  onPlaced?: (where: 'out' | 'page') => void;
+}
 
 /**
  * What a window host adds on top of the shared dialog contract. All five are
@@ -76,7 +94,7 @@ export interface WindowDialogHostProps extends WindowDialogProps {
    * the window mounts. `titleKey`, or `title` for a window whose title is made of data, is the
    * separate window's title as it is when the window goes out.
    */
-  popout?: { id: string; titleKey: MessageKey } | { id: string; title: string };
+  popout?: ({ id: string; titleKey: MessageKey } | { id: string; title: string }) & WindowPopoutOptions;
   /**
    * A request made for this window to go out was not carried out: the browser refused the
    * separate window, or the request waited too long. The host shows the window in the page.
@@ -149,7 +167,8 @@ export function WindowDialog({
   const owner = popped?.owner ?? hostOwner;
   const { isTouchInput } = useResponsive();
   const popoutButtons = popoutControls({ enabled: popoutHost !== null, popped: isPopped, isTouchInput });
-  const [popoutBlocked, setPopoutBlocked] = useState(false);
+  /** The notice a refused separate window shows, or null. */
+  const [popoutBlocked, setPopoutBlocked] = useState<MessageKey | null>(null);
   const stackState = useDialogStack(dialogId, mode, owner.document);
   const raiseSelf = stackState.raise;
   const behavior = createWindowDialogBehaviorModel({
@@ -561,9 +580,38 @@ export function WindowDialog({
     const named = popoutTitleRef.current ?? popoutSettings;
     if (popoutId === undefined || named === undefined || popoutHost === null) return;
     const title = 'title' in named ? named.title : t(named.titleKey);
-    const result = popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title });
-    setPopoutBlocked(result === 'blocked');
+    const onPlaced = popoutTitleRef.current?.onPlaced;
+    const result = popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title, onClosed: onPlaced && (() => popoutTitleRef.current?.onPlaced?.('page')) });
+    setPopoutBlocked(result === 'blocked' ? 'dialog.popout.blocked' : null);
+    // @req FR-DEC-020 AC-5
+    if (result === 'opened') onPlaced?.('out');
   }, [popoutHost, popoutId, popoutSettings]);
+
+  // @req FR-DEC-020 AC-6 AC-7: a window asked to open out does so as it opens. The press that opened it, if any, lets
+  // the separate window through; without one the browser may refuse it, and the window stays in the page with the
+  // notice its host named.
+  useEffect(() => {
+    if (popoutSettings?.openOut !== true || popoutId === undefined || popoutHost === null || isTouchInput) return undefined;
+    // Taken on the next turn, as a request is: development's double run would otherwise open a window its own
+    // teardown closes.
+    const timer = setTimeout(() => {
+      const named = popoutTitleRef.current ?? popoutSettings;
+      const title = 'title' in named ? named.title : t(named.titleKey);
+      const onPlaced = popoutTitleRef.current?.onPlaced;
+      const result = popOutWindow({
+        id: popoutId,
+        element: popoutHost,
+        rect: rectRef.current,
+        title,
+        opener: actedInPoppedWindow()?.window,
+        onClosed: onPlaced && (() => popoutTitleRef.current?.onPlaced?.('page')),
+      });
+      setPopoutBlocked(result === 'blocked' ? popoutSettings.openBlockedKey ?? 'dialog.popout.blocked' : null);
+    }, 0);
+    return () => clearTimeout(timer);
+    // Once, when the window mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // @req FR-MDE-036 AC-6: a request made for this window -- a file opened from a separate window
   // -- takes it out, opened by the window that was clicked.
@@ -584,7 +632,7 @@ export function WindowDialog({
       const result = ask === null || isTouchInput
         ? 'refused'
         : popOutWindow({ id: popoutId, element: popoutHost, rect: rectRef.current, title, opener: ask.opener });
-      setPopoutBlocked(result === 'blocked');
+      setPopoutBlocked(result === 'blocked' ? 'dialog.popout.blocked' : null);
       // @req FR-MDE-036 AC-11: the window is shown where it is, since it did not go out.
       if (result !== 'opened') onPopOutRefusedRef.current?.();
     }, 0);
@@ -593,7 +641,10 @@ export function WindowDialog({
 
   // @req FR-UIDS-028 AC-4
   const handleDock = useCallback(() => {
-    if (popoutId !== undefined) dockWindow(popoutId);
+    if (popoutId === undefined) return;
+    dockWindow(popoutId);
+    // @req FR-DEC-020 AC-5
+    popoutTitleRef.current?.onPlaced?.('page');
   }, [popoutId]);
 
   // What Rnd is allowed to render the box at, which is not always `minSize`.
@@ -722,13 +773,13 @@ export function WindowDialog({
                 />
               )}
             </div>
-            {popoutBlocked && (
+            {popoutBlocked !== null && (
               <Banner
                 tone="warn"
                 icon="alert"
-                title={t('dialog.popout.blocked')}
+                title={t(popoutBlocked)}
                 actions={(
-                  <Button size="sm" variant="secondary" onClick={() => setPopoutBlocked(false)}>
+                  <Button size="sm" variant="secondary" onClick={() => setPopoutBlocked(null)}>
                     {t('common.close')}
                   </Button>
                 )}

@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-08T06:38:37.448Z",
+  "generatedAt": "2026-12-09T01:38:05.853Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "7f72e9202a2d3cbda3d18d830c521b0910774c21979a61e00c86ca686a4bf581",
+    "value": "6f4d55a7f4f07dc93b38c5b035d10d16c25b524965bbbad77f99c0df4b058d71",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -76,7 +76,7 @@
         "path": "docs/spec/47.git-viewer.srs.md",
         "sha256": "4a2a02d464d5cbf7b33f5832ef9782d82e9d51d59f37195da64825d44290f2bc",
         "size": 127074,
-        "mtimeMs": 1796711914955.821
+        "mtimeMs": 1796712290324.532
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "5afd6fd33b669ae233f55d85504e3da869d1991fcdb361e9b8364ee12aec373d",
-        "size": 343011,
-        "mtimeMs": 1796702782113.2595
+        "sha256": "5a750df818bb8171f003f7e1ed47cfeea1ff03996575d5a253395af5ab563c8f",
+        "size": 350376,
+        "mtimeMs": 1796780201858.9607
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -159,7 +159,7 @@
       "TODO": 9,
       "PASSKEY": 2,
       "MEM": 28,
-      "DEC": 19,
+      "DEC": 20,
       "WG": 3
     },
     "constraint": {

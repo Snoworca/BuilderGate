@@ -603,13 +603,17 @@ test('FR-DEC-009 AC-7: requests already there when the screen first reads the li
 });
 
 test('FR-DEC-009 AC-7 AC-8: the notice is not shown for a request whose window is open: none is raised for the request that opens by itself, and one is hidden while its request is open', () => {
-  const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false };
+  const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false, tabsOpen: false };
   const opened = autoOpen.planDecisionArrivals([row({ id: 'DR-0160', requesterSessionKey: 'key-a' })], fits);
   assert.deepEqual(opened.open, ['DR-0160']);
   assert.equal(opened.notice, null, 'the window that opened is the notice');
+  // FR-DEC-020 AC-2 supersedes the second request waiting for a notice: the window that opened takes it as a tab.
   const second = autoOpen.planDecisionArrivals([row({ id: 'DR-0161', requesterSessionKey: 'key-a' }), row({ id: 'DR-0162', requesterSessionKey: 'key-a', requesterAlias: 'api', title: 'B' })], fits);
-  assert.deepEqual(second.open, ['DR-0161']);
-  assert.deepEqual(second.notice, { id: 'DR-0162', session: 'api', title: 'B' }, 'the newest request did not open, so it is still announced');
+  assert.deepEqual(second.open, ['DR-0161', 'DR-0162']);
+  assert.equal(second.notice, null, 'the newest request is a tab, so it is not announced again');
+  const blocked = autoOpen.planDecisionArrivals([row({ id: 'DR-0163', requesterSessionKey: 'key-z' }), row({ id: 'DR-0164', requesterSessionKey: 'key-z', requesterAlias: 'api', title: 'B' })], fits);
+  assert.deepEqual(blocked.open, []);
+  assert.deepEqual(blocked.notice, { id: 'DR-0164', session: 'api', title: 'B' }, 'the newest request did not open, so it is still announced');
 
   const notice = { id: 'DR-0170', session: 'web-ui', title: 'A' };
   const rows = [row({ id: 'DR-0170' }), row({ id: 'DR-0171' })];
@@ -623,7 +627,7 @@ test('FR-DEC-009 AC-7 AC-8: the notice is not shown for a request whose window i
 
 test('FR-DEC-009 AC-8: a new request opens its window only when its terminal shows, the tab is visible, no decision window is open and the screen is not a phone', () => {
   const arrived = [row({ id: 'DR-0150', requesterSessionKey: 'key-a' })];
-  const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false };
+  const fits = { renderedSessionKeys: ['key-a'], tabVisible: true, decisionWindowOpen: false, mobile: false, tabsOpen: false };
   assert.deepEqual(autoOpen.planDecisionArrivals(arrived, fits).open, ['DR-0150']);
   for (const [name, change] of [
     ['terminal not shown', { renderedSessionKeys: ['key-z'] }],
@@ -636,7 +640,7 @@ test('FR-DEC-009 AC-8: a new request opens its window only when its terminal sho
     assert.equal(plan.notice?.id, 'DR-0150', name + ' still notifies');
   }
   const two = autoOpen.planDecisionArrivals([row({ id: 'DR-0151', requesterSessionKey: 'key-a' }), row({ id: 'DR-0152', requesterSessionKey: 'key-a' })], fits);
-  assert.deepEqual(two.open, ['DR-0151'], 'the first window opened counts as an open decision window');
+  assert.deepEqual(two.open, ['DR-0151', 'DR-0152'], 'FR-DEC-020 AC-2: the first opens the window and the next is its tab');
 
   const tabs = [{ sessionKey: 'key-a' }, { sessionKey: 'key-b' }];
   assert.deepEqual(autoOpen.renderedSessionKeys({ viewMode: 'tab', activeTab: tabs[1], workspaceTabs: tabs }), ['key-b'], 'tab mode: the active tab');

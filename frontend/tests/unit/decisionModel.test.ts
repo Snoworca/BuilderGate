@@ -3386,6 +3386,25 @@ test('FR-DEC-007 AC-13 AC-14 AC-15: a decision made here waits with the window o
   assert.deepEqual(tracked.went, ['k-chosen']);
 });
 
+// @req FR-DEC-020 AC-2 AC-4
+test('FR-DEC-020 AC-2 AC-4: a tab delivered while another tab is shown closes quietly; the shown tab still goes to the terminal', async () => {
+  for (const shown of [false, true]) {
+    const client = fakeClient(record({ draft: fullDraft() }));
+    client.deliveryView = waitingView();
+    const closes: string[] = [];
+    const went: string[] = [];
+    const tab = { active: true, strip: true, actionsHost: null, close: () => { closes.push('tab'); }, panelId: 'panel-x', tabId: 'tab-x' };
+    const shownView = await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => { closes.push('window'); }, onGoToTerminal: (key: string) => { went.push(key); }, tab }));
+    await click(decide(document));
+    tab.active = shown;
+    deliverTo(client, 'k-chosen');
+    await reread();
+    assert.deepEqual(closes, ['tab'], 'the tab closed, not the window');
+    assert.deepEqual(went, shown ? ['k-chosen'] : [], shown ? 'the shown tab goes to the terminal' : 'a hidden tab does not pull the user away');
+    await shownView.cleanup?.();
+  }
+});
+
 test('FR-DEC-010 AC-7 FR-DEC-007 AC-13 AC-15: the decision page and the phone view close and go to the target session the same way', async () => {
   for (const surface of ['page', 'mobile'] as const) {
     const client = fakeClient(record({ draft: fullDraft() }));

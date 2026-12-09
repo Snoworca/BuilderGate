@@ -15,11 +15,13 @@ export interface DecisionArrivalContext {
   tabVisible: boolean;
   decisionWindowOpen: boolean;
   mobile: boolean;
+  /** FR-DEC-020 AC-2: the decision window holds open requests as its tabs, so an arrival becomes one more tab. */
+  tabsOpen?: boolean;
 }
 
 export interface DecisionArrivalPlan {
   notice: DecisionNoticeContent | null;
-  /** The requests to open without taking the focus. */
+  /** The requests to add as tabs of the decision window without taking the focus; the first opens a closed window. */
   open: string[];
 }
 
@@ -56,19 +58,24 @@ export function renderedSessionKeys(input: {
 }
 
 // @req FR-DEC-009 AC-7 AC-8
+// @req FR-DEC-020 AC-2
 /**
- * One notice for the newest arrival; a window opens only where it disturbs nobody, and then counts as open. The
- * request whose window opens raises no notice: the window is the announcement, and a notice would lie over it.
+ * One notice for the newest arrival; a window opens only where it disturbs nobody, and then counts as open. While the
+ * decision window is open every arrival becomes one more of its tabs, which disturbs nobody either. The request whose
+ * tab is added raises no notice: the tab is the announcement, and a notice would lie over it.
  */
 export function planDecisionArrivals(arrived: readonly DecisionListSource[], context: DecisionArrivalContext): DecisionArrivalPlan {
   const newest = arrived[arrived.length - 1];
   const open: string[] = [];
   let windowOpen = context.decisionWindowOpen;
+  let tabsOpen = context.tabsOpen === true;
   for (const row of arrived) {
+    if (context.mobile) break;
     const shown = typeof row.requesterSessionKey === 'string' && context.renderedSessionKeys.includes(row.requesterSessionKey);
-    if (shown && context.tabVisible && !windowOpen && !context.mobile) {
+    if (tabsOpen || (shown && context.tabVisible && !windowOpen)) {
       open.push(row.id);
       windowOpen = true;
+      tabsOpen = true;
     }
   }
   return {
