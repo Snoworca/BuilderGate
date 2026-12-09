@@ -269,8 +269,24 @@ test('FR-DEC-020 AC-5: closing the separate window with the operating system con
   popup.setClosed(true);
   await act(async () => { popup.win.dispatchEvent(new popup.win.Event('pagehide')); });
   await settle();
-  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'page');
   assert.ok(windowEl(), 'the window is back in the page');
+  await settle(1300);
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'page');
+});
+
+test('FR-DEC-020 AC-5: a browser quit that closes the separate window before the main tab leaves popout stored', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  const popup = fakePopup();
+  nextPopup = popup;
+  await press(windowEl()?.querySelector('button[aria-label="' + en['dialog.popout.open'] + '"]'));
+  assert.ok(await eventually(() => windowEl(popup.win.document) !== null));
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'popout');
+  popup.setClosed(true);
+  await act(async () => { popup.win.dispatchEvent(new popup.win.Event('pagehide')); });
+  await act(async () => { view().dispatchEvent(new (view().Event)('pagehide')); });
+  await settle(1300);
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'popout', 'the user did not choose the page');
 });
 
 test('FR-DEC-020 AC-6: with popout stored the window opens out, and a tab added later is drawn there without another window', async () => {
