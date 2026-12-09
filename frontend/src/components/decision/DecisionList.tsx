@@ -32,6 +32,15 @@ export interface DecisionListProps {
   batch?: DecisionListBatch;
   /** FR-DEC-019 AC-1: on a phone Send all sits in a bar at the bottom of the list. */
   phone?: boolean;
+  /** FR-DEC-021 AC-6 AC-7: the list is docked: a row opens where the setting says, and its menu offers the other place. */
+  docked?: DecisionListDockedOpen;
+}
+
+export interface DecisionListDockedOpen {
+  open: (id: string) => void;
+  openOther: (id: string) => void;
+  /** The menu item for the other place. */
+  otherLabel: string;
 }
 
 export interface DecisionListBatch {
@@ -59,6 +68,7 @@ interface DecisionListRowViewProps {
   busy: boolean;
   onToggleMenu: () => void;
   onDismiss: () => void;
+  docked?: DecisionListDockedOpen;
 }
 
 // @req FR-DEC-008 AC-2 AC-3 AC-4 AC-5
@@ -77,10 +87,12 @@ function deliveryMarkText(mark: DecisionRowDeliveryMark): string {
   return t('decision.batch.mark.soon');
 }
 
-function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleMenu, onDismiss }: DecisionListRowViewProps) {
+function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleMenu, onDismiss, docked }: DecisionListRowViewProps) {
+  // @req FR-DEC-021 AC-6 AC-7
+  const open = () => (docked === undefined ? openDecision(entry.id) : docked.open(entry.id));
   return (
     <li className="decision-list-row" data-decision-row={entry.id}>
-      <button type="button" className="decision-list-open" onClick={() => openDecision(entry.id)}>
+      <button type="button" className="decision-list-open" onClick={open}>
         <span className="decision-list-title">{entry.title}</span>
         {marks.waiting && <DecisionExplanationMark kind="waiting" className="decision-list-questions-waiting" titled />}
         {marks.unread && <DecisionExplanationMark kind="unread" className="decision-list-unread" titled />}
@@ -109,7 +121,11 @@ function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleM
       />
       {menuOpen && (
         <div role="menu" className="decision-list-menu">
-          <button type="button" role="menuitem" onClick={() => { onToggleMenu(); openDecision(entry.id); }}>{t('decision.list.row.open')}</button>
+          <button type="button" role="menuitem" onClick={() => { onToggleMenu(); open(); }}>{t('decision.list.row.open')}</button>
+          {docked !== undefined && (
+            // @req FR-DEC-021 AC-7: the place the setting does not open in.
+            <button type="button" role="menuitem" onClick={() => { onToggleMenu(); docked.openOther(entry.id); }}>{docked.otherLabel}</button>
+          )}
           {entry.actions.includes('dismiss') && (
             <button type="button" role="menuitem" disabled={busy} onClick={onDismiss}>{t('decision.list.row.closeWithoutDeciding')}</button>
           )}
@@ -120,7 +136,7 @@ function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleM
 }
 
 // @req FR-DEC-008 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7
-export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = false }: DecisionListProps) {
+export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = false, docked }: DecisionListProps) {
   const [onlyHere, setOnlyHere] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -219,6 +235,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
           busy={busy}
           onToggleMenu={() => setMenuFor((open) => (open === entry.id ? null : entry.id))}
           onDismiss={() => dismiss(entry.id)}
+          docked={docked}
         />
       ))}
     </ul>

@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-09T13:09:37.292Z",
+  "generatedAt": "2026-12-09T13:32:34.080Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "02fb82c3771f901c89b912880eae545b561ee813b44ef67df6ea4e16b42ca895",
+    "value": "29c7371d9889551dc4c9d1912561212a0197befabc91032f84328f19a752a200",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "8edaa4f1159a4ff3d5b4de900507631f5db4a971c87b0689c45036b85c7962e1",
-        "size": 135041,
-        "mtimeMs": 1796804488096.456
+        "sha256": "a5016d18a28a8a9c26aecabedc9bf1cf2f7ab160082b535dd79749cb216dbf68",
+        "size": 137400,
+        "mtimeMs": 1796822703327.6836
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "1fd39aa021baacd9789795322d5f6fccad27b209679c12e4bd8de6251cd4626a",
-        "size": 356697,
-        "mtimeMs": 1796821775520.4248
+        "sha256": "77a273ad849e93f6c1ca790d2b31b41b853e23f5a89ecf1cbf47989b4f21ca7a",
+        "size": 358147,
+        "mtimeMs": 1796823152284.6184
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -149,7 +149,7 @@
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
-      "UIDS": 33,
+      "UIDS": 34,
       "MKB": 15,
       "GIT": 24,
       "LOOP": 8,

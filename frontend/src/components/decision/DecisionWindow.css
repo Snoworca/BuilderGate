@@ -2518,8 +2518,20 @@
   outline-offset: -2px;
 }
 
-.decision-dock-waiting {
+.decision-dock-open {
   flex: none;
+}
+
+/* FR-DEC-021 AC-6: the docked list, in place of the requests opened in the dock until one is chosen. */
+.decision-dock-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.decision-dock-list[hidden] {
+  display: none;
 }
 
 .decision-dock-count {

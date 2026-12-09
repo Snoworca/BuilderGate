@@ -94,7 +94,8 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     ],
   },
   // @req SEC-DEC-004 AC-8
-  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts'] },
+  // @req FR-DEC-021 AC-7
+  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts', 'settings.decision.display', 'settings.decision.openIn'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;

@@ -119,7 +119,8 @@ import { decisionSurfaceFor } from './components/decision/decisionSurface';
 import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
 import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
-import { addDecisionTab, closeDecision, openDecision, openDecisionIds, showDecisionPage, useOpenDecisions } from './components/decision/decisionWindowStore';
+import { addDecisionTab, closeDecision, openDecision, openDecisionIds, showDecisionList, showDecisionPage, useOpenDecisions } from './components/decision/decisionWindowStore';
+import { decisionDeskLayout, decisionDockStore, useDecisionDockState } from './components/decision/decisionDockModel';
 import { createGoToTerminal } from './components/decision/decisionGoToTerminal';
 import {
   closeDecisionList,
@@ -313,6 +314,15 @@ function AppContent() {
   const decisions = useDecisions(decisionFeed);
   const openDecisions = useOpenDecisions();
   const decisionListOpen = useDecisionListOpen();
+  // @req FR-DEC-021 AC-5 AC-6: docked, the list lives in the dock beside the terminal area; a phone or touch screen never docks.
+  const decisionDock = useDecisionDockState();
+  const decisionDesk = decisionDeskLayout({
+    docked: decisionDock.docked && decisionSurfaceFor({ touch: isTouchInput, page: false }) === 'window',
+    mobile: isMobile,
+    listOpen: decisionListOpen,
+    openCount: openDecisions.length,
+    tabsPlace: decisionDock.tabsPlace,
+  });
   // FR-DEC-010: a ?decision=<id> address opens that request as a full page, read once now that the user is logged in.
   const decisionAddress = useDecisionDeepLink();
   // @req FR-DEC-010 AC-1: the request shown as the page is not drawn again in a window.
@@ -320,7 +330,12 @@ function AppContent() {
   // FR-DEC-009: the header button, the drawer badge, the tab marks and the tab title read that same feed.
   const decisionHeader = decisionHeaderState(decisions.rows);
   const decisionSessionKeys = useMemo(() => pendingDecisionSessionKeys(decisions.rows), [decisions.rows]);
-  const openDecisionListFromFeed = useCallback(() => openDecisionList(decisions.rows), [decisions.rows]);
+  // @req FR-DEC-021 AC-6: docked, the header and the drawer show the docked list itself.
+  const decisionDocked = decisionDesk.dock;
+  const openDecisionListFromFeed = useCallback(() => {
+    if (decisionDocked) showDecisionList();
+    else openDecisionList(decisions.rows);
+  }, [decisions.rows, decisionDocked]);
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
   useDecisionTabTitle(decisionHeader.pending);
@@ -1157,6 +1172,8 @@ function AppContent() {
       mobile: isMobile || isTouchInput,
       // @req FR-DEC-020 AC-2: an open decision window takes every arrival as one more tab.
       tabsOpen: decisionSurfaceFor({ touch: isTouchInput, page: false }) === 'window' && openDecisionIds().length > 0,
+      // @req FR-DEC-021 AC-6: an arrival waits in the docked list and opens no window.
+      docked: decisionDocked,
     });
     setDecisionNotice((current) => nextDecisionNotice(current, plan));
     for (const id of plan.open) addDecisionTab(id);
@@ -1781,10 +1798,15 @@ function AppContent() {
       {/* @req FR-DEC-009 AC-7 */}
       <DecisionNotice
         notice={shownDecisionNotice}
-        onOpen={(id) => { setDecisionNotice(null); openDecision(id); }}
+        onOpen={(id) => {
+          setDecisionNotice(null);
+          // @req FR-DEC-021 AC-6: docked, the request opens where the docked list opens one.
+          if (decisionDocked) decisionDockStore.setTabsPlace(null);
+          openDecision(id);
+        }}
         onLater={() => setDecisionNotice(null)}
       />
-      {decisionListOpen && (
+      {decisionDesk.listWindow && (
         <Suspense fallback={<LazyWindowFallback />}>
         <DecisionListWindow surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} batch={decisionListBatch} />
         </Suspense>
@@ -1797,9 +1819,9 @@ function AppContent() {
       {/* FR-DEC-010: full-screen phone surfaces share one z-index, so a request opened from the list or the page comes last. */}
       {/* FR-DEC-020 AC-1: on the desktop window surface every open request is a tab of one decision window. */}
       {decisionSurfaceFor({ touch: isTouchInput, page: false }) === 'window'
-        ? openDecisions.length > 0 && (
+        ? (decisionDesk.dock || decisionDesk.tabsWindow) && (
           <Suspense fallback={<LazyWindowFallback />}>
-          <DecisionTabsWindow rows={decisions.rows} client={decisionApi} onGoToTerminal={goToDecisionTerminal} batchOthers={(id) => decisionBatchOthers(decisions.rows, id)} />
+          <DecisionTabsWindow rows={decisions.rows} client={decisionApi} onGoToTerminal={goToDecisionTerminal} batchOthers={(id) => decisionBatchOthers(decisions.rows, id)} list={{ workspaceId: wm.activeWorkspaceId, client: decisionListApi, batch: decisionListBatch }} />
           </Suspense>
         )
         : openDecisions.map((id) => (

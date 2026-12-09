@@ -17,6 +17,7 @@ import { PasskeyCard } from './PasskeyCard';
 import { RemoteAccessCard } from './RemoteAccessCard';
 import { decisionHtmlScriptsAlways } from '../decision/decisionHtmlFrame';
 import { useDecisionStoredFlag } from '../decision/decisionStoredFlag';
+import { decisionDockStore, useDecisionDockState } from '../decision/decisionDockModel';
 import { MessengerCard } from './MessengerCard';
 import { settingsCardOrder } from './settingsCardLayout';
 import { filterSettingsCards, settingsSearchEntry, type SettingsSearchCardId, type SettingsSearchEntry } from './settingsSearch';
@@ -713,6 +714,8 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
 
             {/* @req SEC-DEC-004 AC-8: kept in this browser and applied at once, outside the page's Save button. */}
             <Card cardId="decision" order={settingsCardOrder('decision')} title={t('settings.decision.title')} icon="check-circle" description={t('settings.decision.description')}>
+              {/* @req FR-DEC-021 AC-5 AC-7: docking is a desktop layout, so a phone is not offered it. */}
+              {!isMobile && <DecisionDisplayFields />}
               <DecisionHtmlScriptsField />
             </Card>
 
@@ -1168,6 +1171,45 @@ function CheckField({
     >
       {null}
     </Field>
+  );
+}
+
+// @req FR-DEC-021 AC-7
+/**
+ * How decision requests appear, docked or as windows, and where the docked list opens a request. The same state the
+ * dock and float buttons of the title bars change, kept in this browser and applied at once.
+ */
+function DecisionDisplayFields() {
+  const dock = useDecisionDockState();
+  return (
+    <>
+      <SettingField htmlFor="settings-decision-display" label={t('settings.decision.display')} local help={t('settings.decision.displayHelp')}>
+        <Select
+          id="settings-decision-display"
+          data-testid="settings-decision-display"
+          value={dock.docked ? 'docked' : 'window'}
+          onChange={(e) => {
+            if (e.target.value === 'docked') decisionDockStore.dockList();
+            else decisionDockStore.float();
+          }}
+        >
+          <option value="docked">{t('settings.decision.displayDocked')}</option>
+          <option value="window">{t('settings.decision.displayWindow')}</option>
+        </Select>
+      </SettingField>
+      <SettingField htmlFor="settings-decision-open-in" label={t('settings.decision.openIn')} local help={t('settings.decision.openInHelp')}>
+        <Select
+          id="settings-decision-open-in"
+          data-testid="settings-decision-open-in"
+          value={dock.openIn}
+          disabled={!dock.docked}
+          onChange={(e) => decisionDockStore.setOpenIn(e.target.value === 'window' ? 'window' : 'dock')}
+        >
+          <option value="dock">{t('settings.decision.openInDock')}</option>
+          <option value="window">{t('settings.decision.openInWindow')}</option>
+        </Select>
+      </SettingField>
+    </>
   );
 }
 

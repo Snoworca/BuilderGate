@@ -17,6 +17,8 @@ export interface DecisionArrivalContext {
   mobile: boolean;
   /** FR-DEC-020 AC-2: the decision window holds open requests as its tabs, so an arrival becomes one more tab. */
   tabsOpen?: boolean;
+  /** FR-DEC-021 AC-6: the list is docked, so an arrival waits in it and opens no window. */
+  docked?: boolean;
 }
 
 export interface DecisionArrivalPlan {
@@ -70,6 +72,8 @@ export function planDecisionArrivals(arrived: readonly DecisionListSource[], con
   let windowOpen = context.decisionWindowOpen;
   let tabsOpen = context.tabsOpen === true;
   for (const row of arrived) {
+    // @req FR-DEC-021 AC-6
+    if (context.docked === true) break;
     // A narrow screen opens no window by itself; a decision window already drawn there still takes the arrival.
     if (context.mobile && !tabsOpen) break;
     const shown = typeof row.requesterSessionKey === 'string' && context.renderedSessionKeys.includes(row.requesterSessionKey);

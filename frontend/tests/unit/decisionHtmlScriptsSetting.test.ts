@@ -83,11 +83,11 @@ const { SettingsPage } = await import('../../src/components/Settings/SettingsPag
 const mounted = new Set<() => Promise<void>>();
 test.afterEach(async () => { for (const cleanup of [...mounted]) await cleanup(); });
 
-async function renderSettings() {
+async function renderSettings(isMobile = false) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => { root.render(React.createElement(SettingsPage, { visible: true, isMobile: false, onBack: () => {} })); });
+  await act(async () => { root.render(React.createElement(SettingsPage, { visible: true, isMobile, onBack: () => {} })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   const cleanup = async () => {
     if (!mounted.delete(cleanup)) return;
@@ -140,4 +140,47 @@ test('SEC-DEC-004 AC-8: a missing or invalid stored value shows the switch off, 
     assert.equal(box?.checked, false, String(stored));
     for (const cleanup of [...mounted]) await cleanup();
   }
+});
+
+// ---- FR-DEC-021 AC-7: how decision requests appear, and where the docked list opens a request ----
+
+const { decisionDockStore } = await import('../../src/components/decision/decisionDockModel.ts');
+const { DECISION_LAST_SURFACE_KEY } = await import('../../src/components/decision/decisionSurfaceMemory.ts');
+
+async function choose(select: HTMLSelectElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor((document.defaultView as Window & typeof globalThis).HTMLSelectElement.prototype, 'value')?.set?.call(select, value);
+    select.dispatchEvent(new (document.defaultView as Window & typeof globalThis).Event('change', { bubbles: true }));
+  });
+}
+
+// @req FR-DEC-021 AC-7
+test('FR-DEC-021 AC-7: the decision card sets docked or window display and where the docked list opens a request, the same state the title bar buttons use', async () => {
+  const container = await renderSettings();
+  const card = decisionCard(container);
+  assert.ok(card);
+  const display = card.querySelector('[data-testid="settings-decision-display"]') as HTMLSelectElement | null;
+  const openIn = card.querySelector('[data-testid="settings-decision-open-in"]') as HTMLSelectElement | null;
+  assert.ok(display && openIn, 'both options are drawn');
+  assert.equal(display.value, 'window');
+  assert.equal(openIn.disabled, true, 'where the docked list opens a request means nothing while it is a window');
+  assert.ok(card.textContent?.includes(en['settings.decision.display']));
+  await choose(display, 'docked');
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'docked');
+  assert.equal(decisionDockStore.getState().docked, true, 'the same state as the dock button');
+  assert.equal(openIn.disabled, false);
+  await choose(openIn, 'window');
+  assert.equal(decisionDockStore.getState().openIn, 'window');
+  await act(async () => { decisionDockStore.float(); });
+  assert.equal(display.value, 'window', 'a float button press shows here at once');
+  assert.ok(ko['settings.decision.openIn'] && ko['settings.decision.displayDocked']);
+});
+
+// @req FR-DEC-021 AC-5 AC-7
+test('FR-DEC-021 AC-5 AC-7: a phone, which never docks, does not offer the options', async () => {
+  const container = await renderSettings(true);
+  const card = decisionCard(container);
+  assert.ok(card);
+  assert.equal(card.querySelector('[data-testid="settings-decision-display"]'), null);
+  assert.ok(card.querySelector('[data-testid="settings-decision-html-scripts"]'), 'the other decision setting stays');
 });

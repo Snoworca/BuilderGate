@@ -163,6 +163,8 @@ function titlebarOrder(dialogId: string): string[] {
     if (label === MAXIMIZE) return 'maximize';
     if (label === en['dialog.popout.open']) return 'popout';
     if (label === en['common.close']) return 'close';
+    // FR-DEC-021 AC-6: the list window docks to the sidebar.
+    if (label === en['decision.dock.attach']) return 'dock';
     return '?' + label;
   });
 }
@@ -172,12 +174,12 @@ const listWindow = (surface: 'window' | 'page' | 'mobile' = 'window', onClose: (
 const decisionWindow = (id: string, onClose: () => void = () => undefined) => h(DecisionWindow, { id, surface: 'window', client: client(id), onClose });
 
 // @req FR-DEC-003 AC-17
-test('FR-DEC-003 AC-17: the decision window title bar reads export, theme, maximize, pop-out, close; the list reads theme, maximize, pop-out, close', async () => {
+test('FR-DEC-003 AC-17 FR-DEC-021 AC-6: the decision window title bar reads export, theme, maximize, pop-out, close; the list reads dock, theme, maximize, pop-out, close', async () => {
   await render(decisionWindow('DR-1'));
   assert.ok(await eventually(() => windowOf('decision-window-DR-1')?.querySelector('.decision-export-button') != null), 'the request loaded');
   assert.deepEqual(titlebarOrder('decision-window-DR-1'), ['export', 'theme', 'maximize', 'popout', 'close']);
   await render(listWindow());
-  assert.deepEqual(titlebarOrder('decision-list'), ['theme', 'maximize', 'popout', 'close']);
+  assert.deepEqual(titlebarOrder('decision-list'), ['dock', 'theme', 'maximize', 'popout', 'close']);
 });
 
 // @req FR-DEC-003 AC-17

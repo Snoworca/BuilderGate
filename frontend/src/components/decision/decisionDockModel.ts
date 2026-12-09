@@ -9,14 +9,26 @@ export const DECISION_DOCK_MIN_WIDTH = 320;
 export const DECISION_DOCK_MAX_WIDTH = 800;
 export const DECISION_DOCK_DEFAULT_WIDTH = 440;
 
+/** FR-DEC-021 AC-7: where a request chosen in the docked list opens: inside the dock, or in the floating window. */
+export type DecisionDockPlace = 'dock' | 'window';
+
+/** FR-DEC-021 AC-6: what the dock shows: the list, or the requests opened in it. */
+export type DecisionDockView = 'list' | 'request';
+
 export interface DecisionDockLayout {
   readonly collapsed: boolean;
   readonly width: number;
+  /** FR-DEC-021 AC-7: the setting. */
+  readonly openIn: DecisionDockPlace;
 }
 
 export interface DecisionDockState extends DecisionDockLayout {
   /** The user last put the decision window in the dock. */
   readonly docked: boolean;
+  /** FR-DEC-021 AC-6 AC-7: where the open requests are drawn while the list is docked; not kept across a reload. */
+  readonly tabsPlace: DecisionDockPlace;
+  /** FR-DEC-021 AC-6: not kept across a reload, which starts on the list. */
+  readonly view: DecisionDockView;
 }
 
 // @req FR-DEC-021 AC-4
@@ -28,7 +40,7 @@ export function clampDecisionDockWidth(width: number): number {
 // @req FR-DEC-021 AC-3 AC-4
 /** The kept fold and width; anything missing or broken reads as unfolded at the default width. */
 export function readDecisionDockLayout(raw: string | null): DecisionDockLayout {
-  const initial = { collapsed: false, width: DECISION_DOCK_DEFAULT_WIDTH };
+  const initial: DecisionDockLayout = { collapsed: false, width: DECISION_DOCK_DEFAULT_WIDTH, openIn: 'dock' };
   if (raw === null) return initial;
   let value: unknown;
   try {
@@ -41,6 +53,7 @@ export function readDecisionDockLayout(raw: string | null): DecisionDockLayout {
   return {
     collapsed: record.collapsed === true,
     width: typeof record.width === 'number' ? clampDecisionDockWidth(record.width) : DECISION_DOCK_DEFAULT_WIDTH,
+    openIn: record.openIn === 'window' ? 'window' : 'dock',
   };
 }
 
@@ -50,11 +63,37 @@ export function decisionDocked({ remembered, mobile }: { remembered: DecisionLas
   return remembered === 'docked' && !mobile;
 }
 
-// @req FR-DEC-021 AC-3
-/** What the folded bar shows: the open requests, and how many of them still wait for an answer. */
-export function decisionDockBadge(ids: readonly string[], rows: readonly { id: string; status?: string }[]): { count: number; waiting: number } {
-  const waiting = ids.filter((id) => rows.find((row) => row.id === id)?.status === 'pending').length;
-  return { count: ids.length, waiting };
+// @req FR-DEC-021 AC-3 AC-6
+/** What the folded bar shows: the requests waiting for an answer (an arrival adds one), and those opened in the dock. */
+export function decisionDockBadge(ids: readonly string[], rows: readonly { id: string; status?: string }[]): { open: number; waiting: number } {
+  return { open: ids.length, waiting: rows.filter((row) => row.status === 'pending').length };
+}
+
+// @req FR-DEC-021 AC-7
+/** Where a request from the docked list opens: the setting's place, or the other one a row menu offers. */
+export function decisionDockOpenPlace(openIn: DecisionDockPlace, which: 'default' | 'other'): DecisionDockPlace {
+  if (which === 'default') return openIn;
+  return openIn === 'dock' ? 'window' : 'dock';
+}
+
+export interface DecisionDeskInput {
+  docked: boolean;
+  mobile: boolean;
+  /** The list was asked for (FR-DEC-008). */
+  listOpen: boolean;
+  /** Requests open as tabs. */
+  openCount: number;
+  tabsPlace: DecisionDockPlace;
+}
+
+// @req FR-DEC-021 AC-5 AC-6
+/**
+ * What the desktop draws: while docked, the dock always, holding the list, and the floating request window only for
+ * requests opened in a window; otherwise the list window and the request window as before.
+ */
+export function decisionDeskLayout({ docked, mobile, listOpen, openCount, tabsPlace }: DecisionDeskInput): { dock: boolean; listWindow: boolean; tabsWindow: boolean } {
+  if (docked && !mobile) return { dock: true, listWindow: false, tabsWindow: openCount > 0 && tabsPlace === 'window' };
+  return { dock: false, listWindow: listOpen, tabsWindow: openCount > 0 };
 }
 
 export interface DecisionDockStorage {
@@ -65,8 +104,14 @@ export interface DecisionDockStorage {
 export interface DecisionDockStore {
   subscribe(listener: () => void): () => void;
   getState(): DecisionDockState;
-  /** Into the dock; remembered as the surface. @req FR-DEC-021 AC-1 */
-  dock(): void;
+  /** A request window docks: its requests show in the dock. @req FR-DEC-021 AC-1 AC-6 */
+  dockRequest(): void;
+  /** The list docks: the dock shows it, and requests go where the setting says. @req FR-DEC-021 AC-6 AC-7 */
+  dockList(): void;
+  setOpenIn(place: DecisionDockPlace): void;
+  /** Null follows the setting. */
+  setTabsPlace(place: DecisionDockPlace | null): void;
+  setView(view: DecisionDockView): void;
   /** Back to the floating window in the page; remembered as page. @req FR-DEC-021 AC-2 */
   float(): void;
   setCollapsed(collapsed: boolean): void;
@@ -78,7 +123,15 @@ export function createDecisionDockStore(storage: () => DecisionDockStorage | nul
   const listeners = new Set<() => void>();
   /** What was written while the storage refused it, so this page still follows the choice until a write is kept. */
   const memory = new Map<string, string>();
-  let cache: { surface: string | null; layout: string | null; state: DecisionDockState } | null = null;
+  let cache: { surface: string | null; layout: string | null; session: object; state: DecisionDockState } | null = null;
+  /** What this page shows; a reload starts on the list with requests where the setting says. */
+  let session: { tabsPlace: DecisionDockPlace | null; view: DecisionDockView } = { tabsPlace: null, view: 'list' };
+  const notify = () => { for (const listener of [...listeners]) listener(); };
+  const setSession = (next: Partial<typeof session>) => {
+    if (Object.entries(next).every(([key, value]) => session[key as keyof typeof session] === value)) return;
+    session = { ...session, ...next };
+    notify();
+  };
 
   const read = (key: string): string | null => {
     if (memory.has(key)) return memory.get(key) ?? null;
@@ -97,20 +150,21 @@ export function createDecisionDockStore(storage: () => DecisionDockStorage | nul
     } catch {
       memory.set(key, value);
     }
-    for (const listener of [...listeners]) listener();
+    notify();
   };
 
   const getState = (): DecisionDockState => {
     const surface = read(DECISION_LAST_SURFACE_KEY);
     const layout = read(DECISION_DOCK_KEY);
-    if (cache !== null && cache.surface === surface && cache.layout === layout) return cache.state;
+    if (cache !== null && cache.surface === surface && cache.layout === layout && cache.session === session) return cache.state;
     const remembered = DECISION_LAST_SURFACES.find((value) => value === surface) ?? null;
-    cache = { surface, layout, state: { docked: remembered === 'docked', ...readDecisionDockLayout(layout) } };
+    const kept = readDecisionDockLayout(layout);
+    cache = { surface, layout, session, state: { docked: remembered === 'docked', ...kept, tabsPlace: session.tabsPlace ?? kept.openIn, view: session.view } };
     return cache.state;
   };
   const writeLayout = (next: Partial<DecisionDockLayout>) => {
-    const { collapsed, width } = { ...getState(), ...next };
-    write(DECISION_DOCK_KEY, JSON.stringify({ collapsed, width }));
+    const { collapsed, width, openIn } = { ...getState(), ...next };
+    write(DECISION_DOCK_KEY, JSON.stringify({ collapsed, width, openIn }));
   };
 
   return {
@@ -119,8 +173,20 @@ export function createDecisionDockStore(storage: () => DecisionDockStorage | nul
       return () => { listeners.delete(listener); };
     },
     getState,
-    dock: () => write(DECISION_LAST_SURFACE_KEY, 'docked'),
+    dockRequest: () => {
+      session = { tabsPlace: 'dock', view: 'request' };
+      write(DECISION_LAST_SURFACE_KEY, 'docked');
+    },
+    dockList: () => {
+      session = { tabsPlace: null, view: 'list' };
+      write(DECISION_LAST_SURFACE_KEY, 'docked');
+    },
     float: () => write(DECISION_LAST_SURFACE_KEY, 'page'),
+    setOpenIn: (openIn) => {
+      if (openIn !== getState().openIn) writeLayout({ openIn });
+    },
+    setTabsPlace: (tabsPlace) => setSession({ tabsPlace }),
+    setView: (view) => setSession({ view }),
     setCollapsed: (collapsed) => {
       if (collapsed !== getState().collapsed) writeLayout({ collapsed });
     },
