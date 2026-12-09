@@ -321,8 +321,9 @@ test('OPS-BGSTAB-017 AC-6 the per-target pkg config keeps the script list and sw
   assert.deepEqual(config.assets, [
     ...resolveNodePtyAssetGlobs('win32', 'x64'),
     'server/dist/benchmarks/fair-scheduler-evidence/**/*',
-    // CON-MEM-004 AC-5: the memory search worker, the Kiwi WASM and the model files.
-    'server/dist/memory-search/**/*',
+    // CON-MEM-004 AC-5, OPS-MEM-001 AC-1: the memory search worker and the Kiwi WASM; the model is fetched on first need.
+    'server/dist/memory-search/search-worker.cjs',
+    'server/dist/memory-search/kiwi-wasm.wasm',
     // OPS-DEC-001 AC-2: the decision request SKILL.md that buildergate.decision.guide serves.
     'server/dist/mcp-skills/**/*',
   ]);
@@ -956,7 +957,7 @@ test('OPS-BGSTAB-017 the packaged build names the entry and a per-target config'
   assert.deepEqual(args.slice(args.indexOf('--config'), args.indexOf('--config') + 2), ['--config', configPath]);
 
   const written = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  assert.deepEqual(written.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*', 'server/dist/mcp-skills/**/*']);
+  assert.deepEqual(written.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/search-worker.cjs', 'server/dist/memory-search/kiwi-wasm.wasm', 'server/dist/mcp-skills/**/*']);
   assert.equal(written.assets.some((glob) => glob.includes('win32')), false);
 });
 
@@ -998,20 +999,33 @@ test('OPS-BGSTAB-017 the per-target config exists while pkg runs and is gone aft
 
   // pkg reads the file while it runs, so it has to be there then...
   assert.equal(presentDuringBuild, true);
-  assert.deepEqual(contentsDuringBuild.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/**/*', 'server/dist/mcp-skills/**/*']);
+  assert.deepEqual(contentsDuringBuild.assets, [...resolveNodePtyAssetGlobs('linux', 'x64'), 'server/dist/benchmarks/fair-scheduler-evidence/**/*', 'server/dist/memory-search/search-worker.cjs', 'server/dist/memory-search/kiwi-wasm.wasm', 'server/dist/mcp-skills/**/*']);
   // ...and it is a build artifact at the project root, so it must not survive.
   assert.equal(fs.existsSync(configPath), false);
 });
 
-test('CON-MEM-004 AC-4: the release build runs the memory search asset check and stops when it fails', () => {
+test('CON-MEM-004 AC-4, OPS-MEM-001 AC-1: the release build runs the memory search release check (no model) and stops when it fails', () => {
   const calls = [];
   verifyMemorySearchReleaseAssets({ runCommand: (command, args, options) => { calls.push({ command, args, options }); return { status: 0 }; } });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].command, process.execPath);
-  assert.deepEqual(calls[0].args, [path.join('tools', 'memory-search-assets.mjs'), '--verify']);
+  assert.deepEqual(calls[0].args, [path.join('tools', 'memory-search-assets.mjs'), '--verify-release']);
   assert.match(calls[0].options.cwd, /server$/);
   assert.throws(
     () => verifyMemorySearchReleaseAssets({ runCommand: () => { throw new Error('memory search assets failed with exit code 1'); } }),
     /memory search assets/,
   );
+});
+
+test('OPS-MEM-001 AC-1: no target pkg config embeds the Kiwi model files', () => {
+  const kiwiModel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'server', 'src', 'services', 'memory', 'search', 'kiwiModel.json'), 'utf8'));
+  for (const profile of Object.values(TARGET_PROFILES)) {
+    const assets = resolvePkgBuildConfig(profile).assets;
+    const memorySearch = assets.filter((glob) => glob.startsWith('server/dist/memory-search'));
+    assert.deepEqual(memorySearch, ['server/dist/memory-search/search-worker.cjs', 'server/dist/memory-search/kiwi-wasm.wasm'], profile.profileName);
+    for (const glob of assets) {
+      assert.ok(!glob.includes('**') || !'server/dist/memory-search/model/x'.startsWith(glob.replace(/\*\*.*$/, '')), `${glob} would take in the model folder`);
+      for (const file of kiwiModel.files) assert.ok(!glob.includes(file.name), `${glob} names ${file.name}`);
+    }
+  }
 });

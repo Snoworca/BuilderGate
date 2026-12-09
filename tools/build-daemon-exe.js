@@ -170,9 +170,13 @@ function resolvePkgConfigPath(target, root = ROOT) {
  * quietly drop the daemon entrypoints and the node-pty JS from the snapshot.
  */
 const PKG_EVIDENCE_ASSET_GLOB = 'server/dist/benchmarks/fair-scheduler-evidence/**/*';
-// CON-MEM-004 AC-5: the memory search worker bundle, the Kiwi WASM and the Kiwi model files,
-// read from __dirname inside the executable like the evidence bundle.
-const PKG_MEMORY_SEARCH_ASSET_GLOB = 'server/dist/memory-search/**/*';
+// CON-MEM-004 AC-5: the memory search worker bundle and the Kiwi WASM, read from __dirname inside the
+// executable like the evidence bundle. @req OPS-MEM-001 AC-1: the Kiwi model (~94 MB) is left out; the
+// server fetches it on first need into its data folder.
+const PKG_MEMORY_SEARCH_ASSET_GLOBS = Object.freeze([
+  'server/dist/memory-search/search-worker.cjs',
+  'server/dist/memory-search/kiwi-wasm.wasm',
+]);
 // @req OPS-DEC-001 AC-2
 const PKG_MCP_SKILLS_ASSET_GLOB = 'server/dist/mcp-skills/**/*';
 
@@ -181,7 +185,7 @@ function resolvePkgBuildConfig(profile) {
     scripts: ROOT_PACKAGE.pkg.scripts,
     // MIG-BGSTAB-006: the wire-format default is read from the evidence bundle;
     // without it in the snapshot the packaged server silently falls back to json.
-    assets: [...resolveNodePtyAssetGlobs(profile.platform, profile.arch), PKG_EVIDENCE_ASSET_GLOB, PKG_MEMORY_SEARCH_ASSET_GLOB, PKG_MCP_SKILLS_ASSET_GLOB],
+    assets: [...resolveNodePtyAssetGlobs(profile.platform, profile.arch), PKG_EVIDENCE_ASSET_GLOB, ...PKG_MEMORY_SEARCH_ASSET_GLOBS, PKG_MCP_SKILLS_ASSET_GLOB],
   };
 }
 
@@ -925,13 +929,12 @@ function ensureBuildArtifacts() {
 }
 
 /**
- * CON-MEM-004 AC-4: a release executable needs the Kiwi WASM and the seven model files with their
- * pinned hashes. The server build only warns when the model cannot be downloaded (AC-3); a release
- * stops here instead.
+ * CON-MEM-004 AC-4: a release executable needs the search worker and the Kiwi WASM; a release stops
+ * here when either is missing. OPS-MEM-001 AC-1: the model files are not part of a release.
  */
 function verifyMemorySearchReleaseAssets(options = {}) {
   const runCommand = options.runCommand ?? run;
-  runCommand(process.execPath, [path.join('tools', 'memory-search-assets.mjs'), '--verify'], {
+  runCommand(process.execPath, [path.join('tools', 'memory-search-assets.mjs'), '--verify-release'], {
     cwd: SERVER_DIR,
     label: 'memory search assets',
     shell: false,

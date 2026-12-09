@@ -17,6 +17,16 @@ export interface SearchWorkerPort {
 
 export type KiwiBytesResult = { ok: true; bytes: KiwiBytes } | { ok: false; reason: string };
 
+/** OPS-MEM-001: the Kiwi model fetched on first need (kiwiModelStore.ts). Absent when the model ships beside the server. */
+export interface KiwiModelPort {
+  available(): boolean;
+  request(): void;
+  status(): { phase: 'present' | 'missing' | 'checking' | 'downloading' | 'failed'; reason: string | null };
+  onAvailable(listener: () => void): void;
+}
+
+export type KiwiModelPhase = ReturnType<KiwiModelPort['status']>['phase'];
+
 export interface MemorySearchDeps {
   dbPath: string;
   startWorker: () => SearchWorkerPort;
@@ -28,6 +38,8 @@ export interface MemorySearchDeps {
   now: () => Date;
   setTimer: (fn: () => void, ms: number) => () => void;
   publish: (status: SearchStatus) => void;
+  /** OPS-MEM-001: while it is not available no worker starts and recall answers by substring. */
+  kiwiModel?: KiwiModelPort;
 }
 
 // @req FR-MEM-021 AC-1
@@ -44,6 +56,8 @@ export interface SearchStatus {
 export interface SearchInfo {
   analyzer: SearchAnalyzerKind | null;
   indexState: SearchIndexState;
+  /** OPS-MEM-001 AC-3: present only while the Kiwi model is not there yet (fetching, or the fetch failed). */
+  kiwiModel?: KiwiModelPhase;
 }
 
 export type SearchOutcome = ({ mode: 'bm25'; total: number; hits: SearchHit[] } | { mode: 'substring' }) & SearchInfo;
@@ -96,11 +110,34 @@ export class MemorySearch {
 
   constructor(private readonly deps: MemorySearchDeps) {
     this.since = deps.now().getTime();
+    // @req OPS-MEM-001 AC-2: once the model is there the search starts as it would have at boot.
+    deps.kiwiModel?.onAvailable(() => {
+      if (!this.enabled) return;
+      this.setState(this.state, { reason: null });
+      this.boot();
+    });
+  }
+
+  /** OPS-MEM-001 AC-3: the model is still being fetched (or could not be); asks for it and says why. */
+  private modelMissing(): boolean {
+    const model = this.deps.kiwiModel;
+    if (!model || model.available()) return false;
+    model.request();
+    return true;
+  }
+
+  private modelWaitReason(): string | null {
+    const model = this.deps.kiwiModel;
+    if (!model || model.available()) return null;
+    const { phase, reason } = model.status();
+    if (phase === 'failed') return reason ?? 'the Kiwi model could not be downloaded';
+    return 'the Kiwi model is being downloaded on first use; recall answers by substring until it is ready';
   }
 
   // @req FR-MEM-021 AC-1 AC-2 AC-5
   status(): SearchStatus {
     const now = this.deps.now().getTime();
+    const waiting = this.enabled && this.state === 'idle' && !this.worker ? this.modelWaitReason() : null;
     return {
       state: this.state,
       analyzer: this.analyzer,
@@ -108,7 +145,7 @@ export class MemorySearch {
       since: new Date(this.since).toISOString(),
       busySince: this.busySince === null ? null : new Date(this.busySince).toISOString(),
       busyElapsedMs: this.busySince === null ? null : now - this.busySince,
-      reason: this.reason,
+      reason: waiting ?? this.reason,
     };
   }
 
@@ -116,6 +153,11 @@ export class MemorySearch {
   // @req PERF-MEM-002 AC-2: nothing here waits for the index.
   boot(): void {
     if (!this.enabled) return;
+    // @req OPS-MEM-001 AC-2: items waiting for Kiwi are a need for the model, not a reason to index with basic.
+    if (this.deps.kiwiModel && !this.deps.kiwiModel.available()) {
+      if (this.deps.countStale(KIWI_ANALYZER_ID) > 0) this.deps.kiwiModel.request();
+      return;
+    }
     const analyzerId = this.deps.kiwiAvailable() ? KIWI_ANALYZER_ID : BASIC_ANALYZER_ID;
     if (this.deps.countStale(analyzerId) > 0) this.start();
   }
@@ -126,6 +168,8 @@ export class MemorySearch {
     this.armIdle();
     if (this.worker || this.state === 'starting') return;
     if (this.state === 'failed' && this.failures >= FAILURES_BEFORE_GIVING_UP) return;
+    // @req OPS-MEM-001 AC-3
+    if (this.modelMissing()) return;
     this.start();
   }
 
@@ -143,6 +187,11 @@ export class MemorySearch {
     if (!this.enabled) return this.substring();
     const failedBefore = this.state === 'failed';
     this.touch();
+    // @req OPS-MEM-001 AC-3: no wait for a model that is still being fetched; the answer says so.
+    const model = this.deps.kiwiModel;
+    if (model && !model.available() && !this.worker) {
+      return { mode: 'substring', analyzer: this.analyzer, indexState: this.state, kiwiModel: model.status().phase };
+    }
     if (failedBefore) return { mode: 'substring', analyzer: this.analyzer, indexState: 'failed' };
     if (this.state !== 'ready') {
       if (!this.worthWaiting() || !(await this.waitReady())) return this.substring();

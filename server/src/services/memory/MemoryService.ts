@@ -196,7 +196,10 @@ export class MemoryService {
   }
 
   private searchInfo(mode: string, outcome: SearchInfo | undefined): SearchInfo & { mode: string } {
-    return { mode, analyzer: outcome?.analyzer ?? null, indexState: outcome?.indexState ?? 'idle' };
+    const info: SearchInfo & { mode: string } = { mode, analyzer: outcome?.analyzer ?? null, indexState: outcome?.indexState ?? 'idle' };
+    // @req OPS-MEM-001 AC-3
+    if (outcome?.kiwiModel) info.kiwiModel = outcome.kiwiModel;
+    return info;
   }
 
   // @req FR-MEM-004 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7

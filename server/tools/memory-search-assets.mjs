@@ -6,7 +6,8 @@
 //
 //   node tools/memory-search-assets.mjs              build and dev: download when missing; warn and go on without it (AC-3)
 //   node tools/memory-search-assets.mjs --no-download  never download; use the cache only
-//   node tools/memory-search-assets.mjs --verify     release: fail unless dist/memory-search is complete and matches (AC-4)
+//   node tools/memory-search-assets.mjs --verify     fail unless dist/memory-search is complete and matches, model included (AC-4)
+//   node tools/memory-search-assets.mjs --verify-release  release: the worker and the WASM only; the model is fetched on first need (OPS-MEM-001 AC-1)
 //   node tools/memory-search-assets.mjs --bundle-worker <file>  only bundle the worker (tests)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -218,6 +219,13 @@ export function verifyMemorySearchAssets(outDir, manifest = readKiwiManifest()) 
   return { ok: problems.length === 0, problems };
 }
 
+// @req OPS-MEM-001 AC-1: what a release executable carries: the worker and the WASM, never the model.
+export function verifyMemorySearchReleaseAssets(outDir) {
+  const problems = [];
+  for (const name of [WORKER_FILE, WASM_FILE]) if (!fs.existsSync(path.join(outDir, name))) problems.push(`${name}: missing`);
+  return { ok: problems.length === 0, problems };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const args = new Set(argv);
@@ -226,6 +234,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const outFile = argv[argv.indexOf('--bundle-worker') + 1];
     if (!outFile) throw new Error('--bundle-worker needs an output file');
     await bundleSearchWorker({ outFile: path.resolve(outFile) });
+  } else if (args.has('--verify-release')) {
+    const outDir = path.join(SERVER_ROOT, 'dist', 'memory-search');
+    const result = verifyMemorySearchReleaseAssets(outDir);
+    if (!result.ok) {
+      console.error(`[memory-search] ${outDir} is not ready for a release: ${result.problems.join('; ')}`);
+      process.exit(1);
+    }
+    console.log('[memory-search] release assets verified (worker and WASM; the Kiwi model is fetched on first need)');
   } else if (args.has('--verify')) {
     const outDir = path.join(SERVER_ROOT, 'dist', 'memory-search');
     const result = verifyMemorySearchAssets(outDir);

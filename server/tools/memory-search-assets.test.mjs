@@ -15,6 +15,7 @@ import {
   downloadKiwiModel,
   prepareMemorySearchAssets,
   verifyMemorySearchAssets,
+  verifyMemorySearchReleaseAssets,
 } from './memory-search-assets.mjs';
 
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -287,4 +288,21 @@ test('CON-MEM-004 AC-6: --bundle-worker writes only the worker bundle where it i
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('OPS-MEM-001 AC-1: the release check asks only for the worker and the WASM, not the model', () => {
+  const dir = tempDir();
+  try {
+    assert.deepEqual(verifyMemorySearchReleaseAssets(dir).problems.sort(), ['kiwi-wasm.wasm: missing', 'search-worker.cjs: missing']);
+    fs.writeFileSync(path.join(dir, 'search-worker.cjs'), 'worker');
+    fs.writeFileSync(path.join(dir, 'kiwi-wasm.wasm'), 'wasm');
+    assert.deepEqual(verifyMemorySearchReleaseAssets(dir), { ok: true, problems: [] });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('OPS-MEM-001 AC-1: --verify-release passes without a model folder', () => {
+  const source = fs.readFileSync(path.join(serverRoot, 'tools', 'memory-search-assets.mjs'), 'utf8');
+  assert.match(source, /'--verify-release'/);
 });

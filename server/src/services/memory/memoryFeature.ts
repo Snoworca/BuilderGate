@@ -8,7 +8,10 @@ import { createWorkspaceTabLookup } from '../roles/workspaceTabLookup.js';
 import { createRoleRecipientFinder, type FindRoleRecipient } from '../roles/roleRecipient.js';
 import type { McpMemoryControl } from '../McpMemoryTools.js';
 import { MemorySearch, type MemorySearchDeps, type SearchStatus } from './search/MemorySearch.js';
-import { kiwiFilesPresent, readKiwiBytes, resolveMemorySearchAssets } from './search/searchAssets.js';
+import { dirname } from 'node:path';
+import { kiwiFilesPresent, readKiwiBytes, resolveMemorySearchAssets, type MemorySearchAssets } from './search/searchAssets.js';
+import { createKiwiModelGate, type KiwiModelManifest } from './search/kiwiModelStore.js';
+import kiwiModelManifest from './search/kiwiModel.json' with { type: 'json' };
 import { startSearchWorker } from './search/searchWorkerHost.js';
 
 /** FR-MEM-014: the WebSocket event that carries the whole role registry after each change. */
@@ -44,8 +47,10 @@ export interface MemoryFeatureDeps {
    */
   memoryEnabled?: () => boolean;
   /** The search worker and the Kiwi files; the built assets by default (CON-MEM-004). */
-  search?: Pick<MemorySearchDeps, 'startWorker' | 'loadKiwiBytes' | 'kiwiAvailable'>;
+  search?: SearchAssetDeps;
 }
+
+type SearchAssetDeps = Pick<MemorySearchDeps, 'startWorker' | 'loadKiwiBytes' | 'kiwiAvailable' | 'kiwiModel'>;
 
 export type MemoryFeature =
   | {
@@ -75,13 +80,26 @@ const realTimer = (fn: () => void, ms: number) => {
   return () => clearTimeout(timer);
 };
 
-/** CON-MEM-004 AC-6: the worker bundle, the WASM and the model files the build wrote. */
-function builtSearchAssets(): Pick<MemorySearchDeps, 'startWorker' | 'loadKiwiBytes' | 'kiwiAvailable'> {
-  const assets = resolveMemorySearchAssets();
+/**
+ * CON-MEM-004 AC-6: the worker bundle and the WASM the build wrote. OPS-MEM-001 AC-2: the model is the
+ * one the build placed beside them when there is one (dev builds), else the one fetched on first need
+ * into the data folder of memory.db.
+ */
+export function builtSearchAssets(file: string, overrides: { assets?: MemorySearchAssets; manifest?: KiwiModelManifest; fetchImpl?: typeof fetch } = {}): SearchAssetDeps {
+  const assets = overrides.assets ?? resolveMemorySearchAssets();
+  // @req OPS-MEM-001 AC-2
+  const kiwiModel = file === ':memory:' ? undefined : createKiwiModelGate({
+    manifest: overrides.manifest ?? kiwiModelManifest,
+    builtInDirs: [assets.modelDir],
+    dataDir: dirname(file),
+    fetchImpl: overrides.fetchImpl,
+  });
+  const current = (): MemorySearchAssets => ({ ...assets, modelDir: kiwiModel?.modelDir() ?? assets.modelDir });
   return {
     startWorker: () => startSearchWorker(assets.workerFile),
-    loadKiwiBytes: () => readKiwiBytes(assets),
-    kiwiAvailable: () => kiwiFilesPresent(assets),
+    loadKiwiBytes: () => readKiwiBytes(current()),
+    kiwiAvailable: () => kiwiFilesPresent(current()),
+    kiwiModel,
   };
 }
 
@@ -96,7 +114,7 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   const memoryEnabled = deps.memoryEnabled ?? (() => true);
   const search = new MemorySearch({
     dbPath: deps.file,
-    ...(deps.search ?? builtSearchAssets()),
+    ...(deps.search ?? builtSearchAssets(deps.file)),
     countStale: (analyzerId) => Number((db.prepare(
       'SELECT count(*) AS n FROM memory_items WHERE search_analyzer IS NOT ? OR search_terms IS NULL',
     ).get(analyzerId) as { n: number }).n),
