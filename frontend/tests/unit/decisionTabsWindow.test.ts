@@ -22,7 +22,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { DecisionTabsWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
-const { DECISION_WINDOW_DIALOG_ID, activateDecisionTab, addDecisionTab, closeAllDecisions, closeDecision, openDecision, openDecisionIds, activeDecisionId } = await import('../../src/components/decision/decisionWindowStore.ts');
+const { DECISION_WINDOW_DIALOG_ID, activateDecisionTab, addDecisionTab, closeAllDecisions, closeDecision, openDecision, openDecisionIds, activeDecisionId, showDecisionPage } = await import('../../src/components/decision/decisionWindowStore.ts');
 const { DECISION_LAST_SURFACE_KEY } = await import('../../src/components/decision/decisionSurfaceMemory.ts');
 const { readDialogGeometry } = await import('../../src/components/dialog/dialogGeometry.ts');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
@@ -137,7 +137,7 @@ const tabs = (doc: Document = document) => [...doc.querySelectorAll<HTMLElement>
 const tabOf = (id: string, doc: Document = document) => tabs(doc).find((tab) => tab.textContent?.includes(TITLES[id])) ?? null;
 const panelOf = (id: string, doc: Document = document) => {
   const controls = tabOf(id, doc)?.getAttribute('aria-controls');
-  return controls ? doc.getElementById(controls) : doc.querySelector<HTMLElement>('[role="tabpanel"]');
+  return doc.getElementById(controls ?? 'decision-tabpanel-' + id);
 };
 const windowTitle = (doc: Document = document) => doc.getElementById(DECISION_WINDOW_DIALOG_ID + '-title')?.textContent ?? '';
 const loaded = (id: string, doc: Document = document) => (panelOf(id, doc)?.textContent ?? '').includes('Item of ' + id);
@@ -200,13 +200,12 @@ test('FR-DEC-020 AC-3: pressing a tab shows its request and clears its mark; arr
   assert.deepEqual(tabs().map((tab) => tab.tabIndex), [-1, 0, -1], 'only the selected tab is in the tab order');
 });
 
-test('FR-DEC-020 AC-4: a tab close button closes that tab and shows its right neighbour; the window close button closes every tab', async () => {
+test('FR-DEC-020 AC-1 AC-4: tabs have no close button; a tab closed by its decision shows its right neighbour; the window close button closes every tab', async () => {
   await store(() => { openDecision('a'); addDecisionTab('b'); addDecisionTab('c'); });
   await render(tabsWindow());
   await press(tabOf('b'));
-  const closeB = tabOf('b')?.closest('.decision-tab')?.querySelector<HTMLElement>('.decision-tab-close');
-  assert.equal(closeB?.getAttribute('aria-label'), en['decision.tabs.close'].replace('{title}', TITLES.b));
-  await press(closeB);
+  assert.equal(windowEl()?.querySelector('.decision-tabs button:not([role="tab"])'), null, 'the tab strip holds tabs only');
+  await store(() => { closeDecision('b'); });
   assert.deepEqual(openDecisionIds(), ['a', 'c']);
   assert.equal(tabOf('c')?.getAttribute('aria-selected'), 'true');
   await press(windowEl()?.querySelector('.window-dialog-titlebar .window-dialog-close'));
@@ -214,18 +213,17 @@ test('FR-DEC-020 AC-4: a tab close button closes that tab and shows its right ne
   assert.equal(windowEl(), null);
 });
 
-test('FR-DEC-020 AC-4: Escape closes only the shown request; the last one closes the window with its place saved', async () => {
+test('FR-DEC-020 AC-4: while tabs show Escape closes nothing; a single request closes with Escape and its window place is saved', async () => {
   await store(() => { openDecision('a'); addDecisionTab('b'); });
   await render(tabsWindow());
   assert.ok(await eventually(() => loaded('a') && loaded('b')));
   await key(panelOf('a'), 'Escape');
-  assert.deepEqual(openDecisionIds(), ['b']);
-  assert.equal(activeDecisionId(), 'b');
-  assert.ok(windowEl(), 'the window stays for the other request');
+  assert.deepEqual(openDecisionIds(), ['a', 'b'], 'a tab closes only once its decision is made');
+  await store(() => { closeDecision('b'); });
   const fallback = { x: 37, y: 41, width: 300, height: 300 };
   const before = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, fallback, { width: 1600, height: 1000 }, { width: 1, height: 1 });
   assert.equal(before.x, 37, 'nothing stored yet');
-  await key(document.querySelector('[role="tabpanel"]') ?? windowEl()?.querySelector('.decision-tab-panel'), 'Escape');
+  await key(windowEl()?.querySelector('.decision-tab-panel'), 'Escape');
   assert.deepEqual(openDecisionIds(), []);
   assert.equal(windowEl(), null);
   const after = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, fallback, { width: 1600, height: 1000 }, { width: 1, height: 1 });
@@ -326,7 +324,7 @@ test('FR-DEC-020 AC-7: a refused separate window leaves the window in the page w
 });
 
 test('FR-DEC-020 AC-8: the tab strip and the banner strings are in both catalogs', () => {
-  for (const key of ['decision.tabs.label', 'decision.tabs.close', 'decision.tabs.unread', 'decision.popout.blocked']) {
+  for (const key of ['decision.tabs.label', 'decision.tabs.unread', 'decision.popout.blocked']) {
     assert.ok(en[key], 'en ' + key);
     assert.ok(ko[key], 'ko ' + key);
   }
@@ -401,7 +399,8 @@ test('FR-DEC-020 AC-4: closing the shown tab leaves the focus in the window, so 
   await store(() => { openDecision('a'); addDecisionTab('b'); });
   await render(tabsWindow());
   assert.ok(await eventually(() => loaded('a') && loaded('b')));
-  await key(panelOf('a'), 'Escape');
+  panelOf('a')?.querySelector<HTMLElement>('button')?.focus();
+  await store(() => { closeDecision('a'); });
   assert.equal(activeDecisionId(), 'b');
   const focused = document.activeElement;
   assert.ok(focused !== null && focused !== document.body && windowEl()?.contains(focused), 'the focus is inside the decision window');
@@ -421,4 +420,118 @@ test('FR-DEC-020 AC-1: a tab whose feed row is missing is named by its id', asyn
   await store(() => { openDecision('a'); addDecisionTab('zz'); });
   await render(h(DecisionTabsWindow, { rows: rows.filter((row) => row.id !== 'zz'), client: anyClient }));
   assert.ok(tabs().some((tab) => tab.textContent?.includes(en['decision.window.titleWithId'].replace('{id}', 'zz'))));
+});
+
+// ---- #400: review follow-ups ----
+
+test('FR-DEC-020 AC-3: the selected tab is scrolled into view in the tab strip', async () => {
+  const scrolled: Element[] = [];
+  const proto = view().Element.prototype as unknown as Record<string, unknown>;
+  const before = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: Element) { scrolled.push(this); };
+  try {
+    await store(() => { openDecision('a'); addDecisionTab('b'); addDecisionTab('c'); });
+    await render(tabsWindow());
+    scrolled.length = 0;
+    await store(() => { activateDecisionTab('c'); });
+    assert.ok(scrolled.includes(tabOf('c') as Element), 'the tab of c was scrolled into view');
+  } finally {
+    proto.scrollIntoView = before;
+  }
+});
+
+test('FR-DEC-020 AC-4: a tab closed from the tab strip leaves the focus on the tab now shown', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  await store(() => { addDecisionTab('c'); });
+  tabOf('a')?.focus();
+  await store(() => { closeDecision('a'); });
+  assert.deepEqual(openDecisionIds(), ['b', 'c']);
+  assert.ok(await eventually(() => document.activeElement === tabOf('b') || openDecisionIds().length !== 1), 'focus on the tab of b');
+  assert.ok(document.activeElement === tabOf('b'), 'the focus is on the tab of b, not ' + (document.activeElement?.className ?? 'nothing'));
+});
+
+test('FR-DEC-020 AC-3: a request opened from a notice, the list or another tab gets the focus in its panel', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a')));
+  (document.activeElement as HTMLElement | null)?.blur();
+  await store(() => { openDecision('b'); });
+  assert.ok(await eventually(() => loaded('b')));
+  assert.ok(await eventually(() => panelOf('b')?.contains(document.activeElement) === true || document.activeElement?.classList.contains('window-dialog-surface') === true), 'the focus went to the opened request, not ' + (document.activeElement?.className ?? 'nothing'));
+  assert.ok(windowEl()?.contains(document.activeElement) && !panelOf('a')?.contains(document.activeElement));
+  addDecisionTab('c');
+  await settle();
+  const inB = panelOf('b')?.querySelector<HTMLElement>('button');
+  inB?.focus();
+  await store(() => { openDecision('c'); });
+  assert.ok(await eventually(() => loaded('c')));
+  assert.ok(await eventually(() => !panelOf('b')?.contains(document.activeElement)), 'the focus left the hidden tab b');
+});
+
+test('FR-DEC-020 AC-1: a tab whose last focused control can no longer take the focus gives it to the window', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  const control = panelOf('a')?.querySelector<HTMLButtonElement>('button');
+  assert.ok(control);
+  control.focus();
+  await store(() => { activateDecisionTab('b'); });
+  // A browser refuses the focus to a disabled control; jsdom does not, so the refusal is made here.
+  control.disabled = true;
+  control.focus = () => undefined;
+  (document.activeElement as HTMLElement | null)?.blur();
+  await store(() => { activateDecisionTab('a'); });
+  const focused = document.activeElement;
+  assert.ok(focused !== null && focused !== document.body && windowEl()?.contains(focused), 'the focus is in the window, not ' + (focused?.nodeName ?? 'nothing'));
+});
+
+test('FR-DEC-020 AC-4: the last tab closed by the decision page saves the window place as its close button does', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a')));
+  const fallback = { x: 37, y: 41, width: 300, height: 300 };
+  assert.equal(readDialogGeometry(DECISION_WINDOW_DIALOG_ID, fallback, { width: 1600, height: 1000 }, { width: 1, height: 1 }).x, 37, 'nothing stored yet');
+  await store(() => { showDecisionPage('a'); });
+  await store(() => { showDecisionPage(null); });
+  assert.deepEqual(openDecisionIds(), []);
+  const after = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, fallback, { width: 1600, height: 1000 }, { width: 1, height: 1 });
+  assert.notDeepEqual(after, fallback, 'the window place was saved');
+});
+
+test('FR-DEC-020 AC-4: Escape and Delete on a tab do nothing', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  for (const tab of ['a', 'b']) {
+    tabOf(tab)?.focus();
+    await key(tabOf(tab), 'Escape');
+    await key(tabOf(tab), 'Delete');
+  }
+  assert.deepEqual(openDecisionIds(), ['a', 'b']);
+  assert.equal(activeDecisionId(), 'a');
+  assert.ok(windowEl());
+});
+
+test('FR-DEC-020 AC-3: a tab chosen with the pointer gives the focus back to where it was in that request; chosen with Enter it stays on the tab', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  const field = panelOf('a')?.querySelector<HTMLElement>('button');
+  assert.ok(field);
+  field.focus();
+  const click = async (element: Element | null | undefined, detail: number) => {
+    assert.ok(element);
+    if (detail > 0) (element as HTMLElement).focus();
+    await act(async () => { element.dispatchEvent(new (view().MouseEvent)('click', { bubbles: true, cancelable: true, detail })); });
+    await settle();
+  };
+  await click(tabOf('b'), 1);
+  await click(tabOf('a'), 1);
+  assert.ok(document.activeElement === field, 'the pointer brought the focus back to ' + field.className + ', not ' + (document.activeElement?.className ?? 'nothing'));
+  tabOf('b')?.focus();
+  await click(tabOf('b'), 0);
+  assert.equal(activeDecisionId(), 'b');
+  assert.ok(document.activeElement === tabOf('b'), 'Enter keeps the focus on the tab');
 });

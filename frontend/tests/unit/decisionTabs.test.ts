@@ -3,6 +3,7 @@
 // the window itself is rendered in decisionTabsWindow.test.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
 
 installJsdomEnvironment();
@@ -103,7 +104,9 @@ test('FR-DEC-020 AC-2: with the window closed the first arrival that FR-DEC-009 
 });
 
 test('FR-DEC-020 AC-1: a phone or touch screen adds no tabs by itself', () => {
-  const plan = planDecisionArrivals([row('x')], { ...context, mobile: true, tabsOpen: true, decisionWindowOpen: true });
+  // #400: App counts the window as open for tabs only on the window surface (tested below), so a touch screen asks
+  // with tabsOpen false and opens nothing.
+  const plan = planDecisionArrivals([row('x')], { ...context, mobile: true, tabsOpen: false, decisionWindowOpen: true });
   assert.deepEqual(plan.open, []);
   assert.equal(plan.notice?.id, 'x');
 });
@@ -128,4 +131,30 @@ test('FR-DEC-020 AC-5: the surface is kept under buildergate.decision.lastSurfac
   assert.equal(readDecisionLastSurface(), 'page');
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'sideways');
   assert.equal(readDecisionLastSurface(), null);
+});
+
+// ---- #400: review follow-ups ----
+
+test('FR-DEC-020 AC-2: an open decision window takes arrivals as tabs on a narrow screen without touch too', () => {
+  const plan = planDecisionArrivals([row('x', 'k-other'), row('y')], { ...context, mobile: true, tabsOpen: true, decisionWindowOpen: true });
+  assert.deepEqual(plan.open, ['x', 'y'], 'the window is drawn, so the arrivals are its tabs');
+  const closed = planDecisionArrivals([row('x')], { ...context, mobile: true });
+  assert.deepEqual(closed.open, [], 'with no window open the narrow screen still opens nothing by itself');
+});
+
+test('FR-DEC-020 AC-2: an arrival added as a tab leaves the notice of an earlier request standing', async () => {
+  const mod = await import('../../src/components/decision/decisionAutoOpen.ts') as Record<string, unknown>;
+  const next = mod.nextDecisionNotice as ((current: unknown, plan: unknown) => unknown) | undefined;
+  assert.equal(typeof next, 'function', 'nextDecisionNotice is exported');
+  const earlier = { id: 'w', session: 'a', title: 'T w' };
+  const tabbed = planDecisionArrivals([row('x', 'k-other')], { ...context, tabsOpen: true, decisionWindowOpen: true });
+  assert.equal(next!(earlier, tabbed), earlier, 'the tab is no reason to drop the earlier notice');
+  const announced = planDecisionArrivals([row('z', 'k-other')], context);
+  assert.deepEqual(next!(earlier, announced), announced.notice, 'a newer notice replaces it');
+});
+
+test('FR-DEC-020 AC-2: App counts the decision window as open for tabs only where the window surface draws it', () => {
+  const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /tabsOpen: decisionSurfaceFor\(\{ touch: isTouchInput, page: false \}\) === 'window' && openDecisionIds\(\)\.length > 0/);
+  assert.match(app, /setDecisionNotice\(\(current\) => nextDecisionNotice\(current, plan\)\)/);
 });
