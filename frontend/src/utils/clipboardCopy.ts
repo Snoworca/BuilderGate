@@ -87,3 +87,37 @@ export function resolveCopyOutcome(attempt: { ok: boolean } | null): CopyOutcome
   if (attempt === null) return 'idle';
   return attempt.ok ? 'copied' : 'failed';
 }
+
+export interface PendingClipboardDeps extends ClipboardCopyDeps {
+  /** Starts a clipboard write whose text arrives later. Rejects when the browser refuses it. */
+  writePending: (text: Promise<string>) => Promise<void>;
+}
+
+const defaultPendingDeps: PendingClipboardDeps = {
+  ...defaultDeps,
+  writePending: async (text) => {
+    if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) throw new Error('clipboard-item-unavailable');
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/plain': text.then((value) => new Blob([value], { type: 'text/plain' })) }),
+    ]);
+  },
+};
+
+/**
+ * Copies text that is still being fetched. The write starts synchronously inside the click,
+ * because Safari only allows the clipboard during the user's gesture; the ordinary copy is the
+ * fallback once the text is known. Throws when neither path copied.
+ * @req FR-MCP-025 AC-6
+ */
+export async function copyPendingTextToClipboard(
+  text: Promise<string>,
+  deps: PendingClipboardDeps = defaultPendingDeps,
+): Promise<void> {
+  try {
+    await deps.writePending(text);
+    return;
+  } catch {
+    // Refused or unsupported: copy the ordinary way once the text exists.
+  }
+  await copyTextToClipboard(await text, deps);
+}

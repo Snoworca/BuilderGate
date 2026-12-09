@@ -36,8 +36,8 @@ import type { DialogRect } from '../dialog/types';
 // The floor a window is not shrunk below, taken from the window that hands the
 // same numbers to `Rnd`. One definition, so the size the layer places a window
 // at and the size the window agrees to render at cannot drift.
-import { EDITOR_WINDOW_MIN_SIZE } from './EditorWindow.tsx';
-import { readEditorProbe, setEditorReadOnly } from './EditorDocumentPanel.tsx';
+import { EDITOR_WINDOW_MIN_SIZE } from './editorWindowIdentity.ts';
+import { readEditorProbe, setEditorReadOnly } from './editorDocumentProbes.ts';
 import type { EditorWindowPlacement } from './editorWindowPlacement.ts';
 import { clampToStage, toStageRect } from './editorWindowRect.ts';
 import { windowFillSelector } from './editorWindowBounds.ts';

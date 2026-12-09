@@ -2991,5 +2991,10 @@
   "apiError.REMOTE_ACCESS_ENDPOINT_REQUIRED": "외부 주소(공인 IP 또는 도메인)를 먼저 넣으세요.",
   "apiError.REMOTE_ACCESS_SUBNET_FULL": "남은 터널 주소가 없습니다. 기기를 먼저 해제하세요.",
   "apiError.REMOTE_ACCESS_DEVICE_NOT_FOUND": "그 기기는 더 이상 없습니다.",
-  "apiError.REMOTE_ACCESS_SIDECAR_UNAVAILABLE": "이 빌드에는 터널 구성 요소가 없습니다."
+  "apiError.REMOTE_ACCESS_SIDECAR_UNAVAILABLE": "이 빌드에는 터널 구성 요소가 없습니다.",
+  "app.lazyWindow.loading": "여는 중…",
+  "mcp.session.claimClipboardLead": "아래 값으로 buildergate.session.claim 을 호출해 이 MCP 연결을 BuilderGate 세션에 묶으세요.",
+  "mcp.session.copyClaim": "에이전트용으로 복사",
+  "mcp.session.claimCodeCopied": "연결 코드를 발급하고 에이전트에 넘길 내용을 복사했습니다.",
+  "mcp.session.claimCodeCopyFailed": "연결 코드는 발급했지만 복사하지 못했습니다. 복사 버튼을 누르세요."
 }

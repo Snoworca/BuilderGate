@@ -37,6 +37,8 @@ import {
   type McpSecurityWarning,
   formatMcpEndpointUrl,
 } from './mcpControlDialogModel';
+import { copyPendingTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { claimClipboardText } from './mcpClaimClipboard.ts';
 import { t, tn } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { PeerLinksPanel } from './PeerLinksPanel';
@@ -619,10 +621,14 @@ export function McpControlDialog({ open, onClose }: McpControlDialogProps) {
     setSaving(true);
     setError(null);
     setStatusMessage(null);
+    // @req FR-MCP-025 AC-6: the clipboard write starts inside the click and is filled once the code arrives.
+    const request = mcpControlApi.createSessionClaimCode(session.sessionKey);
+    const copied = copyPendingTextToClipboard(request.then(claimClipboardText)).then(() => true, () => false);
     try {
-      const response = await mcpControlApi.createSessionClaimCode(session.sessionKey);
+      const response = await request;
       setSessionClaimCode(response);
       setStatusMessage(t('mcp.session.claimCodeIssued'));
+      setStatusMessage(t(await copied ? 'mcp.session.claimCodeCopied' : 'mcp.session.claimCodeCopyFailed'));
     } catch (nextError) {
       setError(getErrorMessage(nextError));
     } finally {
@@ -834,6 +840,13 @@ export function McpControlDialog({ open, onClose }: McpControlDialogProps) {
             onReplyTest: handleReplyTest,
             onCloseSession: handleCloseSession,
             onDismissClaimCode: () => setSessionClaimCode(null),
+            onCopyClaimCode: () => {
+              if (!sessionClaimCode) return;
+              copyTextToClipboard(claimClipboardText(sessionClaimCode)).then(
+                () => setStatusMessage(t('mcp.session.claimCodeCopied')),
+                () => setError(t('mcp.session.claimCodeCopyFailed')),
+              );
+            },
           })}
         </section>
 
@@ -1487,6 +1500,7 @@ function renderSessionsPanel({
   onReplyTest,
   onCloseSession,
   onDismissClaimCode,
+  onCopyClaimCode,
 }: {
   sessions: McpSessionRecord[];
   query: string;
@@ -1504,6 +1518,7 @@ function renderSessionsPanel({
   onReplyTest: (session: McpSessionRecord) => void;
   onCloseSession: (session: McpSessionRecord) => void;
   onDismissClaimCode: () => void;
+  onCopyClaimCode: () => void;
 }) {
   return (
     <div className="mcp-control-section">
@@ -1543,6 +1558,10 @@ function renderSessionsPanel({
             <TextInput id="mcp-session-claim-code" mono value={claimCode.claimCode} readOnly autoComplete="off" />
           </Field>
           <div className="mcp-control-actions">
+            {/* @req FR-MCP-025 AC-6 */}
+            <Button variant="secondary" size="md" icon="copy" className="mcp-control-secondary-button" onClick={onCopyClaimCode}>
+              {t('mcp.session.copyClaim')}
+            </Button>
             <Button variant="secondary" size="md" className="mcp-control-secondary-button" onClick={onDismissClaimCode}>
               {t('mcp.common.hide')}
             </Button>

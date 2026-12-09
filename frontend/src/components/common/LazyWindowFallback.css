@@ -1,0 +1,19 @@
+/* @req PERF-BGSTAB-034 AC-2: the loading pill shown while a window's code arrives. */
+.lazy-window-fallback {
+  position: fixed;
+  top: var(--sp-4);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}

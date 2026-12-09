@@ -4,7 +4,7 @@
  */
 
 import { createStatusHysteresis } from './utils/statusHysteresis';
-import { useState, useCallback, useMemo, useRef, useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useState, useCallback, useMemo, useRef, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from './contexts/AuthContext';
 import { t } from './i18n/i18n.ts';
 import { useHeartbeat } from './hooks/useHeartbeat';
@@ -38,7 +38,6 @@ import { TerminalHostSlot, TerminalRuntimeLayer, TerminalRuntimeProvider } from 
 import { useTerminalRuntimeContext } from './components/Terminal/TerminalRuntimeContext';
 import type { TerminalHandle } from './components/Terminal/TerminalView';
 import { ConfirmModal } from './components/Modal';
-import { SettingsPage } from './components/Settings/SettingsPage';
 import { MESSENGER_OPEN_SETTINGS_EVENT } from './components/Messenger/messengerSettingsLink.ts';
 import {
   WorkspaceSidebar,
@@ -74,12 +73,9 @@ import { MetadataRow } from './components/MetadataBar/MetadataRow';
 import { EditorWindowLayer, EDITOR_WINDOW_WAITING_RECT } from './components/editor/EditorWindowLayer';
 import { EDITOR_WINDOW_BOUNDS_SELECTOR } from './components/editor/editorWindowBounds';
 
-import { EditorWindow } from './components/editor/EditorWindow';
 import { createTabSessionLookup } from './components/editor/editorWindowRecord';
 import { useEditorWindows } from './hooks/useEditorWindows';
 import { useFileExplorerWindows } from './hooks/useFileExplorerWindows';
-import { FileExplorerWindow } from './components/fileExplorer/FileExplorerWindow';
-import { GitWindow } from './components/Git/GitWindow';
 import { GitWindowTray } from './components/Git/GitWindowTray';
 import { useGitWindows } from './components/Git/useGitWindows';
 import { shownGitWindows } from './components/Git/gitWindowModel';
@@ -96,7 +92,6 @@ import { getFileTransferSnapshot, subscribeFileTransfers } from './components/fi
 import type { ContextMenuItem } from './components/ContextMenu/ContextMenu';
 import { useWindowState } from './hooks/useWindowState';
 import { ContextMenu } from './components/ContextMenu';
-import { CommandPresetDialog } from './components/CommandPresetManager';
 import { AgentAliasDialog } from './components/AgentAlias/AgentAliasDialog';
 import { TerminalTextDialog } from './components/Terminal/TerminalTextDialog';
 import { SessionComposer } from './components/Terminal/SessionComposer';
@@ -114,10 +109,13 @@ import { todoPanelMenuOption, todoPanelStore } from './components/Todo/todoPanel
 import { appShortcutForWindowKey } from './utils/terminalShortcutBindings.ts';
 import { requestNewTab, subscribeNewTabRequests } from './utils/newTabRequests.ts';
 import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
-import { LoopDialog } from './components/Loop/LoopDialog';
-import { returnMessengerToPage, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
+// Not through the Messenger barrel: it re-exports the messenger window, which loads on demand (PERF-BGSTAB-034).
+import { MessengerButton } from './components/Messenger/MessengerButton';
+import { returnMessengerToPage } from './components/Messenger/messengerPopout';
+import { useMessenger } from './components/Messenger/useMessenger';
+import { SessionRoomsContext } from './components/Messenger/sessionRoomsContext';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
-import { DecisionListWindow, DecisionTabsWindow, DecisionWindow, decisionSurfaceFor } from './components/decision/DecisionWindow';
+import { decisionSurfaceFor } from './components/decision/decisionSurface';
 import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
 import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
@@ -135,7 +133,6 @@ import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton
 import { DecisionNotice } from './components/decision/DecisionNotice';
 import { decisionNoticeToShow, nextDecisionNotice, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
-import { McpControlDialog } from './components/McpControlManager';
 import {
   RestoreReportBanner,
   RestoreReportDialog,
@@ -165,6 +162,7 @@ import { WebSocketProvider } from './contexts/WebSocketContext';
 import { createTerminalRedrawScheduler, isTabSwitch, redrawTargetTabIds, type TerminalRedrawScheduler } from './utils/terminalRedrawScheduler';
 import { remoteTabActivations } from './components/Terminal/remoteTabActivation';
 import { readBrowserAutoRedrawSettings } from './utils/autoRedrawSettings';
+import { LazyWindowFallback } from './components/common/LazyWindowFallback';
 import './styles/globals.css';
 import './components/Workspace/breathing.css';
 
@@ -234,6 +232,22 @@ function TerminalWorkspaceStage({
   );
 }
 
+// @req PERF-BGSTAB-034 AC-1 AC-2
+// Windows and dialogs that are not on screen at start load on their first opening, so the
+// entry chunk carries none of their code (CodeMirror, markdown, Git, explorer, decisions, ...).
+// Each render site sits in a Suspense whose fallback is LazyWindowFallback.
+const EditorWindow = lazy(() => import('./components/editor/EditorWindow').then((m) => ({ default: m.EditorWindow })));
+const FileExplorerWindow = lazy(() => import('./components/fileExplorer/FileExplorerWindow').then((m) => ({ default: m.FileExplorerWindow })));
+const GitWindow = lazy(() => import('./components/Git/GitWindow').then((m) => ({ default: m.GitWindow })));
+const DecisionListWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionListWindow })));
+const DecisionTabsWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionTabsWindow })));
+const DecisionWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionWindow })));
+const SettingsPage = lazy(() => import('./components/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const McpControlDialog = lazy(() => import('./components/McpControlManager').then((m) => ({ default: m.McpControlDialog })));
+const LoopDialog = lazy(() => import('./components/Loop/LoopDialog').then((m) => ({ default: m.LoopDialog })));
+const MessengerLayer = lazy(() => import('./components/Messenger/MessengerWindow').then((m) => ({ default: m.MessengerLayer })));
+const CommandPresetDialog = lazy(() => import('./components/CommandPresetManager').then((m) => ({ default: m.CommandPresetDialog })));
+
 // @req FR-DEC-008 AC-1 AC-7
 /** The one decisions:changed feed of the screen; it lists every state, so the list window also shows decided requests. */
 const decisionFeed = decisionFeedClient(decisionApi, decisionListApi);
@@ -258,6 +272,9 @@ function AppContent() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
   const [screen, setScreen] = useState<'workspace' | 'settings'>('workspace');
+  // @req PERF-BGSTAB-034 AC-1: the settings page's code loads on its first visit.
+  const [settingsVisited, setSettingsVisited] = useState(false);
+  if (screen === 'settings' && !settingsVisited) setSettingsVisited(true);
   // @req FR-MSG-030 AC-16: the messenger asks for Settings when its folders cannot be used.
   useEffect(() => {
     const open = () => setScreen('settings');
@@ -284,6 +301,10 @@ function AppContent() {
   // FR-MSG-013: the messenger window and the state behind its header badge.
   const messenger = useMessenger();
   const [messengerOpen, setMessengerOpen] = useState(false);
+  // @req PERF-BGSTAB-034 AC-1 AC-2: the messenger layer loads when the window first opens or an invite
+  // first needs its toast, and stays mounted from then on so its dialogs and dismissals survive closing.
+  const [messengerMounted, setMessengerMounted] = useState(false);
+  if (!messengerMounted && (messengerOpen || (messenger.state?.invites.length ?? 0) > 0)) setMessengerMounted(true);
   // FR-MEM-013 / FR-MEM-025 / FR-MEM-028: the lead and coordinator icons, the menu's role items and their notice.
   const sessionRoles = useSessionRoles();
   // FR-DEC-003: decision requests kept current by decisions:changed, and the ones open in a window.
@@ -1545,6 +1566,8 @@ function AppContent() {
                     promptOwner={editor.promptOwner}
                     notice={editor.notice}
                     renderWindow={(editorWindow, context) => (
+                      // Not self-closing: editorWindowVisibility.test.ts reads the layer element up to its first self-closing tag.
+                      <Suspense fallback={<LazyWindowFallback></LazyWindowFallback>}>
                       <EditorWindow
                         workspaceId={editorWindow.workspaceId}
                         tabs={editor.tabsOf(editorWindow.workspaceId)}
@@ -1571,11 +1594,13 @@ function AppContent() {
                         onOpenFile={editor.openDocument}
                         openFileKeys={openEditorFileKeys}
                       />
+                      </Suspense>
                     )}
                   />
                   {/* Beside the editor layer for the same reason: a workspace
                       with no tabs keeps its explorer window mounted. */}
                   {explorer.windows.map(explorerWindow => (
+                    <Suspense key={explorerWindow.workspaceId} fallback={<LazyWindowFallback />}>
                     <FileExplorerWindow
                       key={explorerWindow.workspaceId}
                       workspaceId={explorerWindow.workspaceId}
@@ -1588,11 +1613,13 @@ function AppContent() {
                       openFileKeys={openEditorFileKeys}
                       terminalKeyboardOpen={showMobileKeyBar}
                     />
+                    </Suspense>
                   ))}
                   {/* FR-GIT-004: the active workspace's Git windows and their tray. */}
                   {/* @req FR-GIT-014 AC-2: a window out in a separate browser window stays whatever the workspace. */}
                   {shownGitWindows(gitWindows.state, wm.activeWorkspaceId, gitWindows.detached)
                     .map((w) => (
+                      <Suspense key={w.sessionId} fallback={<LazyWindowFallback />}>
                       <GitWindow
                         key={w.sessionId}
                         sessionId={w.sessionId}
@@ -1612,6 +1639,7 @@ function AppContent() {
                         onClose={() => gitWindows.close(w.sessionId)}
                         onFocus={() => gitWindows.focus(w.sessionId)}
                       />
+                      </Suspense>
                     ))}
                   <GitWindowTray
                     windows={gitWindows.state.windows.filter((w) => w.workspaceId === wm.activeWorkspaceId && w.minimized)}
@@ -1651,12 +1679,17 @@ function AppContent() {
             )}
           </div>
 
+          {/* @req PERF-BGSTAB-034 AC-1: mounted from the first visit on, so its draft survives leaving it as before. */}
+          {settingsVisited && (
+            <Suspense fallback={<LazyWindowFallback />}>
           <SettingsPage
             visible={screen === 'settings'}
             isMobile={isMobile}
             onBack={() => setScreen('workspace')}
             memorySearch={memorySearch}
           />
+            </Suspense>
+          )}
         </main>
         <TodoPanel isMobile={isMobile} />
       </div>
@@ -1716,6 +1749,7 @@ function AppContent() {
       )}
 
       {showCommandPresetDialog && (
+        <Suspense fallback={<LazyWindowFallback />}>
         <CommandPresetDialog
           open={showCommandPresetDialog}
           activeTabId={activeTab?.id ?? null}
@@ -1724,6 +1758,7 @@ function AppContent() {
           onSendTerminalInput={sendTerminalInput}
           onPasteTerminalInput={pasteTerminalText}
         />
+        </Suspense>
       )}
 
       {showTerminalShortcutDialog && (
@@ -1747,21 +1782,31 @@ function AppContent() {
         onLater={() => setDecisionNotice(null)}
       />
       {decisionListOpen && (
+        <Suspense fallback={<LazyWindowFallback />}>
         <DecisionListWindow surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} rows={decisions.rows} workspaceId={wm.activeWorkspaceId} client={decisionListApi} onClose={closeDecisionList} batch={decisionListBatch} />
+        </Suspense>
       )}
       {decisionAddress.id !== null && (
+        <Suspense fallback={<LazyWindowFallback />}>
         <DecisionWindow key={'page-' + decisionAddress.id} id={decisionAddress.id} surface={decisionSurfaceFor({ touch: isTouchInput, page: true })} client={decisionApi} onClose={decisionAddress.close} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, decisionAddress.id)} />
+        </Suspense>
       )}
       {/* FR-DEC-010: full-screen phone surfaces share one z-index, so a request opened from the list or the page comes last. */}
       {/* FR-DEC-020 AC-1: on the desktop window surface every open request is a tab of one decision window. */}
       {decisionSurfaceFor({ touch: isTouchInput, page: false }) === 'window'
         ? openDecisions.length > 0 && (
+          <Suspense fallback={<LazyWindowFallback />}>
           <DecisionTabsWindow rows={decisions.rows} client={decisionApi} onGoToTerminal={goToDecisionTerminal} batchOthers={(id) => decisionBatchOthers(decisions.rows, id)} />
+          </Suspense>
         )
         : openDecisions.map((id) => (
+          <Suspense key={id} fallback={<LazyWindowFallback />}>
           <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, id)} />
+          </Suspense>
         ))}
 
+      {messengerMounted && (
+        <Suspense fallback={messengerOpen ? <LazyWindowFallback /> : null}>
       <MessengerLayer
         open={messengerOpen}
         onOpen={() => setMessengerOpen(true)}
@@ -1770,16 +1815,22 @@ function AppContent() {
         workspaces={wm.workspaces}
         isMobile={isMobile}
       />
+        </Suspense>
+      )}
 
       {showLoopDialog && (
+        <Suspense fallback={<LazyWindowFallback />}>
         <LoopDialog onClose={() => setShowLoopDialog(false)} defaultCwd={activeTab?.cwd} onEnabledCountChange={setLoopEnabledCount} onOpenTab={handleOpenLoopTab} />
+        </Suspense>
       )}
 
       {showMcpControlDialog && (
+        <Suspense fallback={<LazyWindowFallback />}>
         <McpControlDialog
           open={showMcpControlDialog}
           onClose={() => setShowMcpControlDialog(false)}
         />
+        </Suspense>
       )}
 
       {(sessionDialog === 'save' || sessionDialog === 'restore') && (

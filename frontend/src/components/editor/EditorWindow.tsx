@@ -41,7 +41,7 @@ import { WindowDialog } from '../dialog/WindowDialog';
 import { readEditorTreePaneState, saveEditorTreePaneState } from '../../hooks/windowStateStorage.ts';
 import { useResponsive } from '../../hooks/useResponsive.ts';
 import { useLongPress } from '../../hooks/useLongPress.ts';
-import type { DialogRect, DialogSize } from '../dialog/types';
+import type { DialogRect } from '../dialog/types';
 // The window's own light surface. Imported here because the rules it sets are
 // scoped to `.editor-window-surface`, which is this component's class.
 import './EditorWindow.css';
@@ -77,18 +77,13 @@ import { isElementNode, useOwnerDocument } from '../popout/ownerDocument.ts';
 import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { editorPlacementControls, editorPopoutId, isEditorWindowOffScreen } from './editorWindowPopout.ts';
 import { followDocument, remeasureEditors } from './editorViewDocument.ts';
+import { EDITOR_WINDOW_MIN_SIZE, editorWindowDialogId } from './editorWindowIdentity.ts';
 
-/**
- * The smallest an editor window asks to be drawn at.
- *
- * Module level so the reference is stable: WindowDialog puts minSize into
- * callback dependencies, and a fresh object per render would rebuild them all.
- *
- * Exported because `EditorWindowLayer` needs the same numbers for the floor the
- * placement is not shrunk below, and two copies of a floor drift apart.
- * @req FR-MDE-001
- */
-export const EDITOR_WINDOW_MIN_SIZE: DialogSize = { width: 320, height: 240 };
+// Re-exported so existing importers keep one spelling; the definitions live in a module
+// that does not pull the editor in, so the eagerly loaded window layer can read them.
+// @req PERF-BGSTAB-034 AC-1
+export { EDITOR_WINDOW_MIN_SIZE, editorWindowDialogId };
+
 
 // WindowDialog reads this into its uncontrolled rect on every mount, whatever
 // `persistGeometry` says, and the controlled `rect` below then supersedes it.
@@ -100,25 +95,6 @@ const ACTIONS_STYLE: CSSProperties = {
   gap: '4px',
 };
 
-/**
- * The dialog id the editor window of  registers under.
- *
- * Keyed by workspace rather than by document: one window holds every document
- * of a workspace, so an id that moved with the active tab would re-register the
- * same window under a new id on every tab switch. Keyed at all rather than
- * constant because every workspace's window is mounted at once -- only one is
- * on screen, but they all live in the modeless stack, and two sharing an id
- * would make a raise ambiguous.
- *
- * Exported because raising the window from outside it -- opening a file, or
- * choosing one from the tray -- names it by this id, and an id spelled out at
- * both ends would drift.
- * @req FR-MDE-003
- * @req FR-MDE-009
- */
-export function editorWindowDialogId(workspaceId: string): string {
-  return `editor-window:${workspaceId}`;
-}
 
 /** One open document, as the window needs to know it. */
 export interface EditorWindowTab {

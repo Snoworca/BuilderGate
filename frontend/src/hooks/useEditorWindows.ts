@@ -48,7 +48,7 @@ import { decideEditorOpenPlacement, editorPopoutId } from '../components/editor/
 import {
   editorWindowDialogId,
   EDITOR_WINDOW_MIN_SIZE,
-} from '../components/editor/EditorWindow.tsx';
+} from '../components/editor/editorWindowIdentity.ts';
 import { computeInitialEditorWindowRect } from '../components/editor/editorWindowInitialRect.ts';
 import { EDITOR_WINDOW_BOUNDS_SELECTOR } from '../components/editor/editorWindowBounds.ts';
 import {

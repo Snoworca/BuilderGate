@@ -3074,5 +3074,10 @@
   "apiError.REMOTE_ACCESS_ENDPOINT_REQUIRED": "Enter the external address (public IP or domain) first.",
   "apiError.REMOTE_ACCESS_SUBNET_FULL": "No tunnel addresses are left. Remove a device first.",
   "apiError.REMOTE_ACCESS_DEVICE_NOT_FOUND": "That device no longer exists.",
-  "apiError.REMOTE_ACCESS_SIDECAR_UNAVAILABLE": "This build has no tunnel component."
+  "apiError.REMOTE_ACCESS_SIDECAR_UNAVAILABLE": "This build has no tunnel component.",
+  "app.lazyWindow.loading": "Opening…",
+  "mcp.session.claimClipboardLead": "Call buildergate.session.claim with these values to bind this MCP connection to the BuilderGate session.",
+  "mcp.session.copyClaim": "Copy for the agent",
+  "mcp.session.claimCodeCopied": "Connection code issued and copied for the agent.",
+  "mcp.session.claimCodeCopyFailed": "Connection code issued, but it could not be copied. Use the copy button."
 }
