@@ -12,7 +12,7 @@
 // FR-DEC-010: on a phone or touch device the view fills the screen and pages through the items one at a time, with a
 // bottom bar whose Next becomes View summary and then Decide; every item stays in the tree, only hidden.
 // FR-DEC-011: every surface draws in the decision theme, light or dark on its own, toggled from its header.
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
@@ -602,6 +602,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
 
   /** The element the window's keys are listened on: the dialog surface around the view, else the view's own surface. */
   const keyHostRef = useRef<HTMLElement | null>(null);
+  /** The element this view is drawn in: its surface, or its panel as a tab of the decision window. */
+  const viewRootRef = useRef<HTMLElement | null>(null);
 
   // @req FR-DEC-014 AC-1 AC-4
   /** Fills, then keeps the focus in the window, which the vanished Fill button would drop: on the first item still empty, else on Decide. */
@@ -613,7 +615,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     const empty = firstUnanswered(doc, result.choices);
     if (empty !== null) goToItem(empty);
     else if (paged) setStep(doc.items.length);
-    else keyHostRef.current?.querySelector<HTMLElement>('.decision-decide')?.focus();
+    // @req FR-DEC-020 AC-4: as a tab, the window holds every tab's Decide; this tab's own is in its panel.
+    else (tabRef.current !== undefined ? viewRootRef.current : keyHostRef.current)?.querySelector<HTMLElement>('.decision-decide')?.focus();
   }, [doc, applyChanges, goToItem, paged]);
 
   // @req FR-DEC-003 AC-9: one onChange and cardRef per item for the request, so a memoized card that did not change is not drawn again.
@@ -717,7 +720,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     movedForRef.current = own;
     const target = delivery.targetSessionKey;
     closeByKey();
-    if (target !== null) onGoToTerminal?.(target);
+    // @req FR-DEC-020 AC-2: a hidden tab delivered while the user reads another closes quietly, without moving them.
+    if (target !== null && tabRef.current?.active !== false) onGoToTerminal?.(target);
   }, [record, delivery, elsewhere, closeByKey, onGoToTerminal]);
 
   // @req FR-DEC-014 AC-4
@@ -771,6 +775,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     detachKeysRef.current?.();
     detachKeysRef.current = null;
     keyHostRef.current = null;
+    viewRootRef.current = element;
     if (element === null) return;
     const host = element.closest<HTMLElement>('.window-dialog-surface') ?? element;
     const listener = (event: KeyboardEvent) => keyHandlerRef.current(event);
@@ -778,6 +783,55 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     keyHostRef.current = host;
     detachKeysRef.current = () => host.removeEventListener('keydown', listener);
   }, []);
+
+  // @req FR-DEC-020 AC-1 AC-4: a hidden panel is not displayed, so a browser drops its scroll offsets and the focus in
+  // it. Both are noted while the tab is shown and given back when it is shown again; the focus only when it was lost
+  // (to the page body, or with a closed tab), never taken from the tab strip the user is using.
+  const tabActive = tab?.active === true;
+  const tabMode = tab !== undefined;
+  const panelMemoryRef = useRef<{ scrolls: Map<Element, { top: number; left: number }>; focus: HTMLElement | null }>({ scrolls: new Map(), focus: null });
+  useEffect(() => {
+    const panel = viewRootRef.current;
+    if (!tabMode || panel === null) return undefined;
+    const memory = panelMemoryRef.current;
+    const onScroll = (event: Event) => {
+      const target = event.target as Element | null;
+      if (target === null || typeof target.scrollTop !== 'number' || target.closest?.('.decision-tab-panel[hidden]')) return;
+      memory.scrolls.set(target, { top: target.scrollTop, left: target.scrollLeft });
+    };
+    const onFocusIn = (event: FocusEvent) => { memory.focus = event.target as HTMLElement; };
+    panel.addEventListener('scroll', onScroll, true);
+    panel.addEventListener('focusin', onFocusIn);
+    return () => {
+      panel.removeEventListener('scroll', onScroll, true);
+      panel.removeEventListener('focusin', onFocusIn);
+    };
+  }, [tabMode]);
+  const wasTabActiveRef = useRef(tabActive);
+  useLayoutEffect(() => {
+    const was = wasTabActiveRef.current;
+    wasTabActiveRef.current = tabActive;
+    const panel = viewRootRef.current;
+    if (!tabMode || !tabActive || was || panel === null) return;
+    const memory = panelMemoryRef.current;
+    for (const [element, position] of memory.scrolls) {
+      if (!element.isConnected) {
+        memory.scrolls.delete(element);
+        continue;
+      }
+      element.scrollTop = position.top;
+      element.scrollLeft = position.left;
+    }
+    const doc = panel.ownerDocument;
+    const focused = doc.activeElement as HTMLElement | null;
+    const surface = panel.closest<HTMLElement>('.window-dialog-surface');
+    // Lost: on nothing, on a hidden panel, or parked on the window itself by an earlier tab change.
+    const lost = focused === null || focused === doc.body || focused === surface || !focused.isConnected || focused.closest('.decision-tab-panel[hidden]') !== null;
+    if (!lost) return;
+    const target = memory.focus !== null && memory.focus.isConnected && panel.contains(memory.focus) ? memory.focus : surface ?? panel;
+    if (target === focused) return;
+    target.focus({ preventScroll: true });
+  }, [tabActive, tabMode]);
 
   // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7 AC-19
   /** An action submitted from the delivery bar: Copy text stays in the browser, the others are a server call; true once done. */

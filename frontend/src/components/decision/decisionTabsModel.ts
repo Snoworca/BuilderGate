@@ -22,6 +22,6 @@ export interface DecisionTabLabel {
 /** What a tab shows: the request title and its requester, from the feed; the window title until the feed has the row. */
 export function decisionTabLabel(id: string, rows: readonly DecisionListSource[]): DecisionTabLabel {
   const row = rows.find((candidate) => candidate.id === id);
-  const title = typeof row?.title === 'string' && row.title !== '' ? row.title : t('decision.window.title');
+  const title = typeof row?.title === 'string' && row.title !== '' ? row.title : t('decision.window.titleWithId', { id });
   return { title, requester: row?.requesterAlias ?? '' };
 }

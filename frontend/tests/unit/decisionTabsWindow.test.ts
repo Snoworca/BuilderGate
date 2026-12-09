@@ -22,7 +22,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { DecisionTabsWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
-const { DECISION_WINDOW_DIALOG_ID, addDecisionTab, closeAllDecisions, closeDecision, openDecision, openDecisionIds, activeDecisionId } = await import('../../src/components/decision/decisionWindowStore.ts');
+const { DECISION_WINDOW_DIALOG_ID, activateDecisionTab, addDecisionTab, closeAllDecisions, closeDecision, openDecision, openDecisionIds, activeDecisionId } = await import('../../src/components/decision/decisionWindowStore.ts');
 const { DECISION_LAST_SURFACE_KEY } = await import('../../src/components/decision/decisionSurfaceMemory.ts');
 const { readDialogGeometry } = await import('../../src/components/dialog/dialogGeometry.ts');
 type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
@@ -42,7 +42,7 @@ function record(id: string): DecisionRecord {
     overallNote: null, createdAt: '2026-12-09T03:00:00.000Z', decidedAt: null, deliveryState: 'none', deliveryFailureCode: null,
     deliveryTargetSessionKey: null, deliveryEnter: null, deliveredAt: null, deliveredText: null,
     stale: false, requesterAlive: true, draft: [], answers: [], stagedImport: null,
-    request: { title, items: [{ key: 'store', type: 'single', title: 'Item of ' + id, options: [{ key: 'cookie', label: 'Cookie' }, { key: 'local', label: 'Local storage' }] }] },
+    request: { title, items: [{ key: 'store', type: 'single', title: 'Item of ' + id, options: [{ key: 'cookie', label: 'Cookie', recommended: true }, { key: 'local', label: 'Local storage' }] }] },
   } as unknown as DecisionRecord;
 }
 
@@ -176,9 +176,9 @@ test('FR-DEC-020 AC-2: an arrival adds an unread tab at the end and leaves the s
   await store(() => { addDecisionTab('c'); });
   assert.deepEqual(tabs().map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false']);
   assert.ok(tabOf('c')?.closest('.decision-tab')?.querySelector('.decision-tab-unread'), 'the new tab is marked unread');
-  assert.equal(panelOf('a'), shown, 'the shown view was not drawn again');
+  assert.ok(panelOf('a') === shown, 'the shown view was not drawn again');
   assert.equal(shown?.hidden, false);
-  assert.equal(document.activeElement, focused, 'the focus stayed');
+  assert.ok(document.activeElement === focused, 'the focus stayed');
   assert.equal(windowTitle(), TITLES.a);
 });
 
@@ -193,10 +193,10 @@ test('FR-DEC-020 AC-3: pressing a tab shows its request and clears its mark; arr
   assert.equal(windowTitle(), TITLES.b);
   tabOf('b')?.focus();
   await key(tabOf('b'), 'ArrowRight');
-  assert.equal(document.activeElement, tabOf('c'), 'the focus moved to the next tab');
+  assert.ok(document.activeElement === tabOf('c'), 'the focus moved to the next tab');
   assert.equal(activeDecisionId(), 'b', 'the selection did not move');
   await key(tabOf('c'), 'Home');
-  assert.equal(document.activeElement, tabOf('a'));
+  assert.ok(document.activeElement === tabOf('a'), 'Home moved the focus to the first tab');
   assert.deepEqual(tabs().map((tab) => tab.tabIndex), [-1, 0, -1], 'only the selected tab is in the tab order');
 });
 
@@ -324,4 +324,83 @@ test('FR-DEC-020 AC-4: a request closed elsewhere leaves the tab strip and the w
   assert.equal(tabOf('a'), null);
   assert.equal(activeDecisionId(), 'b');
   assert.equal(windowTitle(), TITLES.b);
+});
+
+/** The z-index the dialog layer of an element is drawn at. */
+function layerZ(element: Element | null | undefined): number {
+  let node = element as HTMLElement | null | undefined;
+  while (node && node.style?.zIndex === '') node = node.parentElement;
+  return Number(node?.style.zIndex ?? NaN);
+}
+
+test('FR-DEC-020 AC-3: opening a request that has no tab yet brings the open decision window in front of the list', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  await render(h(DecisionListWindow, { surface: 'window', rows: [], workspaceId: null, client: listClient, onClose: () => undefined }));
+  const list = document.querySelector('[aria-labelledby="decision-list-title"]');
+  assert.ok(layerZ(list) > layerZ(windowEl()), 'the list opened last is in front');
+  await store(() => { openDecision('b'); });
+  assert.ok(layerZ(windowEl()) > layerZ(list), 'the decision window came to the front with the new tab');
+  assert.equal(tabOf('b')?.getAttribute('aria-selected'), 'true');
+});
+
+test('FR-DEC-020 AC-3: opening a request while the window is out brings its separate window forward', async () => {
+  localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'popout');
+  const popup = fakePopup();
+  let focuses = 0;
+  popup.win.focus = () => { focuses += 1; };
+  nextPopup = popup;
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => windowEl(popup.win.document) !== null));
+  const before = focuses;
+  await store(() => { openDecision('b'); });
+  assert.ok(focuses > before, 'the separate window was brought forward');
+  assert.equal(tabOf('b', popup.win.document)?.getAttribute('aria-selected'), 'true');
+});
+
+test('FR-DEC-020 AC-1: a tab shown again gets back its scroll and, when the focus was lost, its focus', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  const scroller = panelOf('a')?.querySelector<HTMLElement>('.decision-view');
+  assert.ok(scroller, 'the scrolling view of a');
+  scroller.scrollTop = 120;
+  await act(async () => { scroller.dispatchEvent(new (view().Event)('scroll')); });
+  const field = panelOf('a')?.querySelector<HTMLElement>('input, button.decision-decide, button');
+  assert.ok(field);
+  field.focus();
+  await store(() => { activateDecisionTab('b'); });
+  // A browser drops both while the panel is not displayed.
+  scroller.scrollTop = 0;
+  field.blur();
+  await store(() => { activateDecisionTab('a'); });
+  assert.equal(scroller.scrollTop, 120, 'the scroll came back');
+  assert.ok(document.activeElement === field, 'the focus came back to ' + (document.activeElement?.className ?? 'nothing'));
+});
+
+test('FR-DEC-020 AC-4: closing the shown tab leaves the focus in the window, so the shortcuts still work', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  await key(panelOf('a'), 'Escape');
+  assert.equal(activeDecisionId(), 'b');
+  const focused = document.activeElement;
+  assert.ok(focused !== null && focused !== document.body && windowEl()?.contains(focused), 'the focus is inside the decision window');
+});
+
+test('FR-DEC-020 AC-4 FR-DEC-014 AC-1: Fill with recommendations in a later tab moves the focus to that tab\'s Decide', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  await press(tabOf('b'));
+  await press(panelOf('b')?.querySelector('.decision-fill-recommended'));
+  assert.ok(await eventually(() => document.activeElement?.classList.contains('decision-decide') === true));
+  assert.ok(panelOf('b')?.contains(document.activeElement), 'the Decide of the shown tab, not of a hidden one');
+});
+
+test('FR-DEC-020 AC-1: a tab whose feed row is missing is named by its id', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('zz'); });
+  await render(h(DecisionTabsWindow, { rows: rows.filter((row) => row.id !== 'zz'), client: anyClient }));
+  assert.ok(tabs().some((tab) => tab.textContent?.includes(en['decision.window.titleWithId'].replace('{id}', 'zz'))));
 });

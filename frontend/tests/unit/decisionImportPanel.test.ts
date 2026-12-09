@@ -394,10 +394,11 @@ test('FR-MSG-039 AC-9 FR-DEC-010 AC-1: a result file for the request shown as th
 
 test('FR-MSG-039 AC-9: a result file for a request whose window is open brings that window to the front', () => {
   const unregisterWindow = dialogStack.registerDialogStackEntry({ token: 'decision-DR-0042', dialogId: decisionWindowDialogId('DR-0042'), mode: 'modeless' });
+  // FR-DEC-020 AC-3: opening a request brings its window forward, so the other window opens after it.
+  openDecision('DR-0042');
   const unregisterOther = dialogStack.registerDialogStackEntry({ token: 'other-window', dialogId: 'other-window', mode: 'modeless' });
   const frontId = () => dialogStack.getDialogStackEntries('modeless').at(-1)?.dialogId ?? '';
   try {
-    openDecision('DR-0042');
     assert.equal(frontId(), 'other-window', 'another window is in front');
     openDecisionWithImport('DR-0042', RESULT);
     assert.equal(frontId(), decisionWindowDialogId('DR-0042'), 'the window the text fills comes to the front');

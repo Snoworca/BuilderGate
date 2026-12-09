@@ -3,6 +3,7 @@
 // for it. Immutable snapshots read through useSyncExternalStore.
 import { useSyncExternalStore } from 'react';
 import { raiseDialogById } from '../dialog/dialogStack.ts';
+import { focusPoppedWindow } from '../popout/popoutStore.ts';
 
 let openIds: readonly string[] = [];
 /** FR-DEC-020 AC-1: the request the decision window shows; the others are its hidden tabs. */
@@ -49,9 +50,14 @@ function closeListForPageRequest(id: string): boolean {
 /** FR-DEC-020 AC-1: the one window the desktop draws every open request in, as its tabs. */
 export const DECISION_WINDOW_DIALOG_ID = 'decision-window';
 
-/** Brings the window of a request forward: the tabbed window on a desktop, the request's own view elsewhere. */
+/**
+ * Brings the window of a request forward: the tabbed window on a desktop, and its separate browser window while it is
+ * out; the request's own view elsewhere.
+ * @req FR-DEC-020 AC-3
+ */
 function raiseDecision(id: string): void {
   if (!raiseDialogById(DECISION_WINDOW_DIALOG_ID, 'modeless')) raiseDialogById(decisionWindowDialogId(id), 'modeless');
+  focusPoppedWindow(DECISION_WINDOW_DIALOG_ID);
 }
 
 /** Shows the request's tab; it is read now. */
@@ -75,13 +81,14 @@ function select(id: string): void {
 export function openDecision(id: string): void {
   if (closeListForPageRequest(id)) return;
   const open = openIds.includes(id);
-  if (open) raiseDecision(id);
-  if (open && !listInFront && activeId === id) return;
-  listInFront = false;
-  if (!open) openIds = [...openIds, id];
-  select(id);
-  publish();
-  if (open) raiseDecision(id);
+  if (!open || listInFront || activeId !== id) {
+    listInFront = false;
+    if (!open) openIds = [...openIds, id];
+    select(id);
+    publish();
+  }
+  // A new tab of a window that is already open comes forward with it; a window not drawn yet opens on top.
+  raiseDecision(id);
 }
 
 // @req FR-DEC-020 AC-2
