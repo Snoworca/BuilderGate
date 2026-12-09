@@ -3026,5 +3026,7 @@
   "mcp.session.claimClipboardLead": "아래 값으로 buildergate.session.claim 을 호출해 이 MCP 연결을 BuilderGate 세션에 묶으세요.",
   "mcp.session.copyClaim": "에이전트용으로 복사",
   "mcp.session.claimCodeCopied": "연결 코드를 발급하고 에이전트에 넘길 내용을 복사했습니다.",
-  "mcp.session.claimCodeCopyFailed": "연결 코드는 발급했지만 복사하지 못했습니다. 복사 버튼을 누르세요."
+  "mcp.session.claimCodeCopyFailed": "연결 코드는 발급했지만 복사하지 못했습니다. 복사 버튼을 누르세요.",
+  "todo.doneShort.show": "완료 보기",
+  "todo.doneShort.hide": "완료 숨김"
 }

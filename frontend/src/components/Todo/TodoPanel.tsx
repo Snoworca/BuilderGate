@@ -363,10 +363,16 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
         type="button"
         className={`todo-panel__done-toggle${panel.hideDone ? '' : ' is-on'}`}
         aria-pressed={!panel.hideDone}
+        aria-label={panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
+        title={panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
         onClick={() => todoPanelStore.setHideDone(!panel.hideDone)}
       >
         <Icon name="check-circle" size={14} />
-        {panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
+        {/* @req FR-UIDS-034 AC-1: both labels share one cell, so switching never changes the width. */}
+        <span className="todo-panel__done-labels" aria-hidden="true">
+          <span className="todo-panel__done-label" data-active={panel.hideDone ? 'true' : 'false'}>{t('todo.doneShort.show')}</span>
+          <span className="todo-panel__done-label" data-active={panel.hideDone ? 'false' : 'true'}>{t('todo.doneShort.hide')}</span>
+        </span>
       </button>
       {/* FR-TODO-002 AC-5 */}
       <button type="button" className="icon-button todo-panel__icon" title={t('todo.fontSmaller')} aria-label={t('todo.fontSmaller')} onClick={() => todoPanelStore.changeFontSize(-1)}>

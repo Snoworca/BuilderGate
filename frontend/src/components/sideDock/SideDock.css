@@ -77,7 +77,7 @@
 
 .side-dock-panel-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   flex: 0 0 auto;
   gap: var(--sp-1);

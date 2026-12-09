@@ -3109,5 +3109,7 @@
   "mcp.session.claimClipboardLead": "Call buildergate.session.claim with these values to bind this MCP connection to the BuilderGate session.",
   "mcp.session.copyClaim": "Copy for the agent",
   "mcp.session.claimCodeCopied": "Connection code issued and copied for the agent.",
-  "mcp.session.claimCodeCopyFailed": "Connection code issued, but it could not be copied. Use the copy button."
+  "mcp.session.claimCodeCopyFailed": "Connection code issued, but it could not be copied. Use the copy button.",
+  "todo.doneShort.show": "Show done",
+  "todo.doneShort.hide": "Hide done"
 }

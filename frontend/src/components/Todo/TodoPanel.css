@@ -73,13 +73,30 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 2px 6px;
   border: 1px solid var(--todo-chip-line);
   border-radius: 12px;
   background: transparent;
   color: var(--todo-chip-fg);
   font-size: 12px;
   cursor: pointer;
+}
+
+.todo-panel__done-toggle {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.todo-panel__done-labels {
+  display: inline-grid;
+}
+
+.todo-panel__done-label {
+  grid-area: 1 / 1;
+}
+
+.todo-panel__done-label[data-active='false'] {
+  visibility: hidden;
 }
 
 .todo-panel__done-toggle.is-on {
