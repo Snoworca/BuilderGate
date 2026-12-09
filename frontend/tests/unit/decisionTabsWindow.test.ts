@@ -1,0 +1,326 @@
+// FR-DEC-020: the open decision requests as tabs of one decision window, in the page and in a separate browser
+// window, and the surface that window last used. Rendered under jsdom through DecisionTabsWindow with a fake client
+// (test:unit:decision). A second jsdom window stands in for the separate browser window.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { installJsdomEnvironment } from './jsdomEnvironment.ts';
+
+installJsdomEnvironment();
+
+type View = Window & typeof globalThis;
+const view = () => document.defaultView as View;
+(view().Element.prototype as unknown as Record<string, unknown>).scrollIntoView = () => undefined;
+
+const readText = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const en = JSON.parse(readText('../../public/locales/messages.en.json')) as Record<string, string>;
+const ko = JSON.parse(readText('../../public/locales/messages.ko.json')) as Record<string, string>;
+const { installCatalog } = await import('../../src/i18n/i18n.ts');
+installCatalog('en', en);
+const React = await import('react');
+const { act } = React;
+const { createRoot } = await import('react-dom/client');
+const { DecisionTabsWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
+const { DECISION_WINDOW_DIALOG_ID, addDecisionTab, closeAllDecisions, closeDecision, openDecision, openDecisionIds, activeDecisionId } = await import('../../src/components/decision/decisionWindowStore.ts');
+const { DECISION_LAST_SURFACE_KEY } = await import('../../src/components/decision/decisionSurfaceMemory.ts');
+const { readDialogGeometry } = await import('../../src/components/dialog/dialogGeometry.ts');
+type DecisionRecord = import('../../src/components/decision/decisionModel.ts').DecisionRecord;
+type DecisionClient = import('../../src/components/decision/decisionModel.ts').DecisionClient;
+type DecisionListClient = import('../../src/components/decision/decisionListModel.ts').DecisionListClient;
+type DecisionListSource = import('../../src/components/decision/decisionListModel.ts').DecisionListSource;
+
+const h = React.createElement;
+const TITLES: Record<string, string> = { a: 'Alpha choice', b: 'Beta choice', c: 'Gamma choice' };
+
+function record(id: string): DecisionRecord {
+  const title = TITLES[id] ?? id;
+  return {
+    id, title, status: 'pending', revision: 0, formTypes: ['single'],
+    requesterSessionKey: 'k-' + id, requesterAlias: 'agent-' + id, requesterTabId: null, agentKind: 'claude',
+    workspaceId: 'w1', workspaceName: 'A', cwd: '/work', docHash: 'h', urlPath: '/?decision=' + id, replacesId: null,
+    overallNote: null, createdAt: '2026-12-09T03:00:00.000Z', decidedAt: null, deliveryState: 'none', deliveryFailureCode: null,
+    deliveryTargetSessionKey: null, deliveryEnter: null, deliveredAt: null, deliveredText: null,
+    stale: false, requesterAlive: true, draft: [], answers: [], stagedImport: null,
+    request: { title, items: [{ key: 'store', type: 'single', title: 'Item of ' + id, options: [{ key: 'cookie', label: 'Cookie' }, { key: 'local', label: 'Local storage' }] }] },
+  } as unknown as DecisionRecord;
+}
+
+/** One client for every request, as the app has, answering with the request it is asked about. */
+const answer = async (id: string) => ({ ok: true as const, decision: record(id) });
+const anyClient = {
+  list: async () => [], get: answer, saveDraft: answer, submit: answer, cancelDelivery: answer,
+  delivery: async (id: string) => ({
+    ok: true, decision: record(id),
+    delivery: { id, state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
+  }),
+  deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }),
+  targets: async () => [],
+  correctionPreview: async () => ({ ok: true, previewText: '' }),
+  exportHtml: async () => ({ ok: false, code: 'x', message: 'x' }),
+  importResult: async () => ({ ok: false, code: 'x', message: 'x' }),
+  fillImport: answer, discardImport: answer,
+} as unknown as DecisionClient;
+const listClient: DecisionListClient = { listAll: async () => [], dismiss: async () => ({ ok: false, code: 'x', message: 'x' }) };
+const rows = ['a', 'b', 'c'].map((id) => ({ id, status: 'pending', title: TITLES[id], requesterAlias: 'agent-' + id, requesterSessionKey: 'k-' + id })) as unknown as DecisionListSource[];
+
+// ---- the separate window ----
+
+const POPOUT_PAGE = '<!DOCTYPE html><html data-popout><head><meta charset="UTF-8"><title>BuilderGate</title></head><body></body></html>';
+interface Popup { win: View; setClosed(closed: boolean): void }
+function fakePopup(): Popup {
+  const win = new JSDOM(POPOUT_PAGE, { url: 'https://localhost:2222/popout.html', pretendToBeVisual: true }).window as unknown as View;
+  let closed = false;
+  Object.defineProperty(win, 'closed', { configurable: true, get: () => closed });
+  win.close = () => { closed = true; };
+  win.focus = () => undefined;
+  (win as unknown as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  return { win, setClosed: (value) => { closed = value; } };
+}
+let nextPopup: Popup | null = null;
+let opens = 0;
+view().open = (() => { opens += 1; return nextPopup?.win ?? null; }) as View['open'];
+
+Object.defineProperty(view(), 'innerWidth', { configurable: true, value: 1600 });
+Object.defineProperty(view(), 'innerHeight', { configurable: true, value: 1000 });
+
+// ---- rendering ----
+
+const mounted = new Set<() => Promise<void>>();
+const settle = async (ms = 10) => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); }); };
+async function render(element: React.ReactElement) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(element); });
+  await settle();
+  const cleanup = async () => { if (!mounted.delete(cleanup)) return; await act(async () => { root.unmount(); }); container.remove(); };
+  mounted.add(cleanup);
+  return cleanup;
+}
+test.afterEach(async () => {
+  await act(async () => { view().dispatchEvent(new (view().Event)('pagehide')); });
+  for (const cleanup of [...mounted]) await cleanup();
+  await act(async () => { closeAllDecisions(); });
+  view().localStorage.clear();
+  nextPopup = null;
+  opens = 0;
+});
+
+async function eventually(condition: () => boolean, rounds = 200): Promise<boolean> {
+  for (let round = 0; round < rounds; round += 1) {
+    if (condition()) return true;
+    await settle();
+  }
+  return condition();
+}
+async function press(element: Element | null | undefined) {
+  assert.ok(element, 'the element to press is on screen');
+  const win = element.ownerDocument.defaultView as View;
+  await act(async () => { element.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true })); });
+  await settle();
+}
+async function key(element: Element | null | undefined, name: string) {
+  assert.ok(element, 'the element to type on is on screen');
+  const win = element.ownerDocument.defaultView as View;
+  await act(async () => { element.dispatchEvent(new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
+  await settle();
+}
+async function store(change: () => void) {
+  await act(async () => { change(); });
+  await settle();
+}
+
+const tabsWindow = () => h(DecisionTabsWindow, { rows, client: anyClient });
+const windowEl = (doc: Document = document) => doc.querySelector('[aria-labelledby="' + DECISION_WINDOW_DIALOG_ID + '-title"]')?.closest('.window-dialog') as HTMLElement | null;
+const tabs = (doc: Document = document) => [...doc.querySelectorAll<HTMLElement>('[role="tab"]')];
+const tabOf = (id: string, doc: Document = document) => tabs(doc).find((tab) => tab.textContent?.includes(TITLES[id])) ?? null;
+const panelOf = (id: string, doc: Document = document) => {
+  const controls = tabOf(id, doc)?.getAttribute('aria-controls');
+  return controls ? doc.getElementById(controls) : doc.querySelector<HTMLElement>('[role="tabpanel"]');
+};
+const windowTitle = (doc: Document = document) => doc.getElementById(DECISION_WINDOW_DIALOG_ID + '-title')?.textContent ?? '';
+const loaded = (id: string, doc: Document = document) => (panelOf(id, doc)?.textContent ?? '').includes('Item of ' + id);
+
+test('FR-DEC-020 AC-1 AC-8: two open requests are two tabs of one window; each view stays mounted and only the selected one shows', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.equal(document.querySelectorAll('.window-dialog').length, 1, 'one window');
+  const list = document.querySelector('[role="tablist"]');
+  assert.ok(list, 'a tab strip');
+  assert.equal(list.getAttribute('aria-label'), en['decision.tabs.label']);
+  assert.deepEqual(tabs().map((tab) => tab.getAttribute('aria-selected')), ['true', 'false']);
+  assert.ok(await eventually(() => loaded('a') && loaded('b')), 'both views are mounted and read their request');
+  assert.equal(panelOf('a')?.getAttribute('role'), 'tabpanel');
+  assert.equal(panelOf('a')?.hidden, false);
+  assert.equal(panelOf('b')?.hidden, true, 'the other view is kept but not shown');
+  assert.equal(windowTitle(), TITLES.a);
+  assert.ok(tabOf('b')?.textContent?.includes('agent-b'), 'a tab names the requester');
+});
+
+test('FR-DEC-020 AC-1: a single open request shows no tab strip', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  assert.equal(document.querySelectorAll('[role="tablist"]').length, 0);
+  assert.ok(await eventually(() => (windowEl()?.textContent ?? '').includes('Item of a')));
+});
+
+test('FR-DEC-020 AC-2: an arrival adds an unread tab at the end and leaves the shown request, its node and the focus alone', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a')));
+  const shown = panelOf('a');
+  const focusTarget = shown?.querySelector<HTMLElement>('input, button');
+  focusTarget?.focus();
+  const focused = document.activeElement;
+  await store(() => { addDecisionTab('c'); });
+  assert.deepEqual(tabs().map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false']);
+  assert.ok(tabOf('c')?.closest('.decision-tab')?.querySelector('.decision-tab-unread'), 'the new tab is marked unread');
+  assert.equal(panelOf('a'), shown, 'the shown view was not drawn again');
+  assert.equal(shown?.hidden, false);
+  assert.equal(document.activeElement, focused, 'the focus stayed');
+  assert.equal(windowTitle(), TITLES.a);
+});
+
+test('FR-DEC-020 AC-3: pressing a tab shows its request and clears its mark; arrows move between tabs without selecting', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); addDecisionTab('c'); });
+  await render(tabsWindow());
+  await press(tabOf('b'));
+  assert.equal(tabOf('b')?.getAttribute('aria-selected'), 'true');
+  assert.equal(tabOf('b')?.closest('.decision-tab')?.querySelector('.decision-tab-unread'), null);
+  assert.equal(panelOf('b')?.hidden, false);
+  assert.equal(panelOf('a')?.hidden, true);
+  assert.equal(windowTitle(), TITLES.b);
+  tabOf('b')?.focus();
+  await key(tabOf('b'), 'ArrowRight');
+  assert.equal(document.activeElement, tabOf('c'), 'the focus moved to the next tab');
+  assert.equal(activeDecisionId(), 'b', 'the selection did not move');
+  await key(tabOf('c'), 'Home');
+  assert.equal(document.activeElement, tabOf('a'));
+  assert.deepEqual(tabs().map((tab) => tab.tabIndex), [-1, 0, -1], 'only the selected tab is in the tab order');
+});
+
+test('FR-DEC-020 AC-4: a tab close button closes that tab and shows its right neighbour; the window close button closes every tab', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); addDecisionTab('c'); });
+  await render(tabsWindow());
+  await press(tabOf('b'));
+  const closeB = tabOf('b')?.closest('.decision-tab')?.querySelector<HTMLElement>('.decision-tab-close');
+  assert.equal(closeB?.getAttribute('aria-label'), en['decision.tabs.close'].replace('{title}', TITLES.b));
+  await press(closeB);
+  assert.deepEqual(openDecisionIds(), ['a', 'c']);
+  assert.equal(tabOf('c')?.getAttribute('aria-selected'), 'true');
+  await press(windowEl()?.querySelector('.window-dialog-titlebar .window-dialog-close'));
+  assert.deepEqual(openDecisionIds(), []);
+  assert.equal(windowEl(), null);
+});
+
+test('FR-DEC-020 AC-4: Escape closes only the shown request; the last one closes the window with its place saved', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  await key(panelOf('a'), 'Escape');
+  assert.deepEqual(openDecisionIds(), ['b']);
+  assert.equal(activeDecisionId(), 'b');
+  assert.ok(windowEl(), 'the window stays for the other request');
+  const before = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, { x: -1, y: -1, width: 1, height: 1 }, { width: 1600, height: 1000 }, { width: 1, height: 1 });
+  assert.equal(before.x, -1, 'nothing stored yet');
+  await key(document.querySelector('[role="tabpanel"]') ?? windowEl()?.querySelector('.decision-tab-panel'), 'Escape');
+  assert.deepEqual(openDecisionIds(), []);
+  assert.equal(windowEl(), null);
+  const after = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, { x: -1, y: -1, width: 1, height: 1 }, { width: 1600, height: 1000 }, { width: 1, height: 1 });
+  assert.notEqual(after.x, -1, 'the last close saved the window place, as the close button does');
+});
+
+test('FR-DEC-020 AC-4: the title bar holds the export action of the shown request only', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  assert.equal(windowEl()?.querySelectorAll('.window-dialog-titlebar .decision-export-button').length, 1);
+  assert.equal(document.querySelectorAll('.decision-export-button').length, 1, 'no hidden view draws its own');
+});
+
+test('FR-DEC-020 AC-5: the pop-out button stores popout, Return to page stores page; the list window stores nothing', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  nextPopup = fakePopup();
+  await press(windowEl()?.querySelector('button[aria-label="' + en['dialog.popout.open'] + '"]'));
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'popout');
+  const popup = nextPopup.win;
+  assert.ok(await eventually(() => windowEl(popup.document) !== null), 'the window went out');
+  await press(windowEl(popup.document)?.querySelector('button[aria-label="' + en['dialog.popout.dock'] + '"]'));
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'page');
+
+  localStorage.clear();
+  await render(h(DecisionListWindow, { surface: 'window', rows: [], workspaceId: null, client: listClient, onClose: () => undefined }));
+  nextPopup = fakePopup();
+  const list = document.querySelector('[aria-labelledby="decision-list-title"]')?.closest('.window-dialog');
+  await press(list?.querySelector('button[aria-label="' + en['dialog.popout.open'] + '"]'));
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), null);
+});
+
+test('FR-DEC-020 AC-5: closing the separate window with the operating system control stores page', async () => {
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  const popup = fakePopup();
+  nextPopup = popup;
+  await press(windowEl()?.querySelector('button[aria-label="' + en['dialog.popout.open'] + '"]'));
+  assert.ok(await eventually(() => windowEl(popup.win.document) !== null));
+  popup.setClosed(true);
+  await act(async () => { popup.win.dispatchEvent(new popup.win.Event('pagehide')); });
+  await settle();
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'page');
+  assert.ok(windowEl(), 'the window is back in the page');
+});
+
+test('FR-DEC-020 AC-6: with popout stored the window opens out, and a tab added later is drawn there without another window', async () => {
+  localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'popout');
+  const popup = fakePopup();
+  nextPopup = popup;
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => windowEl(popup.win.document) !== null), 'the window opened out');
+  assert.equal(opens, 1);
+  await store(() => { addDecisionTab('b'); });
+  assert.ok(await eventually(() => tabOf('b', popup.win.document) !== null), 'the new tab is in the separate window');
+  assert.equal(opens, 1, 'no other browser window was opened');
+  assert.equal(tabOf('a', popup.win.document)?.getAttribute('aria-selected'), 'true');
+});
+
+test('FR-DEC-020 AC-6: with page or nothing stored the window opens in the page', async () => {
+  localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'page');
+  nextPopup = fakePopup();
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  await settle(30);
+  assert.equal(opens, 0);
+  assert.ok(windowEl());
+});
+
+test('FR-DEC-020 AC-7: a refused separate window leaves the window in the page with the pop-up guidance, and popout stays stored', async () => {
+  localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'popout');
+  nextPopup = null;
+  await store(() => { openDecision('a'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => (windowEl()?.textContent ?? '').includes(en['decision.popout.blocked'])), 'the guidance shows');
+  assert.equal(opens, 1);
+  assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'popout');
+});
+
+test('FR-DEC-020 AC-8: the tab strip and the banner strings are in both catalogs', () => {
+  for (const key of ['decision.tabs.label', 'decision.tabs.close', 'decision.tabs.unread', 'decision.popout.blocked']) {
+    assert.ok(en[key], 'en ' + key);
+    assert.ok(ko[key], 'ko ' + key);
+  }
+  assert.match(en['decision.popout.blocked'], /pop-up/i);
+  assert.match(ko['decision.popout.blocked'], /팝업/);
+});
+
+// A tab closed by the store while the window shows it goes away with it.
+test('FR-DEC-020 AC-4: a request closed elsewhere leaves the tab strip and the window follows', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  await store(() => { closeDecision('a'); });
+  assert.equal(tabOf('a'), null);
+  assert.equal(activeDecisionId(), 'b');
+  assert.equal(windowTitle(), TITLES.b);
+});

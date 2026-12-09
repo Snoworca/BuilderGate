@@ -599,3 +599,26 @@ test('FR-UIDS-032: a window whose separate window has not loaded its page yet is
   assert.equal(childOf(tab.element, tab.win.document.body), true);
   assert.equal(popup.closes, 1);
 });
+
+test('FR-DEC-020 AC-5: a separate window that closes by itself tells its window once; a window put back by the app does not', async () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  let closedCalls = 0;
+  popOutWindow({ id: 'w-told', element: tab.element, rect: RECT, title: 'Decision', onClosed: () => { closedCalls += 1; } });
+  await loaded(popup.win);
+  popup.setClosed(true);
+  popup.win.dispatchEvent(new popup.win.Event('pagehide'));
+  assert.equal(closedCalls, 1);
+  assert.equal(getPoppedWindow('w-told'), null);
+  assert.ok(childOf(tab.element, tab.win.document.body), 'the window is back in the page');
+
+  const second = fakePopup();
+  const other = mainTab(() => second.win);
+  let otherCalls = 0;
+  popOutWindow({ id: 'w-quiet', element: other.element, rect: RECT, title: 'Decision', onClosed: () => { otherCalls += 1; } });
+  await loaded(second.win);
+  dockWindow('w-quiet');
+  popOutWindow({ id: 'w-quiet', element: other.element, rect: RECT, title: 'Decision', onClosed: () => { otherCalls += 1; } });
+  closeAllPopouts();
+  assert.equal(otherCalls, 0, 'Return to page and the main tab hiding are not the user closing the separate window');
+});
