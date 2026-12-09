@@ -70,7 +70,8 @@ export function planDecisionArrivals(arrived: readonly DecisionListSource[], con
   let windowOpen = context.decisionWindowOpen;
   let tabsOpen = context.tabsOpen === true;
   for (const row of arrived) {
-    if (context.mobile) break;
+    // A narrow screen opens no window by itself; a decision window already drawn there still takes the arrival.
+    if (context.mobile && !tabsOpen) break;
     const shown = typeof row.requesterSessionKey === 'string' && context.renderedSessionKeys.includes(row.requesterSessionKey);
     if (tabsOpen || (shown && context.tabVisible && !windowOpen)) {
       open.push(row.id);
@@ -82,6 +83,12 @@ export function planDecisionArrivals(arrived: readonly DecisionListSource[], con
     notice: newest && !open.includes(newest.id) ? { id: newest.id, session: newest.requesterAlias ?? '', title: newest.title } : null,
     open,
   };
+}
+
+// @req FR-DEC-020 AC-2
+/** The notice after an arrival: a newer notice replaces the shown one; an arrival that became a tab leaves it standing. */
+export function nextDecisionNotice(current: DecisionNoticeContent | null, plan: DecisionArrivalPlan): DecisionNoticeContent | null {
+  return plan.notice ?? current;
 }
 
 // @req FR-DEC-009 AC-7

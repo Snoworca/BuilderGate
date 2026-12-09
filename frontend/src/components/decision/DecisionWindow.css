@@ -2390,10 +2390,6 @@
   background: var(--accent);
 }
 
-.decision-tab-close {
-  flex: 0 0 auto;
-}
-
 .decision-tab-panel {
   display: flex;
   flex-direction: column;
