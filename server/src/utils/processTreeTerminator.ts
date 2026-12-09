@@ -1,5 +1,6 @@
 import { execFile } from 'child_process';
 import { existsSync, readFileSync, readdirSync, readlinkSync } from 'fs';
+import { realpath } from 'fs/promises';
 import type { SessionProcessMetadata, SessionCleanupStatus } from '../types/ws-protocol.js';
 
 export type ProcessTreeTerminationMethod =
@@ -239,6 +240,156 @@ function readPosixProcessInfo(pid: number): ProcessInfoSnapshot {
     cwd: readLinuxCwd(pid),
     processGroupId: stat.processGroupId,
     childPids: listLinuxDescendants(pid, 256),
+  };
+}
+
+/**
+ * FR-BGSTAB-046 (#118): macOS has no /proc, so the same facts come from `ps`
+ * and `lsof`. Every query is an async execFile with a timeout, never a sync
+ * spawn: the server's event loop must not wait on a process table read.
+ *
+ * Absolute paths because a daemon's PATH is not guaranteed to contain
+ * /usr/sbin. `LC_ALL=C` because `lstart` is locale-formatted, and the capture
+ * and the verification must produce byte-identical strings.
+ */
+const DARWIN_PS = '/bin/ps';
+const DARWIN_LSOF = '/usr/sbin/lsof';
+const DARWIN_IDENTITY_SOURCE = 'darwin';
+const DARWIN_DESCENDANT_LIMIT = 256;
+
+interface DarwinProcStat {
+  processGroupId: number | null;
+  zombie: boolean;
+  lstart: string;
+}
+
+function runDarwinQuery(
+  execFileFn: typeof execFile,
+  file: string,
+  args: string[],
+  timeoutMs: number,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      execFileFn(
+        file,
+        args,
+        { shell: false, timeout: timeoutMs, env: { ...process.env, LC_ALL: 'C' } },
+        (error, stdout) => {
+          resolve(error ? null : String(stdout));
+        },
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+// @req FR-BGSTAB-046 AC-1
+export function parseDarwinProcStat(raw: string): DarwinProcStat | null {
+  // `ps -o pgid=,ppid=,stat=,lstart=`: lstart goes last because it contains
+  // spaces ("Wed Dec  9 20:36:29 2026").
+  const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/m.exec(String(raw ?? ''));
+  if (!match) {
+    return null;
+  }
+  return {
+    processGroupId: normalizePid(Number(match[1])),
+    zombie: match[3].startsWith('Z'),
+    lstart: match[4].replace(/\s+/g, ' '),
+  };
+}
+
+function darwinIdentity(pid: number, lstart: string): string {
+  return `${DARWIN_IDENTITY_SOURCE}:${pid}:${lstart}`;
+}
+
+async function readDarwinProcStat(
+  pid: number,
+  execFileFn: typeof execFile,
+  timeoutMs: number,
+): Promise<DarwinProcStat | null> {
+  const stdout = await runDarwinQuery(execFileFn, DARWIN_PS, ['-o', 'pgid=,ppid=,stat=,lstart=', '-p', String(pid)], timeoutMs);
+  return stdout === null ? null : parseDarwinProcStat(stdout);
+}
+
+// @req FR-BGSTAB-046 AC-2
+export function parseDarwinDescendants(rootPid: number, table: string, limit: number): number[] {
+  const byParent = new Map<number, number[]>();
+  for (const line of String(table ?? '').split('\n')) {
+    const match = /^\s*(\d+)\s+(\d+)\s*(\S*)/.exec(line);
+    if (!match) {
+      continue;
+    }
+    // An exited process waiting to be reaped is not a process to terminate.
+    if (match[3].startsWith('Z')) {
+      continue;
+    }
+    const pid = Number(match[1]);
+    const ppid = Number(match[2]);
+    const children = byParent.get(ppid) ?? [];
+    children.push(pid);
+    byParent.set(ppid, children);
+  }
+
+  const descendants: number[] = [];
+  const queue = [...(byParent.get(rootPid) ?? [])];
+  while (queue.length > 0 && descendants.length < limit) {
+    const pid = queue.shift() as number;
+    if (pid === rootPid || descendants.includes(pid)) {
+      continue;
+    }
+    descendants.push(pid);
+    queue.push(...(byParent.get(pid) ?? []));
+  }
+  return descendants;
+}
+
+// @req FR-BGSTAB-046 AC-2
+export function parseDarwinLsofCwd(raw: string): string | null {
+  // `lsof -Fn` field output: "p<pid>", "fcwd", "n<path>".
+  for (const line of String(raw ?? '').split('\n')) {
+    if (line.startsWith('n') && line.length > 1) {
+      return line.slice(1);
+    }
+  }
+  return null;
+}
+
+// @req FR-BGSTAB-046 AC-2
+async function queryDarwinProcessInfo(
+  pid: number,
+  execFileFn: typeof execFile,
+  timeoutMs: number,
+): Promise<ProcessInfoSnapshot> {
+  const [stat, table, lsof] = await Promise.all([
+    readDarwinProcStat(pid, execFileFn, timeoutMs),
+    runDarwinQuery(execFileFn, DARWIN_PS, ['-A', '-o', 'pid=,ppid=,stat='], timeoutMs),
+    runDarwinQuery(execFileFn, DARWIN_LSOF, ['-w', '-a', '-p', String(pid), '-d', 'cwd', '-Fn'], timeoutMs),
+  ]);
+  if (!stat) {
+    // ps found nothing or failed. Liveness falls back to a signal probe, so a
+    // failed query on a live process is reported as running with no identity
+    // and the caller refuses, as on Windows.
+    return {
+      pid,
+      running: isProcessRunning(pid),
+      startIdentity: null,
+      cwd: null,
+      processGroupId: null,
+      childPids: [],
+    };
+  }
+  if (stat.zombie) {
+    return { pid, running: false, startIdentity: null, cwd: null, processGroupId: null, childPids: [] };
+  }
+  return {
+    pid,
+    running: true,
+    startIdentity: darwinIdentity(pid, stat.lstart),
+    cwd: lsof === null ? null : parseDarwinLsofCwd(lsof),
+    processGroupId: stat.processGroupId,
+    childPids: table === null ? [] : parseDarwinDescendants(pid, table, DARWIN_DESCENDANT_LIMIT),
   };
 }
 
@@ -515,6 +666,12 @@ export async function readProcessStartIdentity(
     return snapshot.startIdentity ?? null;
   }
 
+  if (platform === 'darwin') {
+    // @req FR-BGSTAB-046 AC-1: same ps read and same string as the verification.
+    const stat = await readDarwinProcStat(normalizedPid, execFileFn, timeoutMs);
+    return stat && !stat.zombie ? darwinIdentity(normalizedPid, stat.lstart) : null;
+  }
+
   const stat = readLinuxProcStat(normalizedPid);
   return stat?.startTicks ? `procfs:${normalizedPid}:${stat.startTicks}` : null;
 }
@@ -543,6 +700,9 @@ export function createDefaultProcessInfoProvider(
     }
     if (platform === 'win32') {
       return queryWindowsProcessInfo(rootPid, execFileFn, timeoutMs);
+    }
+    if (platform === 'darwin') {
+      return queryDarwinProcessInfo(rootPid, execFileFn, timeoutMs);
     }
     return readPosixProcessInfo(rootPid);
   };
@@ -606,7 +766,10 @@ export class DefaultProcessTreeTerminator implements ProcessTreeTerminator {
     if (requiresCwdVerification(this.platform) && !info.cwd) {
       return this.skipped(rootPid, [rootPid], 'Session root cwd is unavailable');
     }
-    if (!pathMatchesIfAvailable(metadata.cwd, info.cwd, this.platform)) {
+    if (
+      !pathMatchesIfAvailable(metadata.cwd, info.cwd, this.platform)
+      && !(await this.darwinPhysicalCwdMatches(metadata.cwd, info.cwd))
+    ) {
       return this.skipped(rootPid, [rootPid], 'Session root cwd does not match current process cwd');
     }
 
@@ -717,6 +880,24 @@ export class DefaultProcessTreeTerminator implements ProcessTreeTerminator {
       unverifiedPids: remaining.unverifiedPids,
       method,
     };
+  }
+
+  /**
+   * @req FR-BGSTAB-046 AC-3
+   * lsof reports the physical cwd, while the session's cwd comes from the
+   * shell's logical $PWD; on macOS /tmp, /var and /etc are symlinks into
+   * /private, so the two differ for the same directory. darwin only: Linux
+   * behaviour is left exactly as it was (AC-4).
+   */
+  private async darwinPhysicalCwdMatches(expected: string, actual: string | null | undefined): Promise<boolean> {
+    if (this.platform !== 'darwin' || !actual || !expected) {
+      return false;
+    }
+    try {
+      return (await realpath(expected)) === actual;
+    } catch {
+      return false;
+    }
   }
 
   private skipped(rootPid: number | null, unverifiedPids: number[], message: string): ProcessTreeInspection {
