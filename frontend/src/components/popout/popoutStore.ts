@@ -57,7 +57,8 @@ export interface PopOutRequest {
    * The separate window closed, reloaded or navigated by itself -- the user closed it -- and the
    * window is back in the page. Not called when the app puts the window back or the page hides,
    * nor when the main tab starts to leave within USER_CLOSE_GRACE_MS of that close: a browser that
-   * quits may close the separate window first. Called that long after the close.
+   * quits may close the separate window first. Called that long after the close, and not when the
+   * window has been taken out again by then.
    * @req FR-DEC-020 AC-5
    */
   onClosed?: () => void;
@@ -264,6 +265,8 @@ export function popOutWindow({ id, element, rect, title, opener, onClosed }: Pop
       homeWindow.setTimeout(() => {
         const leftAt = homeLeavingAt.get(homeWindow);
         if (homeWindow.closed || (leftAt !== undefined && Math.abs(leftAt - closedAt) <= USER_CLOSE_GRACE_MS)) return;
+        // Taken out again meanwhile: that later choice stands.
+        if (entries.has(id)) return;
         onClosed();
       }, USER_CLOSE_GRACE_MS);
     },

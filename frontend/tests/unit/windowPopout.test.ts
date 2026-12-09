@@ -646,3 +646,21 @@ test('FR-DEC-020 AC-5: a separate window closed by a browser quit is not the use
     assert.equal(getPoppedWindow(id), null, order + ': the window is back in the page');
   }
 });
+
+// @req FR-DEC-020 AC-5
+test('FR-DEC-020 AC-5: a window taken out again before the wait is over is not told about the earlier close', async () => {
+  const popup = fakePopup();
+  const tab = mainTab(() => popup.win);
+  let closedCalls = 0;
+  const onClosed = () => { closedCalls += 1; };
+  popOutWindow({ id: 'w-again', element: tab.element, rect: RECT, title: 'Decision', onClosed });
+  await loaded(popup.win);
+  popup.setClosed(true);
+  popup.win.dispatchEvent(new popup.win.Event('pagehide'));
+  const second = fakePopup();
+  tab.win.open = (() => second.win) as View['open'];
+  popOutWindow({ id: 'w-again', element: tab.element, rect: RECT, title: 'Decision', onClosed });
+  await new Promise((resolve) => setTimeout(resolve, USER_CLOSE_WAIT_MS));
+  assert.equal(closedCalls, 0, 'the user took the window out again; the earlier close no longer stands');
+  discardPopout('w-again');
+});
