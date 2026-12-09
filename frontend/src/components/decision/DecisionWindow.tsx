@@ -1013,6 +1013,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         onReadTargets={readTargets}
         onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
         sendWithOthers={batchOthers === undefined ? undefined : { count: batchOthers, onOpen: () => openDecisionBatch(id) }}
+        onClose={closeUndecidable}
       />
     ) : null;
     const summary = (
@@ -1153,7 +1154,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         </div>
         {paged
           ? <div className="decision-step" hidden={currentStep !== summaryStep}>{summary}{deliveryBar === null && decideBar}</div>
-          : <>{summary}{deliveryBar}{(deliveryBar === null || closeUndecidable !== undefined) && decideBar}</>}
+          : <>{summary}{deliveryBar ?? decideBar}</>}
       </div>
     );
     // @req FR-DEC-010 AC-5: the delivery bar sits outside the scrolling area, directly above the pager.
@@ -1259,7 +1260,8 @@ export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }
   // page, so a focus the user took elsewhere is never pulled back.
   const tabCountRef = useRef(ids.length);
   let stripFocused = false;
-  if (ids.length < tabCountRef.current) {
+  // With one tab left the strip goes away, and that request takes the focus back itself.
+  if (ids.length < tabCountRef.current && ids.length > 1) {
     const focused = frameRef.current?.ownerDocument.activeElement ?? null;
     stripFocused = focused !== null && typeof focused.closest === 'function' && focused.closest('.decision-tabs') !== null;
   }

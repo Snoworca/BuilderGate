@@ -33,7 +33,9 @@ type DecisionListSource = import('../../src/components/decision/decisionListMode
 const h = React.createElement;
 const TITLES: Record<string, string> = { a: 'Alpha choice', b: 'Beta choice', c: 'Gamma choice' };
 /** Requests that can no longer be decided; the rest are pending. */
-const STATUSES: Record<string, string> = { x: 'cancelled', y: 'decided' };
+const STATUSES: Record<string, string> = { x: 'cancelled', y: 'decided', z: 'decided' };
+/** Requests whose decided result waits for its delivery, so the delivery bar shows. */
+const WAITING = new Set(['z']);
 
 function record(id: string): DecisionRecord {
   const title = TITLES[id] ?? id;
@@ -54,7 +56,7 @@ const anyClient = {
   list: async () => [], get: answer, saveDraft: answer, submit: answer, cancelDelivery: answer,
   delivery: async (id: string) => ({
     ok: true, decision: record(id),
-    delivery: { id, state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
+    delivery: { id, state: WAITING.has(id) ? 'waiting' : 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
   }),
   deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }),
   targets: async () => [],
@@ -602,4 +604,28 @@ test('FR-DEC-020 AC-4: a tab whose request can no longer be decided shows Close 
   await press(panelOf('x')?.querySelector('.decision-close-request'));
   assert.deepEqual(openDecisionIds(), ['a', 'y']);
   assert.ok(windowEl(), 'the window stays for the others');
+});
+
+test('FR-DEC-020 AC-4 FR-DEC-007 AC-12: a tab that can no longer be decided and shows the delivery bar has its Close in that bar, with no second bar', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('z'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('z') && panelOf('z')?.querySelector('.decision-delivery-bar') !== null));
+  const panel = panelOf('z');
+  assert.equal(panel?.querySelector('.decision-decide-bar'), null, 'no decide bar under the delivery bar');
+  const close = panel?.querySelector<HTMLElement>('.decision-delivery-bar .decision-close-request');
+  assert.ok(close, 'Close sits in the delivery bar');
+  await store(() => { activateDecisionTab('z'); });
+  await press(close);
+  assert.deepEqual(openDecisionIds(), ['a']);
+});
+
+test('FR-DEC-020 AC-4: the shown tab closed from the tab strip with one tab left gives the focus to that request, not to the page', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  tabOf('a')?.focus();
+  await store(() => { closeDecision('a'); });
+  assert.equal(activeDecisionId(), 'b');
+  const focused = document.activeElement;
+  assert.ok(focused !== null && focused !== document.body && windowEl()?.contains(focused), 'the focus stays in the window, not on ' + (focused?.tagName ?? 'nothing'));
 });

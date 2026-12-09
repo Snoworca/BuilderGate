@@ -94,11 +94,13 @@ export interface DecisionDeliveryBannerProps {
   onGoToTerminal?: () => void;
   /** FR-DEC-019 AC-7: the other results Send all would send, and the opening of its confirm screen with this request first. */
   sendWithOthers?: { count: number; onOpen: () => void };
+  /** FR-DEC-020 AC-4: a tab whose request can no longer be decided closes here while this bar holds the bottom row. */
+  onClose?: () => void;
 }
 
 // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-24 AC-25 AC-26 AC-28
 export function DecisionDeliveryBanner({
-  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targetAlias, targets, focusTitle, onAction, onReadTargets, onGoToTerminal, sendWithOthers,
+  delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targetAlias, targets, focusTitle, onAction, onReadTargets, onGoToTerminal, sendWithOthers, onClose,
 }: DecisionDeliveryBannerProps) {
   const [showTyped, setShowTyped] = useState(false);
   /** What the user selected in the box; it stands while the delivery offers it (AC-21). */
@@ -257,6 +259,9 @@ export function DecisionDeliveryBanner({
           <button type="button" className="decision-batch-link" onClick={sendWithOthers.onOpen}>
             {tn('decisionBatch.link.sendWithOthers', sendWithOthers.count)}
           </button>
+        )}
+        {onClose !== undefined && (
+          <Button size="sm" className="decision-close-request" onClick={onClose}>{t('common.close')}</Button>
         )}
       </div>
     </div>
