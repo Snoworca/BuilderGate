@@ -130,6 +130,7 @@ import {
   pendingDecisionSessionKeys,
 } from './components/decision/decisionListModel';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
+import { DecisionDockSlot } from './components/decision/DecisionDockSlot';
 import { DecisionNotice } from './components/decision/DecisionNotice';
 import { decisionNoticeToShow, nextDecisionNotice, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
@@ -1691,6 +1692,8 @@ function AppContent() {
             </Suspense>
           )}
         </main>
+        {/* @req FR-DEC-021 AC-1: the docked decision window draws itself here, so the terminal area shrinks by its width. */}
+        <DecisionDockSlot />
         <TodoPanel isMobile={isMobile} />
       </div>
 

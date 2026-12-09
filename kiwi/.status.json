@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-09T12:35:26.819Z",
+  "generatedAt": "2026-12-09T13:09:37.292Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "dee472891b1eec5aaac75e8e1102d34cfff8b066c9b29a0789cf2ce06beb2578",
+    "value": "02fb82c3771f901c89b912880eae545b561ee813b44ef67df6ea4e16b42ca895",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "807e32bd401714d9c46bea9dfc88b704dc7d7dd5f7179eb45ef0a3a20ca3385a",
-        "size": 354136,
-        "mtimeMs": 1796804488388.2566
+        "sha256": "1fd39aa021baacd9789795322d5f6fccad27b209679c12e4bd8de6251cd4626a",
+        "size": 356697,
+        "mtimeMs": 1796821775520.4248
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -159,7 +159,7 @@
       "TODO": 9,
       "PASSKEY": 2,
       "MEM": 28,
-      "DEC": 20,
+      "DEC": 21,
       "WG": 3
     },
     "constraint": {

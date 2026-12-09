@@ -12,7 +12,7 @@
 // FR-DEC-010: on a phone or touch device the view fills the screen and pages through the items one at a time, with a
 // bottom bar whose Next becomes View summary and then Decide; every item stays in the tree, only hidden.
 // FR-DEC-011: every surface draws in the decision theme, light or dark on its own, toggled from its header.
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
@@ -25,6 +25,7 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { useStageRect } from '../../hooks/useStageRect';
 import { measureStage } from '../../hooks/useStageRect.ts';
 import { toggleMaximize, type EditorWindowPlacementState } from '../editor/editorWindowPlacement.ts';
+import { MovableWindowContext, OwnerDocumentContext, mainOwnerDocument } from '../popout/ownerDocument.ts';
 import { usePoppedWindow } from '../popout/popoutStore.ts';
 import { DecisionDeliveryBanner, showsDeliveryBar } from './DecisionDeliveryBanner.tsx';
 import { DecisionHtmlBackground } from './DecisionHtmlBackground.tsx';
@@ -38,6 +39,8 @@ import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList, type DecisionListBatch } from './DecisionList.tsx';
 import { showAllDecisions, type DecisionListClient, type DecisionListSource } from './decisionListModel.ts';
 import { readDecisionLastSurface, rememberDecisionSurface } from './decisionSurfaceMemory.ts';
+import { decisionDockBadge, decisionDockStore, decisionDocked, useDecisionDockState } from './decisionDockModel.ts';
+import { useDecisionDockSlot } from './decisionDockPlace.ts';
 import { decisionTabKeyTarget, decisionTabLabel } from './decisionTabsModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
@@ -118,6 +121,13 @@ export interface DecisionTabSlot {
   tabId: string;
   /** A tab closed while the focus was in the tab strip: the window puts the focus on the tab now shown, not the view. */
   stripFocused?: boolean;
+  /** FR-DEC-021 AC-1 AC-2: the element the keys of the window are heard on; it changes when the tabs move between the window and the dock. */
+  keyHost?: HTMLElement | null;
+}
+
+/** The element of a decision surface that hears its keys and holds the focus for it: the dock, or the window. */
+function decisionKeyHostOf(element: HTMLElement): HTMLElement | null {
+  return element.closest<HTMLElement>('[data-decision-key-host], .window-dialog-surface');
 }
 
 const STATUS_LABEL = {
@@ -775,12 +785,21 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     keyHostRef.current = null;
     viewRootRef.current = element;
     if (element === null) return;
-    const host = element.closest<HTMLElement>('.window-dialog-surface') ?? element;
+    // @req FR-DEC-021 AC-1 AC-2: in the dock the keys are heard on the dock.
+    const host = decisionKeyHostOf(element) ?? element;
     const listener = (event: KeyboardEvent) => keyHandlerRef.current(event);
     host.addEventListener('keydown', listener);
     keyHostRef.current = host;
     detachKeysRef.current = () => host.removeEventListener('keydown', listener);
   }, []);
+
+  // @req FR-DEC-021 AC-1 AC-2: the tabs moved between the window and the dock: the keys are heard on the new surface.
+  const keyHost = tab?.keyHost ?? null;
+  useLayoutEffect(() => {
+    const element = viewRootRef.current;
+    if (keyHost === null || element === null || keyHostRef.current === keyHost) return;
+    surfaceRef(element);
+  }, [keyHost, surfaceRef]);
 
   // @req FR-DEC-020 AC-1 AC-4: a hidden panel is not displayed, so a browser drops its scroll offsets and the focus in
   // it. Both are noted while the tab is shown and given back when it is shown again; the focus only when it was lost
@@ -830,7 +849,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     }
     const doc = panel.ownerDocument;
     const focused = doc.activeElement as HTMLElement | null;
-    const surface = panel.closest<HTMLElement>('.window-dialog-surface');
+    const surface = decisionKeyHostOf(panel);
     // The focus was in the tab strip when a tab closed: the window gives it to the tab now shown.
     if (!asked && tab?.stripFocused === true) return;
     // Lost: on nothing, on a hidden panel, or parked on the window itself by an earlier tab change.
@@ -1218,28 +1237,77 @@ export interface DecisionTabsWindowProps {
 const decisionTabId = (id: string) => `decision-tab-${id}`;
 const decisionPanelId = (id: string) => `decision-tabpanel-${id}`;
 
+/** FR-DEC-021: the scroll offsets under root, given back by the returned function once root is displayed again. */
+function noteScrolls(root: HTMLElement): () => void {
+  const scrolled = Array.from(root.querySelectorAll('*'))
+    .filter((node) => node.scrollTop !== 0 || node.scrollLeft !== 0)
+    .map((node) => ({ node, top: node.scrollTop, left: node.scrollLeft }));
+  return () => {
+    for (const { node, top, left } of scrolled) {
+      if (!node.isConnected) continue;
+      node.scrollTop = top;
+      node.scrollLeft = left;
+    }
+  };
+}
+
 // @req FR-DEC-020 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8
+// @req FR-DEC-021 AC-1 AC-2 AC-3 AC-4 AC-5
 /**
  * The decision window of the desktop: every open request is one of its tabs, in the order they were added. A tab
  * added by an arrival waits unread until the user selects it; the window closes with its last tab. It opens in the
- * page or out in a separate window, as the user last put it in this browser.
+ * page, out in a separate window, or docked to the right-hand sidebar, as the user last put it in this browser. The
+ * tab strip and the views are drawn once into a container of their own that moves whole between the window and the
+ * dock, so nothing under it is drawn again: drafts, scroll and the tabs stay as they were.
  */
 export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }: DecisionTabsWindowProps) {
   const ids = useOpenDecisions();
   const activeId = useActiveDecision();
   const unseen = useUnseenDecisions();
   const { isMobile } = useResponsive();
-  // Read once, when the window opens: a later change of the stored surface does not move an open window.
-  const [popoutOptions] = useState<WindowPopoutOptions>(() => ({
-    openOut: !isMobile && readDecisionLastSurface() === 'popout',
+  const dockState = useDecisionDockState();
+  const dockSlot = useDecisionDockSlot();
+  // @req FR-DEC-021 AC-5: a phone never docks; the remembered choice stays for the desktop.
+  const docked = decisionDocked({ remembered: dockState.docked ? 'docked' : null, mobile: isMobile });
+  // Read when the window opens: a later change of the stored surface does not move an open window. Floated back from
+  // the dock, the window stays in the page.
+  const [openOut, setOpenOut] = useState(() => !isMobile && readDecisionLastSurface() === 'popout');
+  const popoutOptions = useMemo<WindowPopoutOptions>(() => ({
+    openOut,
     openBlockedKey: 'decision.popout.blocked',
     onPlaced: rememberDecisionSurface,
-  }));
+  }), [openOut]);
+  const popped = usePoppedWindow(DECISION_WINDOW_DIALOG_ID);
   const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
   const frameRef = useRef<HTMLElement | null>(null);
-  const setFrame = useCallback((element: HTMLElement | null) => { frameRef.current = element; }, []);
   const tabButtons = useRef(new Map<string, HTMLButtonElement>());
   const shown = activeId !== null && ids.includes(activeId) ? activeId : ids[0] ?? null;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+
+  // @req FR-DEC-021 AC-1 AC-2: the tab strip and the views, created once and moved whole into the surface drawn now.
+  const [content] = useState(() => {
+    const element = document.createElement('div');
+    element.className = 'decision-tabs-content';
+    return element;
+  });
+  const [keyHost, setKeyHost] = useState<HTMLElement | null>(null);
+  /** The scroll offsets noted before the tabs move or fold, given back where they are displayed again. */
+  const pendingScrollsRef = useRef<(() => void) | null>(null);
+  const giveBackScrolls = useCallback(() => {
+    const restore = pendingScrollsRef.current;
+    pendingScrollsRef.current = null;
+    if (restore === null) return;
+    restore();
+    content.ownerDocument.defaultView?.requestAnimationFrame?.(restore);
+  }, [content]);
+  const placeContent = useCallback((slot: HTMLElement | null) => {
+    frameRef.current = slot;
+    if (slot === null) return;
+    if (content.parentElement !== slot) slot.append(content);
+    giveBackScrolls();
+    setKeyHost(slot.closest<HTMLElement>('[data-decision-key-host], .window-dialog-surface'));
+  }, [content, giveBackScrolls]);
 
   // @req FR-DEC-020 AC-4: the last tab, however it closes, closes the window as its close button does, so its place is saved.
   useEffect(() => setDecisionWindowCloser(() => {
@@ -1255,7 +1323,7 @@ export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }
   let stripFocused = false;
   // With one tab left the strip goes away, and that request takes the focus back itself.
   if (ids.length < tabCountRef.current && ids.length > 1) {
-    const focused = frameRef.current?.ownerDocument.activeElement ?? null;
+    const focused = content.ownerDocument.activeElement ?? null;
     stripFocused = focused !== null && typeof focused.closest === 'function' && focused.closest('.decision-tabs') !== null;
   }
   // @req FR-DEC-020 AC-3 AC-4: the shown tab is kept in view in the strip, and takes the focus a closed tab left in it.
@@ -1274,73 +1342,241 @@ export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }
     tabButtons.current.get(ids[target])?.focus();
   }, [ids]);
 
-  const actions = useCallback(() => <span className="decision-tab-actions" ref={setActionsHost} />, []);
+  // @req FR-DEC-021 AC-1 AC-2: the tabs move with their scroll, and the shown request takes the focus on its new surface.
+  const moveTabs = useCallback((to: 'dock' | 'window') => {
+    pendingScrollsRef.current = noteScrolls(content);
+    if (to === 'dock') decisionDockStore.dock();
+    else {
+      setOpenOut(false);
+      decisionDockStore.float();
+    }
+    if (shownRef.current !== null) requestDecisionFocus(shownRef.current);
+  }, [content]);
+
+  // @req FR-DEC-021 AC-3: folding notes the scroll and puts the focus on the bar; unfolding gives both back.
+  const foldBarRef = useRef<HTMLButtonElement | null>(null);
+  const foldedByUserRef = useRef(false);
+  const setCollapsed = useCallback((collapsed: boolean) => {
+    if (collapsed) {
+      pendingScrollsRef.current = noteScrolls(content);
+      foldedByUserRef.current = true;
+    }
+    decisionDockStore.setCollapsed(collapsed);
+    if (!collapsed && shownRef.current !== null) requestDecisionFocus(shownRef.current);
+  }, [content]);
+  const collapsed = docked && dockState.collapsed;
+  useLayoutEffect(() => {
+    if (collapsed) {
+      if (foldedByUserRef.current) foldBarRef.current?.focus({ preventScroll: true });
+      foldedByUserRef.current = false;
+      return;
+    }
+    giveBackScrolls();
+  }, [collapsed, giveBackScrolls]);
+  // @req FR-DEC-021 AC-3: a request the user asks to see (a notice, the list, the header) unfolds the dock.
+  const focusRequest = useDecisionFocusRequest();
+  useEffect(() => {
+    if (focusRequest === null || !collapsed) return;
+    decisionDockStore.setCollapsed(false);
+    requestDecisionFocus(focusRequest.id);
+  }, [focusRequest, collapsed]);
+
+  // @req FR-DEC-021 AC-4: the left edge of the dock sizes it.
+  const onResizeStart = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = decisionDockStore.getState().width;
+    const target = event.currentTarget;
+    target.setPointerCapture?.(event.pointerId);
+    const resize = (moveEvent: PointerEvent) => decisionDockStore.setWidth(startWidth + (startX - moveEvent.clientX));
+    const end = () => {
+      target.removeEventListener('pointermove', resize);
+      target.removeEventListener('pointerup', end);
+      target.removeEventListener('pointercancel', end);
+    };
+    target.addEventListener('pointermove', resize);
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+  }, []);
+
+  const [theme] = useDecisionTheme();
+  const owner = !docked && popped !== null ? popped.owner : mainOwnerDocument();
+  const canDock = !isMobile && popped === null;
+  const actions = useCallback(() => (
+    <>
+      <span className="decision-tab-actions" ref={setActionsHost} />
+      {canDock && <IconButton icon="sidebar" label={t('decision.dock.attach')} onClick={() => moveTabs('dock')} />}
+    </>
+  ), [canDock, moveTabs]);
   if (ids.length === 0) return null;
   const strip = ids.length > 1;
   const title = shown === null ? t('decision.window.title') : decisionTabLabel(shown, rows).title;
 
+  const tabsContent = (
+    <OwnerDocumentContext.Provider value={owner}>
+      <MovableWindowContext.Provider value>
+        <DecisionThemeContext.Provider value={theme}>
+          {strip && (
+            <div role="tablist" aria-label={t('decision.tabs.label')} className="decision-tabs">
+              {ids.map((id, index) => {
+                const label = decisionTabLabel(id, rows);
+                const selected = id === shown;
+                return (
+                  <div key={id} className={selected ? 'decision-tab decision-tab-selected' : 'decision-tab'}>
+                    <button
+                      type="button"
+                      role="tab"
+                      id={decisionTabId(id)}
+                      aria-selected={selected}
+                      aria-controls={decisionPanelId(id)}
+                      tabIndex={selected ? 0 : -1}
+                      className="decision-tab-button"
+                      title={label.requester === '' ? label.title : `${label.title} · ${label.requester}`}
+                      ref={(element) => {
+                        if (element === null) tabButtons.current.delete(id);
+                        else tabButtons.current.set(id, element);
+                      }}
+                      onClick={(event) => {
+                        activateDecisionTab(id);
+                        // @req FR-DEC-020 AC-3: chosen with the pointer, the request takes back the focus it had; chosen
+                        // with Enter or Space (detail 0), the focus stays on the tab.
+                        if (event.detail > 0) requestDecisionFocus(id);
+                      }}
+                      onKeyDown={(event) => moveFocus(event, index)}
+                    >
+                      {unseen.has(id) && <span className="decision-tab-unread" role="img" aria-label={t('decision.tabs.unread')} />}
+                      <span className="decision-tab-title">{label.title}</span>
+                      {label.requester !== '' && <span className="decision-tab-requester">{label.requester}</span>}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {ids.map((id) => (
+            <DecisionWindow
+              key={id}
+              id={id}
+              surface="window"
+              client={client}
+              onClose={() => closeDecision(id)}
+              onGoToTerminal={onGoToTerminal}
+              batchOthers={batchOthers?.(id)}
+              tab={{ active: id === shown, strip, actionsHost, close: () => closeTab(id), panelId: decisionPanelId(id), tabId: decisionTabId(id), stripFocused, keyHost }}
+            />
+          ))}
+        </DecisionThemeContext.Provider>
+      </MovableWindowContext.Provider>
+    </OwnerDocumentContext.Provider>
+  );
+
+  let frame: ReactNode = null;
+  if (docked) {
+    // @req FR-DEC-021 AC-1: drawn into the place the app keeps beside the terminal area, once it is there.
+    if (dockSlot !== null) {
+      frame = createPortal(
+        <DecisionDock
+          title={title}
+          width={dockState.width}
+          collapsed={collapsed}
+          badge={decisionDockBadge(ids, rows)}
+          actions={<span className="decision-tab-actions" ref={setActionsHost} />}
+          onFloat={() => moveTabs('window')}
+          onCollapse={() => setCollapsed(true)}
+          onExpand={() => setCollapsed(false)}
+          onResizeStart={onResizeStart}
+          foldBarRef={foldBarRef}
+          contentRef={placeContent}
+        />,
+        dockSlot,
+      );
+    }
+  } else {
+    frame = (
+      <DecisionFrame
+        surface="window"
+        frameId={DECISION_WINDOW_DIALOG_ID}
+        popoutId={DECISION_WINDOW_DIALOG_ID}
+        popoutTitleKey="decision.window.title"
+        title={title}
+        onClose={closeAllDecisions}
+        surfaceRef={placeContent}
+        actions={actions}
+        popoutOptions={popoutOptions}
+      >
+        {null}
+      </DecisionFrame>
+    );
+  }
+
   return (
-    <DecisionFrame
-      surface="window"
-      frameId={DECISION_WINDOW_DIALOG_ID}
-      popoutId={DECISION_WINDOW_DIALOG_ID}
-      popoutTitleKey="decision.window.title"
-      title={title}
-      onClose={closeAllDecisions}
-      surfaceRef={setFrame}
-      actions={actions}
-      popoutOptions={popoutOptions}
+    <>
+      {frame}
+      {createPortal(tabsContent, content)}
+    </>
+  );
+}
+
+interface DecisionDockProps {
+  title: string;
+  width: number;
+  collapsed: boolean;
+  badge: { count: number; waiting: number };
+  actions: ReactNode;
+  onFloat: () => void;
+  onCollapse: () => void;
+  onExpand: () => void;
+  onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
+  foldBarRef: { current: HTMLButtonElement | null };
+  contentRef: (element: HTMLElement | null) => void;
+}
+
+// @req FR-DEC-021 AC-1 AC-2 AC-3 AC-4
+/**
+ * The decision window docked to the right of the terminal area: a header with the shown request's title and the
+ * window's actions, the tabs below it, and a left edge that sizes it. Folded, it is a narrow bar counting the open
+ * requests and those waiting for an answer; the tabs stay where they are, not displayed.
+ */
+function DecisionDock({ title, width, collapsed, badge, actions, onFloat, onCollapse, onExpand, onResizeStart, foldBarRef, contentRef }: DecisionDockProps) {
+  const [theme, toggleTheme] = useDecisionTheme();
+  return (
+    <aside
+      className={collapsed ? 'decision-dock decision-dock-collapsed' : 'decision-dock'}
+      style={collapsed ? undefined : { width }}
+      aria-label={t('decision.dock.label')}
+      data-decision-theme={theme}
+      data-decision-key-host=""
+      tabIndex={-1}
     >
-      {strip && (
-        <div role="tablist" aria-label={t('decision.tabs.label')} className="decision-tabs">
-          {ids.map((id, index) => {
-            const label = decisionTabLabel(id, rows);
-            const selected = id === shown;
-            return (
-              <div key={id} className={selected ? 'decision-tab decision-tab-selected' : 'decision-tab'}>
-                <button
-                  type="button"
-                  role="tab"
-                  id={decisionTabId(id)}
-                  aria-selected={selected}
-                  aria-controls={decisionPanelId(id)}
-                  tabIndex={selected ? 0 : -1}
-                  className="decision-tab-button"
-                  title={label.requester === '' ? label.title : `${label.title} · ${label.requester}`}
-                  ref={(element) => {
-                    if (element === null) tabButtons.current.delete(id);
-                    else tabButtons.current.set(id, element);
-                  }}
-                  onClick={(event) => {
-                    activateDecisionTab(id);
-                    // @req FR-DEC-020 AC-3: chosen with the pointer, the request takes back the focus it had; chosen
-                    // with Enter or Space (detail 0), the focus stays on the tab.
-                    if (event.detail > 0) requestDecisionFocus(id);
-                  }}
-                  onKeyDown={(event) => moveFocus(event, index)}
-                >
-                  {unseen.has(id) && <span className="decision-tab-unread" role="img" aria-label={t('decision.tabs.unread')} />}
-                  <span className="decision-tab-title">{label.title}</span>
-                  {label.requester !== '' && <span className="decision-tab-requester">{label.requester}</span>}
-                </button>
-              </div>
-            );
-          })}
-        </div>
+      {!collapsed && (
+        <div className="decision-dock-resize" role="separator" aria-orientation="vertical" aria-label={t('decision.dock.resize')} onPointerDown={onResizeStart} />
       )}
-      {ids.map((id) => (
-        <DecisionWindow
-          key={id}
-          id={id}
-          surface="window"
-          client={client}
-          onClose={() => closeDecision(id)}
-          onGoToTerminal={onGoToTerminal}
-          batchOthers={batchOthers?.(id)}
-          tab={{ active: id === shown, strip, actionsHost, close: () => closeTab(id), panelId: decisionPanelId(id), tabId: decisionTabId(id), stripFocused }}
-        />
-      ))}
-    </DecisionFrame>
+      {collapsed && (
+        <button
+          type="button"
+          ref={foldBarRef}
+          className="decision-dock-bar"
+          aria-expanded={false}
+          aria-label={t('decision.dock.expand', { count: badge.count })}
+          title={t('decision.dock.expand', { count: badge.count })}
+          onClick={onExpand}
+        >
+          <Icon name="chevron-left" size={16} />
+          <span className="decision-dock-count">{badge.count}</span>
+          {badge.waiting > 0 && (
+            <span className="ui-badge ui-badge-accent decision-dock-waiting" title={t('decision.dock.waiting', { count: badge.waiting })}>{badge.waiting}</span>
+          )}
+        </button>
+      )}
+      <div className="decision-dock-header" hidden={collapsed}>
+        <h2 className="decision-dock-title">{title}</h2>
+        {actions}
+        <DecisionThemeToggle theme={theme} onToggle={toggleTheme} />
+        <IconButton icon="restore" label={t('decision.dock.float')} onClick={onFloat} />
+        <IconButton icon="chevron-right" label={t('decision.dock.collapse')} aria-expanded onClick={onCollapse} />
+      </div>
+      <div className="decision-surface decision-surface-dock" data-decision-surface="dock" hidden={collapsed} ref={contentRef} />
+    </aside>
   );
 }
 
