@@ -260,6 +260,8 @@ test('FR-DEC-020 AC-5: the pop-out button stores popout, Return to page stores p
 });
 
 test('FR-DEC-020 AC-5: closing the separate window with the operating system control stores page', async () => {
+  // The afterEach of the test before hid the main tab just now; a close that near would count as a browser quit.
+  await settle(1100);
   await store(() => { openDecision('a'); });
   await render(tabsWindow());
   const popup = fakePopup();
