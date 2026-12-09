@@ -395,7 +395,8 @@ test('FR-DEC-010 AC-5: on a phone a decision opened from the list or the page is
   const source = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   const list = source.indexOf('<DecisionListWindow');
   const page = source.indexOf('{decisionAddress.id !== null && (');
-  const windows = source.indexOf('{openDecisions.map((id) => (');
+  // FR-DEC-020 AC-1: the phone views are the per-request branch beside the desktop's tabbed window.
+  const windows = source.indexOf(': openDecisions.map((id) => (');
   assert.ok(list >= 0 && page >= 0 && windows >= 0, 'App renders the list, the page and the windows');
   assert.ok(list < windows && page < windows, 'full-screen surfaces share one z-index, so the windows come last in the tree');
 });

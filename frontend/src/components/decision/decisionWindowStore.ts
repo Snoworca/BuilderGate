@@ -5,6 +5,10 @@ import { useSyncExternalStore } from 'react';
 import { raiseDialogById } from '../dialog/dialogStack.ts';
 
 let openIds: readonly string[] = [];
+/** FR-DEC-020 AC-1: the request the decision window shows; the others are its hidden tabs. */
+let activeId: string | null = null;
+/** FR-DEC-020 AC-2: tabs added by an arrival that the user has not selected yet. */
+let unseen: ReadonlySet<string> = new Set();
 /** FR-DEC-008 AC-6: the request opened instead of the list, until its window closes or the list opens. */
 let insteadOfList: string | null = null;
 let listOpen = false;
@@ -42,28 +46,113 @@ function closeListForPageRequest(id: string): boolean {
   return true;
 }
 
+/** FR-DEC-020 AC-1: the one window the desktop draws every open request in, as its tabs. */
+export const DECISION_WINDOW_DIALOG_ID = 'decision-window';
+
+/** Brings the window of a request forward: the tabbed window on a desktop, the request's own view elsewhere. */
+function raiseDecision(id: string): void {
+  if (!raiseDialogById(DECISION_WINDOW_DIALOG_ID, 'modeless')) raiseDialogById(decisionWindowDialogId(id), 'modeless');
+}
+
+/** Shows the request's tab; it is read now. */
+function select(id: string): void {
+  activeId = id;
+  if (unseen.has(id)) {
+    const next = new Set(unseen);
+    next.delete(id);
+    unseen = next;
+  }
+}
+
 // @req FR-DEC-003 AC-1
 // @req FR-DEC-010 AC-1
+// @req FR-DEC-020 AC-3
 /**
- * Opens the request in a decision window, or brings its open window to the front; one window per request. The request
- * shown as the page opens no window: an open list closes so the page is in front.
+ * Opens the request and shows it: its tab is added when it has none and selected, and the window comes to the front.
+ * The request shown as the page opens no window: an open list closes so the page is in front.
  */
 // @req FR-DEC-019 AC-10
 export function openDecision(id: string): void {
   if (closeListForPageRequest(id)) return;
-  if (openIds.includes(id)) raiseDialogById(decisionWindowDialogId(id), 'modeless');
-  if (openIds.includes(id) && !listInFront) return;
+  const open = openIds.includes(id);
+  if (open) raiseDecision(id);
+  if (open && !listInFront && activeId === id) return;
   listInFront = false;
-  if (!openIds.includes(id)) openIds = [...openIds, id];
+  if (!open) openIds = [...openIds, id];
+  select(id);
+  publish();
+  if (open) raiseDecision(id);
+}
+
+// @req FR-DEC-020 AC-2
+/**
+ * An arriving request: its tab goes last, unread, and the shown tab stays shown; the first tab of a closed window is
+ * the shown one. Nothing comes to the front.
+ */
+export function addDecisionTab(id: string): void {
+  if (id === pageId || openIds.includes(id)) return;
+  openIds = [...openIds, id];
+  if (activeId === null) activeId = id;
+  else unseen = new Set(unseen).add(id);
+  publish();
+}
+
+// @req FR-DEC-020 AC-3
+/** The user selected the tab of an open request. */
+export function activateDecisionTab(id: string): void {
+  if (!openIds.includes(id) || activeId === id) return;
+  select(id);
   publish();
 }
 
 // @req FR-DEC-003 AC-1
+// @req FR-DEC-020 AC-4
+/** Closes the request's tab; when it was shown, the tab on its right is shown, else the one on its left. */
 export function closeDecision(id: string): void {
-  if (!openIds.includes(id)) return;
+  const index = openIds.indexOf(id);
+  if (index < 0) return;
   openIds = openIds.filter((open) => open !== id);
   if (insteadOfList === id) insteadOfList = null;
+  if (unseen.has(id)) {
+    const next = new Set(unseen);
+    next.delete(id);
+    unseen = next;
+  }
+  if (activeId === id) {
+    const neighbour = openIds[index] ?? openIds[index - 1] ?? null;
+    activeId = null;
+    if (neighbour !== null) select(neighbour);
+  }
   publish();
+}
+
+// @req FR-DEC-020 AC-4
+/** The close button of the decision window: every tab closes. */
+export function closeAllDecisions(): void {
+  if (openIds.length === 0 && activeId === null) return;
+  openIds = [];
+  activeId = null;
+  unseen = new Set();
+  insteadOfList = null;
+  publish();
+}
+
+export function activeDecisionId(): string | null {
+  return activeId;
+}
+
+// @req FR-DEC-020 AC-1
+export function useActiveDecision(): string | null {
+  return useSyncExternalStore(subscribe, activeDecisionId);
+}
+
+export function unseenDecisionIds(): ReadonlySet<string> {
+  return unseen;
+}
+
+// @req FR-DEC-020 AC-2
+export function useUnseenDecisions(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, unseenDecisionIds);
 }
 
 // @req FR-DEC-003 AC-1
@@ -93,8 +182,9 @@ export function openDecisionInsteadOfList(id: string): void {
   insteadOfList = id;
   listInFront = false;
   if (!openIds.includes(id)) openIds = [...openIds, id];
+  select(id);
   publish();
-  raiseDialogById(decisionWindowDialogId(id), 'modeless');
+  raiseDecision(id);
 }
 
 // @req FR-DEC-008 AC-1 AC-6
@@ -214,8 +304,7 @@ export function openDecisionWithImport(id: string, text: string): void {
   importCount += 1;
   pendingImports = new Map(pendingImports).set(id, { text, n: importCount });
   publish();
-  if (openIds.includes(id)) raiseDialogById(decisionWindowDialogId(id), 'modeless');
-  else openDecision(id);
+  openDecision(id);
 }
 
 // @req FR-MSG-039 AC-9

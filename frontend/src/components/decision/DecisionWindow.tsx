@@ -12,12 +12,13 @@
 // FR-DEC-010: on a phone or touch device the view fills the screen and pages through the items one at a time, with a
 // bottom bar whose Next becomes View summary and then Decide; every item stays in the tree, only hidden.
 // FR-DEC-011: every surface draws in the decision theme, light or dark on its own, toggled from its header.
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { activeLanguage, t, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { IconButton } from '../common/IconButton';
 import { IconToggleButton } from '../common/IconToggleButton';
-import { WindowDialog } from '../dialog/WindowDialog';
+import { WindowDialog, type WindowPopoutOptions } from '../dialog/WindowDialog';
 import { Button, Chip } from '../ui';
 import type { ChipTone } from '../ui';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -35,7 +36,9 @@ import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
 import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
 import { DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList, type DecisionListBatch } from './DecisionList.tsx';
-import { showAllDecisions, type DecisionListClient } from './decisionListModel.ts';
+import { showAllDecisions, type DecisionListClient, type DecisionListSource } from './decisionListModel.ts';
+import { readDecisionLastSurface, rememberDecisionSurface } from './decisionSurfaceMemory.ts';
+import { decisionTabKeyTarget, decisionTabLabel } from './decisionTabsModel.ts';
 import { DecisionMarkdown } from './DecisionMarkdown.tsx';
 import { DecisionDecideBar, DecisionSummary } from './DecisionSummary.tsx';
 import { DecisionToc, type DecisionTocEntry } from './DecisionToc.tsx';
@@ -80,7 +83,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets } from './decisionTargetModel.ts';
-import { DECISION_LIST_DIALOG_ID, decisionWindowDialogId, openDecision, openDecisionBatch, takeDecisionImport, useDecisionListInFront, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
+import { DECISION_LIST_DIALOG_ID, DECISION_WINDOW_DIALOG_ID, activateDecisionTab, closeAllDecisions, closeDecision, openDecisionIds, useActiveDecision, useOpenDecisions, useUnseenDecisions, decisionWindowDialogId, openDecision, openDecisionBatch, takeDecisionImport, useDecisionListInFront, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
 import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
@@ -104,6 +107,22 @@ export interface DecisionWindowProps {
   onGoToTerminal?: (sessionKey: string) => void;
   /** FR-DEC-019 AC-7: the other results Send all would send; without it the delivery bar shows no link to it. */
   batchOthers?: number;
+  /** FR-DEC-020: drawn as one tab of the decision window instead of in a window of its own. */
+  tab?: DecisionTabSlot;
+}
+
+/** How a request is drawn as a tab of the decision window (FR-DEC-020). */
+export interface DecisionTabSlot {
+  /** This request is the shown tab; the others stay mounted, hidden. */
+  active: boolean;
+  /** Whether the window has more than one tab, so the view is one of a tab strip's panels. */
+  strip: boolean;
+  /** Where the shown tab draws its title bar actions. */
+  actionsHost: HTMLElement | null;
+  /** Closes this tab; the last one closes the window as its close button does. */
+  close: () => void;
+  panelId: string;
+  tabId: string;
 }
 
 const STATUS_LABEL = {
@@ -166,8 +185,12 @@ function hintFor(item: DecisionDocItem, choice: DecisionChoice): string {
 // @req FR-DEC-013 AC-1 AC-2 AC-4 AC-6
 // @req FR-DEC-014 AC-1 AC-3 AC-4 AC-5
 // @req FR-DEC-010 AC-5
-export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, batchOthers }: DecisionWindowProps) {
+export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, batchOthers, tab }: DecisionWindowProps) {
   const [record, setRecord] = useState<DecisionRecord | null>(null);
+  // @req FR-DEC-020 AC-4: as a tab, the shortcuts and the close act on this request only, and only while it is shown.
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const frameTheme = useContext(DecisionThemeContext);
   // @req SEC-DEC-004 AC-6 AC-7: Allow this time lasts while this window is open; Always allow is the browser's choice.
   const [scriptsAllowedOnce, setScriptsAllowedOnce] = useState(false);
   const [scriptsAlwaysAllowed, setScriptsAlwaysAllowed] = useDecisionStoredFlag(decisionHtmlScriptsAlways);
@@ -674,6 +697,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   // @req FR-DEC-014 AC-4
   /** Closes as the close button of the window would, so the window keeps where it was; a page or phone view just closes. */
   const closeByKey = useCallback(() => {
+    if (tabRef.current !== undefined) {
+      tabRef.current.close();
+      return;
+    }
     const closeButton = keyHostRef.current?.querySelector<HTMLElement>('.window-dialog-titlebar .window-dialog-close');
     if (closeButton) closeButton.click();
     else onClose();
@@ -728,6 +755,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
     keyHandlerRef.current = (event) => {
+      if (tabRef.current !== undefined && !tabRef.current.active) return;
       // A popped-out window has its own Element, so the target is checked by shape rather than instanceof.
       const target = event.target as Element | null;
       if (typeof target?.closest !== 'function') return;
@@ -1081,11 +1109,158 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     <DecisionExportButton state={exporter.state} pending={record.status === 'pending'} onDownload={() => exporter.start(theme)} onImport={() => openImport('', false)} />
   );
 
+  if (tab !== undefined) {
+    // @req FR-DEC-020 AC-1 AC-4 AC-8: one panel of the decision window, kept mounted while hidden; the shown one draws
+    // its export action into the window's title bar.
+    return (
+      <div
+        id={tab.panelId}
+        className="decision-tab-panel"
+        role={tab.strip ? 'tabpanel' : undefined}
+        aria-labelledby={tab.strip ? tab.tabId : undefined}
+        hidden={!tab.active}
+        ref={surfaceRef}
+      >
+        <DecisionExportLine exporter={exporter} />
+        {body}
+        {bar}
+        {tab.active && tab.actionsHost !== null && exportActions !== undefined && createPortal(exportActions(frameTheme ?? 'dark'), tab.actionsHost)}
+      </div>
+    );
+  }
+
   return (
     <DecisionFrame surface={surface} frameId={decisionWindowDialogId(id)} popoutId={`decision-${id}`} popoutTitleKey="decision.window.title" title={titleText} onClose={onClose} surfaceRef={surfaceRef} actions={exportActions}>
       <DecisionExportLine exporter={exporter} />
       {body}
       {bar}
+    </DecisionFrame>
+  );
+}
+
+export interface DecisionTabsWindowProps {
+  /** The feed rows, for the tab titles and requesters. */
+  rows: readonly DecisionListSource[];
+  client: DecisionClient;
+  onGoToTerminal?: (sessionKey: string) => void;
+  /** FR-DEC-019 AC-7: the other results Send all would send, for a request. */
+  batchOthers?: (id: string) => number;
+}
+
+const decisionTabId = (id: string) => `decision-tab-${id}`;
+const decisionPanelId = (id: string) => `decision-tabpanel-${id}`;
+
+// @req FR-DEC-020 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8
+/**
+ * The decision window of the desktop: every open request is one of its tabs, in the order they were added. A tab
+ * added by an arrival waits unread until the user selects it; the window closes with its last tab. It opens in the
+ * page or out in a separate window, as the user last put it in this browser.
+ */
+export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }: DecisionTabsWindowProps) {
+  const ids = useOpenDecisions();
+  const activeId = useActiveDecision();
+  const unseen = useUnseenDecisions();
+  const { isMobile } = useResponsive();
+  // Read once, when the window opens: a later change of the stored surface does not move an open window.
+  const [popoutOptions] = useState<WindowPopoutOptions>(() => ({
+    openOut: !isMobile && readDecisionLastSurface() === 'popout',
+    openBlockedKey: 'decision.popout.blocked',
+    onPlaced: rememberDecisionSurface,
+  }));
+  const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
+  const frameRef = useRef<HTMLElement | null>(null);
+  const setFrame = useCallback((element: HTMLElement | null) => { frameRef.current = element; }, []);
+  const tabButtons = useRef(new Map<string, HTMLButtonElement>());
+  const shown = activeId !== null && ids.includes(activeId) ? activeId : ids[0] ?? null;
+
+  const closeTab = useCallback((id: string) => {
+    const open = openDecisionIds();
+    if (open.length === 1 && open[0] === id) {
+      // @req FR-DEC-020 AC-4: the last tab closes the window as its close button does, so its place is saved.
+      const closeButton = frameRef.current?.closest('.window-dialog-surface')?.querySelector<HTMLElement>('.window-dialog-titlebar .window-dialog-close');
+      if (closeButton) {
+        closeButton.click();
+        return;
+      }
+    }
+    closeDecision(id);
+  }, []);
+
+  const moveFocus = useCallback((event: ReactKeyboardEvent, index: number) => {
+    const target = decisionTabKeyTarget(event.key, index, ids.length);
+    if (target === null) return;
+    event.preventDefault();
+    tabButtons.current.get(ids[target])?.focus();
+  }, [ids]);
+
+  const actions = useCallback(() => <span className="decision-tab-actions" ref={setActionsHost} />, []);
+  if (ids.length === 0) return null;
+  const strip = ids.length > 1;
+  const title = shown === null ? t('decision.window.title') : decisionTabLabel(shown, rows).title;
+
+  return (
+    <DecisionFrame
+      surface="window"
+      frameId={DECISION_WINDOW_DIALOG_ID}
+      popoutId={DECISION_WINDOW_DIALOG_ID}
+      popoutTitleKey="decision.window.title"
+      title={title}
+      onClose={closeAllDecisions}
+      surfaceRef={setFrame}
+      actions={actions}
+      popoutOptions={popoutOptions}
+    >
+      {strip && (
+        <div role="tablist" aria-label={t('decision.tabs.label')} className="decision-tabs">
+          {ids.map((id, index) => {
+            const label = decisionTabLabel(id, rows);
+            const selected = id === shown;
+            return (
+              <div key={id} className={selected ? 'decision-tab decision-tab-selected' : 'decision-tab'}>
+                <button
+                  type="button"
+                  role="tab"
+                  id={decisionTabId(id)}
+                  aria-selected={selected}
+                  aria-controls={decisionPanelId(id)}
+                  tabIndex={selected ? 0 : -1}
+                  className="decision-tab-button"
+                  title={label.requester === '' ? label.title : `${label.title} · ${label.requester}`}
+                  ref={(element) => {
+                    if (element === null) tabButtons.current.delete(id);
+                    else tabButtons.current.set(id, element);
+                  }}
+                  onClick={() => activateDecisionTab(id)}
+                  onKeyDown={(event) => moveFocus(event, index)}
+                >
+                  {unseen.has(id) && <span className="decision-tab-unread" role="img" aria-label={t('decision.tabs.unread')} />}
+                  <span className="decision-tab-title">{label.title}</span>
+                  {label.requester !== '' && <span className="decision-tab-requester">{label.requester}</span>}
+                </button>
+                <IconButton
+                  icon="close"
+                  label={t('decision.tabs.close', { title: label.title })}
+                  className="decision-tab-close"
+                  tabIndex={-1}
+                  onClick={() => closeTab(id)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {ids.map((id) => (
+        <DecisionWindow
+          key={id}
+          id={id}
+          surface="window"
+          client={client}
+          onClose={() => closeDecision(id)}
+          onGoToTerminal={onGoToTerminal}
+          batchOthers={batchOthers?.(id)}
+          tab={{ active: id === shown, strip, actionsHost, close: () => closeTab(id), panelId: decisionPanelId(id), tabId: decisionTabId(id) }}
+        />
+      ))}
     </DecisionFrame>
   );
 }
@@ -1102,6 +1277,8 @@ interface DecisionFrameProps {
   actions?: (theme: DecisionTheme) => ReactNode;
   /** FR-DEC-019 AC-7: a page or phone surface drawn over the others (a modeless window is raised instead). */
   front?: boolean;
+  /** FR-DEC-020 AC-5 AC-6 AC-7: how the window goes out on its own and reports where the user put it. */
+  popoutOptions?: WindowPopoutOptions;
   children: ReactNode;
 }
 
@@ -1126,7 +1303,7 @@ function DecisionThemeToggle({ theme, onToggle }: { theme: DecisionTheme; onTogg
  * screen. Its outermost element carries the decision theme, so only the surface changes and a window
  * keeps the theme when it goes out; the mermaid blocks inside read it from the context.
  */
-function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, actions, front = false, children }: DecisionFrameProps) {
+function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onClose, surfaceRef, actions, front = false, popoutOptions, children }: DecisionFrameProps) {
   const [theme, toggleTheme] = useDecisionTheme();
   // @req FR-DEC-003 AC-17 AC-18 AC-19 AC-20: each window holds its own maximize, the editor's placement rule, and
   // never stores it; while it is out the control is hidden and the state waits for its return.
@@ -1170,7 +1347,7 @@ function DecisionFrame({ surface, frameId, popoutId, popoutTitleKey, title, onCl
         surfaceClassName="decision-window"
         surfaceAttributes={{ 'data-decision-theme': theme }}
         titlebarActions={windowActions}
-        popout={{ id: popoutId, titleKey: popoutTitleKey }}
+        popout={{ id: popoutId, titleKey: popoutTitleKey, ...popoutOptions }}
         rect={maximized ? stageRect ?? undefined : undefined}
         movable={!maximized}
         resizable={!maximized}

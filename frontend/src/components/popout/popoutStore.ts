@@ -53,6 +53,12 @@ export interface PopOutRequest {
    * @req FR-MDE-036 AC-6
    */
   opener?: Window;
+  /**
+   * The separate window closed, reloaded or navigated by itself -- the user closed it -- and the
+   * window is back in the page. Not called when the app puts the window back or the page hides.
+   * @req FR-DEC-020 AC-5
+   */
+  onClosed?: () => void;
 }
 
 export type PopOutResult = 'opened' | 'blocked';
@@ -219,7 +225,7 @@ export function openPopoutPage({ id, opening, home, features, title, onReady, on
  * `blocked` when the browser refused the window, and then nothing has moved.
  * @req FR-UIDS-028 AC-2 AC-3 AC-9
  */
-export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest): PopOutResult {
+export function popOutWindow({ id, element, rect, title, opener, onClosed }: PopOutRequest): PopOutResult {
   const current = entries.get(id);
   if (current !== undefined) {
     current.page.window.focus();
@@ -240,7 +246,10 @@ export function popOutWindow({ id, element, rect, title, opener }: PopOutRequest
     onReady: (owner) => moveOut(entry, owner),
     // @req FR-UIDS-028 AC-4: a separate window that closed, reloaded or navigated brings the
     // window back.
-    onClosed: () => dockWindow(id),
+    onClosed: () => {
+      dockWindow(id);
+      onClosed?.();
+    },
   });
   if (page === null) return 'blocked';
 

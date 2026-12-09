@@ -132,7 +132,7 @@ async function store(change: () => void) {
 }
 
 const tabsWindow = () => h(DecisionTabsWindow, { rows, client: anyClient });
-const windowEl = (doc: Document = document) => doc.querySelector('[aria-labelledby="' + DECISION_WINDOW_DIALOG_ID + '-title"]')?.closest('.window-dialog') as HTMLElement | null;
+const windowEl = (doc: Document = document) => (doc.querySelector('[aria-labelledby="' + DECISION_WINDOW_DIALOG_ID + '-title"]')?.closest('.window-dialog') ?? null) as HTMLElement | null;
 const tabs = (doc: Document = document) => [...doc.querySelectorAll<HTMLElement>('[role="tab"]')];
 const tabOf = (id: string, doc: Document = document) => tabs(doc).find((tab) => tab.textContent?.includes(TITLES[id])) ?? null;
 const panelOf = (id: string, doc: Document = document) => {
@@ -222,13 +222,14 @@ test('FR-DEC-020 AC-4: Escape closes only the shown request; the last one closes
   assert.deepEqual(openDecisionIds(), ['b']);
   assert.equal(activeDecisionId(), 'b');
   assert.ok(windowEl(), 'the window stays for the other request');
-  const before = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, { x: -1, y: -1, width: 1, height: 1 }, { width: 1600, height: 1000 }, { width: 1, height: 1 });
-  assert.equal(before.x, -1, 'nothing stored yet');
+  const fallback = { x: 37, y: 41, width: 300, height: 300 };
+  const before = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, fallback, { width: 1600, height: 1000 }, { width: 1, height: 1 });
+  assert.equal(before.x, 37, 'nothing stored yet');
   await key(document.querySelector('[role="tabpanel"]') ?? windowEl()?.querySelector('.decision-tab-panel'), 'Escape');
   assert.deepEqual(openDecisionIds(), []);
   assert.equal(windowEl(), null);
-  const after = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, { x: -1, y: -1, width: 1, height: 1 }, { width: 1600, height: 1000 }, { width: 1, height: 1 });
-  assert.notEqual(after.x, -1, 'the last close saved the window place, as the close button does');
+  const after = readDialogGeometry(DECISION_WINDOW_DIALOG_ID, fallback, { width: 1600, height: 1000 }, { width: 1, height: 1 });
+  assert.notDeepEqual(after, fallback, 'the last close saved the window place, as the close button does');
 });
 
 test('FR-DEC-020 AC-4: the title bar holds the export action of the shown request only', async () => {

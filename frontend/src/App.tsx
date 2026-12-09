@@ -117,11 +117,11 @@ import { resolveNewTabRequest } from './hooks/newTabRequest.ts';
 import { LoopDialog } from './components/Loop/LoopDialog';
 import { returnMessengerToPage, MessengerButton, MessengerLayer, SessionRoomsContext, useMessenger } from './components/Messenger';
 import { SessionRoleNotice, SessionRolesContext, useSessionRoles } from './components/SessionRoles';
-import { DecisionListWindow, DecisionWindow, decisionSurfaceFor } from './components/decision/DecisionWindow';
+import { DecisionListWindow, DecisionTabsWindow, DecisionWindow, decisionSurfaceFor } from './components/decision/DecisionWindow';
 import { useDecisionDeepLink } from './components/decision/decisionDeepLink';
 import { useDecisionListOpen } from './components/decision/DecisionList';
 import { useDecisions } from './components/decision/useDecisions';
-import { closeDecision, openDecision, openDecisionIds, showDecisionPage, useOpenDecisions } from './components/decision/decisionWindowStore';
+import { addDecisionTab, closeDecision, openDecision, openDecisionIds, showDecisionPage, useOpenDecisions } from './components/decision/decisionWindowStore';
 import { createGoToTerminal } from './components/decision/decisionGoToTerminal';
 import {
   closeDecisionList,
@@ -1133,9 +1133,11 @@ function AppContent() {
       decisionWindowOpen: openDecisionIds().length > 0 || isDecisionListOpen() || decisionAddress.id !== null,
       // A touch screen shows the window full screen (decisionSurfaceFor), so it opens nothing by itself either.
       mobile: isMobile || isTouchInput,
+      // @req FR-DEC-020 AC-2: an open decision window takes every arrival as one more tab.
+      tabsOpen: openDecisionIds().length > 0,
     });
     setDecisionNotice(plan.notice);
-    for (const id of plan.open) openDecision(id);
+    for (const id of plan.open) addDecisionTab(id);
   }, decisions.namedBeforeFirstRead);
   const shownDecisionNotice = decisionNoticeToShow(decisionNotice, decisions.rows, decisionAddress.id === null ? openDecisions : [...openDecisions, decisionAddress.id]);
 
@@ -1751,9 +1753,14 @@ function AppContent() {
         <DecisionWindow key={'page-' + decisionAddress.id} id={decisionAddress.id} surface={decisionSurfaceFor({ touch: isTouchInput, page: true })} client={decisionApi} onClose={decisionAddress.close} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, decisionAddress.id)} />
       )}
       {/* FR-DEC-010: full-screen phone surfaces share one z-index, so a request opened from the list or the page comes last. */}
-      {openDecisions.map((id) => (
-        <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, id)} />
-      ))}
+      {/* FR-DEC-020 AC-1: on the desktop window surface every open request is a tab of one decision window. */}
+      {decisionSurfaceFor({ touch: isTouchInput, page: false }) === 'window'
+        ? openDecisions.length > 0 && (
+          <DecisionTabsWindow rows={decisions.rows} client={decisionApi} onGoToTerminal={goToDecisionTerminal} batchOthers={(id) => decisionBatchOthers(decisions.rows, id)} />
+        )
+        : openDecisions.map((id) => (
+          <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, id)} />
+        ))}
 
       <MessengerLayer
         open={messengerOpen}
