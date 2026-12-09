@@ -42,7 +42,7 @@
       "frontend/src/utils/terminalWriteCoordinator.ts": "e9cc89993d03388524a6bb3204290b41bbd5a44d04f6f566ac2d28f4cf8a69aa",
       "frontend/src/utils/visibleOutputRecovery.ts": "109dbe15177dd284907095f9b3704ae6ac2c4ba818e00e80ee74a13457269eb0",
       "frontend/src/utils/webSocketBackpressure.ts": "6b1267425a009da86ed03cccfe8caa80520dcd65b82fff63ffe5e6886e132f29",
-      "server/src/index.ts": "f7490c4afc5df8c813f11d7a0c1ae38635ce4f895cb183811099b5b7a3918f40",
+      "server/src/index.ts": "32bb8551f1e4d224fe84cab598dee96a1b4781deb91091ad85c6e319a83cafd6",
       "server/src/schemas/config.schema.ts": "49bd98b988f283de14b664b989ddf4ece9c7b399b5c05e0a0c7003d10e27d0bd",
       "server/src/services/ConfigFileRepository.ts": "4f07ee74ef1f761e71903b802ba5dfa3dd162bfdcae28a862fa7b89f67a8dda5",
       "server/src/services/McpToolService.ts": "8e0f72dc3c38c795e6107276a5eba77e9160a29961651a0435e1bdb424cc3dd6",
@@ -66,7 +66,7 @@
       "tools/wave3/terminal-resource-consumer-manifest.test.mjs": "1951ebfc4b7d5ff0917d115d8c2c04c71340d145c77a19ae10ddab04cf84ca70",
       "tools/wave3/terminal-resource-policy-differential.ts": "7ccc4d1af735cbbdaf53d821458faff1d3faad2d54d11d33e734267788a2c0fe"
     },
-    "sourceSetSha256": "d504a4b8686699d3c5f18fc20e3ee9a24f685adb46a01a46ee131633f6936080",
+    "sourceSetSha256": "0176ea3bda5e153e8c42c520f3eba9fc6f9bed7919e8071f69688870bd9ff4fd",
     "rawGreenEvidence": {
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/differential-green-output.json": "e721dbb196ac3a82ad30b2095e55b894a358df6bee73a6a6fd9bea3a8b7a01d1",
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/focused-green-output.txt": "c10f00e503ac73eaf5296b02ecd224f81968697192991bfe5dd62bd2ebd5a23f"

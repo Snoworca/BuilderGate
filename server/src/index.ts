@@ -43,6 +43,8 @@ import { createLoopRoutes } from './routes/loopRoutes.js';
 import { createTodoRoutes } from './routes/todoRoutes.js';
 import { createInputLatencyRoutes } from './routes/inputLatencyRoutes.js';
 import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js';
+import { formatTerminalObsStatus } from './services/terminalObsStatusLine.js';
+import { createStaticCompression, createStaticFileHandler } from './utils/staticAssetDelivery.js';
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
@@ -2600,10 +2602,9 @@ async function startServer(): Promise<void> {
         console.warn(`[Static] Production index not found at ${PRODUCTION_INDEX_HTML}`);
       }
 
-      app.use(express.static(PRODUCTION_PUBLIC_DIR, {
-        index: false,
-        fallthrough: true,
-      }));
+      // @req PERF-BGSTAB-033 AC-1 AC-2 AC-3 AC-4
+      app.use(createStaticCompression());
+      app.use(createStaticFileHandler(PRODUCTION_PUBLIC_DIR));
 
       app.get('*', (req, res, next) => {
         if (!isHtmlNavigationRequest(req)) {
@@ -2788,10 +2789,8 @@ async function startServer(): Promise<void> {
     terminalObservabilityTimer = setInterval(() => {
       const sessionStats = sessionManager.getObservabilitySnapshot();
       const wsStats = wsRouter.getObservabilitySnapshot();
-      console.log('[TerminalObs]', JSON.stringify({
-        sessions: sessionStats,
-        ws: wsStats,
-      }));
+      // @req OBS-BGSTAB-013 AC-1 AC-2
+      console.log('[TerminalObs]', formatTerminalObsStatus({ sessions: sessionStats, ws: wsStats }, inputLatencyLogSetting()));
       // OBS-BGSTAB-012 AC-1 AC-2 AC-3 AC-8 AC-9: no line while the log is off or the window had no input.
       serverInputLatencyTelemetry.observeReplayEvents(wsStats.recentReplayEvents);
       const inputLatencyLine = serverInputLatencyTelemetry.takeLogLine();
