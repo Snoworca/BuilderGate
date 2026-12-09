@@ -222,7 +222,6 @@
   "contextMenu.root": "Menu",
   "decision.window.title": "Decision request",
   "decision.tabs.label": "Open decision requests",
-  "decision.tabs.close": "Close the tab {title}",
   "decision.tabs.unread": "Not read yet",
   "decision.popout.blocked": "The browser blocked the separate window, so the decision window opened in the page. Allow pop-ups for this site in the address bar, and the next decision window opens in a separate window directly.",
   "decision.window.maximize": "Maximize",

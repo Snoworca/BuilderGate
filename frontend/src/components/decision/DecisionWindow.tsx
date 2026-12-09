@@ -83,7 +83,7 @@ import {
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets } from './decisionTargetModel.ts';
-import { DECISION_LIST_DIALOG_ID, DECISION_WINDOW_DIALOG_ID, activateDecisionTab, closeAllDecisions, closeDecision, openDecisionIds, useActiveDecision, useOpenDecisions, useUnseenDecisions, decisionWindowDialogId, openDecision, openDecisionBatch, takeDecisionImport, useDecisionListInFront, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
+import { DECISION_LIST_DIALOG_ID, DECISION_WINDOW_DIALOG_ID, activateDecisionTab, closeAllDecisions, closeDecision, requestDecisionFocus, setDecisionWindowCloser, takeDecisionFocusRequest, useActiveDecision, useDecisionFocusRequest, useOpenDecisions, useUnseenDecisions, decisionWindowDialogId, openDecision, openDecisionBatch, takeDecisionImport, useDecisionListInFront, useDecisionRereadToken, useOpenedInsteadOfList, usePendingDecisionImport } from './decisionWindowStore.ts';
 import type { DecisionTheme } from './decisionTheme.ts';
 import { DecisionThemeContext, useDecisionTheme } from './useDecisionTheme.ts';
 import './DecisionWindow.css';
@@ -123,6 +123,8 @@ export interface DecisionTabSlot {
   close: () => void;
   panelId: string;
   tabId: string;
+  /** A tab closed while the focus was in the tab strip: the window puts the focus on the tab now shown, not the view. */
+  stripFocused?: boolean;
 }
 
 const STATUS_LABEL = {
@@ -728,6 +730,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   /** Does what a shortcut asks, in the item that has the focus (else the item the user is on); false when it does not apply. */
   const runShortcut = useCallback((shortcut: DecisionShortcut, target: Element): boolean => {
     if (shortcut.kind === 'close') {
+      // @req FR-DEC-020 AC-4: while tabs show, a tab closes only once its decision is made; Escape does nothing and
+      // stops at the window, so no other part of the app reacts to it either.
+      if (tabRef.current?.strip === true) return true;
       closeByKey();
       return true;
     }
@@ -807,31 +812,43 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       panel.removeEventListener('focusin', onFocusIn);
     };
   }, [tabMode]);
+  // @req FR-DEC-020 AC-3: a request the user asked to see -- by the pointer on its tab, or from a notice, the list or
+  // another tab -- takes the focus in its panel even where the focus was not lost.
+  const focusRequest = useDecisionFocusRequest();
   const wasTabActiveRef = useRef(tabActive);
   useLayoutEffect(() => {
     const was = wasTabActiveRef.current;
     wasTabActiveRef.current = tabActive;
     const panel = viewRootRef.current;
-    if (!tabMode || !tabActive || was || panel === null) return;
+    if (!tabMode || !tabActive || panel === null) return;
+    const asked = focusRequest !== null && focusRequest.id === id;
+    if (asked) takeDecisionFocusRequest(focusRequest.n);
+    if (was && !asked) return;
     const memory = panelMemoryRef.current;
-    for (const [element, position] of memory.scrolls) {
-      if (!element.isConnected) {
-        memory.scrolls.delete(element);
-        continue;
+    if (!was) {
+      for (const [element, position] of memory.scrolls) {
+        if (!element.isConnected) {
+          memory.scrolls.delete(element);
+          continue;
+        }
+        element.scrollTop = position.top;
+        element.scrollLeft = position.left;
       }
-      element.scrollTop = position.top;
-      element.scrollLeft = position.left;
     }
     const doc = panel.ownerDocument;
     const focused = doc.activeElement as HTMLElement | null;
     const surface = panel.closest<HTMLElement>('.window-dialog-surface');
+    // The focus was in the tab strip when a tab closed: the window gives it to the tab now shown.
+    if (!asked && tab?.stripFocused === true) return;
     // Lost: on nothing, on a hidden panel, or parked on the window itself by an earlier tab change.
-    const lost = focused === null || focused === doc.body || focused === surface || !focused.isConnected || focused.closest('.decision-tab-panel[hidden]') !== null;
+    const lost = asked || focused === null || focused === doc.body || focused === surface || !focused.isConnected || focused.closest('.decision-tab-panel[hidden]') !== null;
     if (!lost) return;
     const target = memory.focus !== null && memory.focus.isConnected && panel.contains(memory.focus) ? memory.focus : surface ?? panel;
     if (target === focused) return;
     target.focus({ preventScroll: true });
-  }, [tabActive, tabMode]);
+    // A control that can no longer take the focus (disabled, folded away) leaves it with the window.
+    if (doc.activeElement !== target && surface !== null && target !== surface) surface.focus({ preventScroll: true });
+  }, [tabActive, tabMode, focusRequest, id, tab?.stripFocused]);
 
   // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-7 AC-19
   /** An action submitted from the delivery bar: Copy text stays in the browser, the others are a server call; true once done. */
@@ -968,6 +985,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       waiting: waitingItems.includes(item.no),
     }));
     const fillable = readOnly ? 0 : fillWithRecommendations(doc, choices).filled.length;
+    // @req FR-DEC-020 AC-4: a tab has no close button; one whose request can no longer be decided closes with Close.
+    const closeUndecidable = tab !== undefined && readOnly ? () => tabRef.current?.close() : undefined;
     // @req FR-DEC-007 AC-12: on the phone the pager carries Decide, so the line there only reports.
     const decideBar = (
       <DecisionDecideBar
@@ -976,6 +995,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         busy={busy}
         error={error}
         onDecide={readOnly || paged ? undefined : () => { void decide(); }}
+        onClose={closeUndecidable}
       />
     );
     const deliveryBar = deliveryShown ? (
@@ -993,6 +1013,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         onReadTargets={readTargets}
         onGoToTerminal={onGoToTerminal === undefined || targetKey === null ? undefined : () => onGoToTerminal(targetKey)}
         sendWithOthers={batchOthers === undefined ? undefined : { count: batchOthers, onOpen: () => openDecisionBatch(id) }}
+        onClose={closeUndecidable}
       />
     ) : null;
     const summary = (
@@ -1227,18 +1248,31 @@ export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }
   const tabButtons = useRef(new Map<string, HTMLButtonElement>());
   const shown = activeId !== null && ids.includes(activeId) ? activeId : ids[0] ?? null;
 
-  const closeTab = useCallback((id: string) => {
-    const open = openDecisionIds();
-    if (open.length === 1 && open[0] === id) {
-      // @req FR-DEC-020 AC-4: the last tab closes the window as its close button does, so its place is saved.
-      const closeButton = frameRef.current?.closest('.window-dialog-surface')?.querySelector<HTMLElement>('.window-dialog-titlebar .window-dialog-close');
-      if (closeButton) {
-        closeButton.click();
-        return;
-      }
-    }
-    closeDecision(id);
-  }, []);
+  // @req FR-DEC-020 AC-4: the last tab, however it closes, closes the window as its close button does, so its place is saved.
+  useEffect(() => setDecisionWindowCloser(() => {
+    const closeButton = frameRef.current?.closest('.window-dialog-surface')?.querySelector<HTMLElement>('.window-dialog-titlebar .window-dialog-close');
+    if (!closeButton) return false;
+    closeButton.click();
+    return true;
+  }), []);
+  const closeTab = useCallback((id: string) => { closeDecision(id); }, []);
+  // @req FR-DEC-020 AC-4: whether the focus is in the tab strip as a tab closes, read before the closed tab leaves the
+  // page, so a focus the user took elsewhere is never pulled back.
+  const tabCountRef = useRef(ids.length);
+  let stripFocused = false;
+  // With one tab left the strip goes away, and that request takes the focus back itself.
+  if (ids.length < tabCountRef.current && ids.length > 1) {
+    const focused = frameRef.current?.ownerDocument.activeElement ?? null;
+    stripFocused = focused !== null && typeof focused.closest === 'function' && focused.closest('.decision-tabs') !== null;
+  }
+  // @req FR-DEC-020 AC-3 AC-4: the shown tab is kept in view in the strip, and takes the focus a closed tab left in it.
+  useLayoutEffect(() => {
+    tabCountRef.current = ids.length;
+    const button = shown === null ? undefined : tabButtons.current.get(shown);
+    if (button === undefined) return;
+    button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (stripFocused) button.focus({ preventScroll: true });
+  }, [shown, ids.length, stripFocused]);
 
   const moveFocus = useCallback((event: ReactKeyboardEvent, index: number) => {
     const target = decisionTabKeyTarget(event.key, index, ids.length);
@@ -1284,20 +1318,18 @@ export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }
                     if (element === null) tabButtons.current.delete(id);
                     else tabButtons.current.set(id, element);
                   }}
-                  onClick={() => activateDecisionTab(id)}
+                  onClick={(event) => {
+                    activateDecisionTab(id);
+                    // @req FR-DEC-020 AC-3: chosen with the pointer, the request takes back the focus it had; chosen
+                    // with Enter or Space (detail 0), the focus stays on the tab.
+                    if (event.detail > 0) requestDecisionFocus(id);
+                  }}
                   onKeyDown={(event) => moveFocus(event, index)}
                 >
                   {unseen.has(id) && <span className="decision-tab-unread" role="img" aria-label={t('decision.tabs.unread')} />}
                   <span className="decision-tab-title">{label.title}</span>
                   {label.requester !== '' && <span className="decision-tab-requester">{label.requester}</span>}
                 </button>
-                <IconButton
-                  icon="close"
-                  label={t('decision.tabs.close', { title: label.title })}
-                  className="decision-tab-close"
-                  tabIndex={-1}
-                  onClick={() => closeTab(id)}
-                />
               </div>
             );
           })}
@@ -1312,7 +1344,7 @@ export function DecisionTabsWindow({ rows, client, onGoToTerminal, batchOthers }
           onClose={() => closeDecision(id)}
           onGoToTerminal={onGoToTerminal}
           batchOthers={batchOthers?.(id)}
-          tab={{ active: id === shown, strip, actionsHost, close: () => closeTab(id), panelId: decisionPanelId(id), tabId: decisionTabId(id) }}
+          tab={{ active: id === shown, strip, actionsHost, close: () => closeTab(id), panelId: decisionPanelId(id), tabId: decisionTabId(id), stripFocused }}
         />
       ))}
     </DecisionFrame>

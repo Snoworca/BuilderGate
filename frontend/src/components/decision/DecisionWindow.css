@@ -843,7 +843,8 @@
 
 .decision-progress,
 .decision-fill,
-.decision-decide {
+.decision-decide,
+.decision-close-request {
   order: 2;
 }
 
@@ -897,6 +898,7 @@
 .decision-replaced-open,
 .decision-item-change,
 .decision-decide,
+.decision-close-request,
 .decision-decide-again,
 .decision-correction-keep,
 .decision-fill-recommended,
@@ -2343,7 +2345,7 @@
   gap: var(--sp-1);
   flex: 1 1 auto;
   min-width: 0;
-  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
   border: 0;
   background: transparent;
   color: inherit;
@@ -2388,10 +2390,6 @@
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-.decision-tab-close {
-  flex: 0 0 auto;
 }
 
 .decision-tab-panel {

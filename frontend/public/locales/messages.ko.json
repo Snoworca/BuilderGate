@@ -222,7 +222,6 @@
   "contextMenu.root": "메뉴",
   "decision.window.title": "결정 요청",
   "decision.tabs.label": "열린 결정 요청",
-  "decision.tabs.close": "탭 닫기: {title}",
   "decision.tabs.unread": "아직 읽지 않음",
   "decision.popout.blocked": "브라우저가 별도 창을 막아서 결정 창을 페이지 안에 열었습니다. 주소 표시줄에서 이 사이트의 팝업을 허용하면 다음 결정 창부터 별도 창으로 바로 열립니다.",
   "decision.window.maximize": "최대화",

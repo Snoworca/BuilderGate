@@ -133,7 +133,7 @@ import {
 } from './components/decision/decisionListModel';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { DecisionNotice } from './components/decision/DecisionNotice';
-import { decisionNoticeToShow, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
+import { decisionNoticeToShow, nextDecisionNotice, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
 import { McpControlDialog } from './components/McpControlManager';
 import {
@@ -1134,9 +1134,9 @@ function AppContent() {
       // A touch screen shows the window full screen (decisionSurfaceFor), so it opens nothing by itself either.
       mobile: isMobile || isTouchInput,
       // @req FR-DEC-020 AC-2: an open decision window takes every arrival as one more tab.
-      tabsOpen: openDecisionIds().length > 0,
+      tabsOpen: decisionSurfaceFor({ touch: isTouchInput, page: false }) === 'window' && openDecisionIds().length > 0,
     });
-    setDecisionNotice(plan.notice);
+    setDecisionNotice((current) => nextDecisionNotice(current, plan));
     for (const id of plan.open) addDecisionTab(id);
   }, decisions.namedBeforeFirstRead);
   const shownDecisionNotice = decisionNoticeToShow(decisionNotice, decisions.rows, decisionAddress.id === null ? openDecisions : [...openDecisions, decisionAddress.id]);

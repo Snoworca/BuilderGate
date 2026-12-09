@@ -17,6 +17,15 @@ let listOpen = false;
 let listInFront = false;
 /** FR-DEC-010 AC-1: the request the decision address shows as a full page; it is not opened again in a window. */
 let pageId: string | null = null;
+/** FR-DEC-020 AC-3: a request the user asked to see, whose panel takes the focus once it shows; numbered per ask. */
+export interface DecisionFocusRequest {
+  id: string;
+  n: number;
+}
+let focusRequest: DecisionFocusRequest | null = null;
+let focusRequests = 0;
+/** FR-DEC-020 AC-4: closes the decision window through its close button; false when no window is drawn. */
+let windowCloser: (() => boolean) | null = null;
 let changes: ReadonlyMap<string, number> = new Map();
 /** Socket connects, each of which makes every open window reread its request. */
 let connects = 0;
@@ -85,8 +94,9 @@ export function openDecision(id: string): void {
     listInFront = false;
     if (!open) openIds = [...openIds, id];
     select(id);
-    publish();
   }
+  askFocus(id);
+  publish();
   // A new tab of a window that is already open comes forward with it; a window not drawn yet opens on top.
   raiseDecision(id);
 }
@@ -118,6 +128,10 @@ export function activateDecisionTab(id: string): void {
 export function closeDecision(id: string): void {
   const index = openIds.indexOf(id);
   if (index < 0) return;
+  // @req FR-DEC-020 AC-4: the last tab closes the window as its close button does, so its place is saved.
+  // @req FR-DEC-009 AC-8: a request closed before its panel took the focus leaves no request behind.
+  if (focusRequest?.id === id) focusRequest = null;
+  if (openIds.length === 1 && windowCloser?.() === true && !openIds.includes(id)) return;
   openIds = openIds.filter((open) => open !== id);
   if (insteadOfList === id) insteadOfList = null;
   if (unseen.has(id)) {
@@ -141,7 +155,43 @@ export function closeAllDecisions(): void {
   activeId = null;
   unseen = new Set();
   insteadOfList = null;
+  focusRequest = null;
   publish();
+}
+
+function askFocus(id: string): void {
+  focusRequests += 1;
+  focusRequest = { id, n: focusRequests };
+}
+
+// @req FR-DEC-020 AC-3
+/** The user asked to see the request with the pointer or from elsewhere: its panel takes the focus once it shows. */
+export function requestDecisionFocus(id: string): void {
+  askFocus(id);
+  publish();
+}
+
+export function decisionFocusRequest(): DecisionFocusRequest | null {
+  return focusRequest;
+}
+
+// @req FR-DEC-020 AC-3
+export function useDecisionFocusRequest(): DecisionFocusRequest | null {
+  return useSyncExternalStore(subscribe, decisionFocusRequest);
+}
+
+/** The panel took the focus it was asked to; a later ask is kept. */
+export function takeDecisionFocusRequest(n: number): void {
+  if (focusRequest?.n === n) focusRequest = null;
+}
+
+// @req FR-DEC-020 AC-4
+/** The decision window gives the way to close it as its close button does; the returned function takes it back. */
+export function setDecisionWindowCloser(closer: () => boolean): () => void {
+  windowCloser = closer;
+  return () => {
+    if (windowCloser === closer) windowCloser = null;
+  };
 }
 
 export function activeDecisionId(): string | null {
@@ -190,6 +240,7 @@ export function openDecisionInsteadOfList(id: string): void {
   listInFront = false;
   if (!openIds.includes(id)) openIds = [...openIds, id];
   select(id);
+  askFocus(id);
   publish();
   raiseDecision(id);
 }
