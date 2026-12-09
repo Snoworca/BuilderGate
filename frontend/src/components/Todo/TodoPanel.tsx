@@ -23,6 +23,8 @@ import { todoPanelBackClose } from './todoPanelBack.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from './todoRowMenu.ts';
 import { todoPieSlicePath, todoProgress, todoTreePath, type TodoTreeAnchor } from './todoTree.ts';
 import { useTodos } from './useTodos.ts';
+import { useSideDockPanel } from '../sideDock/sideDockPanels.ts';
+import { sideDockSideOf, sideDockStore } from '../sideDock/sideDockModel.ts';
 import './TodoPanel.css';
 
 interface TodoPanelProps {
@@ -243,7 +245,9 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
   // @req FR-TODO-009 AC-8: whether the user was last in the separate window or in the page.
   const actedInWindowRef = useRef(false);
   const popOut = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    setWindowRect(panelRect(asideRef.current, panel.width));
+    // @req FR-UIDS-034 AC-1: the panel is as wide as its side panel area.
+    const dock = sideDockStore.getState();
+    setWindowRect(panelRect(asideRef.current, dock.areas[sideDockSideOf(dock, 'todo')].width));
     setPopoutBlocked(false);
     // @req FR-TODO-009 AC-8: a press in a separate window closed before does not count for this one.
     actedInWindowRef.current = false;
@@ -299,8 +303,17 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     }
     const active = document.activeElement;
     const fromTodo = actedInWindowRef.current || (active instanceof HTMLElement && active.hasAttribute('data-todo-button'));
-    if (fromTodo) openButtonRef.current?.focus();
+    if (!fromTodo) return;
+    // @req FR-UIDS-034 AC-1: docked, the open button reaches its panel header a moment later; it takes the focus then.
+    if (openButtonRef.current !== null) openButtonRef.current.focus();
+    else focusOpenButtonRef.current = true;
   }, [inWindow]);
+  const focusOpenButtonRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusOpenButtonRef.current || openButtonRef.current === null) return;
+    focusOpenButtonRef.current = false;
+    openButtonRef.current.focus();
+  });
   // @req FR-TODO-009 AC-10: the list is drawn once, into its own container, which moves between the
   // panel and the separate window, so nothing under it is made again.
   const [contentHost] = useState(() => {
@@ -309,6 +322,11 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     return host;
   });
   const listScrollTop = useRef(0);
+  // @req FR-UIDS-034 AC-1 AC-4: on a desktop the open list is the to-do panel of the side panel dock, which places, sizes
+  // and folds it; a phone keeps its full-screen page (FR-UIDS-026).
+  const docked = !isMobile && panel.open && !inWindow;
+  const openCount = loaded ? items.filter((item) => !item.done).length : null;
+  const dockPanel = useSideDockPanel('todo', docked ? { title: t('todo.title'), icon: 'checklist', count: openCount } : null);
 
   if (!panel.open) return null;
 
@@ -503,6 +521,54 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
             {slot}
           </div>
         </WindowDialog>
+        {portal}
+      </>
+    );
+  }
+
+  if (!isMobile) {
+    // @req FR-UIDS-034 AC-1: drawn into its side panel; its controls go into the panel header.
+    // The list's own portal stays the second child, as in the other branches, so a move never draws it again.
+    return (
+      <>
+        <>
+        {dockPanel.actions !== null && createPortal(
+          <>
+            {viewControls}
+            {canPopOut && (
+              // @req FR-TODO-009 AC-1 AC-6: the same button as every other window's, left of Close; none on touch.
+              <button ref={openButtonRef} type="button" className="icon-button todo-panel__icon" title={t('dialog.popout.open')} aria-label={t('dialog.popout.open')} onClick={popOut}>
+                <Icon name="external" size={16} />
+              </button>
+            )}
+            <button type="button" className="icon-button todo-panel__icon" title={t('todo.close')} aria-label={t('todo.close')} onClick={() => todoPanelStore.setOpen(false)}>
+              <Icon name="close" size={16} />
+            </button>
+          </>,
+          dockPanel.actions,
+        )}
+        {dockPanel.body !== null && createPortal(
+          <section
+            ref={asideRef}
+            className="todo-panel todo-panel--docked"
+            style={{ '--todo-font-size': `${panel.fontSize}px` } as CSSProperties}
+            aria-label={t('todo.title')}
+            onContextMenu={(event) => openMenu(event, null)}
+          >
+            {popoutBlocked && (
+              // @req FR-TODO-009 AC-7
+              <Banner
+                tone="warn"
+                icon="alert"
+                title={t('dialog.popout.blocked')}
+                actions={<Button size="sm" variant="secondary" onClick={() => setPopoutBlocked(false)}>{t('common.close')}</Button>}
+              />
+            )}
+            {slot}
+          </section>,
+          dockPanel.body,
+        )}
+        </>
         {portal}
       </>
     );

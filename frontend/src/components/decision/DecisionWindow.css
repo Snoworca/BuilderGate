@@ -2407,14 +2407,6 @@
   display: contents;
 }
 
-/* FR-DEC-021: the decision window docked right of the terminal area. The slot sits in the app's row, so the terminal
-   area shrinks by the dock's width; beside the to-do panel when both are open. */
-.decision-dock-slot {
-  display: flex;
-  flex-shrink: 0;
-  min-height: 0;
-}
-
 /* FR-DEC-021 AC-1 AC-2: the tab strip and the views, moved whole between the window and the dock. */
 .decision-tabs-content {
   display: flex;
@@ -2424,15 +2416,13 @@
   min-height: 0;
 }
 
+/* FR-DEC-021 AC-6 FR-UIDS-034 AC-1: the docked decisions, the content of the decision panel of the side panel dock. */
 .decision-dock {
-  position: relative;
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
-  box-sizing: border-box;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--line);
   background: var(--bg-surface);
   color: var(--fg);
 }
@@ -2441,85 +2431,13 @@
   outline: none;
 }
 
-/* FR-DEC-021 AC-4: the left edge sizes the dock. */
-.decision-dock-resize {
-  position: absolute;
-  left: calc(-1 * var(--sp-1));
-  top: 0;
-  bottom: 0;
-  width: var(--sp-2);
-  cursor: ew-resize;
-  touch-action: none;
-  z-index: 1;
-}
-
-.decision-dock-resize:hover {
-  background: var(--line-strong);
-}
-
-.decision-dock-header {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-chrome);
-}
-
-.decision-dock-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-}
-
 .decision-surface-dock {
   flex: 1 1 auto;
   height: auto;
 }
 
-.decision-dock-header[hidden],
 .decision-surface[hidden] {
   display: none;
-}
-
-/* FR-DEC-021 AC-3: folded, the dock is a narrow bar that counts the open requests and those waiting. */
-.decision-dock-collapsed {
-  width: var(--ctl-md);
-}
-
-.decision-dock-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1 1 auto;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-2) 0;
-  border: 0;
-  background: var(--bg-chrome);
-  color: var(--fg-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.decision-dock-bar:hover {
-  background: var(--bg-hover);
-  color: var(--fg);
-}
-
-.decision-dock-bar:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-.decision-dock-open {
-  flex: none;
 }
 
 /* FR-DEC-021 AC-6: the docked list, in place of the requests opened in the dock until one is chosen. */
@@ -2532,26 +2450,4 @@
 
 .decision-dock-list[hidden] {
   display: none;
-}
-
-.decision-dock-count {
-  color: var(--fg);
-  font-weight: var(--fw-semibold);
-}
-
-/* A finger gets a whole target on a touch screen wide enough to dock. */
-@media (pointer: coarse) {
-  .decision-dock-collapsed {
-    width: var(--ctl-touch);
-  }
-
-  .decision-dock-header .icon-button {
-    min-width: var(--ctl-touch);
-    min-height: var(--ctl-touch);
-  }
-
-  .decision-dock-resize {
-    left: calc(-1 * var(--sp-3));
-    width: var(--sp-6);
-  }
 }

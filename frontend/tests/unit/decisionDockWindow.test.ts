@@ -23,7 +23,9 @@ const { createRoot } = await import('react-dom/client');
 const { DecisionTabsWindow, DecisionListWindow } = await import('../../src/components/decision/DecisionWindow.tsx');
 const { useDecisionListOpen } = await import('../../src/components/decision/DecisionList.tsx');
 const { useResponsive } = await import('../../src/hooks/useResponsive.ts');
-const { DecisionDockSlot } = await import('../../src/components/decision/DecisionDockSlot.tsx');
+// FR-UIDS-034: the docked decisions are the decision panel of the side panel dock.
+const { SideDockArea } = await import('../../src/components/sideDock/SideDockArea.tsx');
+const { defaultSideDockLayout, setSideDockAreaCollapsed, setSideDockPanelCollapsed, sideDockStore } = await import('../../src/components/sideDock/sideDockModel.ts');
 const { DECISION_WINDOW_DIALOG_ID, DECISION_LIST_DIALOG_ID, addDecisionTab, closeAllDecisions, closeDecision, closeDecisionList, openDecision, openDecisionIds, showDecisionList, useOpenDecisions } = await import('../../src/components/decision/decisionWindowStore.ts');
 const { DECISION_LAST_SURFACE_KEY } = await import('../../src/components/decision/decisionSurfaceMemory.ts');
 const { DECISION_DOCK_KEY, decisionDeskLayout, decisionDockStore, useDecisionDockState } = await import('../../src/components/decision/decisionDockModel.ts');
@@ -94,7 +96,7 @@ async function render(element: React.ReactElement) {
 }
 test.afterEach(async () => {
   for (const cleanup of [...mounted]) await cleanup();
-  await act(async () => { closeAllDecisions(); closeDecisionList(); decisionDockStore.setView('list'); decisionDockStore.setTabsPlace(null); });
+  await act(async () => { closeAllDecisions(); closeDecisionList(); decisionDockStore.setView('list'); decisionDockStore.setTabsPlace(null); sideDockStore.update(() => defaultSideDockLayout()); });
   view().localStorage.clear();
   usePhoneLayout(false);
 });
@@ -124,7 +126,7 @@ async function pointer(element: Element, type: string, clientX: number) {
   await act(async () => { element.dispatchEvent(new (view().MouseEvent)(type, { bubbles: true, cancelable: true, clientX, button: 0 })); });
 }
 
-/** The app: the dock slot beside the terminal area, and the decision list and requests drawn as App draws them. */
+/** The app: the right side panel area beside the terminal area, and the decision list and requests drawn as App draws them. */
 function Desk({ feed }: { feed: readonly DecisionListSource[] }) {
   const ids = useOpenDecisions();
   const listOpen = useDecisionListOpen();
@@ -132,13 +134,18 @@ function Desk({ feed }: { feed: readonly DecisionListSource[] }) {
   const { isMobile } = useResponsive();
   const layout = decisionDeskLayout({ docked: dockState.docked, mobile: isMobile, listOpen, openCount: ids.length, tabsPlace: dockState.tabsPlace });
   return h(React.Fragment, null,
-    h('div', { className: 'main' }, h('main', { className: 'content' }), h(DecisionDockSlot)),
+    h('div', { className: 'main' }, h('main', { className: 'content' }), h(SideDockArea, { side: 'right' })),
     layout.listWindow ? h(DecisionListWindow, { surface: 'window', rows: feed, workspaceId: null, client: listClient, onClose: closeDecisionList }) : null,
     layout.dock || layout.tabsWindow ? h(DecisionTabsWindow, { rows: feed, client: anyClient, list: { workspaceId: null, client: listClient } }) : null);
 }
 const app = (feed: readonly DecisionListSource[] = rows) => h(Desk, { feed });
 const windowEl = () => (document.querySelector('[aria-labelledby="' + DECISION_WINDOW_DIALOG_ID + '-title"]')?.closest('.window-dialog') ?? null) as HTMLElement | null;
-const dock = () => document.querySelector<HTMLElement>('.decision-dock-slot .decision-dock');
+const dock = () => document.querySelector<HTMLElement>('.side-dock .decision-dock');
+/** The decision panel of the side panel dock: its header, with the dock's buttons, and the dock. */
+const dockPanel = () => document.querySelector<HTMLElement>('[data-side-dock-panel="decision"]');
+const area = () => document.querySelector<HTMLElement>('.side-dock-right');
+/** The docked decisions are not on screen: the panel or its area is folded. */
+const folded = () => area()?.classList.contains('side-dock-collapsed') === true || dockPanel()?.querySelector<HTMLElement>('.side-dock-panel-body')?.hidden === true;
 const tabs = (root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>('[role="tab"]')];
 const panelOf = (id: string) => document.getElementById('decision-tabpanel-' + id);
 const loaded = (id: string) => (panelOf(id)?.textContent ?? '').includes('Item of ' + id);
@@ -179,9 +186,9 @@ test('FR-DEC-021 AC-1: Dock to sidebar closes the window and shows the same tabs
   assert.equal(local.checked, true, 'the chosen answer stayed');
   assert.equal(scroller.scrollTop, 90, 'the scroll stayed');
   assert.deepEqual(openDecisionIds(), ['a', 'c']);
-  assert.ok(dock()!.style.width.endsWith('px'), 'the dock takes its width from the row, so the terminal area shrinks by it');
+  assert.ok(area()!.style.width.endsWith('px'), 'FR-UIDS-034 AC-1: the dock takes the width of its side panel area, so the terminal area shrinks by it');
   assert.ok(dock()!.contains(document.activeElement), 'the focus followed the request into the dock');
-  assert.ok(button(dock(), en['decision.dock.back']), 'AC-6: the request window docks into the dock with its list one click away');
+  assert.ok(button(dockPanel(), en['decision.dock.back']), 'AC-6: the request window docks into the dock with its list one click away');
 });
 
 test('FR-DEC-021 AC-2: Float as window brings the same tabs back to the floating window', async () => {
@@ -191,7 +198,7 @@ test('FR-DEC-021 AC-2: Float as window brings the same tabs back to the floating
   assert.ok(await eventually(() => loaded('a') && loaded('c')));
   assert.equal(windowEl(), null, 'a remembered dock opens docked');
   const panel = panelOf('c');
-  await press(button(dock(), en['decision.dock.float']));
+  await press(button(dockPanel(), en['decision.dock.float']));
   assert.equal(dock(), null);
   assert.ok(windowEl(), 'the floating window is back');
   assert.ok(panelOf('c') === panel && windowEl()!.contains(panel), 'the same view moved into the window');
@@ -200,67 +207,63 @@ test('FR-DEC-021 AC-2: Float as window brings the same tabs back to the floating
   assert.ok(button(windowEl(), en['decision.dock.attach']), 'the window can be docked again');
 });
 
-test('FR-DEC-021 AC-3: the collapse button folds the dock to a bar that counts the requests and those waiting; the bar expands it', async () => {
+test('FR-DEC-021 AC-3 FR-UIDS-034 AC-4: folding the side panel area leaves a bar that counts the waiting requests; the bar expands it', async () => {
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
   await store(() => { openDecision('a'); addDecisionTab('b'); });
   await render(app());
   assert.ok(await eventually(() => loaded('a') && loaded('b')));
   const panel = panelOf('a');
-  await press(button(dock(), en['decision.dock.collapse']));
-  assert.ok(dock()?.classList.contains('decision-dock-collapsed'), 'folded');
-  const bar = dock()!.querySelector<HTMLElement>('.decision-dock-bar');
-  assert.ok(bar, 'a narrow bar');
+  await press(button(dockPanel(), en['sideDock.collapseArea']));
+  assert.ok(folded(), 'folded');
+  const bar = document.querySelector<HTMLElement>('[data-side-dock-bar="decision"]');
+  assert.ok(bar, 'a narrow bar with the decision panel on it');
   assert.equal(bar.getAttribute('aria-expanded'), 'false');
-  assert.equal(bar.querySelector('.decision-dock-count')?.textContent, '2', 'two requests wait for an answer (a and c)');
-  assert.equal(dock()!.querySelector('.decision-dock-open')?.textContent, '2', 'two opened in the dock');
+  assert.equal(bar.querySelector('.side-dock-count')?.textContent, '2', 'two requests wait for an answer (a and c)');
   assert.ok(panelOf('a') === panel, 'folding keeps the views');
-  assert.equal(JSON.parse(localStorage.getItem(DECISION_DOCK_KEY) ?? '{}').collapsed, true);
-  await store(() => { addDecisionTab('c'); });
-  assert.equal(dock()!.querySelector('.decision-dock-open')?.textContent, '3', 'an opened request counts while folded');
-  await press(dock()!.querySelector('.decision-dock-bar'));
-  assert.equal(dock()?.classList.contains('decision-dock-collapsed'), false, 'expanded');
-  assert.equal(JSON.parse(localStorage.getItem(DECISION_DOCK_KEY) ?? '{}').collapsed, false);
+  assert.equal(JSON.parse(localStorage.getItem('buildergate.sideDock') ?? '{}').areas.right.collapsed, true, 'kept');
+  await press(bar);
+  assert.equal(folded(), false, 'expanded');
 });
 
-test('FR-DEC-021 AC-3 AC-4: an arrival keeps the kept fold; a request the user opens unfolds the dock', async () => {
+test('FR-DEC-021 AC-3 AC-4 FR-UIDS-034 AC-4: an arrival keeps the kept fold; a request the user opens unfolds the dock', async () => {
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
-  localStorage.setItem(DECISION_DOCK_KEY, JSON.stringify({ collapsed: true, width: 400 }));
+  await store(() => { sideDockStore.update((layout) => setSideDockPanelCollapsed(layout, 'decision', true)); });
   // An arriving request opens the dock as it was kept, folded, without taking the user's attention.
   await store(() => { addDecisionTab('a'); });
   await render(app());
-  assert.ok(dock()?.classList.contains('decision-dock-collapsed'), 'a reload keeps it folded');
+  assert.ok(folded(), 'a reload keeps it folded');
   await store(() => { openDecision('c'); });
-  assert.equal(dock()?.classList.contains('decision-dock-collapsed'), false);
+  assert.equal(folded(), false);
 });
 
-test('FR-DEC-021 AC-4: dragging the left edge sizes the dock within 320 to 800 px and a reload opens it docked at that width and fold', async () => {
+test('FR-DEC-021 AC-4 FR-UIDS-034 AC-1 AC-5: dragging the inner edge sizes the dock within 240 to 800 px, and the next request opens docked at that width', async () => {
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
   await store(() => { openDecision('a'); });
   const cleanup = await render(app());
-  const edge = dock()!.querySelector<HTMLElement>('[role="separator"]');
+  const edge = area()!.querySelector<HTMLElement>('.side-dock-resize');
   assert.ok(edge, 'a resize edge');
-  assert.equal(edge.getAttribute('aria-label'), en['decision.dock.resize']);
-  const start = parseInt(dock()!.style.width, 10);
+  assert.equal(edge.getAttribute('aria-label'), en['sideDock.resize']);
+  const start = parseInt(area()!.style.width, 10);
   await pointer(edge, 'pointerdown', 1000);
   await pointer(edge, 'pointermove', 900);
   await pointer(edge, 'pointerup', 900);
   await settle();
-  assert.equal(parseInt(dock()!.style.width, 10), start + 100, 'dragging left widens it');
+  assert.equal(parseInt(area()!.style.width, 10), start + 100, 'dragging left widens it');
   await pointer(edge, 'pointerdown', 1000);
   await pointer(edge, 'pointermove', -5000);
   await pointer(edge, 'pointerup', -5000);
   await settle();
-  assert.equal(dock()!.style.width, '800px', 'no wider than 800');
+  assert.equal(area()!.style.width, '800px', 'no wider than 800');
   await pointer(edge, 'pointerdown', 0);
   await pointer(edge, 'pointermove', 5000);
   await pointer(edge, 'pointerup', 5000);
   await settle();
-  assert.equal(dock()!.style.width, '320px', 'no narrower than 320');
+  assert.equal(area()!.style.width, '240px', 'no narrower than 240');
   await cleanup();
   await store(() => { closeAllDecisions(); openDecision('c'); });
   await render(app());
   assert.ok(dock(), 'the next request opens docked');
-  assert.equal(dock()!.style.width, '320px', 'at the remembered width');
+  assert.equal(area()!.style.width, '240px', 'at the remembered width');
 });
 
 test('FR-DEC-021 AC-1: in the dock Escape closes nothing while tabs show, and a single request closes with Escape as before', async () => {
@@ -289,7 +292,7 @@ test('FR-DEC-021 AC-5: on a phone a remembered dock opens as before, with no doc
 });
 
 test('FR-DEC-021 AC-1 AC-2 AC-3 AC-6 AC-7: the dock strings are in both catalogs', () => {
-  for (const name of ['decision.dock.attach', 'decision.dock.float', 'decision.dock.collapse', 'decision.dock.resize', 'decision.dock.label', 'decision.dock.expand', 'decision.dock.open', 'decision.dock.back', 'decision.list.row.openInWindow', 'decision.list.row.openInSidebar', 'settings.decision.display', 'settings.decision.displayDocked', 'settings.decision.displayWindow', 'settings.decision.openIn', 'settings.decision.openInDock', 'settings.decision.openInWindow']) {
+  for (const name of ['decision.dock.attach', 'decision.dock.float', 'decision.dock.label', 'decision.dock.back', 'decision.list.row.openInWindow', 'decision.list.row.openInSidebar', 'settings.decision.display', 'settings.decision.displayDocked', 'settings.decision.displayWindow', 'settings.decision.openIn', 'settings.decision.openInDock', 'settings.decision.openInWindow']) {
     assert.ok(en[name], 'en ' + name);
     assert.ok(ko[name], 'ko ' + name);
   }
@@ -313,7 +316,7 @@ test('FR-DEC-021 AC-6: the list window docks the list itself, and a request chos
   assert.ok(dock()!.contains(panelOf('a')), 'the request opened inside the dock');
   assert.equal(dockList()?.hidden, true, 'the list makes way for it');
   const panel = panelOf('a');
-  await press(button(dock(), en['decision.dock.back']));
+  await press(button(dockPanel(), en['decision.dock.back']));
   assert.equal(dockList()?.hidden, false, 'Back to list shows the list');
   assert.ok(panelOf('a') === panel, 'the request stays open behind it');
   await press(listRow(dockList(), 'a')?.querySelector('.decision-list-open'));
@@ -324,21 +327,23 @@ test('FR-DEC-021 AC-6: while docked an arriving request shows in the docked list
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
   const view = await render(app([rowOf('a')]));
   assert.ok(dock(), 'a remembered dock shows its list with nothing open');
-  await press(button(dock(), en['decision.dock.collapse']));
-  assert.equal(dock()!.querySelector('.decision-dock-count')?.textContent, '1');
+  await press(button(dockPanel(), en['sideDock.collapseArea']));
+  const count = () => document.querySelector('[data-side-dock-bar="decision"] .side-dock-count')?.textContent;
+  assert.equal(count(), '1');
   await view.rerender(app([rowOf('a'), rowOf('c')]));
-  assert.equal(dock()!.querySelector('.decision-dock-count')?.textContent, '2', 'the arrival bumps the folded bar');
+  assert.equal(count(), '2', 'the arrival bumps the folded bar');
   assert.equal(windowEl(), null);
-  await press(dock()!.querySelector('.decision-dock-bar'));
+  await press(document.querySelector('[data-side-dock-bar="decision"]'));
   assert.ok(listRow(dockList(), 'c'), 'and waits in the docked list');
 });
 
 test('FR-DEC-021 AC-6: a request opened from elsewhere (the arrival notice) while docked opens in the dock and unfolds it', async () => {
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
-  localStorage.setItem(DECISION_DOCK_KEY, JSON.stringify({ collapsed: true, width: 400 }));
+  await store(() => { sideDockStore.update((layout) => setSideDockAreaCollapsed(layout, 'right', true)); });
   await render(app());
+  assert.ok(folded());
   await store(() => { openDecision('c'); });
-  assert.equal(dock()?.classList.contains('decision-dock-collapsed'), false, 'unfolded');
+  assert.equal(folded(), false, 'unfolded');
   assert.ok(await eventually(() => loaded('c')));
   assert.ok(dock()!.contains(panelOf('c')));
   assert.equal(windowEl(), null);
@@ -347,7 +352,7 @@ test('FR-DEC-021 AC-6: a request opened from elsewhere (the arrival notice) whil
 test('FR-DEC-021 AC-6: floating a dock that shows the list opens the list window and remembers page', async () => {
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
   await render(app());
-  await press(button(dock(), en['decision.dock.float']));
+  await press(button(dockPanel(), en['decision.dock.float']));
   assert.equal(dock(), null);
   assert.ok(listWindowEl(), 'the list is a window again');
   assert.equal(localStorage.getItem(DECISION_LAST_SURFACE_KEY), 'page');
@@ -399,11 +404,11 @@ test('FR-DEC-021 AC-1 AC-6: the floating request window docks back into the dock
 test('FR-DEC-021 AC-5 AC-6 AC-7: on a phone stored docked and inside-the-sidebar values change nothing: the list and its requests open as windows, with no dock and no new control', async () => {
   usePhoneLayout(true);
   localStorage.setItem(DECISION_LAST_SURFACE_KEY, 'docked');
-  localStorage.setItem(DECISION_DOCK_KEY, JSON.stringify({ collapsed: true, width: 500, openIn: 'dock' }));
+  localStorage.setItem(DECISION_DOCK_KEY, JSON.stringify({ openIn: 'dock' }));
   await store(() => { showDecisionList(); });
   await render(app());
   assert.equal(dock(), null, 'no dock');
-  assert.equal(document.querySelector('.decision-dock-slot')?.childElementCount, 0, 'the slot stays empty');
+  assert.equal(document.querySelector('.side-dock'), null, 'FR-UIDS-034 AC-5: no side panel area on a phone');
   assert.ok(listWindowEl(), 'the list opens as before');
   assert.equal(button(listWindowEl(), en['decision.dock.attach']), null, 'no dock button on the list');
   await press(listRow(listWindowEl(), 'a')?.querySelector('.decision-list-menu-button'));

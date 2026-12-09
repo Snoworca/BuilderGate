@@ -131,7 +131,7 @@ import {
   pendingDecisionSessionKeys,
 } from './components/decision/decisionListModel';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
-import { DecisionDockSlot } from './components/decision/DecisionDockSlot';
+import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
 import { decisionNoticeToShow, nextDecisionNotice, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
@@ -1420,6 +1420,8 @@ function AppContent() {
             {sidebarContent}
           </aside>
         )}
+        {/* @req FR-UIDS-034 AC-3: the left side panel area, between the workspace sidebar and the terminal area. */}
+        <SideDockArea side="left" />
 
         {/* Mobile drawer */}
         {isMobile && (
@@ -1709,8 +1711,8 @@ function AppContent() {
             </Suspense>
           )}
         </main>
-        {/* @req FR-DEC-021 AC-1: the docked decision window draws itself here, so the terminal area shrinks by its width. */}
-        <DecisionDockSlot />
+        {/* @req FR-UIDS-034 AC-1 AC-3: the right side panel area; the to-do panel and the docked decisions draw into it. */}
+        <SideDockArea side="right" />
         <TodoPanel isMobile={isMobile} />
       </div>
 

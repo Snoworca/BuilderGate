@@ -45,6 +45,10 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { TodoButton, TodoPanel, TODO_WINDOW_WAIT_MS } = await import('../../src/components/Todo/TodoPanel.tsx');
+// FR-UIDS-034: on a desktop the panel is drawn into the side panel dock, so the dock area is drawn beside it.
+const { SideDockArea } = await import('../../src/components/sideDock/SideDockArea.tsx');
+const { useResponsive } = await import('../../src/hooks/useResponsive.ts');
+const { defaultSideDockLayout, setSideDockAreaWidth, sideDockStore } = await import('../../src/components/sideDock/sideDockModel.ts');
 const { todoPanelMenuOption, todoPanelStore } = await import('../../src/components/Todo/todoPanelStore.ts');
 const { TOUCH_INPUT_QUERY } = await import('../../src/utils/touchInput.ts');
 const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
@@ -118,6 +122,11 @@ let unmount: (() => Promise<void>) | null = null;
 /** What React could not render, which leaves the page empty in a browser. */
 let uncaught: unknown[] = [];
 
+/** As App draws it: the phone layout from the same media query the side panel dock reads. */
+function ResponsiveTodoPanel() {
+  return h(TodoPanel, { isMobile: useResponsive().isMobile });
+}
+
 async function renderTodo() {
   todoPanelStore.setOpen(true);
   const container = document.createElement('div');
@@ -125,7 +134,7 @@ async function renderTodo() {
   const root = createRoot(container, { onUncaughtError: (error) => { uncaught.push(error); } });
   await act(async () => {
     // A textarea stands in for a terminal, where the shortcut and the terminal menu are used.
-    root.render(h('div', null, h('header', null, h(TodoButton)), h('textarea', { className: 'terminal-stand-in' }), h(TodoPanel, { isMobile: false })));
+    root.render(h('div', null, h('header', null, h(TodoButton)), h('textarea', { className: 'terminal-stand-in' }), h(SideDockArea, { side: 'right' }), h(ResponsiveTodoPanel)));
   });
   await settle();
   unmount = async () => { await act(async () => { root.unmount(); }); container.remove(); };
@@ -133,7 +142,7 @@ async function renderTodo() {
 
 test.afterEach(async () => {
   await act(async () => { view().dispatchEvent(new (view().Event)('pagehide')); });
-  await act(async () => { todoPanelStore.setOpen(false); });
+  await act(async () => { todoPanelStore.setOpen(false); sideDockStore.update(() => defaultSideDockLayout()); });
   await unmount?.();
   unmount = null;
   for (const query of [...media.keys()]) await setMedia(query, false);
@@ -144,7 +153,8 @@ test.afterEach(async () => {
 
 const OPEN = '[aria-label="Open in a separate window"]';
 const DOCK = '[aria-label="Return to page"]';
-const panelOf = (doc: Document) => doc.querySelector('aside.todo-panel');
+/** The to-do panel of the side panel dock: its header (with the list's controls) and the list. */
+const panelOf = (doc: Document) => doc.querySelector('[data-side-dock-panel="todo"]') ?? doc.querySelector('aside.todo-panel--mobile');
 const treeOf = (doc: Document) => doc.querySelector('[role="tree"]');
 const headerButton = () => document.querySelector<HTMLButtonElement>('header button');
 
@@ -182,7 +192,7 @@ async function popOut(): Promise<FakePopup> {
 // @req FR-TODO-009 AC-1 AC-2
 test('FR-TODO-009 AC-1, AC-2: the open button sits left of Close and takes the list out into a separate window', async () => {
   await renderTodo();
-  const header = panelOf(document)?.querySelector('.todo-panel__header');
+  const header = panelOf(document)?.querySelector('.side-dock-panel-header');
   const buttons = Array.from(header?.querySelectorAll('button') ?? []);
   const openAt = buttons.findIndex((button) => button.matches(OPEN));
   assert.ok(openAt >= 0, 'the panel header has the pop-out button');
@@ -191,7 +201,7 @@ test('FR-TODO-009 AC-1, AC-2: the open button sits left of Close and takes the l
 
   const popup = await popOut();
   assert.equal(opens.length, 1, 'one separate window');
-  assert.match(opens[0], /width=320/, 'it opens at the panel width');
+  assert.match(opens[0], new RegExp('width=' + sideDockStore.getState().areas.right.width), 'it opens at the panel width');
   assertAbsent(panelOf(document), 'the right-hand panel left the page');
   assertAbsent(treeOf(document), 'the page holds no list');
   const tree = treeOf(popup.win.document);
@@ -236,12 +246,12 @@ test('FR-TODO-009 AC-1: while the separate window loads, the list is not shown f
 // @req FR-TODO-009 AC-3 AC-8
 test('FR-TODO-009 AC-3, AC-8: Return to page brings the list back to the panel, at its width, with the focus on the open button', async () => {
   await renderTodo();
-  await act(async () => { todoPanelStore.setWidth(400); });
+  await act(async () => { sideDockStore.update((layout) => setSideDockAreaWidth(layout, 'right', 400)); });
   const popup = await popOut();
   await click(popup.win.document.querySelector(DOCK));
   const panel = panelOf(document);
   assert.ok(panel, 'the panel is back');
-  assert.equal((panel as HTMLElement).style.width, '400px', 'at its width');
+  assert.equal((panel.closest('.side-dock') as HTMLElement).style.width, '400px', 'at its width');
   assert.equal(popup.closes, 1, 'the separate window closed');
   assert.equal(todoPanelStore.getState().open, true);
   const open = panel.querySelector(OPEN);
@@ -380,7 +390,7 @@ test('FR-TODO-009 AC-8: docked from the terminal by the shortcut or the menu, th
 // @req FR-TODO-009 AC-10
 test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entry being typed and the scroll position', async () => {
   await renderTodo();
-  await click(panelOf(document)?.querySelector(`.todo-panel__header [aria-label="${en['todo.addCategory']}"]`));
+  await click(panelOf(document)?.querySelector(`.side-dock-panel-header [aria-label="${en['todo.addCategory']}"]`));
   const input = document.querySelector<HTMLInputElement>('.todo-row--new input');
   assert.ok(input, 'the new-entry box is open');
   const setValue = Object.getOwnPropertyDescriptor(view().HTMLInputElement.prototype, 'value')?.set;
@@ -459,4 +469,17 @@ test('FR-TODO-009 AC-8: a press in a separate window closed before does not coun
   await settle(TODO_WINDOW_WAIT_MS + 700);
   assert.ok(panelOf(document), 'the list came back to the panel');
   assert.ok(document.activeElement === terminal, 'the focus is still in the terminal');
+});
+
+// @req FR-UIDS-034 AC-5
+test('FR-UIDS-034 AC-5: on a phone the to-do list is the same full-screen page as before, with no side panel dock', async () => {
+  await setMedia(MOBILE_LAYOUT_QUERY, true);
+  await renderTodo();
+  const page = document.querySelector<HTMLElement>('aside.todo-panel.todo-panel--mobile');
+  assert.ok(page, 'the phone page of the list');
+  assert.equal(page.style.width, '', 'no width of a desktop panel');
+  assert.ok(page.querySelector('.todo-panel__back'), 'with its Back button');
+  assert.ok(page.querySelector('.todo-panel__header'), 'and its own header, as before');
+  assertAbsent(document.querySelector('.side-dock'), 'no side panel dock');
+  assertAbsent(document.querySelector('[data-side-dock-panel]'), 'no docked panel');
 });

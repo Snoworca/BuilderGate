@@ -333,6 +333,9 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
     TODO_WINDOW_MIN_SIZE: { width: 240, height: 200 }, TREE_LINES_STYLE: { position: 'absolute', left: 0, top: 0 }, WindowDialog: 'window-dialog', Banner: 'ui-banner',
     // FR-TODO-009 AC-10: the list drawn into its own container; here it stays in the tree.
     createPortal: (node: unknown) => node, PopoutCompanions: 'popout-companions', TodoContentSlot: 'todo-content-slot',
+    // FR-UIDS-034: on a desktop the panel draws into its side panel; here the places are stand-ins and the tree stays whole.
+    useSideDockPanel: () => ({ body: {}, actions: {}, shown: true }),
+    sideDockStore: { getState: () => ({ areas: { left: { width: 320 }, right: { width: 320 } } }) }, sideDockSideOf: () => 'right',
   });
   const draw = () => { next = 0; return render({ isMobile: false }); };
   const rowOf = (tree: React.ReactNode, id: number) =>

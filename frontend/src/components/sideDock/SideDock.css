@@ -1,0 +1,231 @@
+/* FR-UIDS-034: the side panel dock areas of the desktop. */
+.side-dock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-panel);
+  color: var(--fg);
+}
+
+.side-dock-right {
+  border-left: 1px solid var(--line);
+}
+
+.side-dock-left {
+  border-right: 1px solid var(--line);
+}
+
+/* FR-UIDS-034 AC-1 AC-5: the inner edge sizes the area. */
+.side-dock-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--sp-2);
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+.side-dock-right .side-dock-resize {
+  left: calc(-1 * var(--sp-1));
+}
+
+.side-dock-left .side-dock-resize {
+  right: calc(-1 * var(--sp-1));
+}
+
+.side-dock-resize:hover,
+.side-dock-resize:focus-visible,
+.side-dock-split:hover,
+.side-dock-split:focus-visible {
+  background: var(--line-strong);
+  outline: none;
+}
+
+.side-dock-panels {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.side-dock-panels[hidden],
+.side-dock-panel[hidden],
+.side-dock-panel-body[hidden] {
+  display: none;
+}
+
+.side-dock-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* FR-UIDS-034 AC-4: a folded panel keeps only its header; the others take the height. */
+.side-dock-panel-collapsed {
+  flex: 0 0 auto;
+}
+
+.side-dock-panel + .side-dock-panel {
+  border-top: 1px solid var(--line);
+}
+
+.side-dock-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-chrome);
+  color: var(--fg-muted);
+}
+
+.side-dock-panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.side-dock-panel-actions {
+  display: contents;
+}
+
+.side-dock-panel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* FR-UIDS-034 AC-1: the splitter between two stacked panels. */
+.side-dock-split {
+  flex: 0 0 auto;
+  height: var(--sp-1);
+  cursor: ns-resize;
+  touch-action: none;
+  background: var(--line);
+}
+
+/* FR-UIDS-034 AC-2: the tabs of a merged group. */
+.side-dock-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2) 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-chrome);
+}
+
+.side-dock-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.side-dock-tab-selected {
+  border-color: var(--line);
+  background: var(--bg-panel);
+  color: var(--fg);
+}
+
+.side-dock-tab-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.side-dock-tab:focus-visible,
+.side-dock-bar-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* FR-UIDS-034 AC-4: folded, the area is a narrow bar of the panels' icons and counts. */
+.side-dock-collapsed {
+  width: var(--ctl-md);
+}
+
+.side-dock-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 auto;
+  gap: var(--sp-1);
+  padding: var(--sp-1) 0;
+  background: var(--bg-chrome);
+}
+
+.side-dock-bar-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.side-dock-bar-item:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+/* A finger gets a whole target on a touch screen wide enough to dock. */
+@media (pointer: coarse) {
+  .side-dock-collapsed {
+    width: var(--ctl-touch);
+  }
+
+  .side-dock-bar-item,
+  .side-dock-tab {
+    min-height: var(--ctl-touch);
+  }
+
+  .side-dock-panel-header .icon-button {
+    min-width: var(--ctl-touch);
+    min-height: var(--ctl-touch);
+  }
+
+  .side-dock-resize {
+    width: var(--sp-6);
+  }
+
+  .side-dock-right .side-dock-resize {
+    left: calc(-1 * var(--sp-3));
+  }
+
+  .side-dock-left .side-dock-resize {
+    right: calc(-1 * var(--sp-3));
+  }
+
+  .side-dock-split {
+    height: var(--sp-3);
+  }
+}

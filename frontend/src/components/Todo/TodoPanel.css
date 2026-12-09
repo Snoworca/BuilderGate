@@ -627,3 +627,10 @@
   min-height: 0;
   min-width: 0;
 }
+
+/* FR-UIDS-034 AC-1: the list as a panel of the side panel dock, which sizes it. */
+.todo-panel--docked {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-left: none;
+}
