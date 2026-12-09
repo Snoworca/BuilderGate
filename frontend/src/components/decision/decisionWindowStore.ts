@@ -129,6 +129,8 @@ export function closeDecision(id: string): void {
   const index = openIds.indexOf(id);
   if (index < 0) return;
   // @req FR-DEC-020 AC-4: the last tab closes the window as its close button does, so its place is saved.
+  // @req FR-DEC-009 AC-8: a request closed before its panel took the focus leaves no request behind.
+  if (focusRequest?.id === id) focusRequest = null;
   if (openIds.length === 1 && windowCloser?.() === true && !openIds.includes(id)) return;
   openIds = openIds.filter((open) => open !== id);
   if (insteadOfList === id) insteadOfList = null;
@@ -153,6 +155,7 @@ export function closeAllDecisions(): void {
   activeId = null;
   unseen = new Set();
   insteadOfList = null;
+  focusRequest = null;
   publish();
 }
 

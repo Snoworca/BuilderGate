@@ -535,3 +535,51 @@ test('FR-DEC-020 AC-3: a tab chosen with the pointer gives the focus back to whe
   assert.equal(activeDecisionId(), 'b');
   assert.ok(document.activeElement === tabOf('b'), 'Enter keeps the focus on the tab');
 });
+
+// ---- #400 review ----
+
+test('FR-DEC-020 AC-2 AC-4: a tab closing in the background leaves the focus where the user went after the tab strip', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); addDecisionTab('c'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a')));
+  tabOf('a')?.focus();
+  const outside = document.createElement('button');
+  document.body.append(outside);
+  try {
+    outside.focus();
+    await store(() => { closeDecision('c'); });
+    assert.ok(document.activeElement === outside, 'the focus stayed outside the window, not on ' + (document.activeElement?.id || document.activeElement?.className || 'nothing'));
+  } finally {
+    outside.remove();
+  }
+});
+
+test('FR-DEC-020 AC-4: the shown tab closed from the tab strip puts the focus on the next tab even where that request had a focus of its own', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); addDecisionTab('c'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a') && loaded('b')));
+  await store(() => { activateDecisionTab('b'); });
+  panelOf('b')?.querySelector<HTMLElement>('button')?.focus();
+  await store(() => { activateDecisionTab('a'); });
+  tabOf('a')?.focus();
+  await store(() => { closeDecision('a'); });
+  assert.equal(activeDecisionId(), 'b');
+  assert.ok(document.activeElement === tabOf('b'), 'the focus is on the tab of b, not ' + (document.activeElement?.id || document.activeElement?.className || 'nothing'));
+});
+
+test('FR-DEC-020 AC-4: Escape on a tab or in a request while tabs show stops at the window', async () => {
+  await store(() => { openDecision('a'); addDecisionTab('b'); });
+  await render(tabsWindow());
+  assert.ok(await eventually(() => loaded('a')));
+  const reached: string[] = [];
+  const listener = (event: Event) => { reached.push((event as KeyboardEvent).key); };
+  document.addEventListener('keydown', listener);
+  try {
+    await key(tabOf('b'), 'Escape');
+    await key(panelOf('a'), 'Escape');
+  } finally {
+    document.removeEventListener('keydown', listener);
+  }
+  assert.deepEqual(reached, [], 'no other part of the app saw the Escape');
+  assert.deepEqual(openDecisionIds(), ['a', 'b']);
+});

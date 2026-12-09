@@ -9,7 +9,7 @@ import { installJsdomEnvironment } from './jsdomEnvironment.ts';
 installJsdomEnvironment();
 
 const {
-  activateDecisionTab, addDecisionTab, activeDecisionId, closeAllDecisions, closeDecision, openDecision, openDecisionIds, unseenDecisionIds,
+  activateDecisionTab, addDecisionTab, activeDecisionId, closeAllDecisions, closeDecision, decisionFocusRequest, openDecision, openDecisionIds, unseenDecisionIds,
 } = await import('../../src/components/decision/decisionWindowStore.ts');
 const { planDecisionArrivals } = await import('../../src/components/decision/decisionAutoOpen.ts');
 const { decisionTabKeyTarget } = await import('../../src/components/decision/decisionTabsModel.ts');
@@ -157,4 +157,14 @@ test('FR-DEC-020 AC-2: App counts the decision window as open for tabs only wher
   const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /tabsOpen: decisionSurfaceFor\(\{ touch: isTouchInput, page: false \}\) === 'window' && openDecisionIds\(\)\.length > 0/);
   assert.match(app, /setDecisionNotice\(\(current\) => nextDecisionNotice\(current, plan\)\)/);
+});
+
+test('FR-DEC-009 AC-8 FR-DEC-020 AC-3: a request closed before its panel took the focus leaves no focus request behind', () => {
+  openDecision('x');
+  assert.equal(decisionFocusRequest()?.id, 'x');
+  closeDecision('x');
+  assert.equal(decisionFocusRequest(), null, 'a later arrival of x must not take the focus');
+  openDecision('y');
+  closeAllDecisions();
+  assert.equal(decisionFocusRequest(), null);
 });
