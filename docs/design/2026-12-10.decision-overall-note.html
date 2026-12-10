@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#416 결정 창 — 「결정하기」 위에 「추가 요청사항」 입력칸</title>
+<style>
+:root,[data-theme="dark"]{
+  --bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;--bg-hover:rgba(255,255,255,.05);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#8a8a8a;--line:#3a3a3a;--line-strong:#4a4a4a;
+  --accent:#0078d4;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --warn:#d8a534;--warn-tint:rgba(216,165,52,.14);--warn-text:#e8c066;
+  --danger:#e05c5c;--danger-text:#ec8f8f;--danger-tint:rgba(224,92,92,.14);
+  --ok:#4cc38a;--ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);
+  --decision-field-line:#6a6a6a;--decision-option-chosen:rgba(0,120,212,.22);
+  --shadow:0 12px 40px rgba(0,0,0,.45);--mark:rgba(108,182,255,.16);
+}
+[data-theme="light"]{
+  --bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#ffffff;--bg-hover:rgba(0,0,0,.05);
+  --fg:#1f1f1f;--fg-strong:#000;--fg-muted:#5c5c5c;--fg-faint:#737373;--line:#d6d6d6;--line-strong:#bfbfbf;
+  --accent:#0078d4;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --warn:#8f5f00;--warn-tint:rgba(212,167,44,.16);--warn-text:#8a5d00;
+  --danger:#c42b2b;--danger-text:#b3261e;--danger-tint:rgba(201,54,54,.1);
+  --ok:#18742f;--ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+  --decision-field-line:#8a8a8a;--decision-option-chosen:#e0effa;
+  --shadow:0 10px 30px rgba(0,0,0,.14);--mark:rgba(0,120,212,.12);
+}
+:root{--r-sm:6px;--r-md:8px;--r-lg:10px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;
+  --font-sans:'Segoe UI','Malgun Gothic',system-ui,sans-serif;--font-mono:'Cascadia Code',Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg-app);color:var(--fg);font:var(--fs-md)/1.55 var(--font-sans)}
+main{max-width:1260px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:22px;color:var(--fg-strong);margin:0 0 6px}
+h2{font-size:18px;color:var(--fg-strong);margin:40px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+p,li{color:var(--fg)} .muted{color:var(--fg-muted)}
+code{font-family:var(--font-mono);font-size:12px;background:var(--bg-sunken);padding:1px 5px;border-radius:4px;color:var(--accent-text)}
+.rec{border:1px solid var(--ok);background:var(--ok-tint);border-radius:var(--r-lg);padding:10px 16px;margin:12px 0}
+.rec b{color:var(--ok-text)}
+.check{border:1px solid var(--warn);background:var(--warn-tint);border-radius:var(--r-lg);padding:10px 16px;margin:12px 0}
+.check b{color:var(--warn-text)}
+table{border-collapse:collapse;width:100%;font-size:var(--fs-sm);margin:8px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--bg-chrome);color:var(--fg-strong);font-weight:600}
+td.def{color:var(--ok-text);font-weight:600}
+
+/* page controls */
+.controls{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 12px;margin:12px 0;background:var(--bg-chrome);border:1px solid var(--line);border-radius:var(--r-lg)}
+.ctl{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden}
+.seg button{border:0;background:var(--bg-raised);color:var(--fg);font:600 var(--fs-xs) var(--font-sans);padding:5px 10px;cursor:pointer;border-right:1px solid var(--line-strong)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.fig{display:flex;flex-direction:column;gap:8px}
+.cap{font-size:var(--fs-sm);color:var(--fg-muted);max-width:580px;margin:0}
+.cap b{color:var(--fg-strong)}
+.tag{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;vertical-align:1px}
+.tag.good{background:var(--ok-tint);color:var(--ok-text)} .tag.alt{background:var(--warn-tint);color:var(--warn-text)} .tag.bad{background:var(--danger-tint);color:var(--danger-text)}
+
+/* ---------- the app look ---------- */
+.win{width:580px;height:640px;display:flex;flex-direction:column;border:1px solid var(--line-strong);border-radius:var(--r-lg);overflow:hidden;background:var(--bg-surface);box-shadow:var(--shadow)}
+.win-title{display:flex;align-items:center;gap:6px;height:36px;flex:none;padding:0 8px 0 14px;background:var(--bg-chrome);border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--fg-strong)}
+.sp{flex:1}
+.ib{width:26px;height:22px;border-radius:4px;display:grid;place-items:center;color:var(--fg-muted);font-size:12px}
+.view{flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.hdr .t{font-size:var(--fs-lg);font-weight:600;color:var(--fg-strong)}
+.hdr .m{display:flex;gap:8px;align-items:center;font-size:var(--fs-xs);color:var(--fg-muted);margin-top:4px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600}
+.chip.warn{background:var(--warn-tint);color:var(--warn-text)} .chip.ok{background:var(--ok-tint);color:var(--ok-text)}
+.card{background:var(--bg-raised);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.card .q{font-weight:600;color:var(--fg-strong);font-size:var(--fs-sm);display:flex;gap:8px}
+.card .no{color:var(--fg-faint);font-variant-numeric:tabular-nums}
+.opts{display:flex;flex-direction:column;gap:4px}
+.opt{display:flex;gap:8px;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-sm)}
+.opt.on{background:var(--decision-option-chosen);border-color:var(--accent)}
+.opt .k{color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.radio{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--fg-muted);flex:none}
+.opt.on .radio{border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--bg-surface);background:var(--accent)}
+.rmark{margin-left:auto;font-size:11px;color:var(--accent-text);font-weight:600}
+.inote{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm);color:var(--fg-muted)}
+
+.ta{display:block;width:100%;font:inherit;font-size:var(--fs-sm);line-height:1.5;color:var(--fg);background:var(--bg-sunken);border:1px solid var(--decision-field-line);border-radius:var(--r-md);padding:7px 8px;resize:none;overflow:hidden}
+.ta::placeholder{color:var(--fg-faint)}
+.ta:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.phone .ta{font-size:16px}
+
+.sum{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line-strong)}
+.stitle{margin:0;font-size:var(--fs-sm);color:var(--fg-muted);font-weight:600;display:flex;gap:6px;align-items:center}
+.alist{margin:0;padding:0;list-style:none;font-size:var(--fs-sm);display:flex;flex-direction:column;gap:2px}
+.alist li{display:grid;grid-template-columns:1.5em minmax(0,11rem) minmax(0,1fr);gap:8px}
+.alist .n{color:var(--fg-faint);text-align:right}
+.alist .qq{color:var(--fg-muted)}
+.tgt{font-size:var(--fs-sm)} .tgt .l{color:var(--fg-muted)} .tgt b{color:var(--fg-strong)}
+pre.pv{position:relative;margin:0;padding:8px 10px;background:var(--bg-sunken);border:1px solid var(--line);border-radius:var(--r-md);font:11.5px/1.5 var(--font-mono);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere;max-height:calc(6 * 1.5em + 18px);overflow-y:auto}
+pre.pv .hl{background:var(--mark);border-radius:3px;box-shadow:0 0 0 2px var(--mark)}
+
+/* the new field */
+.ovn{display:flex;flex-direction:column;gap:4px}
+.ovn-head{display:flex;align-items:center;gap:8px}
+.ovn-label{font-size:var(--fs-sm);color:var(--fg-muted);font-weight:600}
+.ovn-label .o{font-weight:400}
+.ovn-foot{display:flex;justify-content:flex-end;min-height:0}
+.cnt{font-size:var(--fs-xs);color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.cnt.warn{color:var(--warn-text)} .cnt.full{color:var(--warn-text);font-weight:600}
+.ovn.ro .ovn-text{font-size:var(--fs-sm);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 10px;border-left:3px solid var(--line-strong);background:var(--bg-raised);border-radius:0 var(--r-sm) var(--r-sm) 0}
+.ovn.ro .ovn-none{margin:0;font-size:var(--fs-sm);color:var(--fg-muted)}
+.lnk{border:0;background:none;color:var(--accent-text);font:600 var(--fs-xs) var(--font-sans);cursor:pointer;padding:2px 4px;margin-left:auto;border-radius:4px}
+.lnk:focus-visible{outline:2px solid var(--accent)}
+
+.corr{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.corr p{flex:1 1 16rem;margin:0;font-size:var(--fs-sm);color:var(--fg-muted)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--bg-raised);color:var(--fg);font:600 var(--fs-xs) var(--font-sans);cursor:pointer;white-space:nowrap}
+.btn.md{height:32px;font-size:var(--fs-sm)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost{background:none;border-style:dashed;color:var(--fg-muted)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.phone .btn.md{height:44px;font-size:15px;padding:0 16px}
+
+/* the fixed line at the bottom */
+.bar{flex:none;border-top:1px solid var(--line-strong);background:var(--bg-surface);padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px}
+.drow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.prog{flex:1 1 auto;font-size:var(--fs-sm);color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.cchip{display:inline-flex;align-items:center;gap:6px;max-width:260px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;background:var(--bg-raised);color:var(--fg);font:var(--fs-xs) var(--font-sans);cursor:pointer}
+.cchip .k{color:var(--fg-muted);font-weight:600;flex:none}
+.cchip .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cchip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dlv{flex:none;border-top:1px solid var(--line-strong);background:var(--bg-surface)}
+.dlv-in{display:flex;flex-direction:column;gap:8px;padding:10px 16px 12px;border-top:3px solid var(--ok)}
+.dh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:var(--fs-sm)}
+.dh b{color:var(--fg-strong)} .dh .dd{font-size:var(--fs-xs);color:var(--fg-muted)}
+.da{display:flex;gap:8px;flex-wrap:wrap}
+
+/* phone */
+.phone{width:360px;height:720px;display:flex;flex-direction:column;border:1px solid var(--line-strong);border-radius:26px;overflow:hidden;background:var(--bg-surface);box-shadow:var(--shadow)}
+.pnotch{height:22px;flex:none;background:var(--bg-chrome)}
+.pbar{display:flex;align-items:center;gap:4px;height:48px;flex:none;padding:0 8px 0 16px;background:var(--bg-chrome);border-bottom:1px solid var(--line);font-size:var(--fs-md);color:var(--fg-strong);font-weight:600}
+.pbar .ib{width:40px;height:40px;font-size:15px}
+.pstep{display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:var(--fs-xs);color:var(--fg-muted);border-bottom:1px solid var(--line);flex:none}
+.pstep .dots{margin-left:auto;letter-spacing:3px}
+.phone .view{padding:14px 16px}
+.phone .alist li{grid-template-columns:1.5em minmax(0,1fr)}
+.phone .alist li{row-gap:0;margin-bottom:4px}
+.phone .alist .c{grid-column:2;color:var(--fg-strong)}
+h2{scroll-margin-top:120px}
+.pager{flex:none;display:flex;gap:10px;padding:10px 16px 18px;border-top:1px solid var(--line);background:var(--bg-surface)}
+.pager .btn.primary{flex:1}
+.phone .bar{padding:10px 16px}
+</style>
+</head>
+<body>
+<main>
+<h1>#416 결정 창 — 「결정하기」 위에 「추가 요청사항」 입력칸</h1>
+<p class="muted">FR-DEC-007(요약과 결정) · FR-DEC-003 · 2026-12-10 시안. 참고: <code>DecisionSummary.tsx</code>, <code>DecisionItemCard.tsx</code>(항목 메모), #369(결정하기 고정 줄), #375(전달 상태 줄).</p>
+
+<h2 style="margin-top:20px">무엇을, 왜</h2>
+<ul>
+  <li><b>무엇을</b> — 결정 창의 「결정하기」 바로 위에 「추가 요청사항」 여러 줄 입력칸을 둡니다. 최대 2,000자입니다. 적은 내용은 항목 메모처럼 답안에 바로 저장되어, 창을 닫았다 열어도 남습니다. 「입력될 내용」 미리 보기에는 <code>전체 요청: …</code> 줄로 나타납니다. 미리 보기 문구는 서버가 만드므로 새 형식은 없습니다.</li>
+  <li><b>왜</b> — 서버는 이미 <code>overallNote</code> 를 저장하고, 결과 텍스트·내보내기·가져오기에도 씁니다. 그런데 창에 입력칸이 없어서 창에서 결정하면 이 값이 늘 비어 있습니다. 「배포 전에 스테이징에서 돌려 보고 알려 주세요」처럼 어느 한 항목에 묶이지 않는 요청을 적을 곳이 없습니다.</li>
+</ul>
+<div class="rec"><b>추천: B · 요약의 맨 끝(고정된 결정 줄 바로 위)</b><br>
+고정 줄은 지금처럼 한 줄로 둡니다(#369). 그래서 카드가 보이는 높이가 줄지 않습니다. 결정 전, 결정 후, 다시 결정할 때 모두 같은 곳에 있어 찾기 쉽습니다. 요약 끝까지 스크롤하면 미리 보기, 입력칸, 결정하기가 위에서 아래로 차례로 이어집니다. 적는 동안 바로 위의 미리 보기에 <code>전체 요청</code> 줄이 생기는 모습도 함께 보입니다.</div>
+
+<h2>결정이 필요한 것</h2>
+<table>
+  <tr><th>#</th><th>결정</th><th>대안</th><th>추천 기본값</th><th>근거</th></tr>
+  <tr><td>D1</td><td>입력칸 위치</td><td>A 고정 줄 안 · B 요약 끝 · C 고정 줄의 접히는 입력줄</td><td class="def">B</td><td>A 는 고정 줄이 3~5줄로 커져 카드가 보이는 높이가 줄어듭니다. 결정한 뒤에는 고정 줄이 전달 상태 줄로 바뀌므로, A 와 C 의 읽기 전용 내용은 결국 요약으로 옮겨야 합니다. C 는 입력칸이 처음에 숨어 있어 있다는 것을 알기 어렵습니다.</td></tr>
+  <tr><td>D2</td><td>글자 수 표시</td><td>1,800자부터 · 항상</td><td class="def">1,800자부터</td><td>항목 메모는 글자 수를 보여 주지 않습니다. 대부분은 한두 줄만 적으므로 평소에는 조용하게 두고, 한도에 가까워질 때만 알립니다.</td></tr>
+  <tr><td>D3</td><td>결정 후 비어 있을 때</td><td>칸 숨김 · 「적지 않음」 표시</td><td class="def">칸 숨김</td><td>미리 보기에 <code>전체 요청</code> 줄이 없다는 것으로 충분합니다. 읽기 전용 화면을 짧게 유지합니다.</td></tr>
+</table>
+<p class="muted">아래 막대에서 각 대안을 바꿔 볼 수 있습니다. 입력칸은 실제로 입력되며, 데스크톱과 휴대폰이 같은 내용을 나눠 씁니다.</p>
+
+<div class="controls" role="toolbar" aria-label="시안 설정">
+  <div class="ctl">테마 <span class="seg" data-ctl="theme"><button data-v="dark">다크</button><button data-v="light">라이트</button></span></div>
+  <div class="ctl">D1 배치 <span class="seg" data-ctl="layout"><button data-v="A">A 고정 줄 안</button><button data-v="B">B 요약 끝 · 추천</button><button data-v="C">C 접히는 입력줄</button></span></div>
+  <div class="ctl">상태 <span class="seg" data-ctl="state"><button data-v="empty">빈 상태</button><button data-v="typing">작성 중</button><button data-v="near">2,000자 근접</button><button data-v="decided">결정 후</button><button data-v="decidedEmpty">결정 후 · 빈 값</button><button data-v="correcting">결정 다시 하기</button></span></div>
+  <div class="ctl">D2 글자 수 <span class="seg" data-ctl="counter"><button data-v="near">1,800자부터</button><button data-v="always">항상</button></span></div>
+  <div class="ctl">D3 결정 후 빈 값 <span class="seg" data-ctl="emptyRO"><button data-v="hide">숨김</button><button data-v="show">「적지 않음」</button></span></div>
+</div>
+
+<h2 id="live" style="margin-top:12px;border-top:0;padding-top:0">직접 써 보기</h2>
+<p class="cap" id="live-cap"></p>
+<div class="stage" id="live-stage"></div>
+
+<h2>배치 비교 (작성 중)</h2>
+<div class="stage" id="cmp-desk"></div>
+<div class="stage" id="cmp-phone" style="margin-top:28px"></div>
+
+<h2>상태 한눈에 (B · 데스크톱)</h2>
+<div class="stage" id="states"></div>
+
+<h2>동작 정리 (B 기준)</h2>
+<ul>
+  <li><b>저장</b> — 항목 메모와 같습니다. 입력할 때마다 답안 저장(<code>PUT /api/decisions/:id/draft</code> 의 <code>overallNote</code>)에 실리고, 「저장」 버튼은 없습니다. 공백만 적었으면 빈 값으로 보냅니다.</li>
+  <li><b>미리 보기</b> — 저장한 뒤 서버가 다시 만든 문구로 바뀝니다. <code>전체 요청</code> 줄은 끝에서 두세 번째 줄인데, 미리 보기는 6줄 높이에서 스크롤됩니다. 그래서 추가 요청사항을 고치면 미리 보기를 끝까지 스크롤해 그 줄이 보이게 합니다. 브라우저는 문구를 해석하지 않고 스크롤만 합니다. 시안의 밝은 띠는 설명용 표시이고 실제 화면에는 없습니다.</li>
+  <li><b>2,000자</b> — 항목 메모와 같은 입력 제한 방식(코드 포인트 기준, 한글 조합 중에는 자르지 않음)으로 2,000자에서 더 받지 않습니다. 오류 상자는 띄우지 않습니다. 서버의 2,000자 거부(IR-DEC-001 AC-4)는 마지막 방어선으로만 남습니다.</li>
+  <li><b>크기</b> — 두 줄 높이로 시작해 적는 만큼 8줄까지 늘어나고, 그 뒤에는 칸 안에서 스크롤됩니다. 휴대폰에서는 글자 크기를 16px 로 두어 iOS 가 화면을 확대하지 않게 합니다.</li>
+  <li><b>순서</b> — 요약 안에서 「선택한 답 → 입력할 세션 → 입력될 내용 → 추가 요청사항 → 경고·정정 안내」 순서로 둡니다. 「기다리는 질문」 같은 경고는 결정하기에 가장 가까운 곳에 남습니다.</li>
+  <li><b>결정 후</b> — 적었던 내용을 같은 곳에 읽기 전용 글로 보여 줍니다(비활성 입력칸이 아닙니다). 비어 있으면 칸을 숨깁니다(D3).</li>
+  <li><b>결정 다시 하기</b> — 「다시 결정하기」를 누르면 앞서 적은 내용이 채워진 입력칸으로 돌아옵니다. 「앞의 결정 유지」를 누르면 앞의 값으로 되돌아갑니다.</li>
+  <li><b>키보드</b> — Enter 는 줄을 바꿉니다. 결정 창 단축키는 입력칸 안에서는 동작하지 않습니다(<code>isTextField</code>). 결정은 늘 「결정하기」 버튼으로만 합니다.</li>
+</ul>
+
+<div class="check"><b>확인할 것(서버 쪽, 이 시안의 범위 밖)</b>
+<ul style="margin:6px 0 0">
+  <li>정정할 때 추가 요청사항만 바꾸면 결과의 둘째 줄이 <code>바뀐 항목: 없음</code> 이 됩니다(<code>changedItemNos</code> 가 항목 답만 비교함). 에이전트가 「바뀐 것이 없다」로 읽을 수 있습니다. 「결정 다시 하기」 상태 시안의 미리 보기에서 볼 수 있습니다.</li>
+  <li>결과가 4,000자를 넘으면 항목 메모만 잘리고 전체 요청은 잘리지 않습니다(<code>cutNote</code>). 2,000자 전체 요청과 긴 항목 메모가 함께 있을 때의 동작을 구현 단계에서 확인합니다.</li>
+</ul></div>
+</main>
+
+<script>
+(function () {
+  var NOTE_TYPING = '배포 전에 스테이징에서 한 번 돌려 보고 결과를 알려 주세요.\n마이그레이션 스크립트는 따로 PR 로 올려 주세요.';
+  var NOTE_CORR = NOTE_TYPING + '\n롤백 절차도 함께 적어 주세요.';
+  var NOTE_NEAR = (function () {
+    var unit = '운영 반영 전 점검표를 빠짐없이 확인하고, 바뀐 설정값은 변경 이력에 남겨 주세요. ';
+    var s = '';
+    while (Array.from(s).length < 1964) s += unit;
+    return Array.from(s).slice(0, 1964).join('');
+  })();
+  var STATES = {
+    empty: { label: '빈 상태', note: '' },
+    typing: { label: '작성 중', note: NOTE_TYPING },
+    near: { label: '2,000자 근접', note: NOTE_NEAR },
+    decided: { label: '결정 후 (읽기 전용)', note: NOTE_TYPING },
+    decidedEmpty: { label: '결정 후 · 적지 않음', note: '' },
+    correcting: { label: '결정 다시 하기', note: NOTE_CORR }
+  };
+  var MAX = 2000, NEAR = 1800;
+  var ITEMS = [
+    { title: '세션 저장소', opts: [['(A)', 'Redis', true], ['(B)', 'PostgreSQL 테이블'], ['(C)', '서명된 쿠키만']], pick: 0 },
+    { title: '세션 만료 시간', opts: [['(A)', '1일'], ['(B)', '7일', true], ['(C)', '30일']], pick: 1, note: '모바일 앱은 30일로 따로 두고 싶습니다' },
+    { title: '기존 세션 이전', opts: [['(A)', '배포 때 한 번에 옮김', true], ['(B)', '새로 로그인하게 함']], pick: 0 }
+  ];
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function cp(s) { return Array.from(s).length; }
+  function fmt(n) { return n.toLocaleString('en-US'); }
+  function isRO(st) { return st.state === 'decided' || st.state === 'decidedEmpty'; }
+
+  /* mirrors formatDecisionResult (ko frame) */
+  function previewHtml(st) {
+    var id = 'dr_7f3a', title = '로그인 세션 저장 방식 정하기';
+    var L = [];
+    if (st.state === 'correcting') {
+      L.push(esc('[BuilderGate 결정 요청 ' + id + ' 정정] ' + title + ' — 사용자가 앞의 결정을 바꿨습니다. 이 답이 앞의 답을 대신합니다. 사용자가 3개 항목 중 3개를 결정했습니다.'));
+      L.push('바뀐 항목: 없음');
+    } else {
+      L.push(esc('[BuilderGate 결정 요청 ' + id + ' 답변] ' + title + ' — 사용자가 3개 항목 중 3개를 결정했습니다.'));
+    }
+    ITEMS.forEach(function (it, i) {
+      var o = it.opts[it.pick];
+      L.push(esc((i + 1) + '. ' + it.title + ' → ' + o[0] + ' ' + o[1]));
+      if (it.note) L.push(esc('   사용자 요청: ' + it.note));
+    });
+    var overall = st.note.trim() === '' ? '' : st.note;
+    if (overall) L.push('<span class="hl">' + esc('전체 요청: ' + overall) + '</span>');
+    L.push(esc('원문과 선택지 전체: MCP buildergate.decision.get {"id":"' + id + '"}'));
+    return L.join('\n');
+  }
+
+  function editor(st, variant) {
+    var head = '<div class="ovn-head"><span class="ovn-label">추가 요청사항 <span class="o">(선택)</span></span>' +
+      (variant === 'C' ? '<button type="button" class="lnk js-cfold">접기</button>' : '') + '</div>';
+    var maxLines = variant === 'A' ? 4 : variant === 'C' ? 6 : 8;
+    var rows = variant === 'A' ? 1 : 2;
+    return '<div class="ovn ovn-' + variant + '">' + head +
+      '<textarea class="ta ovn-input" rows="' + rows + '" data-max="' + maxLines + '" aria-label="추가 요청사항" placeholder="결정 전체에 대해 에이전트에게 전할 말">' + esc(st.note) + '</textarea>' +
+      '<div class="ovn-foot"><span class="cnt" aria-live="polite"></span></div></div>';
+  }
+
+  function readOnly(st) {
+    if (st.note.trim() === '') {
+      return st.emptyRO === 'hide' ? '' : '<div class="ovn ro"><span class="ovn-label">추가 요청사항</span><p class="ovn-none">적지 않음</p></div>';
+    }
+    return '<div class="ovn ro"><span class="ovn-label">추가 요청사항</span><div class="ovn-text">' + esc(st.note) + '</div></div>';
+  }
+
+  function header(st, phone) {
+    var ro = isRO(st);
+    return '<div class="hdr"><div class="t">로그인 세션 저장 방식 정하기</div><div class="m">' +
+      (ro ? '<span class="chip ok">결정됨</span>' : '<span class="chip warn">결정 필요</span>') +
+      '<span>api-server 의 요청 · 오후 2:03</span>' + (phone ? '' : '<span>항목 3개</span>') + '</div></div>';
+  }
+
+  function cards() {
+    return ITEMS.map(function (it, i) {
+      var opts = it.opts.map(function (o, j) {
+        return '<div class="opt' + (j === it.pick ? ' on' : '') + '"><span class="radio"></span><span class="k">' + o[0] + '</span> ' + esc(o[1]) + (o[2] ? '<span class="rmark">권장</span>' : '') + '</div>';
+      }).join('');
+      var note = '<label class="inote"><span>덧붙일 요청 (선택)</span><textarea class="ta" rows="1" readonly tabindex="-1" placeholder="이 항목에 대해 에이전트에게 전할 말">' + esc(it.note || '') + '</textarea></label>';
+      return '<article class="card"><div class="q"><span class="no">' + (i + 1) + '</span>' + esc(it.title) + '</div><div class="opts">' + opts + '</div>' + note + '</article>';
+    }).join('');
+  }
+
+  function summary(st, phone) {
+    var ro = isRO(st);
+    var s = '<section class="sum">';
+    s += '<h3 class="stitle">▾ 선택한 답</h3><ol class="alist">' + ITEMS.map(function (it, i) {
+      var o = it.opts[it.pick];
+      return '<li><span class="n">' + (i + 1) + '</span><span class="qq">' + esc(it.title) + '</span><span class="c">' + esc(o[1]) + '</span></li>';
+    }).join('') + '</ol>';
+    s += '<div class="tgt"><span class="l">입력할 세션</span> <b>api-server</b></div>';
+    s += '<section><h3 class="stitle">입력될 내용</h3><pre class="pv"></pre></section>';
+    if (ro) s += readOnly(st);
+    else if (st.layout === 'B') s += editor(st, 'B');
+    if (st.state === 'decided' || st.state === 'decidedEmpty') {
+      s += '<div class="corr"><p>에이전트가 앞의 결정에 따라 이미 작업했을 수 있습니다. 새 결정은 정정으로 입력됩니다.</p><button type="button" class="btn md">다시 결정하기</button></div>';
+    }
+    if (st.state === 'correcting') {
+      s += '<div class="corr" role="status"><p>에이전트가 앞의 결정에 따라 이미 작업했을 수 있습니다. 새 결정은 정정으로 입력됩니다.</p><button type="button" class="btn md">앞의 결정 유지</button></div>';
+    }
+    return s + '</section>';
+  }
+
+  function cChip(st) {
+    if (st.note.trim() === '') return '<button type="button" class="btn ghost js-copen">＋ 추가 요청사항</button>';
+    var first = st.note.split('\n')[0];
+    return '<button type="button" class="cchip js-copen" title="추가 요청사항 고치기"><span class="k">추가 요청사항</span><span class="v">' + esc(first) + '</span></button>';
+  }
+
+  function delivery() {
+    return '<div class="dlv"><div class="dlv-in"><div class="dh"><b>터미널에 입력했습니다</b><span class="dd">api-server · 오후 2:14</span></div>' +
+      '<div class="da"><button type="button" class="btn">입력한 내용 보기</button><button type="button" class="btn">터미널로 이동</button></div></div></div>';
+  }
+
+  function bottom(st, phone) {
+    if (isRO(st)) return delivery() + (phone ? '<div class="pager"><button type="button" class="btn md">이전</button></div>' : '');
+    var inner = '';
+    if (st.layout === 'A') inner += editor(st, 'A');
+    if (st.layout === 'C' && st.cOpen) inner += editor(st, 'C');
+    var chip = st.layout === 'C' && !st.cOpen ? cChip(st) : '';
+    if (phone) {
+      var bar = inner || chip ? '<div class="bar">' + inner + (chip ? '<div class="drow">' + chip + '</div>' : '') + '</div>' : '';
+      return bar + '<div class="pager"><button type="button" class="btn md">이전</button><button type="button" class="btn md primary">결정하기</button></div>';
+    }
+    return '<div class="bar">' + inner + '<div class="drow">' + chip + '<span class="prog">3개 중 3개 답함</span><button type="button" class="btn md primary">결정하기</button></div></div>';
+  }
+
+  function frameHtml(st, surface) {
+    if (surface === 'phone') {
+      return '<div class="phone"><div class="pnotch"></div><div class="pbar"><span>결정 요청</span><span class="sp"></span><span class="ib">☀</span><span class="ib">✕</span></div>' +
+        '<div class="pstep"><span>요약</span><span class="dots">● ● ● ◉</span></div>' +
+        '<div class="view">' + header(st, true) + summary(st, true) + '</div>' + bottom(st, true) + '</div>';
+    }
+    return '<div class="win"><div class="win-title"><span>결정 요청</span><span class="sp"></span><span class="ib">☀</span><span class="ib">⤢</span><span class="ib">✕</span></div>' +
+      '<div class="view">' + header(st, false) + cards() + summary(st, false) + '</div>' + bottom(st, false) + '</div>';
+  }
+
+  function autosize(ta) {
+    var cs = getComputedStyle(ta);
+    var lh = parseFloat(cs.lineHeight) || 20;
+    var pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    var rows = parseInt(ta.getAttribute('rows'), 10) || 1;
+    var max = ta.dataset.max ? lh * parseInt(ta.dataset.max, 10) + pad : Infinity;
+    ta.style.height = 'auto';
+    var want = Math.max(ta.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth), lh * rows + pad);
+    ta.style.height = Math.min(want, max) + 'px';
+    ta.style.overflowY = want > max ? 'auto' : 'hidden';
+  }
+
+  function counterText(st) {
+    var n = cp(st.note);
+    if (!(st.counter === 'always' || n >= NEAR)) return { t: '', c: '' };
+    return { t: fmt(n) + ' / 2,000' + (n >= MAX ? ' · 더 적을 수 없습니다' : ''), c: n >= MAX ? 'full' : n >= NEAR ? 'warn' : '' };
+  }
+
+  function Group(host, st, surfaces, opts) {
+    this.host = host; this.st = st; this.surfaces = surfaces; this.opts = opts || {};
+    var self = this;
+    host.addEventListener('input', function (e) {
+      if (!e.target.classList.contains('ovn-input')) return;
+      var v = e.target.value;
+      if (!e.isComposing && cp(v) > MAX) { v = Array.from(v).slice(0, MAX).join(''); e.target.value = v; }
+      self.st.note = v;
+      self.sync(e.target);
+    });
+    host.addEventListener('compositionend', function (e) {
+      if (!e.target.classList.contains('ovn-input')) return;
+      var v = e.target.value;
+      if (cp(v) > MAX) { v = Array.from(v).slice(0, MAX).join(''); e.target.value = v; }
+      self.st.note = v; self.sync(e.target);
+    });
+    host.addEventListener('click', function (e) {
+      var open = e.target.closest('.js-copen'), fold = e.target.closest('.js-cfold');
+      if (!open && !fold) return;
+      self.st.cOpen = !!open;
+      var surface = e.target.closest('.win') ? 0 : 1;
+      self.render();
+      var frames = self.host.querySelectorAll('.win, .phone');
+      var f = frames[Math.min(surface, frames.length - 1)];
+      var target = open ? f.querySelector('.ovn-input') : f.querySelector('.js-copen');
+      if (target) target.focus();
+    });
+  }
+  Group.prototype.render = function () {
+    var st = this.st;
+    var self = this;
+    this.host.innerHTML = '';
+    this.surfaces.forEach(function (s, i) {
+      var fig = document.createElement('div');
+      fig.className = 'fig';
+      var cap = self.opts.captions && self.opts.captions[i];
+      fig.innerHTML = (cap ? '<p class="cap">' + cap + '</p>' : '') + frameHtml(st, s);
+      self.host.appendChild(fig);
+    });
+    this.sync(null);
+    this.host.querySelectorAll('.view').forEach(function (v) { v.scrollTop = v.scrollHeight; });
+  };
+  Group.prototype.sync = function (source) {
+    var st = this.st, ct = counterText(st), pv = previewHtml(st);
+    this.host.querySelectorAll('.ovn-input').forEach(function (ta) {
+      if (ta !== source && ta.value !== st.note) ta.value = st.note;
+      autosize(ta);
+    });
+    this.host.querySelectorAll('.inote .ta').forEach(autosize);
+    this.host.querySelectorAll('.cnt').forEach(function (c) { c.textContent = ct.t; c.className = 'cnt' + (ct.c ? ' ' + ct.c : ''); });
+    this.host.querySelectorAll('pre.pv').forEach(function (p) { p.innerHTML = pv; p.scrollTop = p.scrollHeight; });
+  };
+
+  function clone(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
+  var base = { layout: 'B', state: 'typing', counter: 'near', emptyRO: 'hide', cOpen: false, note: NOTE_TYPING };
+
+  /* live */
+  var live = clone(base);
+  var liveGroup = new Group(document.getElementById('live-stage'), live, ['desktop', 'phone'], {
+    captions: ['<b>데스크톱 창</b> 요약 끝까지 스크롤한 모습', '<b>휴대폰</b> 마지막 단계(요약)']
+  });
+  var LAYOUT_CAP = {
+    A: '<b>A · 고정 줄 안</b><span class="tag alt">대안</span> 늘 보이지만 고정 줄이 커져 카드가 보이는 높이가 줄어듭니다. 결정 후에는 고정 줄이 전달 상태로 바뀌어 읽기 전용 내용이 요약으로 옮겨 갑니다.',
+    B: '<b>B · 요약 끝</b><span class="tag good">추천</span> 고정 줄은 한 줄 그대로입니다. 미리 보기 바로 아래에서 적으므로 <code>전체 요청</code> 줄이 생기는 것이 바로 보입니다.',
+    C: '<b>C · 접히는 입력줄</b><span class="tag alt">대안</span> 평소에는 「＋ 추가 요청사항」 한 개만 보입니다. 누르면 고정 줄 안에서 펼쳐지고, 적은 뒤 접으면 첫 줄이 알약 모양 버튼으로 남습니다.'
+  };
+  var STATE_CAP = {
+    empty: '빈 상태: 안내 문구만 보이고 글자 수는 숨깁니다. 미리 보기에 <code>전체 요청</code> 줄이 없습니다.',
+    typing: '작성 중: 입력칸에 적어 보세요. 미리 보기가 끝까지 스크롤되며 <code>전체 요청</code> 줄이 따라 바뀝니다.',
+    near: '2,000자 근접: 1,800자부터 글자 수를 경고색으로 보여 줍니다. 2,000자에서 더 받지 않습니다. 몇 글자 더 적어 보세요.',
+    decided: '결정 후: 같은 곳에 읽기 전용 글로 보여 줍니다. 고정 줄은 전달 상태 줄로 바뀝니다(#375).',
+    decidedEmpty: '결정 후 · 빈 값: D3 기본값은 칸을 숨기는 것입니다.',
+    correcting: '결정 다시 하기: 앞서 적은 내용이 채워진 채 다시 고칠 수 있습니다. 미리 보기 둘째 줄 <code>바뀐 항목: 없음</code> 은 아래 「확인할 것」을 보세요.'
+  };
+  function liveCap() {
+    document.getElementById('live-cap').innerHTML = LAYOUT_CAP[live.layout] + '<br>' + STATE_CAP[live.state];
+  }
+
+  function pressed() {
+    document.querySelectorAll('.seg').forEach(function (seg) {
+      var k = seg.dataset.ctl, cur = k === 'theme' ? document.documentElement.dataset.theme : live[k];
+      seg.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === cur)); });
+    });
+  }
+  document.querySelector('.controls').addEventListener('click', function (e) {
+    var b = e.target.closest('.seg button'); if (!b) return;
+    var k = b.closest('.seg').dataset.ctl, v = b.dataset.v;
+    if (k === 'theme') {
+      document.documentElement.dataset.theme = v;
+      pressed(); renderAll(); return;
+    }
+    live[k] = v;
+    if (k === 'state') live.note = STATES[v].note;
+    if (k === 'layout') live.cOpen = false;
+    if (k === 'state') live.cOpen = false;
+    pressed(); liveCap(); liveGroup.render();
+  });
+
+  /* comparison and states */
+  var groups = [];
+  function add(hostId, st, surfaces, captions) {
+    var host = document.createElement('div');
+    host.className = 'stage';
+    document.getElementById(hostId).appendChild(host);
+    var g = new Group(host, st, surfaces, { captions: captions });
+    groups.push(g);
+  }
+  function stOf(layout, state, extra) {
+    var s = clone(base); s.layout = layout; s.state = state; s.note = STATES[state].note;
+    for (var k in (extra || {})) s[k] = extra[k];
+    return s;
+  }
+  add('cmp-desk', stOf('A', 'typing'), ['desktop'], [LAYOUT_CAP.A]);
+  add('cmp-desk', stOf('B', 'typing'), ['desktop'], [LAYOUT_CAP.B]);
+  add('cmp-desk', stOf('C', 'typing', { cOpen: true }), ['desktop'], ['<b>C · 펼친 모습</b><span class="tag alt">대안</span> 「접기」를 누르면 아래 모습이 됩니다.']);
+  add('cmp-desk', stOf('C', 'typing'), ['desktop'], ['<b>C · 접은 모습</b> 적은 내용의 첫 줄이 고정 줄에 남습니다. 비어 있으면 「＋ 추가 요청사항」입니다.']);
+  add('cmp-phone', stOf('A', 'typing'), ['phone'], ['<b>A · 휴대폰</b><span class="tag bad">불리</span> 키보드가 올라오면 화면 대부분을 아래 줄이 차지합니다.']);
+  add('cmp-phone', stOf('B', 'typing'), ['phone'], ['<b>B · 휴대폰</b><span class="tag good">추천</span> 요약 단계의 끝, 「결정하기」 바로 위입니다.']);
+  add('cmp-phone', stOf('C', 'empty'), ['phone'], ['<b>C · 휴대폰</b> 접힌 줄을 눌러 펼칩니다.']);
+  Object.keys(STATES).forEach(function (k) {
+    add('states', stOf('B', k), ['desktop'], ['<b>' + STATES[k].label + '</b> ' + STATE_CAP[k]]);
+  });
+
+  function renderAll() { liveGroup.render(); groups.forEach(function (g) { g.render(); }); }
+  pressed(); liveCap(); renderAll();
+})();
+</script>
+</body>
+</html>
