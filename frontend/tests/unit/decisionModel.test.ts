@@ -582,13 +582,18 @@ test('FR-DEC-003 AC-3: a card with a title and a question shows the title as its
   assert.ok(container);
 });
 
-test('FR-DEC-003 AC-3: a card shows the question, collapsible detail, the options in order with description, pros, cons and the reasoned recommendation, and a note field', async () => {
+test('FR-DEC-003 AC-3: a card shows the question, the detail expanded by default and foldable, the options in order with description, pros, cons and the reasoned recommendation, and a note field', async () => {
   const { container } = await openWindow(fakeClient());
   const first = card(document, 1)!;
   assert.equal(first.querySelector('.decision-item-question')?.textContent, 'Where should the token be kept?');
   const detail = first.querySelector('details.decision-item-detail') as HTMLDetailsElement | null;
-  assert.ok(detail, 'collapsible detail');
-  assert.equal(detail.open, false, 'collapsed at first');
+  assert.ok(detail, 'foldable detail');
+  assert.equal(detail.open, true, 'expanded at first (#414)');
+  assert.equal(detail.querySelector('summary')?.textContent, msg('decision.item.detail'), 'the summary line folds it');
+  await act(async () => { (detail.querySelector('summary') as HTMLElement).click(); });
+  assert.equal(detail.open, false, 'a click on the summary folds it');
+  await act(async () => { (option(document, 1, 'b') as HTMLElement).click(); });
+  assert.equal((card(document, 1)!.querySelector('details.decision-item-detail') as HTMLDetailsElement).open, false, 'a re-render after choosing keeps it folded');
   assert.match(detail.textContent ?? '', /Cookies are sent on every request\./);
   assert.deepEqual([...first.querySelectorAll('[data-option-key]')].map((row) => row.getAttribute('data-option-key')), ['a', 'b', 'c', 'other', 'later']);
   const a = option(document, 1, 'a')!;
