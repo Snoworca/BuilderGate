@@ -193,7 +193,7 @@ export const DecisionItemCard = memo(function DecisionItemCard({
       {item.question !== null && <p className="decision-item-qtext">{item.question}</p>}
       {hint !== null && <p className="decision-item-hint" role="alert">{hint}</p>}
       {item.detail !== null && (
-        <details className="decision-item-detail">
+        <details className="decision-item-detail" open>
           <summary>{t('decision.item.detail')}</summary>
           <div className="decision-item-detail-text"><DecisionMarkdown text={item.detail} references={references} /></div>
         </details>

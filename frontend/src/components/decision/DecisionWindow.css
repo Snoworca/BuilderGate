@@ -1047,6 +1047,13 @@
   gap: var(--sp-2);
 }
 
+/* @req FR-DEC-009 AC-7: the notice keeps its dark toast colours in either theme, so Later draws in the toast text
+   colour, not the light theme's dark --fg. */
+.decision-notice .decision-notice-later {
+  color: var(--toast-fg);
+  border-color: var(--toast-fg);
+}
+
 /* FR-DEC-008 AC-2: the list of requests (design 3.2). Each request is one row: its title and marks, then the
    progress, agent, session, workspace and wait on a second line; the whole row opens the request. */
 .decision-list {

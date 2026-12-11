@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>기억 뷰어 시안 (#411)</title>
+<style>
+/* Token values copied from frontend/src/styles/tokens.css (dark :root and light [data-theme="light"]). */
+.t-dark{--bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;--bg-panel:#1f1f1f;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);--fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;--accent:#0078d4;--accent-hover:#106ebe;--accent-fg:#fff;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);--warn-line:rgba(216,165,52,.4);
+  --danger-text:#ec8f8f;--danger-fill:#c94a4a;--danger-tint:rgba(224,92,92,.14);--lead:#fde413;--lead-tint:rgba(253,228,19,.14);
+  --who-local:#6cb6ff;--who-human:#e8c37a;--mark:rgba(226,180,81,.32);--scrim:rgba(0,0,0,.42);--term:#1e1e1e;
+  --shadow-dialog:0 24px 64px rgba(0,0,0,.55);--shadow-popover:0 10px 28px rgba(0,0,0,.5);color-scheme:dark}
+.t-light{--bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#fff;--bg-panel:#f7f7f7;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);--fg:#1f1f1f;--fg-strong:#000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;--accent:#0078d4;--accent-hover:#106ebe;--accent-fg:#fff;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);--warn-line:rgba(154,103,0,.4);
+  --danger-text:#b3261e;--danger-fill:#c94a4a;--danger-tint:rgba(201,54,54,.1);--lead:#806f00;--lead-tint:rgba(128,111,0,.12);
+  --who-local:#0a5ea8;--who-human:#8a5d00;--mark:rgba(212,167,44,.35);--scrim:rgba(0,0,0,.28);--term:#f5f5f5;
+  --shadow-dialog:0 16px 48px rgba(0,0,0,.2);--shadow-popover:0 8px 24px rgba(0,0,0,.16);color-scheme:light}
+:root{--font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;--r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#161616;color:#dcdcdc;font-family:var(--font-sans);font-size:13px;line-height:1.5}
+/* ---------- document chrome (not part of the product) ---------- */
+.doc-head{position:sticky;top:0;z-index:50;background:#121212;border-bottom:1px solid #3a3a3a;padding:14px 24px 12px}
+.doc-head h1{margin:0 0 2px;font-size:18px;color:#f5f5f5}
+.doc-head p{margin:0;color:#a0a0a0;font-size:12px}
+.doc-head nav{margin-top:8px;display:flex;flex-wrap:wrap;gap:14px;font-size:12px;align-items:center}
+.doc-head nav a{color:#6cb6ff;text-decoration:none}
+.doc-head nav .sp{flex:1}
+.dbtn{height:26px;padding:0 10px;border-radius:6px;border:1px solid #4a4a4a;background:transparent;color:#dcdcdc;font:inherit;font-size:12px;cursor:pointer}
+.dbtn.on{background:#0078d4;border-color:#0078d4;color:#fff}
+.seg-doc{display:inline-flex;gap:0}.seg-doc .dbtn{border-radius:0}.seg-doc .dbtn:first-child{border-radius:6px 0 0 6px}.seg-doc .dbtn:last-child{border-radius:0 6px 6px 0}.seg-doc .dbtn+.dbtn{border-left:0}
+.wrap{max-width:1500px;margin:0 auto;padding:8px 24px 120px}
+h2{font-size:16px;color:#f5f5f5;margin:44px 0 6px}
+h2 small{font-size:12px;color:#a0a0a0;font-weight:400;margin-left:8px}
+.lead{color:#a8a8a8;max-width:1000px;margin:0 0 14px}
+.lead b{color:#f5f5f5}
+.cap{font-size:12px;color:#a0a0a0;margin:8px 0 0;max-width:1100px}
+.cap b{color:#f5f5f5}
+.rec{margin-left:6px;padding:1px 7px;border-radius:999px;background:#0078d4;color:#fff;font-size:11px;font-weight:600;white-space:nowrap}
+.why{font-size:12px;color:#8a8a8a;max-width:1100px;line-height:1.6;margin:6px 0 0}
+.why b{color:#cfcfcf}
+table.spec{border-collapse:collapse;max-width:1200px;width:100%}
+table.spec th,table.spec td{border:1px solid #3a3a3a;padding:7px 10px;text-align:left;vertical-align:top}
+table.spec th{background:#222;color:#f5f5f5;font-weight:600;white-space:nowrap}
+table.spec td{color:#d0d0d0}
+code{font-family:var(--font-mono);font-size:12px;background:#262626;border:1px solid #333;border-radius:4px;padding:0 4px;color:#e6e6e6}
+.t-light .screen code,.t-light .phone code{background:#f0f0f0;border-color:#ddd;color:#1f1f1f}
+kbd{font-family:var(--font-sans);font-size:11px;border:1px solid #555;border-radius:4px;padding:0 4px}
+.callout{border-left:3px solid #6cb6ff;background:#1b2330;padding:8px 12px;border-radius:0 6px 6px 0;max-width:1100px;color:#cdd8e6;font-size:12.5px;margin:10px 0}
+.intro{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:1300px}
+.intro ul{margin:4px 0 0;padding-left:18px;color:#c8c8c8}
+.intro li{margin:3px 0}
+.decisions{display:flex;flex-direction:column;gap:10px;max-width:1300px}
+.dec{border:1px solid #333;border-radius:8px;background:#1c1c1c;padding:10px 14px}
+.dec h3{margin:0 0 6px;font-size:13.5px;color:#f5f5f5}
+.dec h3 span{color:#6cb6ff;margin-right:6px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{display:flex;align-items:flex-start;gap:8px;border:1px solid #3a3a3a;border-radius:8px;padding:8px 10px;cursor:pointer;max-width:420px;flex:1 1 260px;background:#202020}
+.opt:has(input:checked){border-color:#0078d4;background:#14243a}
+.opt input{margin-top:3px}
+.opt b{color:#f0f0f0;font-weight:600}
+.opt small{display:block;color:#9a9a9a;font-size:11.5px;line-height:1.5;margin-top:2px}
+.dec .reason{font-size:12px;color:#8f8f8f;margin:6px 0 0}
+.demo{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px;align-items:center}
+.demo > span{font-size:12px;color:#a0a0a0;margin-right:4px}
+.row{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.fig{display:flex;flex-direction:column;gap:8px}
+.fig .cap{max-width:330px;margin:0}
+
+/* ---------- product mock ---------- */
+.screen{position:relative;width:1220px;height:700px;background:var(--bg-app);color:var(--fg);border:1px solid #444;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;font-size:13px}
+.ahead{height:40px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;color:var(--fg-strong);margin-right:8px}
+.wtab{padding:3px 10px;border-radius:6px;color:var(--fg-muted);font-size:12px}
+.wtab.on{background:var(--bg-raised);color:var(--fg-strong)}
+.spacer{flex:1}
+.hbtn{position:relative;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:6px;color:var(--fg-muted);font-size:12px;border:1px solid transparent;background:none;font-family:inherit}
+.hbtn.on{background:var(--accent-tint);color:var(--accent-text)}
+.mpill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px 0 9px;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--fg-muted);font-size:12px;white-space:nowrap;background:none;font-family:inherit}
+.mpill .ring{width:14px;height:14px;transform:rotate(-90deg)}
+.mpill .ring circle{fill:none;stroke-width:2}
+.mpill.clickable{cursor:pointer;outline:2px solid #e2b451;outline-offset:2px}
+.mpill .pct{color:var(--fg);font-variant-numeric:tabular-nums}
+.body{flex:1;display:flex;min-height:0;position:relative}
+.terms{flex:1;display:flex;gap:4px;padding:4px;min-width:0}
+.term{flex:1;display:flex;flex-direction:column;background:var(--term);border:1px solid var(--line);border-radius:6px;min-width:0;overflow:hidden}
+.tbar{font-size:11px;color:var(--fg-muted);padding:3px 8px;border-bottom:1px solid var(--line);background:var(--bg-surface)}
+.term pre{margin:0;padding:6px 8px;font-family:var(--font-mono);font-size:11.5px;color:var(--fg);white-space:pre-wrap;opacity:.8}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.menu{position:absolute;z-index:40;min-width:230px;background:var(--bg-raised);border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow-popover);padding:4px}
+.menu div{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:5px;color:var(--fg);white-space:nowrap}
+.menu div.hl{background:var(--accent-tint);color:var(--fg-strong);outline:2px solid #e2b451;outline-offset:-2px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+.win{position:absolute;left:130px;top:22px;width:940px;height:620px;display:flex;flex-direction:column;background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);overflow:hidden;z-index:20}
+.wtitle{height:40px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 8px 0 16px;background:var(--bg-surface);border-bottom:1px solid var(--line);cursor:move}
+.wtitle h3{margin:0;flex:1;font-size:14px;font-weight:600;color:var(--fg-strong)}
+.ib{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:var(--fg-muted);cursor:pointer;flex:0 0 auto;font:inherit}
+.ib:hover{background:var(--bg-hover);color:var(--fg-strong)}
+.ib.close:hover{background:var(--danger-tint)}
+.tabs{display:flex;gap:2px;padding:6px 12px 0;border-bottom:1px solid var(--line);background:var(--bg-chrome)}
+.tab{height:32px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--fg-muted);font:inherit;font-size:13px;cursor:pointer}
+.tab.on{color:var(--fg-strong);border-bottom-color:var(--accent)}
+.tab .n{margin-left:5px;font-size:11px;color:var(--fg-faint);font-variant-numeric:tabular-nums}
+.tool{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.search{flex:1 1 260px;min-width:200px;display:flex;align-items:center;gap:6px;height:32px;padding:0 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg-sunken);color:var(--fg-muted)}
+.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.search input{flex:1;min-width:0;border:0;background:none;color:var(--fg);font:inherit;font-size:13px;outline:none}
+.search kbd{color:var(--fg-faint);border-color:var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden;height:32px}
+.seg button{border:0;background:none;color:var(--fg-muted);font:inherit;font-size:12.5px;padding:0 11px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line-strong)}
+.seg button.on{background:var(--accent-tint);color:var(--accent-text);font-weight:600}
+select.sel{height:32px;border:1px solid var(--line-strong);border-radius:6px;background:var(--bg-raised);color:var(--fg);font:inherit;font-size:12.5px;padding:0 6px;max-width:190px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line-strong);background:var(--bg-raised);color:var(--fg);border-radius:6px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--bg-hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.danger{background:var(--danger-fill);border-color:var(--danger-fill);color:#fff}
+.btn.ghost-danger{color:var(--danger-text)}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn.sm{height:28px;padding:0 10px;font-size:12px}
+.selbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--accent-tint)}
+.selbar b{color:var(--fg-strong);margin-right:auto}
+.banner{display:flex;align-items:flex-start;gap:8px;margin:8px 12px 0;padding:8px 10px;border:1px solid var(--warn-line);background:var(--warn-tint);color:var(--fg);border-radius:6px;font-size:12px}
+.banner .i{color:var(--warn-text);margin-top:1px}
+.banner.info{border-color:var(--line-strong);background:var(--bg-raised)}
+.banner.info .i{color:var(--accent-text)}
+.banner span{flex:1}
+.banner a{color:var(--accent-text);cursor:pointer;text-decoration:underline}
+.main{flex:1;display:flex;min-height:0}
+.list{width:390px;flex:0 0 auto;border-right:1px solid var(--line);overflow:auto;background:var(--bg-panel)}
+.listhead{display:flex;align-items:center;gap:6px;padding:6px 12px;font-size:11.5px;color:var(--fg-faint);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg-panel);z-index:1}
+.listhead .sp{flex:1}
+.listhead select{height:24px;border:0;background:none;color:var(--fg-muted);font:inherit;font-size:11.5px}
+.item{position:relative;display:flex;gap:8px;padding:9px 12px 9px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:hover{background:var(--bg-hover)}
+.item.cur{background:var(--bg-active)}
+.item.cur::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.item.fresh{animation:fresh 2.6s ease-out}
+@keyframes fresh{0%{background:var(--ok-tint)}70%{background:var(--ok-tint)}100%{background:transparent}}
+.cb{width:16px;height:16px;margin-top:2px;flex:0 0 auto;border:1.5px solid var(--line-strong);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:var(--bg-sunken)}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.cb.on::after{content:"";width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+.list:not(.selecting) .item .cb{opacity:0}
+.list:not(.selecting) .item:hover .cb{opacity:1}
+.ibody{flex:1;min-width:0}
+.imeta{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--fg-faint);min-width:0}
+.imeta .t{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:var(--r-pill);font-size:11px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.chip.g{background:var(--accent-tint);color:var(--accent-text)}
+.chip.w{background:var(--bg-raised);color:var(--fg-muted);border-color:var(--line-strong)}
+.chip.del{background:var(--danger-tint);color:var(--danger-text)}
+.chip.new{background:var(--ok-tint);color:var(--ok-text)}
+.wsn{color:var(--fg-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wsn.gone{color:var(--danger-text)}
+.prev{margin-top:3px;color:var(--fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
+.auth{margin-top:3px;font-size:11.5px;color:var(--fg-faint);display:flex;align-items:center;gap:5px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--ok-text);flex:0 0 auto;display:inline-block}
+.dot.off{background:transparent;border:1px solid var(--fg-faint)}
+dd .dot,.rs .dot{margin-right:5px;vertical-align:middle}
+.who-user{color:var(--who-human)}
+mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
+.listend{padding:12px;text-align:center;font-size:11.5px;color:var(--fg-faint)}
+.detail{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg-surface);min-height:0}
+.dhead{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);min-height:52px}
+.dhead .wsn{font-size:12.5px}
+.dhead .sp{flex:1}
+.dbody{flex:1;overflow:auto;padding:16px 18px}
+.content{white-space:pre-wrap;font-size:13.5px;line-height:1.65;color:var(--fg-strong);margin:0 0 18px;max-width:640px}
+dl.meta{display:grid;grid-template-columns:96px 1fr;gap:6px 12px;margin:0;font-size:12px;max-width:640px;border-top:1px solid var(--line);padding-top:14px}
+dl.meta dt{color:var(--fg-faint)}
+dl.meta dd{margin:0;color:var(--fg)}
+dl.meta dd small{color:var(--fg-faint)}
+.edit{display:flex;flex-direction:column;gap:8px;max-width:680px}
+.edit textarea{width:100%;min-height:220px;resize:vertical;border:1px solid var(--accent);box-shadow:0 0 0 1px var(--accent);border-radius:6px;background:var(--bg-sunken);color:var(--fg-strong);font:inherit;font-size:13.5px;line-height:1.6;padding:10px 12px;outline:none}
+.edit .row2{display:flex;align-items:center;gap:8px}
+.edit .count{font-size:11.5px;color:var(--fg-faint);font-variant-numeric:tabular-nums}
+.edit .count.over{color:var(--danger-text);font-weight:600}
+.edit .hint{font-size:11.5px;color:var(--fg-faint);margin-right:auto}
+.field{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg-muted)}
+.ferr{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:6px;background:var(--danger-tint);color:var(--fg);font-size:12px;border:1px solid var(--danger-text)}
+.ferr .i{color:var(--danger-text);margin-top:1px}
+.ferr a{color:var(--accent-text);text-decoration:underline;cursor:pointer}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--fg-muted);text-align:center;padding:24px}
+.empty .big{width:40px;height:40px;color:var(--fg-faint)}
+.empty b{color:var(--fg-strong);font-size:14px}
+.empty p{margin:0;max-width:360px;font-size:12.5px}
+.foot{display:flex;align-items:center;gap:14px;padding:6px 12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--fg-faint);background:var(--bg-chrome)}
+.foot .sp{flex:1}
+.meter{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.meter i{display:inline-block;width:60px;height:4px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.meter i b{position:absolute;left:0;top:0;bottom:0;background:var(--accent-text);border-radius:2px}
+.live{display:inline-flex;align-items:center;gap:5px}
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:30;display:flex;align-items:center;justify-content:center}
+.mbox{width:440px;background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);overflow:hidden}
+.mbox h4{margin:0;padding:16px 18px 4px;font-size:15px;color:var(--fg-strong)}
+.mbox p{margin:0;padding:4px 18px;color:var(--fg-muted);font-size:12.5px}
+.mbox ul{margin:8px 18px;padding:8px 10px 8px 26px;background:var(--bg-sunken);border:1px solid var(--line);border-radius:6px;font-size:12px;color:var(--fg);max-height:120px;overflow:auto}
+.mbox ul li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbox .acts{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px 16px}
+.mbox .btn.focus{box-shadow:0 0 0 2px var(--accent)}
+.more{position:relative}
+.more .menu{right:0;top:36px}
+.roles{flex:1;overflow:auto;padding:14px 18px;background:var(--bg-surface)}
+.roles h4{margin:4px 0 8px;font-size:13px;color:var(--fg-strong)}
+.rcards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.rcard{flex:1 1 240px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--bg-raised)}
+.rcard .rt{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--fg-strong)}
+.rcard .rt .crown{color:var(--lead)}
+.rcard .rs{font-size:12px;color:var(--fg-muted);margin-top:4px;display:flex;align-items:center;gap:5px}
+.rcard.lead{border-color:var(--lead);background:var(--lead-tint)}
+table.hist{border-collapse:collapse;width:100%;font-size:12px}
+table.hist th{text-align:left;font-weight:600;color:var(--fg-faint);padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.hist td{padding:6px 8px;border-bottom:1px solid var(--line);color:var(--fg);vertical-align:top}
+table.hist td.t{white-space:nowrap;color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.ev{display:inline-flex;height:18px;align-items:center;padding:0 7px;border-radius:999px;font-size:11px;background:var(--bg-raised);border:1px solid var(--line-strong);color:var(--fg-muted);white-space:nowrap}
+.ev.ok{color:var(--ok-text);border-color:transparent;background:var(--ok-tint)}
+.ev.warn{color:var(--warn-text);border-color:transparent;background:var(--warn-tint)}
+.ro{font-size:12px;color:var(--fg-faint);margin:0 0 12px}
+.dock{width:370px;flex:0 0 auto;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--bg-panel);min-height:0}
+.dockhead{display:flex;align-items:center;gap:4px;height:34px;padding:0 6px 0 12px;border-bottom:1px solid var(--line);background:var(--bg-surface)}
+.dockhead b{flex:1;font-size:12.5px;color:var(--fg-strong)}
+.dock .list{width:auto;border-right:0;flex:1}
+.dock .tool{padding:6px 8px;gap:6px}
+.dock .search{flex-basis:100%}
+.dock .dbody{padding:12px}
+.dock .dhead{flex-wrap:wrap;padding:8px 10px}
+.backbtn{display:inline-flex;align-items:center;gap:2px;border:0;background:none;color:var(--accent-text);font:inherit;font-size:12.5px;cursor:pointer;padding:0 4px 0 0}
+.phone{width:320px;height:660px;border:10px solid #0d0d0d;border-radius:36px;overflow:hidden;background:var(--bg-app);display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.5);color:var(--fg);font-size:14px;position:relative}
+.notch{height:26px;flex:0 0 auto;background:var(--bg-chrome);display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11px;color:var(--fg-muted)}
+.ptop{display:flex;align-items:center;height:48px;padding:0 6px;background:var(--bg-chrome);border-bottom:1px solid var(--line);flex:0 0 auto}
+.ptop .l,.ptop .r{flex:1;display:flex}.ptop .r{justify-content:flex-end}
+.ptop h3{margin:0;font-size:15px;font-weight:600;color:var(--fg-strong);white-space:nowrap}
+.tbtn{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--accent-text);font:inherit;font-size:14px;padding:0 8px}
+.tbtn svg.i{width:20px;height:20px}
+.tbtn.red{color:var(--danger-text)}
+.pseg{display:flex;margin:8px 12px 0;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;flex:0 0 auto}
+.pseg button{flex:1;height:32px;border:0;background:none;color:var(--fg-muted);font:inherit;font-size:13px}
+.pseg button.on{background:var(--accent-tint);color:var(--accent-text);font-weight:600}
+.psearch{margin:8px 12px 0;height:38px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:10px;background:var(--bg-raised);color:var(--fg-faint);font-size:14px;flex:0 0 auto}
+.pchips{display:flex;gap:6px;padding:8px 12px;overflow-x:auto;flex:0 0 auto;scrollbar-width:none}
+.pchip{flex:0 0 auto;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line-strong);background:none;color:var(--fg-muted);font:inherit;font-size:13px;display:inline-flex;align-items:center}
+.pchip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.plist{flex:1;overflow:auto;border-top:1px solid var(--line)}
+.pitem{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);min-height:64px;align-items:flex-start}
+.pitem .prev{font-size:14px}
+.pcirc{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line-strong);flex:0 0 auto;margin-top:8px;display:inline-flex;align-items:center;justify-content:center}
+.pcirc.on{background:var(--accent);border-color:var(--accent)}
+.pcirc.on::after{content:"";width:9px;height:5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
+.pbar{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 6px;border-top:1px solid var(--line);background:var(--bg-chrome);flex:0 0 auto}
+.pbar .c{font-size:12px;color:var(--fg-muted)}
+.pdetail{flex:1;overflow:auto;padding:14px 16px}
+.pdetail .content{font-size:15px}
+.pdetail dl.meta{grid-template-columns:84px 1fr;font-size:12.5px}
+.dmeta{display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:12.5px}
+.pedit{flex:1;display:flex;flex-direction:column;padding:12px;gap:8px;min-height:0}
+.pedit textarea{flex:1;min-height:120px;resize:none;border:1px solid var(--accent);border-radius:10px;background:var(--bg-sunken);color:var(--fg-strong);font:inherit;font-size:15px;line-height:1.55;padding:10px 12px;outline:none}
+.kbd{height:190px;flex:0 0 auto;background:var(--bg-raised);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--fg-faint);font-size:12px}
+.x-add,.x-roles,.x-export,.x-import{display:none !important}
+.d1-add .x-add{display:inline-flex !important}
+.d2-roles .x-roles{display:flex !important}
+.d3-export .x-export,.d3-both .x-export,.d3-both .x-import{display:inline-flex !important}
+.d3-export .menu .x-export,.d3-both .menu .x-import{display:flex !important}
+.d3-export p.x-export,.d3-both p.x-export{display:block !important}
+.hidden{display:none !important}
+.only-desktop .sec-phone{display:none}
+.only-phone .sec-desktop{display:none}
+</style>
+</head>
+<body>
+<div class="doc-head">
+  <h1>기억 뷰어 — UX 시안 <small style="font-size:12px;color:#a0a0a0;font-weight:400">GitHub 이슈 #411</small></h1>
+  <p>요청: 「사용자가 SQLite(memory.db)에 저장된 장기 기억을 화면에서 보고 관리할 수 있어야 한다.」 · 2026-12-10 · 시안 파일이며 제품 코드가 아닙니다.</p>
+  <nav>
+    <a href="#about">무엇을, 왜</a><a href="#decide">결정이 필요한 것</a><a href="#entry">① 여는 곳</a><a href="#desktop">② 데스크톱 창</a>
+    <a href="#roles">③ 역할 탭</a><a href="#phone">④ 휴대폰</a><a href="#flow">동작 표</a><a href="#a11y">접근성·i18n</a>
+    <span class="sp"></span>
+    <span class="seg-doc"><button class="dbtn on" data-view="both">나란히</button><button class="dbtn" data-view="desktop">데스크톱만</button><button class="dbtn" data-view="phone">휴대폰만</button></span>
+    <button type="button" class="dbtn" id="theme">밝은 테마로 보기</button>
+  </nav>
+</div>
+<div class="wrap t-dark" id="root">
+
+<h2 id="about">무엇을, 왜</h2>
+<div class="intro">
+  <div>
+    <p class="lead"><b>무엇을.</b> 에이전트가 MCP 도구(<code>remember</code> · <code>recall</code> · <code>patch</code> · <code>forget</code>)로 쌓은 장기 기억을 사용자가 한 창에서 <b>찾고, 읽고, 고치고, 지울</b> 수 있게 합니다. 창 이름은 설정 화면과 같은 「에이전트 기억」입니다.</p>
+    <ul>
+      <li><b>목록 + 상세 두 칸 구성.</b> 왼쪽 목록에서 고르면 오른쪽에 전체 내용이 나옵니다. 메일·메모 앱과 같은 구성이라 배울 것이 없습니다.</li>
+      <li><b>검색 상자가 맨 위에 있습니다.</b> 기억은 수백 개까지 쌓이므로 범위 칩보다 검색이 먼저입니다. 에이전트와 같은 BM25 검색을 쓰므로 “에이전트가 무엇을 찾게 될지”를 그대로 봅니다.</li>
+      <li><b>쓰기는 MCP 도구와 같은 규칙을 따릅니다.</b> 2,000자 제한, 중복 거절, 위협 검사, 범위별 100,000자 한도가 모두 같은 뜻의 문구로 화면에 나옵니다.</li>
+      <li><b>살아 있는 목록.</b> 창을 연 채로 에이전트가 기억을 쓰면 <code>memory:changed</code> 로 목록이 바로 바뀝니다. 고르던 항목과 스크롤 위치는 움직이지 않습니다.</li>
+    </ul>
+  </div>
+  <div>
+    <p class="lead"><b>왜.</b> 지금은 기억을 다루는 길이 MCP 도구뿐입니다. 에이전트가 틀린 사실을 기억하면 사용자는 그것을 볼 수도, 고칠 수도 없고, 다른 세션이 그 틀린 기억을 계속 읽습니다.</p>
+    <ul>
+      <li><b>기본값만으로 안전합니다.</b> 창은 읽기 상태로 열립니다. 편집은 「편집」을 눌러야 시작되고, 지우기는 항상 확인을 거칩니다. 확인 대화상자의 기본 버튼은 「취소」입니다.</li>
+      <li><b>작성자가 남습니다.</b> 사용자가 쓰거나 고친 기억은 세션 키가 없으므로 작성자·수정자를 「사용자」로 남깁니다(역할 레지스트리의 DR-MEM-002 AC-7 과 같은 방식).</li>
+      <li><b>사라진 Workspace 를 숨기지 않습니다.</b> Workspace 가 지워진 기억은 「삭제된 Workspace」 칩과 Workspace ID 로 보여 줍니다. 이 기억은 어떤 에이전트도 다시 찾지 않으므로 정리할 대상입니다.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="decide">결정이 필요한 것 <small>고르면 아래 시안이 바로 바뀝니다</small></h2>
+<div class="decisions">
+  <div class="dec"><h3><span>1</span>사용자가 기억을 직접 추가할 수 있게 할까요?</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="d1" value="no"><div><b>보기·고치기·지우기만</b><small>범위가 가장 작습니다. 사용자가 기억을 넣고 싶으면 에이전트에게 말해야 합니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d1" value="add" checked><div><b>추가도 허용</b><span class="rec">권장</span><small>「새 기억」 버튼. 범위 기본값은 <b>지금 Workspace</b>(좁은 쪽)이고, 「공통」은 명시적으로 골라야 합니다. 작성자는 「사용자」.</small></div></label>
+    </div>
+    <p class="reason">권장 이유: “이 프로젝트에서는 항상 pnpm 을 쓴다” 같은 사용자 선호가 가장 값진 기억입니다. 서버는 이미 <code>MemoryService.remember</code> 가 같은 규칙으로 처리하므로 추가 비용이 작습니다.</p>
+  </div>
+  <div class="dec"><h3><span>2</span>리드·코디네이터 역할과 그 이력도 보여 줄까요?</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="d2" value="no"><div><b>넣지 않음</b><small>역할은 지금처럼 세션 메뉴와 왕관 표시로만 봅니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d2" value="roles" checked><div><b>읽기 전용 「역할」 탭</b><span class="rec">권장</span><small>지금 역할 카드와 이력 표. 바꾸기는 지금처럼 세션 메뉴에서 합니다.</small></div></label>
+    </div>
+    <p class="reason">권장 이유: “왜 리드가 바뀌었지?”에 답할 곳이 지금은 없습니다. 이력은 같은 memory.db 에 있으므로 같은 창에서 보는 것이 자연스럽고, 읽기 전용이라 위험이 없습니다.</p>
+  </div>
+  <div class="dec"><h3><span>3</span>내보내기(JSON)와 가져오기가 필요한가요?</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="d3" value="none"><div><b>둘 다 없음</b><small>가장 단순합니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d3" value="export" checked><div><b>내보내기만</b><span class="rec">권장</span><small>「⋯」 메뉴의 「JSON 으로 내보내기」. 지금 거른 목록 또는 고른 항목만 내보냅니다. 지우기 전에 백업할 길이 생깁니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d3" value="both"><div><b>내보내기 + 가져오기</b><small>가져오기는 항목마다 중복·위협 검사·한도를 거치므로 “몇 개 들어가고 몇 개 거절됐는지” 결과 화면이 따로 필요합니다.</small></div></label>
+    </div>
+    <p class="reason">권장 이유: 내보내기는 읽기라 위험이 없고, 지우기 확인 대화상자에서 “먼저 내보내기”를 권할 수 있습니다. 가져오기는 다른 서버로 옮기는 요구가 실제로 생기면 그때 추가합니다.</p>
+  </div>
+  <div class="dec"><h3><span>4</span>뷰어를 어떤 모양으로 띄울까요?</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="d4" value="window" checked><div><b>모달리스 창</b><span class="rec">권장</span><small>결정 요청 창처럼 옮기고 크기를 바꾸고 별도 브라우저 창으로 꺼낼 수 있습니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d4" value="dock"><div><b>사이드 패널 도킹</b><small>할 일·결정 요청 목록과 같은 사이드 패널(FR-UIDS-034)에 붙습니다. 목록과 상세가 한 칸을 번갈아 씁니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d4" value="both"><div><b>둘 다, 설정에서 고름</b><small>결정 요청(#409)과 같은 방식. 기본은 창입니다.</small></div></label>
+    </div>
+    <p class="reason">권장 이유: 기억은 최대 2,000자의 글을 읽고 고치는 화면이라 넓은 폭이 필요하고, 할 일처럼 늘 펴 두는 화면이 아닙니다. 필요하면 꺼내서 다른 모니터에 둘 수 있습니다.</p>
+  </div>
+  <div class="dec"><h3><span>5</span>헤더의 기억 색인 표시기를 눌러서 열 수 있게 할까요?</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="d5" value="no"><div><b>지금처럼 누를 수 없음</b><small>여는 곳은 「도구」 메뉴와 설정의 「에이전트 기억」 절 두 곳입니다.</small></div></label>
+      <label class="opt"><input type="radio" name="d5" value="pill" checked><div><b>보일 때는 눌러서 열 수 있음</b><span class="rec">권장</span><small>표시기는 색인을 준비하는 동안에만 보이므로 주된 입구가 될 수 없고, 보조 입구로만 씁니다. FR-MEM-022(누를 수 없고 초점을 받지 않음)를 고쳐야 합니다.</small></div></label>
+    </div>
+    <p class="reason">권장 이유: 이슈가 표시기를 입구로 적었고, 표시기를 본 사용자는 “무엇을 색인하는지” 궁금해합니다. 다만 늘 보이는 입구는 「도구」 메뉴입니다.</p>
+  </div>
+</div>
+
+<h2 id="entry">① 여는 곳</h2>
+<p class="lead">늘 닿는 입구는 헤더 「도구」 메뉴의 <b>「에이전트 기억」</b>입니다(결정 요청·루프와 같은 메뉴). 설정의 「에이전트 기억」 절에는 켜기 스위치 아래에 <b>「기억 보기…」</b> 버튼을 둡니다. 노란 테두리가 새로 생기는 곳입니다.</p>
+<div class="row">
+  <div class="fig">
+    <div class="screen" style="width:640px;height:300px" id="entryScreen"></div>
+    <p class="cap" style="max-width:640px"><b>도구 메뉴.</b> 항목 오른쪽 숫자는 지금 저장된 기억 개수입니다. 결정 5를 「눌러서 열 수 있음」으로 고르면 색인 표시기에도 노란 테두리가 붙습니다(색인을 준비하는 동안만 보임).</p>
+  </div>
+  <div class="fig">
+    <div class="screen" style="width:560px;height:300px;padding:18px 22px;gap:10px">
+      <div style="font-size:15px;font-weight:600;color:var(--fg-strong)">에이전트 기억</div>
+      <div style="font-size:12.5px;color:var(--fg-muted)">에이전트가 MCP 로 저장하고 찾는 장기 기억입니다.</div>
+      <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)"><span style="flex:1">에이전트 기억 사용</span><span style="width:36px;height:20px;border-radius:10px;background:var(--accent);position:relative;display:inline-block"><i style="position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff"></i></span></div>
+      <div style="font-size:12px;color:var(--fg-faint)">끄면 에이전트가 기억 도구 네 개를 보거나 부를 수 없고 검색 색인도 멈춥니다. 저장된 기억은 지우지 않으며, 리드·코디네이터 역할은 그대로 동작합니다.</div>
+      <div style="display:flex;align-items:center;gap:10px;padding-top:6px"><span style="flex:1">저장된 기억 <b style="color:var(--fg-strong)">9개</b> · 공통 3 · Workspace 6</span><button class="btn" style="outline:2px solid #e2b451;outline-offset:2px">기억 보기…</button></div>
+    </div>
+    <p class="cap" style="max-width:560px"><b>설정 → 에이전트 기억.</b> 기억 기능을 꺼도 「기억 보기…」는 쓸 수 있습니다. 꺼진 채로 열면 창 위에 「지금은 에이전트가 기억을 읽거나 쓰지 않습니다」 안내가 붙습니다(아래 상태 단추 「기억 꺼짐」).</p>
+  </div>
+</div>
+
+<div class="sec-desktop">
+<h2 id="desktop">② 데스크톱 창 <small>목록을 누르고, 체크하고, 검색해 보세요</small></h2>
+<p class="lead">아래 단추로 상태를 바꿔 볼 수 있습니다. 목록 행을 누르면 상세가 바뀌고, 행 왼쪽 네모(마우스를 올리면 보임)를 누르면 여러 개 선택으로 바뀝니다. 검색 상자에 「포트」·「커밋」을 넣어 보세요. 「편집」·「지우기…」·「새 기억」도 실제로 동작합니다.</p>
+<div class="demo" id="demo">
+  <span>상태:</span>
+  <button class="dbtn" data-st="base">기본</button>
+  <button class="dbtn" data-st="search">검색(색인 준비 중)</button>
+  <button class="dbtn" data-st="edit">편집</button>
+  <button class="dbtn" data-st="dup">저장 오류: 중복</button>
+  <button class="dbtn" data-st="blocked">저장 오류: 위협 검사</button>
+  <button class="dbtn" data-st="full">저장 오류: 한도</button>
+  <button class="dbtn demo-add" data-st="new">새 기억</button>
+  <button class="dbtn" data-st="multi">여러 개 선택</button>
+  <button class="dbtn" data-st="confirm">삭제 확인</button>
+  <button class="dbtn" data-st="live">에이전트가 기억을 씀</button>
+  <button class="dbtn" data-st="conflict">편집 중 충돌</button>
+  <button class="dbtn" data-st="deleted">삭제된 Workspace</button>
+  <button class="dbtn demo-exp" data-st="more">⋯ 메뉴</button>
+  <button class="dbtn" data-st="empty">빈 상태</button>
+  <button class="dbtn" data-st="off">기억 꺼짐</button>
+  <button class="dbtn" data-st="unavail">저장소 사용 불가</button>
+</div>
+<div class="screen" id="desk"></div>
+<p class="cap" id="deskCap"></p>
+<p class="why"><b>목록 행.</b> 첫 줄은 범위 칩(「공통」은 파란색, Workspace 는 회색 테두리)과 Workspace 이름, 오른쪽 끝에 수정 시각입니다. 가운데 두 줄은 내용 미리보기(두 줄에서 자름), 마지막 줄은 작성자와 번호입니다. 작성자 앞의 초록 점은 그 세션의 탭이 지금 열려 있다는 뜻이고, 빈 점은 탭이 닫혔다는 뜻입니다. 사용자가 쓴 기억은 「사용자」로 노란색입니다(메신저의 사람 색 <code>--who-human</code>).</p>
+<p class="why"><b>창 아래 줄.</b> 범위별 사용량(공통, 지금 Workspace)을 100,000자 한도와 함께 보여 줍니다. 한도의 90% 를 넘으면 막대가 노란색이 되어, 에이전트의 <code>remember</code> 가 <code>MEMORY_FULL</code> 로 거절되기 전에 사용자가 정리할 수 있습니다. 오른쪽 「실시간」은 <code>memory:changed</code> 구독 상태입니다.</p>
+</div>
+
+<div class="sec-desktop">
+<h2 id="roles">③ 역할 탭 <small>결정 2 가 「읽기 전용 탭」일 때</small></h2>
+<p class="lead">위쪽은 지금 등록된 역할(<code>role_registry</code>), 아래쪽은 이력(<code>role_registry_history</code>, 최근순)입니다. 이 탭에는 바꾸는 버튼이 없습니다. 역할을 바꾸려면 지금처럼 세션 우클릭 메뉴의 「리드 세션으로 등록」·「코디네이터로 등록」을 씁니다.</p>
+<div class="screen" id="rolesScreen" style="height:560px"></div>
+<p class="why"><b>일의 이름.</b> registered 등록 · converted 역할 전환 · replaced 교체 · unregistered 해제 · swept 탭이 닫혀 정리 · demoted 강등 · deduplicated 중복 정리 · replace-requested 교체 요청 · replace-approved 교체 승인 · replace-rejected 교체 거절 · replace-expired 요청 만료 · replace-stale 요청 무효. 「누가」는 세션 별칭, 「사용자」, 「시스템」 중 하나입니다(<code>actor_kind</code>).</p>
+</div>
+
+<div class="sec-phone">
+<h2 id="phone">④ 휴대폰 <small>창 대신 전체 화면, 목록 → 상세로 넘어가는 구성</small></h2>
+<p class="lead">좁은 화면에서는 두 칸을 나란히 둘 수 없으므로 iOS 메모 앱처럼 <b>목록 → 상세</b>로 넘어갑니다. 모든 버튼은 44px 이상이고, 자주 쓰는 동작(새 기억·지우기)은 엄지가 닿는 아래 막대에 둡니다. 여러 개 선택은 오른쪽 위 「선택」으로 들어갑니다(행 길게 누르기도 같은 모드). 역할 탭은 휴대폰에서도 같은 내용을 한 줄씩 쌓아 보여 줍니다.</p>
+<div class="row" id="phones"></div>
+</div>
+
+<h2 id="flow">동작 표</h2>
+<table class="spec">
+<tr><th>동작</th><th>화면</th><th>서버</th></tr>
+<tr><td>창 열기</td><td>마지막에 고른 범위·Workspace 거르기를 기억해 다시 엽니다(검색어는 기억하지 않음). 처음에는 「전체」, 최근 수정순, 첫 항목이 골라진 상태입니다. 검색 상자에 초점이 갑니다.</td><td><code>GET /api/memory/items?scope=&amp;workspaceId=&amp;cursor=</code> · 50개씩. 목록 끝에 닿으면 다음 묶음을 이어서 받습니다(쪽 번호 대신 계속 내리기).</td></tr>
+<tr><td>검색</td><td>입력을 멈추고 250ms 뒤 검색합니다. 검색하는 동안 정렬이 「관련도순」으로 바뀌고 일치한 낱말을 칠합니다. <kbd>Esc</kbd> 로 지웁니다. 색인 준비 중이면 노란 띠 「단순한 글자 맞춤 검색으로 찾았습니다」.</td><td><code>GET /api/memory/items?q=</code> · 기존 <code>recall</code> BM25. 색인 전에는 부분 문자열.</td></tr>
+<tr><td>편집</td><td>「편집」 또는 본문 두 번 누르기. 글자 수가 2,000을 넘으면 숫자가 빨개지고 「저장」이 꺼집니다. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> 저장, <kbd>Esc</kbd> 취소. 범위는 편집에서 바꾸지 않습니다(옮기려면 새로 추가한 뒤 지우기).</td><td><code>PATCH /api/memory/items/:id</code> → <code>MemoryService</code>. 수정자는 <code>user</code>.</td></tr>
+<tr><td>저장 거절</td><td>편집 상자 바로 위에 빨간 띠. 쓴 글은 그대로 남습니다. 중복이면 「#번호 보기」 링크로 기존 기억으로 갑니다.</td><td><code>MEMORY_DUPLICATE</code> · <code>MEMORY_BLOCKED</code> · <code>MEMORY_FULL</code> · <code>VALIDATION_ERROR</code></td></tr>
+<tr><td>편집하던 것을 두고 떠나기</td><td>다른 항목을 누르거나 창을 닫으면 「편집한 내용을 버릴까요?」 확인. 기본 버튼은 「계속 편집」.</td><td>—</td></tr>
+<tr><td>지우기</td><td>한 개든 여러 개든 항상 확인 대화상자. 지울 항목의 첫 줄을 보여 주고, 기본 초점은 「취소」. 지운 뒤 아래쪽 알림 「기억 2개를 지웠습니다」. 되돌리기는 약속하지 않습니다(서버에 휴지통이 없음).</td><td><code>DELETE /api/memory/items</code> (ID 목록) → <code>forget</code> 와 같은 경로, 색인 <code>removed</code>.</td></tr>
+<tr><td>새 기억 (결정 1)</td><td>상세 칸이 빈 편집 상자로 바뀝니다. 범위 기본값은 지금 Workspace. 「공통」을 고르면 「모든 Workspace 의 에이전트가 읽습니다」 안내.</td><td><code>POST /api/memory/items</code> → <code>remember</code>. 작성자 <code>user</code>.</td></tr>
+<tr><td>에이전트가 기억을 씀</td><td>새 항목은 목록 맨 위에 초록 배경으로 2초 동안 표시되고 「새로」 칩이 붙습니다. 고른 항목과 스크롤은 움직이지 않습니다. 사용자가 목록 맨 위를 보고 있지 않으면 목록 위에 「새 기억 1개 · 보기」 알약만 띄웁니다.</td><td>WebSocket <code>memory:changed</code> {id, kind: added / updated / removed}</td></tr>
+<tr><td>편집 중 같은 기억이 바뀜</td><td>노란 띠 「claude · api-server 세션이 방금 이 기억을 고쳤습니다」 + 「새 내용 보기」. 「저장」은 「내 편집으로 덮어쓰기」(빨간 버튼)로 바뀝니다 — 덮어쓰기는 명시적으로 골라야 합니다.</td><td>저장할 때 <code>expectedUpdatedAt</code> 을 보내 서버가 충돌을 알아챕니다.</td></tr>
+<tr><td>보던 기억이 지워짐</td><td>상세 칸에 「이 기억은 방금 지워졌습니다」와 「닫기」. 편집 중이었다면 쓴 글을 남겨 두고 「새 기억으로 저장」을 제안합니다(결정 1 이 「추가도 허용」일 때).</td><td><code>memory:changed</code> removed</td></tr>
+<tr><td>기억 꺼짐 / 저장소 사용 불가</td><td>꺼짐: 위쪽 안내 띠, 보기·고치기는 그대로. 사용 불가: 목록 대신 원인 화면(설정과 같은 문구 <code>settings.memory.unavailable</code>).</td><td><code>MEMORY_STORE_UNAVAILABLE</code></td></tr>
+</table>
+
+<h2 id="a11y">접근성 · 키보드 · i18n</h2>
+<table class="spec">
+<tr><th>항목</th><th>내용</th></tr>
+<tr><td>키보드</td><td>창이 열리면 검색 상자에 초점. <kbd>↓</kbd> 로 목록에 들어가 <kbd>↑</kbd><kbd>↓</kbd> 로 이동, <kbd>Space</kbd> 체크, <kbd>Enter</kbd> 편집, <kbd>Delete</kbd> 지우기(확인 대화상자). <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>F</kbd> 는 창 안에 초점이 있을 때만 검색 상자로 갑니다.</td></tr>
+<tr><td>스크린 리더</td><td>목록은 <code>role="listbox"</code> + <code>aria-multiselectable</code>. 행 이름은 「공통 기억, claude · api-server, 3분 전: 커밋 메시지에…」. 실시간 추가는 <code>aria-live="polite"</code> 로 「새 기억 1개」만 알립니다(본문은 읽지 않음).</td></tr>
+<tr><td>색만으로 뜻을 전하지 않음</td><td>범위는 칩 글자(「공통」/「Workspace」)로, 삭제된 Workspace 는 글자와 ID 로, 탭 열림은 툴팁 「탭이 열려 있음」으로도 전합니다.</td></tr>
+<tr><td>i18n 키 초안</td><td><code>memory.viewer.title</code> 에이전트 기억 · <code>memory.viewer.search.placeholder</code> 기억 검색 · <code>memory.viewer.scope.all / global / workspace</code> 전체 / 공통 / Workspace · <code>memory.viewer.workspace.deleted</code> 삭제된 Workspace · <code>memory.viewer.author.user</code> 사용자 · <code>memory.viewer.delete.title.other</code> 기억 {count}개를 지울까요? · <code>memory.viewer.error.MEMORY_DUPLICATE</code> … en·ko 같은 키. {name} 같은 치환 값 바로 뒤에 바뀌는 조사를 두지 않습니다(「{name} 세션이 고쳤습니다」처럼 명사를 끼움).</td></tr>
+</table>
+<p class="callout">구현 전 SRS: <code>docs/spec/54.agent-memory.srs.md</code> 에 기억 뷰어의 REST·화면 요구를 새로 추가합니다. 결정 5 를 「눌러서 열 수 있음」으로 고르면 FR-MEM-022 의 「누를 수 없음」 조건을 승계로 고칩니다.</p>
+
+</div>
+<script>
+(function(){
+const root=document.getElementById('root');
+const ICON={
+ search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+ plus:'<path d="M12 5v14"/><path d="M5 12h14"/>',
+ close:'<path d="M6 6l12 12"/><path d="M18 6L6 18"/>',
+ popout:'<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+ trash:'<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+ edit:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+ more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+ down:'<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+ up:'<path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+ stack:'<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+ crown:'<path d="M3 8l4.5 4 4.5-6 4.5 6L21 8l-2 11H5L3 8z"/>',
+ back:'<path d="M15 5l-7 7 7 7"/>',
+ warn:'<path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5"/><path d="M12 18h.01"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5h.01"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+ tool:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5z"/>',
+ todo:'<path d="M4 6h2M4 12h2M4 18h2"/><path d="M9 6h11M9 12h11M9 18h11"/>'
+};
+const ic=(n,cls)=>'<svg class="i'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+ICON[n]+'</svg>';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const reEsc=s=>s.replace(/[.*+?^(){}$|[\]\\]/g,m=>'\\'+m);
+const WS={bg:{name:'BuilderGate'},api:{name:'api-server'},gone:{name:null,id:'ws_3c9e1a7f'}};
+const CUR_WS='bg';
+const base=[
+ {id:57,scope:'workspace',ws:'bg',content:'검증 서버는 2222 포트로 띄운다. 2001·2002 포트는 운영 데몬이므로 어떤 경우에도 종료하지 않는다. MCP 리스너는 23333 을 쓴다(3333·3334 는 운영 데몬).',author:{kind:'session',alias:'claude · api-server',open:true},updBy:{kind:'user'},created:'2026-12-08 14:20',t:'3분 전'},
+ {id:54,scope:'global',ws:null,content:'커밋 메시지에 AI 서명(Co-Authored-By 등)을 넣지 않는다. 사용자가 여러 번 지적했다.',author:{kind:'user'},updBy:{kind:'user'},created:'2026-12-07 09:02',t:'1시간 전'},
+ {id:51,scope:'workspace',ws:'bg',content:'봉인된 소스를 고치면 fair-scheduler authority 를 build → publish → build 순서로 재발행한다. 출력의 codec under measurement 가 binary 인지 확인한다.',author:{kind:'session',alias:'codex · release',open:false},updBy:{kind:'session',alias:'codex · release',open:false},created:'2026-12-05 18:44',t:'어제 18:44'},
+ {id:49,scope:'workspace',ws:'api',content:'테스트 DB 는 docker compose 의 postgres-test 서비스를 쓴다. 포트는 55432 이고, 테스트가 끝나도 볼륨을 지우지 않는다.',author:{kind:'session',alias:'claude · api-server',open:true},updBy:{kind:'session',alias:'claude · api-server',open:true},created:'2026-12-04 11:10',t:'12월 4일'},
+ {id:46,scope:'global',ws:null,content:'사용자에게 하는 최종 보고는 한글로 쓴다. 코드 식별자·명령·경로만 영어로 남긴다.',author:{kind:'session',alias:'claude · planner',open:true},updBy:{kind:'session',alias:'claude · planner',open:true},created:'2026-12-03 16:31',t:'12월 3일'},
+ {id:44,scope:'workspace',ws:'bg',content:'i18n 키는 en 카탈로그가 기준이다. messages.en.json 과 messages.ko.json 에 같은 키를 넣고, ko 는 Workspace 를 음차하지 않는다. 새 UI 를 넣으면 i18nGuards.test.ts 를 돌린다.',author:{kind:'session',alias:'codex · frontend',open:true},updBy:{kind:'session',alias:'codex · frontend',open:true},created:'2026-12-02 10:05',t:'12월 2일'},
+ {id:39,scope:'workspace',ws:'gone',content:'SRS 문서 번호는 이미 있는 가장 큰 번호에 1 을 더해 정한다. 10 단위로 건너뛰지 않는다.',author:{kind:'session',alias:'claude · kiwi-docs',open:false},updBy:{kind:'session',alias:'claude · kiwi-docs',open:false},created:'2026-11-28 13:12',t:'11월 28일'},
+ {id:33,scope:'global',ws:null,content:'2222 에 대한 Playwright 실행은 호스트 전체에서 한 번에 하나다. 실행 전에 다른 playwright test 프로세스가 없는지 확인한다.',author:{kind:'session',alias:'claude · e2e',open:false},updBy:{kind:'session',alias:'claude · e2e',open:false},created:'2026-11-25 08:40',t:'11월 25일'},
+ {id:28,scope:'workspace',ws:'api',content:'API 오류 응답은 { code, message } 모양으로 통일한다. 프런트는 code 를 apiError.<CODE> i18n 키로 바꿔 보여 준다.',author:{kind:'session',alias:'codex · api',open:true},updBy:{kind:'session',alias:'codex · api',open:true},created:'2026-11-20 15:02',t:'11월 20일'}
+];
+const LIVE={id:58,scope:'workspace',ws:'bg',content:'릴리즈 노트는 docs/release-note/v<버전>.md 에 English 다음 한국어 순서로 쓴다.',author:{kind:'session',alias:'claude · release',open:true},updBy:{kind:'session',alias:'claude · release',open:true},created:'2026-12-10 10:41',t:'방금'};
+const D={d1:'add',d2:'roles',d3:'export',d4:'window',d5:'pill'};
+let S;
+function reset(){S={items:base.map(x=>Object.assign({},x)),sel:57,checked:new Set(),mode:'view',err:null,q:'',scope:'all',ws:'all',tab:'items',confirm:false,conflict:false,off:null,indexing:false,fresh:null,menu:false,editText:null,newScope:'workspace',narrowDetail:false};}
+reset();
+function wsLabel(it){
+ if(it.scope==='global')return '<span class="chip g">공통</span>';
+ const w=WS[it.ws];
+ if(!w.name)return '<span class="chip del" title="Workspace ID '+w.id+'">삭제된 Workspace</span><span class="wsn gone" style="font-family:var(--font-mono);font-size:11px">'+w.id+'</span>';
+ return '<span class="chip w">Workspace</span><span class="wsn">'+esc(w.name)+'</span>';
+}
+function who(p){
+ if(p.kind==='user')return '<span class="who-user">사용자</span>';
+ return '<span class="dot'+(p.open?'':' off')+'" title="'+(p.open?'탭이 열려 있음':'탭이 닫힘')+'"></span>'+esc(p.alias);
+}
+function hl(text){
+ const e=esc(text);
+ if(!S.q.trim())return e;
+ const words=S.q.trim().split(/\s+/).map(w=>reEsc(esc(w)));
+ return e.replace(new RegExp('('+words.join('|')+')','gi'),'<mark>$1</mark>');
+}
+function filtered(){
+ let a=S.items;
+ if(S.scope==='global')a=a.filter(x=>x.scope==='global');
+ if(S.scope==='workspace')a=a.filter(x=>x.scope==='workspace'&&(S.ws==='all'||x.ws===S.ws));
+ if(S.q.trim()){const ws=S.q.trim().toLowerCase().split(/\s+/);a=a.filter(x=>ws.some(w=>x.content.toLowerCase().includes(w)));}
+ return a;
+}
+function units(scope,ws){return S.items.filter(x=>x.scope===scope&&(scope==='global'||x.ws===ws)).reduce((n,x)=>n+x.content.length,0);}
+const fmt=n=>n.toLocaleString('ko-KR');
+function cur(){return S.items.find(x=>x.id===S.sel)||null;}
+
+function toolbar(narrow){
+ if(S.checked.size>0){
+  return '<div class="selbar" role="toolbar" aria-label="선택한 기억"><b>'+S.checked.size+'개 선택됨</b>'+
+   (narrow?'':'<button class="btn sm" data-a="selall">보이는 것 모두 선택</button>')+
+   '<button class="btn sm x-export" data-a="noop">'+ic('down')+'내보내기</button>'+
+   '<button class="btn sm danger" data-a="askdel">'+ic('trash')+'지우기…</button>'+
+   '<button class="btn sm" data-a="clearsel">선택 해제</button></div>';
+ }
+ const wsOpts='<option value="all">모든 Workspace</option><option value="bg"'+(S.ws==='bg'?' selected':'')+'>BuilderGate</option><option value="api"'+(S.ws==='api'?' selected':'')+'>api-server</option><option value="gone"'+(S.ws==='gone'?' selected':'')+'>삭제된 Workspace (1)</option>';
+ return '<div class="tool">'+
+  '<label class="search">'+ic('search')+'<input id="q" placeholder="기억 검색" value="'+esc(S.q)+'" aria-label="기억 검색">'+(S.q?'<button class="ib" style="width:22px;height:22px" data-a="clearq" aria-label="검색어 지우기">'+ic('close')+'</button>':'<kbd>Ctrl F</kbd>')+'</label>'+
+  '<span class="seg" role="radiogroup" aria-label="범위">'+
+   [['all','전체'],['global','공통'],['workspace','Workspace']].map(p=>'<button data-scope="'+p[0]+'" class="'+(S.scope===p[0]?'on':'')+'" role="radio" aria-checked="'+(S.scope===p[0])+'">'+p[1]+'</button>').join('')+'</span>'+
+  (S.scope==='workspace'?'<select class="sel" id="wsSel" aria-label="Workspace">'+wsOpts+'</select>':'')+
+  (narrow?'':'<span style="flex:1"></span>')+
+  '<button class="btn primary x-add" data-a="new" aria-label="새 기억">'+ic('plus')+(narrow?'':'새 기억')+'</button>'+
+  '<span class="more x-export"><button class="ib" style="width:32px;height:32px;border:1px solid var(--line-strong)" data-a="menu" aria-label="더 보기" aria-haspopup="menu">'+ic('more')+'</button>'+
+   (S.menu?'<div class="menu" role="menu"><div class="x-export">'+ic('down')+'보이는 기억을 JSON 으로 내보내기</div><div class="x-import">'+ic('up')+'JSON 에서 가져오기…</div><hr><div>'+ic('gear')+'에이전트 기억 설정</div></div>':'')+
+  '</span></div>';
+}
+function banners(){
+ let h='';
+ if(S.off==='off')h+='<div class="banner info">'+ic('info')+'<span><b>에이전트 기억이 꺼져 있습니다.</b> 지금은 에이전트가 기억을 읽거나 쓰지 않습니다. 여기서 보고 고칠 수는 있습니다.</span><a>설정 열기</a></div>';
+ if(S.q.trim()&&S.indexing)h+='<div class="banner">'+ic('warn')+'<span>기억 색인을 준비하는 중이라 단순한 글자 맞춤 검색으로 찾았습니다. 준비가 끝나면 에이전트와 같은 검색으로 저절로 바뀝니다.</span></div>';
+ return h;
+}
+function listHtml(){
+ const a=filtered();
+ const selecting=S.checked.size>0;
+ const q=S.q.trim();
+ let h='<div class="list'+(selecting?' selecting':'')+'" role="listbox" aria-multiselectable="true" aria-label="기억 목록">';
+ h+='<div class="listhead"><span>'+(q?'「'+esc(q)+'」 검색 결과 '+a.length+'개':'기억 '+a.length+'개')+'</span><span class="sp"></span><select aria-label="정렬">'+(q?'<option>관련도순</option><option>최근 수정순</option>':'<option>최근 수정순</option><option>오래된 순</option><option>만든 순</option>')+'</select></div>';
+ for(const it of a){
+  h+='<div class="item'+(it.id===S.sel?' cur':'')+(it.id===S.fresh?' fresh':'')+'" data-id="'+it.id+'" role="option" aria-selected="'+(it.id===S.sel)+'">'+
+   '<span class="cb'+(S.checked.has(it.id)?' on':'')+'" data-cb="'+it.id+'" role="checkbox" aria-checked="'+S.checked.has(it.id)+'" aria-label="선택"></span>'+
+   '<div class="ibody"><div class="imeta">'+wsLabel(it)+(it.id===S.fresh?'<span class="chip new">새로</span>':'')+'<span class="t">'+it.t+'</span></div>'+
+   '<div class="prev">'+hl(it.content)+'</div>'+
+   '<div class="auth">'+who(it.author)+'<span style="margin-left:auto;font-family:var(--font-mono);font-size:11px">#'+it.id+'</span></div></div></div>';
+ }
+ if(a.length===0&&q)h+='<div class="empty" style="padding:40px 20px">'+ic('search','big')+'<b>찾은 기억이 없습니다</b><p>다른 낱말로 찾거나 범위를 「전체」로 바꿔 보세요.</p></div>';
+ else h+='<div class="listend">모두 표시했습니다</div>';
+ return h+'</div>';
+}
+function errBox(){
+ if(S.err==='dup')return '<div class="ferr" role="alert">'+ic('warn')+'<span><b>같은 기억이 이미 있습니다.</b> 같은 범위에 내용이 똑같은 기억(#54)이 있어 저장하지 않았습니다. <a>#54 보기</a></span></div>';
+ if(S.err==='blocked')return '<div class="ferr" role="alert">'+ic('warn')+'<span><b>이 내용은 저장할 수 없습니다.</b> 기억은 다른 세션이 읽으므로 지시문이나 비밀값처럼 보이는 내용을 담을 수 없습니다. 걸린 부분: <code>bgx_live_••••••••3f9a</code></span></div>';
+ if(S.err==='full')return '<div class="ferr" role="alert">'+ic('warn')+'<span><b>BuilderGate Workspace 의 기억 한도를 넘습니다.</b> 지금 99,620 / 100,000자이고, 이 수정을 저장하면 812자를 넘습니다. 오래된 기억을 지우거나 줄인 뒤 다시 저장하세요.</span></div>';
+ return '';
+}
+function detailHtml(narrow){
+ if(S.mode==='new'){
+  const t=S.editText??'';
+  return '<div class="detail"><div class="dhead">'+(narrow?'<button class="backbtn" data-a="cancel">'+ic('back')+'목록으로</button>':'')+'<b style="color:var(--fg-strong)">새 기억</b><span class="sp"></span></div>'+
+  '<div class="dbody"><div class="edit">'+
+  '<div class="field">범위 <span class="seg" style="height:28px"><button data-ns="workspace" class="'+(S.newScope==='workspace'?'on':'')+'">Workspace · BuilderGate</button><button data-ns="global" class="'+(S.newScope==='global'?'on':'')+'">공통</button></span></div>'+
+  (S.newScope==='global'?'<div class="banner info" style="margin:0">'+ic('info')+'<span>공통 기억은 <b>모든 Workspace 의 에이전트</b>가 읽습니다.</span></div>':'')+
+  '<textarea id="ta" placeholder="에이전트가 기억할 내용을 쓰세요. 예: 이 프로젝트에서는 패키지 관리자로 pnpm 을 쓴다.">'+esc(t)+'</textarea>'+
+  '<div class="row2"><span class="hint">Ctrl+Enter 저장 · Esc 취소</span><span class="count" id="cnt">'+fmt(t.length)+' / 2,000</span><button class="btn" data-a="cancel">취소</button><button class="btn primary" data-a="save"'+(t.trim().length?'':' disabled')+'>저장</button></div></div></div></div>';
+ }
+ const it=cur();
+ if(!it)return '<div class="detail"><div class="empty">'+ic('stack','big')+'<b>기억을 고르세요</b><p>왼쪽 목록에서 고르면 전체 내용이 여기에 나옵니다.</p></div></div>';
+ const head='<div class="dhead">'+(narrow?'<button class="backbtn" data-a="back">'+ic('back')+'목록으로</button>':'')+wsLabel(it)+'<span class="sp"></span>'+
+  (S.mode==='view'?'<button class="btn sm" data-a="copy" title="내용 복사" aria-label="내용 복사">'+ic('copy')+(narrow?'':'복사')+'</button><button class="btn sm" data-a="edit">'+ic('edit')+'편집</button><button class="btn sm ghost-danger" data-a="askdel1" aria-label="지우기">'+ic('trash')+(narrow?'':'지우기…')+'</button>':'<b style="color:var(--fg-strong);font-size:12.5px">편집 중</b>')+'</div>';
+ let body;
+ if(S.mode==='edit'){
+  const t=S.editText??it.content; const over=t.length>2000;
+  body='<div class="edit">'+
+   (S.conflict?'<div class="banner" style="margin:0">'+ic('warn')+'<span><b>claude · api-server 세션이 방금 이 기억을 고쳤습니다.</b> 지금 저장하면 그 수정을 덮어씁니다.</span><button class="btn sm" data-a="noop">새 내용 보기</button></div>':'')+
+   errBox()+
+   '<textarea id="ta" aria-label="기억 내용">'+esc(t)+'</textarea>'+
+   '<div class="row2"><span class="hint">Ctrl+Enter 저장 · Esc 취소</span><span class="count'+(over?' over':'')+'" id="cnt">'+fmt(t.length)+' / 2,000</span><button class="btn" data-a="cancel">취소</button>'+
+   (S.conflict?'<button class="btn danger" data-a="save">내 편집으로 덮어쓰기</button>':'<button class="btn primary" data-a="save"'+(over||!t.trim()?' disabled':'')+'>저장</button>')+'</div></div>';
+ } else {
+  body='<p class="content">'+hl(it.content)+'</p>';
+ }
+ body+='<dl class="meta"><dt>번호</dt><dd style="font-family:var(--font-mono)">#'+it.id+'</dd>'+
+  '<dt>범위</dt><dd>'+(it.scope==='global'?'공통 <small>— 모든 Workspace 의 에이전트가 읽음</small>':(WS[it.ws].name?'Workspace · '+esc(WS[it.ws].name):'삭제된 Workspace <small>— '+WS[it.ws].id+'. 이 기억을 찾을 에이전트가 없습니다</small>'))+'</dd>'+
+  '<dt>작성</dt><dd>'+who(it.author)+' <small>· '+it.created+'</small></dd>'+
+  '<dt>마지막 수정</dt><dd>'+who(it.updBy)+' <small>· '+it.t+'</small></dd>'+
+  '<dt>글자 수</dt><dd>'+fmt(it.content.length)+' / 2,000</dd></dl>';
+ return '<div class="detail">'+head+'<div class="dbody">'+body+'</div></div>';
+}
+function footer(){
+ const g=units('global'),w=units('workspace',CUR_WS);
+ return '<div class="foot"><span class="meter" title="공통 기억 사용량">공통 <i><b style="width:'+Math.max(2,g/1000)+'%"></b></i>'+fmt(g)+' / 100,000자</span>'+
+  '<span class="meter" title="지금 Workspace 의 기억 사용량">BuilderGate <i><b style="width:'+Math.max(2,w/1000)+'%"></b></i>'+fmt(w)+' / 100,000자</span><span class="sp"></span>'+
+  '<span class="live" title="에이전트가 기억을 바꾸면 바로 반영합니다"><span class="dot"></span>실시간</span></div>';
+}
+function confirmHtml(){
+ if(!S.confirm)return '';
+ const ids=S.confirm==='one'?[S.sel]:[...S.checked];
+ const its=ids.map(i=>S.items.find(x=>x.id===i)).filter(Boolean);
+ return '<div class="scrim"><div class="mbox" role="alertdialog" aria-modal="true" aria-labelledby="mbt">'+
+  '<h4 id="mbt">기억 '+its.length+'개를 지울까요?</h4>'+
+  '<p>지운 기억은 어떤 에이전트도 다시 찾을 수 없고, 되돌릴 수 없습니다.</p>'+
+  '<ul>'+its.map(x=>'<li>#'+x.id+' '+esc(x.content)+'</li>').join('')+'</ul>'+
+  '<p class="x-export">필요하면 먼저 <a style="color:var(--accent-text);text-decoration:underline;cursor:pointer">JSON 으로 내보내기</a>로 남겨 두세요.</p>'+
+  '<div class="acts"><button class="btn focus" data-a="cancelDel">취소</button><button class="btn danger" data-a="doDel">'+its.length+'개 지우기</button></div></div></div>';
+}
+function rolesHtml(){
+ const rows=[['12월 9일 17:40','<span class="ev ok">등록</span>','코디네이터','codex · planner','claude · api-server'],
+  ['12월 9일 17:38','<span class="ev">해제</span>','코디네이터','codex · frontend','사용자'],
+  ['12월 8일 09:12','<span class="ev ok">교체 승인</span>','리드','claude · api-server','사용자'],
+  ['12월 8일 09:12','<span class="ev">교체</span>','리드','claude · old-lead','시스템'],
+  ['12월 8일 09:10','<span class="ev warn">교체 요청</span>','리드','claude · api-server','claude · api-server'],
+  ['12월 7일 22:01','<span class="ev">탭이 닫혀 정리</span>','코디네이터','claude · e2e','시스템'],
+  ['12월 6일 11:03','<span class="ev ok">등록</span>','코디네이터','claude · api','사용자'],
+  ['12월 5일 08:00','<span class="ev">중복 정리</span>','코디네이터','codex · api','시스템']];
+ return '<div class="roles"><p class="ro">읽기 전용입니다. 역할은 세션 우클릭 메뉴의 「리드 세션으로 등록」·「코디네이터로 등록」으로 바꿉니다.</p>'+
+ '<h4>지금 역할</h4><div class="rcards">'+
+ '<div class="rcard lead"><div class="rt">'+ic('crown','crown')+'리드 세션</div><div class="rs"><span class="dot"></span>claude · api-server <span style="color:var(--fg-faint)">· BuilderGate</span></div><div class="rs">등록: <span class="who-user">사용자</span> · 12월 8일 09:12</div></div>'+
+ '<div class="rcard"><div class="rt">코디네이터 세션 <span class="chip w">BuilderGate</span></div><div class="rs"><span class="dot"></span>codex · planner</div><div class="rs">등록: claude · api-server · 12월 9일 17:40</div></div>'+
+ '<div class="rcard"><div class="rt">코디네이터 세션 <span class="chip w">api-server</span></div><div class="rs"><span class="dot off"></span>claude · api <span style="color:var(--warn-text)">· 탭이 닫혀 정리를 기다리는 중</span></div><div class="rs">등록: <span class="who-user">사용자</span> · 12월 6일 11:03</div></div>'+
+ '</div><h4>이력</h4><table class="hist"><thead><tr><th>시각</th><th>일</th><th>역할</th><th>세션</th><th>누가</th></tr></thead><tbody>'+
+ rows.map(r=>'<tr><td class="t">'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+(r[4]==='사용자'?'<span class="who-user">사용자</span>':r[4]==='시스템'?'<span style="color:var(--fg-faint)">시스템</span>':r[4])+'</td></tr>').join('')+
+ '</tbody></table><div class="listend">이전 이력 더 보기</div></div>';
+}
+function header(opts){
+ opts=opts||{};
+ return '<div class="ahead"><span class="brand">BuilderGate</span><span class="wtab on">BuilderGate</span><span class="wtab">api-server</span><span class="spacer"></span>'+
+  (opts.pill!==false?'<button class="mpill'+(D.d5==='pill'?' clickable':'')+'" title="'+(D.d5==='pill'?'누르면 에이전트 기억 창을 엽니다':'기억 색인을 준비하는 중')+'"><svg class="ring" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" style="stroke:var(--line)"/><circle cx="8" cy="8" r="6" style="stroke:var(--accent-text);stroke-linecap:round" stroke-dasharray="37.7" stroke-dashoffset="14"/></svg>기억 색인을 준비하는 중 <span class="pct">63%</span></button>':'')+
+  '<span class="hbtn">'+ic('todo')+'할 일</span><span class="hbtn'+(opts.toolsOn?' on':'')+'">'+ic('tool')+'도구</span><span class="hbtn">'+ic('gear')+'설정</span></div>';
+}
+const TERMS='<div class="terms"><div class="term"><div class="tbar">claude · api-server</div><pre>$ npm test\n  ✓ 542 passing\n● remember: "검증 서버는 2222 …"</pre></div><div class="term"><div class="tbar">codex · frontend</div><pre>$ npx vite build\n  ✓ built in 4.2s\n$ _</pre></div></div>';
+function tabs(){return '<div class="tabs x-roles" role="tablist"><button class="tab'+(S.tab==='items'?' on':'')+'" data-tab="items" role="tab">기억<span class="n">'+S.items.length+'</span></button><button class="tab'+(S.tab==='roles'?' on':'')+'" data-tab="roles" role="tab">역할</button></div>';}
+function winBody(narrow){
+ if(S.off==='unavail')return '<div class="empty">'+ic('warn','big')+'<b>이 서버에서는 에이전트 기억을 쓸 수 없습니다</b><p>원인: memory.db schema 4 is newer than this server (3)</p><p style="color:var(--fg-faint)">서버를 업데이트하거나 서버 데이터 폴더의 memory.db 를 확인하세요. 다른 기능은 그대로 동작합니다.</p></div>';
+ if(S.tab==='roles'&&D.d2==='roles')return rolesHtml();
+ if(S.items.length===0)return toolbar(narrow)+banners()+'<div class="empty">'+ic('stack','big')+'<b>아직 저장된 기억이 없습니다</b><p>에이전트가 <code>remember</code> 로 기억을 남기면 여기에 바로 나타납니다.</p><button class="btn primary x-add" data-a="new">'+ic('plus')+'새 기억</button></div>'+(narrow?'':footer());
+ if(narrow){
+  const showDetail=S.mode!=='view'||S.narrowDetail;
+  return (showDetail?'':toolbar(true)+banners())+'<div class="main" style="flex-direction:column">'+(showDetail?detailHtml(true):listHtml())+'</div>';
+ }
+ return toolbar()+banners()+'<div class="main">'+listHtml()+detailHtml()+'</div>'+footer();
+}
+function applyD(el){
+ el.classList.toggle('d1-add',D.d1==='add');el.classList.toggle('d2-roles',D.d2==='roles');
+ el.classList.toggle('d3-export',D.d3==='export');el.classList.toggle('d3-both',D.d3==='both');
+}
+function renderDesk(){
+ const el=document.getElementById('desk');
+ if(D.d4==='dock'){
+  el.innerHTML=header()+'<div class="body">'+TERMS+'<aside class="dock" aria-label="에이전트 기억 사이드바"><div class="dockhead"><b>에이전트 기억</b><button class="ib" title="창으로 띄우기" aria-label="창으로 띄우기">'+ic('popout')+'</button><button class="ib close" title="닫기" aria-label="닫기">'+ic('close')+'</button></div>'+tabs()+'<div style="flex:1;display:flex;flex-direction:column;min-height:0">'+winBody(true)+'</div></aside>'+confirmHtml()+'</div>';
+ } else {
+  el.innerHTML=header()+'<div class="body">'+TERMS+'<section class="win" role="dialog" aria-label="에이전트 기억"><div class="wtitle"><h3>에이전트 기억</h3>'+(D.d4==='both'?'<button class="ib" title="사이드바에 붙이기" aria-label="사이드바에 붙이기"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>':'')+'<button class="ib" title="별도 창으로 꺼내기" aria-label="별도 창으로 꺼내기">'+ic('popout')+'</button><button class="ib close" title="닫기" aria-label="닫기">'+ic('close')+'</button></div>'+tabs()+'<div style="flex:1;display:flex;flex-direction:column;min-height:0">'+winBody(false)+'</div></section>'+confirmHtml()+'</div>';
+ }
+ applyD(el);
+ const ta=el.querySelector('#ta');
+ if(ta){ta.addEventListener('input',()=>{S.editText=ta.value;const c=el.querySelector('#cnt');c.textContent=fmt(ta.value.length)+' / 2,000';c.classList.toggle('over',ta.value.length>2000);const sv=el.querySelector('[data-a="save"]');if(sv&&!S.conflict)sv.disabled=ta.value.length>2000||!ta.value.trim();});}
+ const q=el.querySelector('#q');
+ if(q){q.addEventListener('input',()=>{S.q=q.value;const pos=q.selectionStart;renderDesk();const n=document.querySelector('#desk #q');if(n){n.focus();n.setSelectionRange(pos,pos);}});}
+ const ws=el.querySelector('#wsSel');if(ws)ws.addEventListener('change',()=>{S.ws=ws.value;renderDesk();});
+ const caps={window:'모달리스 창(권장). 제목 표시줄로 옮기고, 창 테두리를 끌어 크기를 바꾸고, 「별도 창으로 꺼내기」로 다른 모니터에 둘 수 있습니다. 기본 크기 940×620, 최소 640×420. 창 뒤의 터미널은 계속 쓸 수 있습니다.',dock:'사이드 패널 도킹(대안). 할 일·결정 요청과 같은 오른쪽 사이드 패널에 붙고, 목록을 누르면 같은 칸이 상세로 바뀝니다(「목록으로」로 돌아감). 폭이 좁아 긴 글 편집이 답답하고 사용량 줄은 빠집니다.',both:'설정에서 고름. 기본은 창이며, 결정 요청과 같은 「사이드바에 붙이기」 버튼이 제목 표시줄에 붙습니다.'};
+ document.getElementById('deskCap').innerHTML='<b>'+(D.d4==='dock'?'사이드 패널':'창')+'</b> — '+caps[D.d4];
+}
+function renderEntry(){
+ const el=document.getElementById('entryScreen');
+ el.innerHTML=header({toolsOn:true})+'<div class="body">'+TERMS+
+  '<div class="menu" style="right:62px;top:4px" role="menu"><div>명령줄 관리</div><div>MCP 설정</div><div>결정 요청</div><div>루프</div><div class="hl">'+ic('stack')+'에이전트 기억<span style="margin-left:auto;color:var(--fg-faint);font-size:11.5px">9</span></div><hr><div>터미널 키보드</div></div></div>';
+}
+function renderRoles(){
+ const el=document.getElementById('rolesScreen');
+ if(D.d2!=='roles'){el.innerHTML='<div class="empty"><b>결정 2 에서 「넣지 않음」을 골랐습니다</b><p>이 경우 역할 탭은 없고, 창에는 기억 목록만 있습니다.</p></div>';return;}
+ el.innerHTML=header({pill:false})+'<div class="body">'+TERMS+'<section class="win" style="height:480px"><div class="wtitle"><h3>에이전트 기억</h3><button class="ib" aria-label="별도 창으로 꺼내기">'+ic('popout')+'</button><button class="ib close" aria-label="닫기">'+ic('close')+'</button></div>'+
+  '<div class="tabs"><button class="tab">기억<span class="n">9</span></button><button class="tab on">역할</button></div>'+rolesHtml()+'</section></div>';
+}
+function phoneFrame(inner,cap){return '<div class="fig"><div class="phone">'+'<div class="notch"><span>9:41</span><span>100%</span></div>'+inner+'</div><p class="cap">'+cap+'</p></div>';}
+function pRow(it,sel,checked){
+ return '<div class="pitem">'+(sel?'<span class="pcirc'+(checked?' on':'')+'"></span>':'')+'<div class="ibody"><div class="imeta">'+wsLabel(it)+'<span class="t">'+it.t+'</span></div><div class="prev">'+esc(it.content)+'</div><div class="auth">'+who(it.author)+'</div></div></div>';
+}
+function renderPhones(){
+ const its=base;
+ const seg=D.d2==='roles'?'<div class="pseg"><button class="on">기억</button><button>역할</button></div>':'';
+ const chips='<div class="pchips"><span class="pchip on">전체</span><span class="pchip">공통</span><span class="pchip">BuilderGate</span><span class="pchip">api-server</span><span class="pchip">삭제된 Workspace</span></div>';
+ const bar='<div class="pbar">'+(D.d3!=='none'?'<button class="tbtn" aria-label="더 보기">'+ic('more')+'</button>':'<span style="width:44px"></span>')+'<span class="c">기억 9개 · 실시간</span>'+(D.d1==='add'?'<button class="tbtn" aria-label="새 기억">'+ic('edit')+'</button>':'<span style="width:44px"></span>')+'</div>';
+ const p1='<div class="ptop"><span class="l"><button class="tbtn">닫기</button></span><h3>에이전트 기억</h3><span class="r"><button class="tbtn">선택</button></span></div>'+seg+'<div class="psearch">'+ic('search')+'기억 검색</div>'+chips+'<div class="plist">'+its.slice(0,6).map(x=>pRow(x)).join('')+'</div>'+bar;
+ const it=its[0];
+ const p2='<div class="ptop"><span class="l"><button class="tbtn">'+ic('back')+'목록</button></span><h3>#'+it.id+'</h3><span class="r"><button class="tbtn">편집</button></span></div><div class="pdetail"><div class="dmeta">'+wsLabel(it)+'</div><p class="content">'+esc(it.content)+'</p><dl class="meta"><dt>작성</dt><dd>'+who(it.author)+' <small>· '+it.created+'</small></dd><dt>마지막 수정</dt><dd>'+who(it.updBy)+' <small>· 3분 전</small></dd><dt>글자 수</dt><dd>'+it.content.length+' / 2,000</dd></dl></div><div class="pbar"><button class="tbtn red" aria-label="지우기">'+ic('trash')+'</button><span class="c"></span><button class="tbtn" aria-label="복사">'+ic('copy')+'</button></div>';
+ const p3='<div class="ptop"><span class="l"><button class="tbtn">취소</button></span><h3>편집</h3><span class="r"><button class="tbtn" style="font-weight:600">저장</button></span></div><div class="pedit"><div class="dmeta">'+wsLabel(it)+'<span style="margin-left:auto;color:var(--fg-faint);font-size:12px">'+it.content.length+' / 2,000</span></div><textarea aria-label="기억 내용">'+esc(it.content)+'</textarea></div><div class="kbd">화면 키보드</div>';
+ const p4='<div class="ptop"><span class="l"><button class="tbtn">모두 선택</button></span><h3>2개 선택됨</h3><span class="r"><button class="tbtn" style="font-weight:600">완료</button></span></div>'+chips+'<div class="plist">'+its.slice(0,7).map((x,i)=>pRow(x,true,i===2||x.ws==='gone')).join('')+'</div><div class="pbar">'+(D.d3!=='none'?'<button class="tbtn">내보내기</button>':'<span></span>')+'<span class="c"></span><button class="tbtn red">'+ic('trash')+'지우기</button></div>';
+ document.getElementById('phones').innerHTML=
+  phoneFrame(p1,'<b>목록.</b> 위에서부터 '+(D.d2==='roles'?'기억/역할 전환, ':'')+'검색, 범위 칩(가로로 밀기), 목록. 아래 막대 가운데에 개수와 실시간 상태'+(D.d1==='add'?', 오른쪽에 「새 기억」':'')+(D.d3!=='none'?', 왼쪽 「⋯」에 내보내기':'')+'.')+
+  phoneFrame(p2,'<b>상세.</b> 행을 누르면 밀려 들어옵니다. 「편집」은 오른쪽 위, 지우기는 아래 막대 왼쪽(빨간 휴지통). 누르면 아래에서 확인 시트가 올라오고 기본 버튼은 「취소」입니다.')+
+  phoneFrame(p3,'<b>편집.</b> 화면 전체가 입력 상자가 되고 위쪽에 글자 수가 보입니다. 「저장」은 2,000자를 넘으면 꺼집니다. 저장 오류는 입력 상자 위에 빨간 띠로 나옵니다.')+
+  phoneFrame(p4,'<b>여러 개 선택.</b> 「선택」을 누르거나 행을 길게 누르면 원형 체크가 나타납니다. 「지우기」는 고른 개수를 담은 확인 시트를 거칩니다.');
+}
+document.getElementById('desk').addEventListener('click',e=>{
+ const t=e.target;
+ const cb=t.closest('[data-cb]');
+ if(cb){const id=+cb.dataset.cb;S.checked.has(id)?S.checked.delete(id):S.checked.add(id);renderDesk();return;}
+ const item=t.closest('.item');
+ if(item){S.sel=+item.dataset.id;if(S.mode!=='view'){S.mode='view';S.err=null;S.conflict=false;S.editText=null;}S.narrowDetail=true;renderDesk();return;}
+ const sc=t.closest('[data-scope]');if(sc){S.scope=sc.dataset.scope;if(S.scope!=='workspace')S.ws='all';renderDesk();return;}
+ const tb=t.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;renderDesk();return;}
+ const ns=t.closest('[data-ns]');if(ns){S.newScope=ns.dataset.ns;renderDesk();return;}
+ const a=t.closest('[data-a]');if(!a)return;
+ const k=a.dataset.a;
+ if(k==='edit'){S.mode='edit';S.editText=null;}
+ else if(k==='new'){S.mode='new';S.editText='';S.checked.clear();}
+ else if(k==='cancel'){S.mode='view';S.err=null;S.conflict=false;S.editText=null;}
+ else if(k==='save'){
+   if(S.mode==='new'&&S.editText&&S.editText.trim()){const n={id:Math.max(0,...S.items.map(x=>x.id))+1,scope:S.newScope,ws:S.newScope==='global'?null:CUR_WS,content:S.editText.trim(),author:{kind:'user'},updBy:{kind:'user'},created:'2026-12-10 10:45',t:'방금'};S.items.unshift(n);S.sel=n.id;S.fresh=n.id;}
+   else if(S.mode==='edit'){const it=cur();if(S.editText!=null)it.content=S.editText;it.updBy={kind:'user'};it.t='방금';}
+   S.mode='view';S.err=null;S.conflict=false;S.editText=null;}
+ else if(k==='askdel')S.confirm='many';
+ else if(k==='askdel1')S.confirm='one';
+ else if(k==='cancelDel')S.confirm=false;
+ else if(k==='doDel'){const ids=S.confirm==='one'?[S.sel]:[...S.checked];S.items=S.items.filter(x=>!ids.includes(x.id));S.checked.clear();S.confirm=false;S.sel=(filtered()[0]||{}).id;S.narrowDetail=false;}
+ else if(k==='clearsel')S.checked.clear();
+ else if(k==='selall')filtered().forEach(x=>S.checked.add(x.id));
+ else if(k==='clearq')S.q='';
+ else if(k==='menu')S.menu=!S.menu;
+ else if(k==='back')S.narrowDetail=false;
+ renderDesk();
+});
+document.getElementById('demo').addEventListener('click',e=>{
+ const b=e.target.closest('[data-st]');if(!b)return;
+ document.querySelectorAll('#demo .dbtn').forEach(x=>x.classList.toggle('on',x===b));
+ reset();const st=b.dataset.st;
+ if(st==='search'){S.q='포트';S.indexing=true;}
+ if(st==='edit'){S.mode='edit';}
+ if(st==='dup'){S.sel=46;S.mode='edit';S.err='dup';S.editText=base[1].content;}
+ if(st==='blocked'){S.mode='edit';S.err='blocked';S.editText=base[0].content+'\n배포용 API 키는 bgx_live_••••••••3f9a 이다.';}
+ if(st==='full'){S.mode='edit';S.err='full';}
+ if(st==='new'){S.mode='new';S.editText='';}
+ if(st==='multi'){S.checked=new Set([39,33]);S.sel=39;}
+ if(st==='confirm'){S.checked=new Set([39,33]);S.sel=39;S.confirm='many';}
+ if(st==='live'){S.items.unshift(Object.assign({},LIVE));S.fresh=58;}
+ if(st==='conflict'){S.mode='edit';S.conflict=true;S.editText=base[0].content+' 검증이 끝나면 서버를 내린다.';}
+ if(st==='deleted'){S.scope='workspace';S.ws='gone';S.sel=39;}
+ if(st==='more'){S.menu=true;}
+ if(st==='empty'){S.items=[];S.sel=null;}
+ if(st==='off'){S.off='off';}
+ if(st==='unavail'){S.off='unavail';}
+ renderDesk();
+});
+document.querySelectorAll('.dec input').forEach(inp=>inp.addEventListener('change',()=>{D[inp.name]=inp.value;renderAll();}));
+function renderAll(){
+ renderEntry();renderDesk();renderRoles();renderPhones();
+ document.querySelectorAll('#demo .demo-add').forEach(b=>b.classList.toggle('hidden',D.d1!=='add'));
+ document.querySelectorAll('#demo .demo-exp').forEach(b=>b.classList.toggle('hidden',D.d3==='none'));
+}
+document.getElementById('theme').addEventListener('click',e=>{
+ const light=root.classList.toggle('t-light');root.classList.toggle('t-dark',!light);
+ e.target.textContent=light?'어두운 테마로 보기':'밝은 테마로 보기';
+});
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('on',x===b));
+ root.classList.toggle('only-desktop',b.dataset.view==='desktop');root.classList.toggle('only-phone',b.dataset.view==='phone');
+}));
+document.querySelector('#demo [data-st="base"]').classList.add('on');
+renderAll();
+})();
+</script>
+</body>
+</html>
