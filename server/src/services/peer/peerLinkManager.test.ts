@@ -688,6 +688,50 @@ test('IR-MSG-001 AC-1: a dialed link that is not a messenger contact link gives 
   assert.deepEqual(await callRoomPeerTool({} as RoomService, ROOM_PEER.fileGrant, {}, corp.calls[0]!.actor), { ok: false, code: 'INVALID_SCOPE' });
 });
 
+test('FR-MCP-016 AC-10: a hello under this server\'s own name (any case) gets bye PEER_NAME_IS_SELF before the key is checked, and nothing is registered', async () => {
+  for (const node of ['azure', 'AZURE', 'Azure']) {
+    const clock = new FakeClock();
+    let checked = 0;
+    const azure = makeNode(clock, { name: 'azure', authenticate: async () => { checked += 1; return { ok: true, scopes: ALL }; } });
+    const sent: Rec[] = [];
+    let closed = false;
+    const handlers = azure.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => { closed = true; } }, { via: 'lan', remoteAddress: '10.0.0.9' });
+    handlers.onText(JSON.stringify({ t: 'hello', v: 1, node, epoch: 'x', heartbeatMs: 15_000, key: 'bgc1-pairing-token' }));
+    await settle();
+    assert.deepEqual(sent, [{ t: 'bye', code: 'PEER_NAME_IS_SELF' }], node);
+    assert.equal(closed, true, node);
+    assert.equal(checked, 0, `${node}: a one-time pairing token must not be spent on a hello from myself`);
+    assert.deepEqual(azure.manager.list(), [], node);
+  }
+});
+
+test('FR-MCP-016 AC-10: a hello from another name still authenticates (boundary)', async () => {
+  const clock = new FakeClock();
+  let checked = 0;
+  const azure = makeNode(clock, { name: 'azure', authenticate: async () => { checked += 1; return { ok: true, scopes: ALL }; } });
+  const sent: Rec[] = [];
+  const handlers = azure.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { remoteAddress: '10.0.0.9' });
+  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'azure2', epoch: 'x', heartbeatMs: 15_000, key: 'good-key' }));
+  await settle();
+  assert.equal(checked, 1);
+  assert.equal(sent[0]?.t, 'welcome');
+});
+
+test('FR-MCP-017 AC-6: a dialer refused with PEER_NAME_IS_SELF retries at the longest wait', async () => {
+  const clock = new FakeClock();
+  const wires: Wire[] = [];
+  const azure = makeNode(clock, { name: 'azure' });
+  const twin = makeNode(clock, { name: 'Azure', acceptor: () => azure, wires, settings: { links: [{ ...LINK, name: 'corp' }] } });
+  twin.manager.start();
+  await clock.advance(0);
+  assert.equal(wires[0]!.fromAcceptor[0]!.code, 'PEER_NAME_IS_SELF');
+  assert.equal(statusOf(twin.manager, 'corp')?.lastError, 'PEER_NAME_IS_SELF');
+  await clock.advance(29_999);
+  assert.equal(wires.length, 1);
+  await clock.advance(1);
+  assert.equal(wires.length, 2);
+});
+
 // ---- #267 review: a hello never takes the place of a link this server dials (guards HEAD) ----
 
 /** A server that refuses every connection: the real azure is offline. */
@@ -862,6 +906,28 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
 
 const linkState = (server: MessengerServer, name: string) => statusOf(server.manager, name)?.state;
 const contactState = (server: MessengerServer, name: string) => server.net.contactsView().find((contact) => contact.name === name)?.state;
+
+test('FR-MCP-016 AC-10 repro 2026-12-11 (bg-itest): a hello carrying my own name and my own bgc1 token is refused, I never become my own contact, and the token still pairs another node', async () => {
+  const clock = new FakeClock();
+  const network = new Map<string, MessengerServer>();
+  const self = await messengerServer(clock, 'bg-itest', '10.0.0.5', network);
+  const issued = self.net.connectionCode();
+  assert.equal(issued.ok, true);
+  const token = JSON.parse(Buffer.from((issued as { code: string }).code.split('.')[1]!, 'base64url').toString('utf8')).token as string;
+  const hello = (node: string) => JSON.stringify({ t: 'hello', v: 1, node, epoch: 'x', heartbeatMs: 15_000, key: token });
+
+  const sent: Rec[] = [];
+  self.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, { via: 'lan', remoteAddress: '10.0.0.5' }).onText(hello('bg-itest'));
+  await settle();
+  assert.deepEqual(sent, [{ t: 'bye', code: 'PEER_NAME_IS_SELF' }]);
+  assert.equal(self.net.contactsView().some((contact) => contact.name.toLowerCase() === 'bg-itest'), false);
+  assert.equal(self.manager.list().length, 0);
+
+  const other: Rec[] = [];
+  self.manager.accept({ send: (t) => other.push(JSON.parse(t)), close: () => {} }, { via: 'lan', remoteAddress: '10.0.0.6' }).onText(hello('corp'));
+  await settle();
+  assert.equal(other[0]?.t, 'welcome', 'the refused self hello did not spend the one-time pairing token');
+});
 
 test('FR-MSG-008 AC-19 repro #277: two servers that redeemed each other\'s connection codes end connected', async () => {
   const clock = new FakeClock();
