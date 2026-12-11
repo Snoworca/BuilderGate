@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-11T00:36:59.048Z",
+  "generatedAt": "2026-12-11T23:38:42.250Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "ff96b4599dc53e393b2792b3ea63399dbabd0a1b3f414aef10596ceaa2ef1069",
+    "value": "9cbb9478964ad3263fa1f49e69ac802bed147ef91c4d9d2c64721cba60625626",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "aeddc4bb1d7ffcc315bc3a142a6259a8b2ecb323efe49e0a0e12a0d760c699ba",
-        "size": 267033,
-        "mtimeMs": 1796865659398.571
+        "sha256": "231b7196dd0761bc5927cd7b6e9c4102785d5ed25ffb5676ac5c0654d6f5b400",
+        "size": 270871,
+        "mtimeMs": 1797032219212.1555
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -124,7 +124,7 @@
         "path": "docs/spec/55.decision-request.srs.md",
         "sha256": "e7e756e34dd8c0020c609b7723e55e13b525b236bea76f46025d3a8bf777157d",
         "size": 359552,
-        "mtimeMs": 1796949408280.6685
+        "mtimeMs": 1796949481531.181
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -145,7 +145,7 @@
       "ARCH": 19,
       "AITUI": 25,
       "BGSTAB": 46,
-      "MCP": 33,
+      "MCP": 34,
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
