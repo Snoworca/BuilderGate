@@ -1414,6 +1414,11 @@ const MESSAGE_REPLY_WAIT = 'The reply arrives later as input in your own termina
   + 'End your turn and wait for it; do not look for it with buildergate.terminal.read or other tools. '
   + 'Answer a message you received with deliveryMode: "submit" so it is entered.';
 
+// @req FR-MCP-034 AC-3
+const MESSAGE_HELD = 'Held, not entered yet: the receiving Claude Code shows a subagent view and could not be brought back to its main conversation. '
+  + 'The message is entered in the main conversation as soon as that is shown again; do not send it again. '
+  + MESSAGE_REPLY_WAIT;
+
 // @req FR-MCP-011 AC-9
 function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
   return deliveryMode === 'submit'
@@ -1436,6 +1441,7 @@ async function handleMessageSend(
   const result = await routeMessageSend(deps, state, actor, args, context, deliveryMode);
   // The sending server adds next to the result of a relayed message; the receiving end adds none.
   if (result.ok !== true || isPeerRelay(actor)) return result;
+  if (result.status === 'held') return { ...result, next: MESSAGE_HELD };
   return { ...result, next: messageSendNext(deliveryMode) };
 }
 
@@ -1743,6 +1749,8 @@ async function deliverMcpMessage(
     assignmentId: storedAssignment.assignmentId,
     auditId,
     status,
+    // @req FR-MCP-034 AC-3: a held delivery says why.
+    ...(status === 'held' ? { code: asString(deliveryResult.code) ?? 'TARGET_SUBAGENT_VIEW' } : {}),
   };
 }
 

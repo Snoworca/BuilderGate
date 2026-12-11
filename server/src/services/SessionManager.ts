@@ -7233,6 +7233,11 @@ export class SessionManager {
     return readHeadlessBottomRows(data.headless, CHOICE_PROMPT_SCAN_ROWS);
   }
 
+  /** FR-MCP-034 AC-1: the bottom rows of a session's screen once pending output is applied, for the subagent view check. */
+  readScreenBottom(sessionId: string): Promise<string | null> {
+    return this.readAwaitingInputScreen(sessionId);
+  }
+
   // FR-MCP-008: plain text of the last lines of a session's screen, for MCP terminal.exec.
   readTerminalText(sessionId: string, maxLines: number): string | null {
     const headless = this.sessions.get(sessionId)?.headless;

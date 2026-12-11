@@ -92,6 +92,8 @@ test('FR-MCP-034 AC-1: a rule line naming @agent above the prompt reads as a sub
 test('FR-MCP-034 AC-5: the main conversation, a shell and a dialog are not a subagent view', () => {
   assert.equal(readClaudeSubagentView(MAIN).view, 'main');
   assert.equal(readClaudeSubagentView(RETURNED).view, 'main');
+  // Full-screen (alternate buffer) after Enter on main: the panel keeps the focus, its cursor on main.
+  assert.equal(readClaudeSubagentView([RULE, '❯ ', RULE, STATUS, '  ↑/↓ to select', '', '❯ ● main', '  ◯ busy  Run 300-second ping'].join('\n')).view, 'main');
   assert.equal(readClaudeSubagentView(SHELL).view, 'unknown');
   assert.equal(readClaudeSubagentView(DIALOG).view, 'unknown');
   assert.equal(readClaudeSubagentView('').view, 'unknown');
