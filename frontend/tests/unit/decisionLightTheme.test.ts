@@ -72,6 +72,24 @@ function onlyRule(css: string, selector: string) {
 
 const TOKENS = readSrc('styles/tokens.css');
 
+// @req FR-DEC-009 AC-7: the notice keeps its dark toast colours in either theme, so Later cannot take the light --fg.
+test('FR-DEC-009 AC-7 FR-UIDS-018 AC-4: Later on the new-request notice draws in the toast colour, readable in either theme', () => {
+  const later = onlyRule(readSrc('components/decision/DecisionWindow.css'), '.decision-notice .decision-notice-later');
+  assert.equal(later.decls.get('color'), 'var(--toast-fg)');
+  assert.equal(later.decls.get('border-color'), 'var(--toast-fg)');
+  const block = (selector: string) => stripComments(TOKENS).split(selector + ' {')[1]?.split('}')[0] ?? '';
+  const valueOf = (css: string, name: string) => new RegExp(name + ':\\s*([^;]+);').exec(css)?.[1].trim();
+  const light = block(':root[data-theme="light"]');
+  assert.equal(valueOf(light, '--toast-fg'), undefined, 'the light theme keeps the toast text');
+  assert.equal(valueOf(light, '--toast-bg'), undefined, 'the light theme keeps the toast background');
+  const fg = valueOf(block(':root'), '--toast-fg')!;
+  const bg = valueOf(block(':root'), '--toast-bg')!;
+  for (const page of ['#ffffff', '#1e1e1e']) {
+    const ratio = contrastRatio(fg, bg, page);
+    assert.ok(ratio >= 4.5, 'Later on the notice over ' + page + ' is ' + ratio.toFixed(2) + ':1');
+  }
+});
+
 test('FR-DEC-011 AC-6 FR-UIDS-018 AC-9: the light token block also selects [data-decision-theme="light"], added before its last selector', () => {
   assert.deepEqual(onlyRule(TOKENS, ':root[data-theme="light"]').selectors, ['[data-decision-theme="light"]', ':root[data-theme="light"]']);
   assert.ok(stripComments(TOKENS).includes('[data-decision-theme="light"],\n:root[data-theme="light"] {'), 'the decision selector sits on the line before the block literal');
