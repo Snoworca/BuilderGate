@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>외부 세션 API — 토큰 발급과 사용 안내 시안 (#412)</title>
+<style>
+/* Token values copied from frontend/src/styles/tokens.css (dark = :root, light = :root[data-theme="light"]). */
+.t-dark{
+  --bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;--bg-panel:#1f1f1f;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok:#4cc38a;--ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);
+  --warn:#d8a534;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);
+  --danger:#e05c5c;--danger-text:#ec8f8f;--danger-fill:#c94a4a;--danger-fill-hover:#b33b3b;--danger-tint:rgba(224,92,92,.14);
+  --lead:#fde413;--lead-tint:rgba(253,228,19,.14);--lead-line:rgba(253,228,19,.5);
+  --shadow-dialog:0 24px 64px rgba(0,0,0,.55);--shadow-popover:0 10px 28px rgba(0,0,0,.5);
+  --scrim-dialog:rgba(0,0,0,.42);--focus-ring:0 0 0 2px var(--accent);
+  --doc-bg:#161616;--doc-head:#121212;--phone:#0c0c0c;
+  color-scheme:dark;
+}
+.t-light{
+  --bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#ffffff;--bg-panel:#f7f7f7;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --ok:#18742f;--ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+  --warn:#8f5f00;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);
+  --danger:#c42b2b;--danger-text:#b3261e;--danger-fill:#c94a4a;--danger-fill-hover:#b33b3b;--danger-tint:rgba(201,54,54,.1);
+  --lead:#806f00;--lead-tint:rgba(128,111,0,.12);--lead-line:rgba(128,111,0,.45);
+  --shadow-dialog:0 16px 48px rgba(0,0,0,.2);--shadow-popover:0 8px 24px rgba(0,0,0,.16);
+  --scrim-dialog:rgba(0,0,0,.28);--focus-ring:0 0 0 2px var(--accent);
+  --doc-bg:#e9e9e9;--doc-head:#f7f7f7;--phone:#2a2a2a;
+  color-scheme:light;
+}
+:root{
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;
+  --fw-regular:400;--fw-semibold:600;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;
+  --ctl-sm:28px;--ctl-md:32px;--ctl-lg:36px;--ctl-touch:44px;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--doc-bg);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.5}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+code{font-family:var(--font-mono);font-size:.92em}
+a{color:var(--accent-text)}
+
+/* ---------- document chrome ---------- */
+.top{position:sticky;top:0;z-index:50;background:var(--doc-head);border-bottom:1px solid var(--line);padding:10px 24px}
+.top-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.top h1{margin:0;font-size:var(--fs-lg);color:var(--fg-strong);margin-right:auto}
+.top h1 small{font-size:var(--fs-xs);font-weight:400;color:var(--fg-muted);margin-left:8px}
+.ctl{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden;background:var(--bg-sunken)}
+.seg button{height:26px;padding:0 10px;border:0;border-right:1px solid var(--line);background:transparent;color:var(--fg-muted);font:inherit;font-size:var(--fs-xs);cursor:pointer;white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.seg button:focus-visible{outline:none;box-shadow:inset var(--focus-ring)}
+.seg button .rec{font-size:10px;opacity:.85;margin-left:3px}
+.screens{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.wrap{max-width:1400px;margin:0 auto;padding:8px 24px 96px}
+.wrap h2{font-size:var(--fs-lg);color:var(--fg-strong);margin:36px 0 8px;scroll-margin-top:110px}
+.wrap h2 small{font-size:var(--fs-xs);font-weight:400;color:var(--fg-muted);margin-left:6px}
+.wrap p,.wrap li{max-width:980px}
+.meta{color:var(--fg-muted);font-size:var(--fs-xs);margin:12px 0 0}
+.quote{margin:12px 0;padding:10px 14px;border-left:3px solid var(--accent);background:var(--bg-surface);border-radius:0 var(--r-md) var(--r-md) 0;max-width:980px}
+.principles{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;max-width:1240px}
+.pr{background:var(--bg-surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px}
+.pr b{display:block;color:var(--fg-strong);margin-bottom:4px}
+.pr p{margin:0;color:var(--fg-muted);font-size:var(--fs-xs)}
+.dec{display:grid;grid-template-columns:28px minmax(220px,300px) 1fr;gap:6px 14px;align-items:start;padding:12px 0;border-top:1px solid var(--line);max-width:1240px}
+.dec:last-child{border-bottom:1px solid var(--line)}
+.dec .n{width:24px;height:24px;border-radius:50%;background:var(--accent-tint);color:var(--accent-text);display:grid;place-items:center;font-weight:600;font-size:var(--fs-xs)}
+.dec .q b{color:var(--fg-strong)}
+.dec .q p{margin:2px 0 0;color:var(--fg-muted);font-size:var(--fs-xs)}
+.dec .why{font-size:var(--fs-xs);color:var(--fg-muted);margin-top:6px}
+.dec .why b{color:var(--fg)}
+.badge-rec{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:10px;font-weight:600;vertical-align:1px}
+table.doc{border-collapse:collapse;width:100%;max-width:1240px;font-size:var(--fs-xs)}
+table.doc th,table.doc td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+table.doc th{background:var(--bg-surface);color:var(--fg-strong);font-weight:600}
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start;margin-top:12px}
+.cap{font-size:var(--fs-xs);color:var(--fg-muted);margin:0 0 8px}
+.cap b{color:var(--fg-strong)}
+
+/* ---------- device frames ---------- */
+.dev-desk{width:880px;max-width:100%}
+.dev-phone{width:398px;padding:10px 4px;border-radius:36px;background:var(--phone);box-shadow:0 0 0 1px var(--line-strong)}
+.phone-screen{width:390px;height:800px;border-radius:28px;overflow:hidden;position:relative;background:var(--bg-app);display:flex;flex-direction:column}
+.phone-status{height:28px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:var(--fs-2xs);color:var(--fg-strong);font-weight:600;background:var(--bg-chrome)}
+
+/* ---------- the mockup ---------- */
+.mk{position:relative;color:var(--fg);font-size:var(--fs-sm)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--ctl-md);padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--bg-raised);color:var(--fg);font:inherit;font-size:var(--fs-sm);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--fg-faint)}
+.btn:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.danger{background:var(--danger-fill);border-color:var(--danger-fill);color:#fff}
+.btn.danger:hover{background:var(--danger-fill-hover)}
+.btn.dtext{background:transparent;border-color:transparent;color:var(--danger-text)}
+.btn.dtext:hover{background:var(--danger-tint)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--fg-muted)}
+.btn.ghost:hover{background:var(--bg-hover);color:var(--fg)}
+.btn.sm{height:var(--ctl-sm);padding:0 10px;font-size:var(--fs-xs)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ok{color:var(--ok-text);border-color:var(--ok-text)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:var(--r-pill);font-size:var(--fs-2xs);border:1px solid var(--line-strong);color:var(--fg-muted);white-space:nowrap;line-height:1}
+.chip.ok{background:var(--ok-tint);color:var(--ok-text);border-color:transparent}
+.chip.warn{background:var(--warn-tint);color:var(--warn-text);border-color:transparent}
+.chip.danger{background:var(--danger-tint);color:var(--danger-text);border-color:transparent}
+.chip.acc{background:var(--accent-tint);color:var(--accent-text);border-color:transparent}
+.chip.lead{background:var(--lead-tint);color:var(--lead);border-color:var(--lead-line)}
+.chip.new{background:var(--accent);color:#fff;border-color:transparent}
+.chip svg.i{width:12px;height:12px;vertical-align:0}
+.mono{font-family:var(--font-mono)}
+.muted{color:var(--fg-muted)}
+.faint{color:var(--fg-faint)}
+.in{height:var(--ctl-md);border:1px solid var(--line-strong);background:var(--bg-sunken);color:var(--fg);border-radius:var(--r-sm);padding:0 10px;font:inherit;font-size:var(--fs-sm);width:100%;min-width:0}
+.in:focus{outline:none;box-shadow:var(--focus-ring);border-color:var(--accent)}
+.in::placeholder{color:var(--fg-faint)}
+select.in{padding-right:24px}
+.lbl{display:block;font-weight:600;color:var(--fg-strong);margin-bottom:6px;font-size:var(--fs-sm)}
+.help{font-size:var(--fs-xs);color:var(--fg-muted);margin-top:6px}
+.help.warn{color:var(--warn-text)}
+.help.err{color:var(--danger-text)}
+.field{margin-bottom:var(--sp-5)}
+
+/* window (WindowDialog) */
+.win{position:relative;display:flex;flex-direction:column;height:720px;background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);overflow:hidden}
+.win-t{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px 0 14px;border-bottom:1px solid var(--line);font-weight:600;color:var(--fg-strong)}
+.win-t .sp{flex:1}
+.ib{width:28px;height:28px;display:inline-grid;place-items:center;border-radius:var(--r-sm);color:var(--fg-muted);cursor:default}
+.ib:hover{background:var(--bg-hover)}
+.mcp{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5) 0;flex:1;min-height:0}
+.mcp-ep{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);min-width:0}
+.mcp-ep code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);flex:none;overflow-x:auto;scrollbar-width:none}
+.tab{height:32px;margin-bottom:-1px;padding:0 12px;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--fg-muted);font:inherit;font-size:var(--fs-sm);white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tab.on{border-bottom-color:var(--accent);color:var(--fg-strong);font-weight:600}
+.tab .chip{height:16px;padding:0 5px;font-size:10px}
+.panel{flex:1;min-height:0;overflow:auto;padding-bottom:var(--sp-5)}
+
+/* settings page */
+.app{display:flex;flex-direction:column;height:720px;background:var(--bg-app);border:1px solid var(--line-strong);border-radius:var(--r-lg);overflow:hidden}
+.apphead{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--bg-chrome);border-bottom:1px solid var(--line);font-weight:600;color:var(--fg-strong)}
+.apphead .sp{flex:1}
+.sp-tool{flex:none;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:var(--sp-4) var(--sp-6) var(--sp-3);background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.sp-tool h2{margin:0 0 4px;font-size:var(--fs-xl);color:var(--fg-strong)}
+.sp-tool p{margin:0;font-size:var(--fs-sm);color:var(--fg-muted)}
+.sp-tool .acts{display:flex;gap:10px;flex:none}
+.sp-scroll{flex:1;min-height:0;overflow:auto;padding:var(--sp-4) var(--sp-6) var(--sp-8)}
+.sp-search{max-width:420px;margin-bottom:var(--sp-4)}
+.sp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.scard{min-width:0;background:var(--bg-surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--sp-5)}
+.scard.dim{opacity:.5}
+.scard.wide{grid-column:1 / -1}
+.scard.hl{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.sc-head{display:flex;align-items:flex-start;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+.sc-ico{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:var(--r-md);background:var(--accent-tint);color:var(--accent-text)}
+.sc-head h3{margin:0;font-size:var(--fs-lg);line-height:32px;color:var(--fg-strong)}
+.sc-head p{margin:0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.sc-head .grow{flex:1;min-width:0}
+.jump{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:-6px 0 var(--sp-3)}
+.jump span{flex:none;height:28px;padding:0 10px;display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:999px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.jump span.on{border-color:var(--accent);color:var(--accent-text);background:var(--accent-tint)}
+
+/* the external API panel */
+.sub{display:flex;gap:2px;padding:2px;background:var(--bg-sunken);border:1px solid var(--line);border-radius:var(--r-md);margin:var(--sp-3) 0 var(--sp-4);width:max-content;max-width:100%}
+.sub button{height:28px;padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted);font:inherit;font-size:var(--fs-sm);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sub button.on{background:var(--bg-raised);color:var(--fg-strong);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.sub .cnt{font-size:var(--fs-2xs);color:var(--fg-faint);font-weight:400}
+.api{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg-surface);border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:var(--sp-4);min-width:0}
+.api .k{font-size:var(--fs-xs);color:var(--fg-muted);flex:none}
+.api code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg-strong)}
+.sh{display:flex;align-items:flex-start;gap:12px;margin-bottom:var(--sp-3)}
+.sh .grow{flex:1;min-width:0}
+.sh h3{margin:0;font-size:var(--fs-md);color:var(--fg-strong)}
+.sh p{margin:2px 0 0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.banner{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-radius:var(--r-md);font-size:var(--fs-xs);margin-bottom:var(--sp-3)}
+.banner.ok{background:var(--ok-tint);color:var(--ok-text)}
+.banner.warn{background:var(--warn-tint);color:var(--warn-text)}
+.banner.info{background:var(--accent-tint);color:var(--accent-text)}
+.banner.danger{background:var(--danger-tint);color:var(--danger-text)}
+.banner b{color:inherit}
+.banner .grow{flex:1}
+.tlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--bg-surface)}
+.tk{display:flex;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--line)}
+.tk:first-child{border-top:0}
+.tk.retired{opacity:.62}
+.tk.fresh{background:var(--accent-tint)}
+.tk-main{flex:1;min-width:0}
+.tk-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tk-title b{color:var(--fg-strong);font-size:var(--fs-md)}
+.tk-key{font-size:var(--fs-xs);color:var(--fg-muted);margin-top:2px}
+.tk-meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:6px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.tk-meta .scopes{display:inline-flex;gap:4px}
+.tk-act{display:flex;gap:4px;flex:none}
+.fold{display:flex;align-items:center;gap:6px;margin:var(--sp-3) 0 6px;color:var(--fg-muted);font-size:var(--fs-xs);cursor:pointer;background:none;border:0;padding:0;font:inherit}
+.foot{font-size:var(--fs-xs);color:var(--fg-faint);margin-top:var(--sp-3);display:flex;gap:6px}
+.empty{text-align:center;padding:40px 16px;border:1px dashed var(--line-strong);border-radius:var(--r-lg)}
+.empty .big{width:48px;height:48px;margin:0 auto 12px;border-radius:14px;display:grid;place-items:center;background:var(--accent-tint);color:var(--accent-text)}
+.empty .big svg.i{width:24px;height:24px}
+.empty h3{margin:0 0 6px;color:var(--fg-strong);font-size:var(--fs-lg)}
+.empty p{margin:0 auto 16px;max-width:420px;color:var(--fg-muted)}
+.empty .uses{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+
+/* create form */
+.back{display:inline-flex;align-items:center;gap:2px;color:var(--accent-text);font-size:var(--fs-sm);background:none;border:0;padding:0;cursor:pointer;font:inherit;margin-bottom:var(--sp-2)}
+.form{max-width:640px}
+.form h3{margin:0 0 var(--sp-4);font-size:var(--fs-lg);color:var(--fg-strong)}
+.scope{display:grid;gap:6px}
+.sc{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);cursor:pointer}
+.sc.on{border-color:var(--accent);background:var(--accent-tint)}
+.sc input{margin:3px 0 0;accent-color:var(--accent);width:16px;height:16px;flex:none}
+.sc .t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sc .t b{color:var(--fg-strong)}
+.sc .t code{font-size:var(--fs-2xs);color:var(--fg-faint)}
+.sc .d{font-size:var(--fs-xs);color:var(--fg-muted);margin-top:2px}
+.sc .d.warn{color:var(--warn-text)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{height:30px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--fg);font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.pill.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pill.risk.on{background:var(--warn);border-color:var(--warn);color:#1b1b1b}
+.radio{display:flex;flex-direction:column;gap:6px}
+.radio label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.radio input{accent-color:var(--accent);margin-top:3px}
+.wsl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 24px}
+.wsl label{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-surface);font-size:var(--fs-xs);cursor:pointer}
+.wsl label.dis{opacity:.45;cursor:not-allowed}
+.wsl input{accent-color:var(--accent)}
+.wsl .crown{color:var(--lead);display:inline-grid}
+.adv{border-top:1px solid var(--line);padding-top:var(--sp-3);margin-bottom:var(--sp-4)}
+.advg{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);margin-top:var(--sp-3)}
+.inl{display:flex;align-items:center;gap:8px}
+.inl .in{width:90px}
+.ffoot{display:flex;justify-content:flex-end;gap:8px;padding-top:var(--sp-3);border-top:1px solid var(--line)}
+
+/* reveal */
+.rv{max-width:640px}
+.rv-h{display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-3)}
+.rv-h .ok{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--ok-tint);color:var(--ok-text)}
+.rv-h h3{margin:0;font-size:var(--fs-lg);color:var(--fg-strong)}
+.rv-h p{margin:0;color:var(--fg-muted);font-size:var(--fs-xs)}
+.secret{display:flex;gap:8px;align-items:stretch;margin-bottom:6px}
+.secret .val{flex:1;min-width:0;display:flex;align-items:center;padding:0 12px;min-height:44px;border:1px solid var(--accent);border-radius:var(--r-md);background:var(--bg-sunken);font-family:var(--font-mono);font-size:var(--fs-sm);color:var(--fg-strong);word-break:break-all;user-select:all}
+.secret .btn{height:auto;min-height:44px;min-width:96px}
+.sumgrid{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:var(--fs-xs);margin:var(--sp-4) 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface)}
+.sumgrid dt{color:var(--fg-muted)}
+.sumgrid dd{margin:0;color:var(--fg)}
+
+/* code */
+.code{position:relative;margin:6px 0 4px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-sunken);overflow:hidden}
+.code pre{margin:0;padding:10px 48px 10px 12px;overflow-x:auto;font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.6;color:var(--fg)}
+.code .cp{position:absolute;top:6px;right:6px}
+.code .s{color:var(--accent-text)}
+.code .k{color:var(--ok-text)}
+.code .st{color:var(--warn-text);font-weight:600}
+.code .v{color:var(--lead)}
+.code.resp{background:transparent;border-style:dashed}
+.code-cap{font-size:var(--fs-2xs);color:var(--fg-faint);text-transform:none;margin-top:8px}
+
+/* guide */
+.step{display:grid;grid-template-columns:24px 1fr;gap:10px;margin-bottom:var(--sp-5)}
+.step .num{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:var(--fs-xs);font-weight:600}
+.step h4{margin:2px 0 2px;color:var(--fg-strong);font-size:var(--fs-md)}
+.step p{margin:0 0 4px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.step .body{min-width:0}
+.mtabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 2px}
+.mtabs button{height:26px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--fg-muted);font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.mtabs button.on{background:var(--accent-tint);border-color:var(--accent);color:var(--accent-text)}
+.gsec{border-top:1px solid var(--line);padding-top:var(--sp-4);margin-top:var(--sp-2)}
+.gsec h4{margin:0 0 8px;color:var(--fg-strong);font-size:var(--fs-md)}
+.rules{display:grid;gap:6px}
+.rule{display:grid;grid-template-columns:minmax(160px,220px) 18px 1fr;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);font-size:var(--fs-xs)}
+.rule .in-v{font-family:var(--font-mono);color:var(--fg-strong)}
+.rule .ar{color:var(--fg-faint)}
+.rule .out b{color:var(--fg-strong)}
+.leadcard{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--lead-line);border-radius:var(--r-md);background:var(--lead-tint)}
+.leadcard .crown{color:var(--lead);display:grid;place-items:center;width:28px;height:28px}
+.leadcard b{color:var(--fg-strong)}
+.leadcard .grow{flex:1;min-width:0;font-size:var(--fs-xs)}
+table.t{border-collapse:collapse;width:100%;font-size:var(--fs-xs)}
+table.t th,table.t td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.t th{color:var(--fg-muted);font-weight:600;background:var(--bg-surface);position:sticky;top:0}
+table.t td code{white-space:nowrap}
+.http{font-family:var(--font-mono);font-weight:600}
+.http.c2{color:var(--ok-text)}.http.c4{color:var(--warn-text)}.http.c5,.http.c41{color:var(--danger-text)}
+
+/* log */
+.lf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:var(--sp-3)}
+.lf select.in{width:auto;height:28px;font-size:var(--fs-xs)}
+.lrow{cursor:pointer}
+.lrow:hover td{background:var(--bg-hover)}
+.lrow.open td{background:var(--bg-active)}
+.ldet td{background:var(--bg-surface)}
+.ldet dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:0}
+.ldet dt{color:var(--fg-muted)}.ldet dd{margin:0;font-family:var(--font-mono);word-break:break-all}
+.tgt{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.tgt .crown{color:var(--lead);display:inline-grid}
+.tgt .crown svg.i{width:13px;height:13px}
+.prev{color:var(--fg-muted);max-width:260px}
+.prev .h{font-family:var(--font-mono);color:var(--fg-faint);font-size:var(--fs-2xs);display:block}
+.lcards{display:none}
+
+/* modal inside the frame */
+.ov{position:absolute;inset:0;background:var(--scrim-dialog);display:grid;place-items:center;z-index:20;padding:16px}
+.dlg{width:440px;max-width:100%;background:var(--bg-chrome);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-dialog);padding:var(--sp-5)}
+.dlg h3{margin:0 0 8px;font-size:var(--fs-lg);color:var(--fg-strong)}
+.dlg p{margin:0 0 10px;color:var(--fg-muted)}
+.dlg ul{margin:0 0 12px;padding-left:18px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.dlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:var(--sp-4)}
+.toast{display:flex;gap:6px;align-items:center;padding:6px 10px;border-radius:var(--r-sm);background:var(--ok-tint);color:var(--ok-text);font-size:var(--fs-xs);margin-bottom:var(--sp-3)}
+
+/* ---------- mobile (the frame says .m) ---------- */
+.m .win{height:100%;border:0;border-radius:0;box-shadow:none}
+.m .win-t{height:44px}
+.m .mcp{padding:var(--sp-3) var(--sp-4) 0}
+.m .mcp-ep{display:none}
+.m .tabs{margin:0 calc(-1 * var(--sp-4));padding:0 var(--sp-4)}
+.m .tab{height:40px}
+.m .app{height:100%;border:0;border-radius:0}
+.m .sp-tool{padding:8px var(--sp-4);justify-content:flex-end}
+.m .sp-tool .h{display:none}
+.m .sp-scroll{padding:var(--sp-3) var(--sp-4) var(--sp-8)}
+.m .sp-grid{grid-template-columns:minmax(0,1fr)}
+.m .scard{padding:var(--sp-4)}
+.m .scard.dim{display:none}
+.m .sp-search{max-width:none}
+.m .sub{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+.m .sub button{height:34px;justify-content:center;padding:0 6px}
+.m .btn{height:40px}
+.m .btn.sm{height:36px}
+.m .tk{flex-direction:column;align-items:stretch;gap:8px}
+.m .tk-act{justify-content:flex-start}
+.m .tk-act .btn{flex:1}
+.m .sh{flex-direction:column}
+.m .sh .btn{width:100%;height:44px}
+.m .advg{grid-template-columns:1fr}
+.m .ffoot{position:sticky;bottom:0;background:var(--bg-chrome);padding-bottom:4px}
+.m .ffoot .btn{flex:1 1 0;height:44px;min-height:44px}
+.m .form .ffoot{bottom:calc(-1 * var(--sp-5));padding-bottom:var(--sp-5)}
+.m .scard .ffoot{background:var(--bg-surface)}
+.m .secret{flex-direction:column}
+.m .secret .btn{width:100%}
+.m .rule{grid-template-columns:1fr;gap:2px}
+.m .rule .ar{display:none}
+.tscroll{overflow-x:auto}
+.m table.t.errs{min-width:560px}
+.m .ltable{display:none}
+.m .lcards{display:flex;flex-direction:column;gap:6px}
+.lcard{padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface);font-size:var(--fs-xs)}
+.lcard .r1{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.lcard .r2{margin-top:4px;color:var(--fg-muted)}
+.lcard .prev{max-width:none;margin-top:4px}
+.m .ov{place-items:end stretch;padding:0}
+.m .dlg{width:100%;border-radius:16px 16px 0 0;padding-bottom:28px}
+.m .dlg .acts{flex-direction:column-reverse}
+.m .dlg .acts .btn{width:100%;height:44px}
+.m .rv-actions{flex-direction:column-reverse}
+.m .rv-actions .btn{width:100%;height:44px}
+</style>
+</head>
+<body class="t-dark">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16 7l3 3M14 9l2 2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 7l5 4 4-6 4 6 5-4-2 10H5z"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2V5z"/><path d="M4 19a2 2 0 0 1 2-2h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-row">
+    <h1>외부 세션 API — 토큰 발급과 사용 안내 시안<small>#412 · 2026-12-10</small></h1>
+    <div class="ctl">테마 <div class="seg" data-key="theme"><button data-v="dark">다크</button><button data-v="light">라이트</button></div></div>
+    <div class="ctl">보기 <div class="seg" data-key="view"><button data-v="desktop">데스크톱</button><button data-v="mobile">모바일</button><button data-v="both">나란히</button></div></div>
+    <div class="ctl">배치 <div class="seg" data-key="place"><button data-v="tab">MCP 창 탭<span class="rec">권장</span></button><button data-v="card">설정 카드</button></div></div>
+  </div>
+  <div class="screens ctl">화면
+    <div class="seg" data-key="preset">
+      <button data-v="tokens">토큰 목록</button><button data-v="empty">처음(비어 있음)</button><button data-v="create">새 토큰</button><button data-v="reveal">발급 직후</button><button data-v="unsaved">복사 안 하고 닫기</button><button data-v="rotate">회전 확인</button><button data-v="revoke">폐기 확인</button><button data-v="guide">사용 안내</button><button data-v="log">호출 기록</button>
+    </div>
+    <button class="btn sm ghost" data-act="reset" style="margin-left:auto">시안 처음으로</button>
+  </div>
+</header>
+
+<main class="wrap">
+<p class="meta">UX 시안 · 제품 코드 변경 없음 · 기준 main <code>ef977ae4</code> · 관련: #412, FR-MCP-004 · FR-MCP-014 (웹훅), SEC-MCP-002 (키 보안), #311 (원격 접속)</p>
+<div class="quote">요청: 외부에서 HTTP 로 BuilderGate 세션을 호출하는 API. 세션 이름과 프롬프트를 보내면 그 세션에 입력되고, 세션을 지정하지 않으면 리드 세션으로 보낸다. 상태 확인과 간단한 제어를 함께 제공하고, 전용 토큰이 있어야 쓸 수 있다.</div>
+
+<h2 id="s1">1. 무엇을, 왜</h2>
+<p>CI, 스크립트, 휴대폰 자동화 같은 외부 프로그램이 BuilderGate 세션에 프롬프트를 넣고 상태를 보는 API 의 사용자 화면이다. 화면은 세 부분이다: <b>토큰</b>(발급·목록·회전·폐기), <b>사용 안내</b>(그대로 복사해 돌리는 curl 예시와 규칙), <b>호출 기록</b>(누가 어느 세션을 불렀고 어떻게 끝났는지). 아래 다섯 가지 원칙으로 만들었다.</p>
+<div class="principles">
+  <div class="pr"><b>이름만 적으면 발급된다</b><p>나머지는 안전한 기본값이다: 입력·읽기 권한, 90일 만료, 모든 세션, 분당 60회. 제어·출력 읽기·만료 없음처럼 위험이 큰 선택은 사용자가 직접 켜야 한다.</p></div>
+  <div class="pr"><b>전체 토큰은 한 번만, 그래서 그 화면에서 끝낸다</b><p>발급 직후 화면에서 복사와 「바로 써 보기」 명령까지 준다. 복사하지 않고 닫으려 하면 한 번 묻는다. 지금 웹훅 키 화면은 읽기 전용 입력란과 「숨기기」뿐이고 복사 버튼이 없다.</p></div>
+  <div class="pr"><b>어느 세션으로 가는지 늘 보인다</b><p>「세션을 지정하지 않으면 리드 세션」이라는 규칙을 안내와 기록에 같은 왕관 표시로 보여 준다. 기록에는 「리드 → orchestrator」처럼 실제로 간 세션을 적는다.</p></div>
+  <div class="pr"><b>안내는 복사해서 바로 돌아가는 명령으로</b><p>사용 안내의 예시는 토큰 원문 대신 환경 변수 <code>$BGX_TOKEN</code> 을 쓴다. 안내 화면을 캡처해 공유해도 토큰이 새지 않는다. 토큰 원문이 들어간 명령은 발급 직후 화면에 한 번만 나온다.</p></div>
+  <div class="pr"><b>기록에는 원문을 남기지 않는다</b><p>프롬프트는 앞 40자 미리보기와 해시만, 토큰은 ID 와 이름만 보여 준다. 이슈의 감사 기록 원칙과 같다.</p></div>
+</div>
+
+<h2 id="s2">2. 결정이 필요한 것 <small>오른쪽 버튼을 누르면 아래 시안이 그 안으로 바뀐다</small></h2>
+<div id="decisions"></div>
+
+<h2 id="s3">3. 시안 <small>시안 안의 버튼도 눌러 볼 수 있다 (새 토큰 → 발급 → 복사 → 완료, 회전, 폐기, 기록 펼치기)</small></h2>
+<div class="stage" id="stage"></div>
+
+<h2 id="s4">4. 화면별 설계 메모</h2>
+<table class="doc">
+<tr><th style="width:130px">화면</th><th>무엇을</th><th>왜</th></tr>
+<tr><td>토큰 목록</td><td>이름, 마스킹한 값(<code>bgx_live_••••••••3f9a</code>), 권한 칩, 허용 세션, 마지막 사용, 만료를 한 줄에. 줄마다 회전 · 폐기 · 기록. 폐기·만료된 토큰은 아래에 접어 둔다.</td><td>목록에서 판단해야 하는 것은 「아직 쓰이는가, 곧 끊기는가」다. 그래서 마지막 사용과 만료를 이름 바로 아래에 둔다. 14일 안에 만료되면 노란 칩으로 미리 알린다.</td></tr>
+<tr><td>처음(비어 있음)</td><td>무엇에 쓰는지 예 세 가지와 「새 토큰 만들기」 하나. 「사용 안내 먼저 보기」 링크.</td><td>처음 온 사람이 할 일은 하나다. 토큰이 없으면 외부 API 는 모든 요청을 거부한다는 사실도 여기서 말한다 — 따로 켜고 끄는 스위치를 두지 않는다.</td></tr>
+<tr><td>새 토큰</td><td>이름(필수) · 권한(체크 카드) · 만료(버튼) · 허용 세션(모든 세션 / 고른 Workspace) · 접힌 「고급」(요청 한도, IP). 권한을 하나도 고르지 않으면 발급 버튼이 꺼지고 이유를 적는다.</td><td>지금 웹훅 탭은 권한과 전달 방식을 자유 입력으로 받는다. 오타 하나로 권한이 비거나 넓어진다. 새 화면은 고정된 선택지로만 받는다. 리드 세션이 빠지는 Workspace 를 고르면 그 결과(세션 없는 호출이 거부됨)를 바로 알려 준다.</td></tr>
+<tr><td>발급 직후</td><td>전체 토큰 + 「복사」, <code>export BGX_TOKEN=…</code> 와 연결 확인 curl 을 한 번에 복사하는 블록, 발급한 설정 요약, 「완료」.</td><td>토큰을 다시 볼 수 없으므로 쓸 준비를 이 화면에서 끝낸다. 다른 탭으로 가거나 창을 닫아도 1회 표시 값은 지운다(기존 웹훅 탭과 같은 동작).</td></tr>
+<tr><td>복사 안 하고 닫기</td><td>「토큰을 복사하지 않았습니다」 확인. 기본 버튼은 「돌아가기」.</td><td>실수로 닫으면 회전 말고는 되돌릴 방법이 없다. 반대로 이미 복사했으면 묻지 않는다 — 확인 창은 정말 필요할 때만 뜬다.</td></tr>
+<tr><td>회전 · 폐기 확인</td><td>무엇이 언제 멈추는지, 최근 7일 사용 횟수와 마지막 사용 시각을 보여 준다. 폐기 버튼만 빨간색.</td><td>「지금도 쓰이는 토큰인가」를 확인 창에서 바로 판단하게 한다. 회전은 새 토큰을 다시 1회 표시 화면으로 이어 준다.</td></tr>
+<tr><td>사용 안내</td><td>세 단계(연결 확인 → 프롬프트 보내기 → 상태와 결과 보기), 제어, 세션 지정 규칙, 지금의 리드 세션, 오류 코드 표.</td><td>처음 쓰는 사람은 위에서 아래로 따라 하고, 이미 쓰는 사람은 오류 코드 표만 찾는다. 예시의 주소는 이 서버의 실제 주소로 채운다.</td></tr>
+<tr><td>호출 기록</td><td>시각 · 토큰 · 요청 · 대상 세션 · 결과 · 프롬프트 미리보기. 줄을 누르면 할당 ID, 보낸 곳 IP, 해시 전체를 펼친다. 토큰과 결과로 거른다.</td><td>「왜 안 들어갔지?」에 답하는 곳이다. 대상 세션 칸은 요청에 적힌 값이 아니라 <b>실제로 간 세션</b>을 적는다. 그래서 리드 세션으로 간 것, 이름이 겹쳐 거절된 것을 바로 구별한다.</td></tr>
+</table>
+
+<h2 id="s5">5. 구현 메모</h2>
+<p><b>확인된 사실</b> (2026-12-10, main <code>ef977ae4</code>)</p>
+<ul>
+<li>MCP 제어 창의 탭은 <code>McpControlDialog.tsx</code> 의 <code>TAB_DEFINITIONS</code>(보안 · 에이전트 프로필 · 웹훅 · 세션 · 원격 연결 · 감사/상태)이다. 탭을 하나 더하면 <code>mcp.tab.*</code> i18n 키를 en·ko 두 카탈로그에 함께 더한다.</li>
+<li>웹훅 탭은 다른 탭으로 옮기면 1회 표시 값을 지운다(<code>activeTab !== 'webhooks'</code> 이면 <code>setWebhookCredential(null)</code>). 새 탭도 같은 규칙을 따른다.</li>
+<li>웹훅의 1회 표시(<code>renderWebhooksPanel</code>)는 읽기 전용 <code>TextInput</code> 두 개와 「숨기기」 버튼뿐이고 복사 버튼이 없다. 권한 범위는 textarea 자유 입력, 전달 방식도 텍스트 입력이다.</li>
+<li>설정 페이지는 「저장」을 눌러야 적용되는 초안 카드와, 누르는 즉시 적용되는 카드(<code>PasskeyCard</code>, <code>RemoteAccessCard</code>)가 이미 함께 있다. 그러니 배치 B 도 동작 방식 때문에 안 되는 것은 아니다. 카드는 <code>settingsSearch.ts</code> 의 검색 항목에 들어가야 검색에 걸린다.</li>
+<li>기존 웹훅 오류 코드는 <code>WEBHOOK_KEY_INVALID</code> · <code>WEBHOOK_KEY_REVOKED</code> · <code>WEBHOOK_RATE_LIMITED</code> · <code>WEBHOOK_PROMPT_TOO_LARGE</code> 처럼 접두사가 붙는다. 세션 찾기 쪽 코드 <code>TARGET_NOT_FOUND</code> · <code>AMBIGUOUS_TARGET</code> · <code>REPLAY_PENDING</code> 는 서버에 이미 있다. <code>LEAD_PROTECTED</code> 는 MCP 가 리드 세션을 해제하거나 그 탭을 닫는 것을 막는 오류다(<code>RoleRegistry.ts</code>). 닫기 제어가 없는 이 API 에서는 나지 않으므로 오류 코드 표에서 뺐다.</li>
+<li>한국어 UI 는 리드 세션을 「리드 세션」(<code>sessionRole.lead.label</code>)으로, 표시는 왕관 아이콘과 <code>--lead</code> 색으로 쓴다. 시안도 같은 표시를 쓴다.</li>
+</ul>
+<p><b>제안</b> (결정 전)</p>
+<ul>
+<li>시안의 오류 코드 중 토큰 관련 코드(<code>TOKEN_INVALID</code> · <code>TOKEN_EXPIRED</code> · <code>TOKEN_REVOKED</code> · <code>SCOPE_DENIED</code> · <code>SESSION_OUT_OF_SCOPE</code> · <code>RATE_LIMITED</code> · <code>PROMPT_TOO_LARGE</code>)는 이름 초안이다. 세션 찾기 코드는 기존 이름을 그대로 쓴다. <code>NO_LEAD_SESSION</code> 은 이슈에서 새로 정한 이름이다.</li>
+<li><code>AMBIGUOUS_TARGET</code> 응답의 후보 목록(<code>candidates</code>)은 읽기 권한이 있는 토큰에만 준다. 입력 전용 토큰이 이름을 하나씩 넣어 보며 세션 목록을 알아내지 못하게 한다.</li>
+<li>허용 범위 밖 세션은 <code>403 SESSION_OUT_OF_SCOPE</code> 로 분명히 알린다(404 로 숨기지 않는다). 토큰 주인이 곧 BuilderGate 사용자 본인이라 숨겨서 얻는 것보다 원인을 못 찾는 비용이 크다. 리드 세션이 허용 범위 밖이면 세션을 지정하지 않은 호출도 같은 403 이다 — 다른 세션으로 대신 보내지 않는다는 규칙과 같은 방향이다.</li>
+<li>응답에 <code>routedTo</code>(<code>"lead"</code> 또는 <code>"named"</code>)와 <code>submitted</code> 를 넣는다. 호출한 쪽도 화면의 호출 기록과 같은 사실을 받는다.</li>
+<li>구현 전에 <code>docs/spec/40.mcp-session-orchestration.srs.md</code> 에 새 요구를 더한다(이슈 본문).</li>
+</ul>
+</main>
+
+<!-- Code samples. {BASE} is replaced with the API address; {SUBMIT_LINE} with the submit variant. -->
+<script type="text/plain" id="code-check">curl {BASE}/sessions \
+  -H "Authorization: Bearer $BGX_TOKEN"</script>
+<script type="text/plain" id="resp-check">200 OK
+{
+  "lead": "s-a41c",
+  "sessions": [
+    { "key": "s-a41c", "name": "orchestrator", "workspace": "project-a",
+      "role": "lead", "agentStatus": "idle" },
+    { "key": "s-7f3a", "name": "api-server", "workspace": "billing",
+      "role": null, "agentStatus": "working" }
+  ]
+}</script>
+<script type="text/plain" id="code-named">curl -X POST {BASE}/sessions/input \
+  -H "Authorization: Bearer $BGX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"session": "api-server", "prompt": "테스트를 돌리고 실패한 것만 요약해 줘"}'</script>
+<script type="text/plain" id="code-lead">curl -X POST {BASE}/sessions/input \
+  -H "Authorization: Bearer $BGX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "오늘 밤 배포 체크리스트를 만들어 줘"}'</script>
+<script type="text/plain" id="code-alt">curl -X POST {BASE}/sessions/input \
+  -H "Authorization: Bearer $BGX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"session": "api-server", "prompt": "다음 작업 메모: 캐시 키 정리", "submit": {SUBMIT_ALT}}'</script>
+<script type="text/plain" id="resp-input">202 Accepted
+{
+  "assignmentId": "asg_5d1c",
+  "session": { "key": "{KEY}", "name": "{NAME}", "workspace": "{WS}" },
+  "routedTo": "{ROUTE}",
+  "submitted": {SUBMITTED}
+}</script>
+<script type="text/plain" id="code-status">curl {BASE}/sessions/api-server \
+  -H "Authorization: Bearer $BGX_TOKEN"</script>
+<script type="text/plain" id="code-output">curl "{BASE}/sessions/api-server/output?lines=80" \
+  -H "Authorization: Bearer $BGX_TOKEN"</script>
+<script type="text/plain" id="code-control">curl -X POST {BASE}/sessions/api-server/control \
+  -H "Authorization: Bearer $BGX_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "interrupt"}'</script>
+<script type="text/plain" id="resp-ambig">409 Conflict
+{
+  "error": "AMBIGUOUS_TARGET",
+  "message": "이름이 'web' 인 세션이 2개입니다. 세션 키로 다시 보내세요.",
+  "candidates": [
+    { "key": "s-19b0", "name": "web", "workspace": "project-a" },
+    { "key": "s-c2e7", "name": "web", "workspace": "ops" }
+  ]
+}</script>
+<script type="text/plain" id="code-quick">export BGX_TOKEN='{TOKEN}'
+curl {BASE}/sessions -H "Authorization: Bearer $BGX_TOKEN"</script>
+
+<script>
+(function(){
+'use strict';
+var BASE='https://bg.example.internal:2002/api/external/v1';
+var FAKE='bgx_live_EXAMPLE-ONLY-NOT-A-REAL-TOKEN-';
+var TODAY='2026-12-10';
+var WS=[{id:'billing',n:4},{id:'project-a',n:3,lead:true},{id:'ops',n:2}];
+var LEAD={name:'orchestrator',ws:'project-a',key:'s-a41c'};
+var SCOPE_LABEL={input:'입력',read:'읽기',output:'출력 읽기',control:'제어'};
+var EXP_LABEL={'7':'7일','30':'30일','90':'90일','365':'1년',custom:'날짜 지정',none:'만료 없음'};
+var EXP_DATE={'7':'2026-12-17','30':'2027-01-09','90':'2027-03-10','365':'2027-12-10',custom:'2027-01-31'};
+
+function seedTokens(){
+  return [
+    {id:'tok_8k2m',name:'CI 알림',tail:'3f9a',scopes:['input','read'],ws:['billing'],last:'3분 전',exp:'2027-03-08',left:88,uses:142,status:'active'},
+    {id:'tok_p4zq',name:'휴대폰 자동화',tail:'c07e',scopes:['input','read','output','control'],ws:'all',last:'어제 22:14',exp:'2026-12-22',left:12,uses:37,status:'active'},
+    {id:'tok_m71x',name:'야간 점검 스크립트',tail:'91b2',scopes:['read'],ws:['ops'],last:null,exp:null,uses:0,status:'active'},
+    {id:'tok_3c1d',name:'오래된 스크립트',tail:'5d20',scopes:['input'],ws:'all',last:'2026-11-27',exp:'2027-01-02',uses:0,status:'revoked',when:'2026-11-28 폐기'},
+    {id:'tok_q0aa',name:'데모용',tail:'e611',scopes:['input','read'],ws:['project-a'],last:'2026-11-30',exp:'2026-12-01',uses:0,status:'expired',when:'2026-12-01 만료'}
+  ];
+}
+var LEGACY=[
+  {tail:'a17c',target:'api-server',mode:'전송 후 엔터',last:'2일 전'},
+  {tail:'0b94',target:null,mode:'붙여넣기',last:'없음'}
+];
+
+function freshForm(){
+  return {name:'',scopes:{input:true,read:true,output:false,control:false},exp:S?S.d6:'90',ws:'all',wsSel:{billing:true,'project-a':true,ops:false},adv:false,rate:'60',ip:''};
+}
+var S=null;
+function initial(){
+  var s={theme:'dark',view:'desktop',place:'tab',screen:'tokens',modal:null,empty:false,
+    d2:'enter',d3:'separate',d4:'scope',d5:'token',d6:'90',d7:'now',
+    tokens:seedTokens(),showRetired:false,reveal:null,copied:false,quickCopied:false,
+    sendTab:'named',logTok:'all',logRes:'all',logOpen:0,target:null,toast:null,apiCopied:false};
+  return s;
+}
+S=initial(); S.form=freshForm();
+
+var DECISIONS=[
+  {key:'place',n:1,q:'이 화면을 어디에 둘까요?',p:'이슈: 「설정 또는 MCP 제어 창에서 발급」.',
+   opts:[['tab','A. MCP 제어 창의 「외부 API」 탭',1],['card','B. 설정 페이지의 카드']],
+   why:'<b>A 권장.</b> 웹훅 키·고정 접근 키처럼 세션을 부르는 비밀을 이미 MCP 창에서 다룬다. 감사 기록(「감사/상태」 탭)도 거기 있다. 그래서 찾는 곳이 하나로 모인다. 사용 안내와 호출 기록은 넓은 공간이 필요한데, 설정 카드에 넣으면 페이지가 길어지고 휴대폰에서 다른 카드가 멀리 밀린다. 설정 페이지에는 검색에 걸리는 한 줄 바로가기(「외부 API 토큰 — MCP 제어 창에서 관리 ›」)만 둔다. B 도 동작 방식으로는 문제가 없다: 설정에는 이미 즉시 적용되는 카드(패스키, 원격 접속)가 있다.'},
+  {key:'d2',n:2,q:'프롬프트를 보낼 때 Enter 까지 누를까요?',p:'요청 본문의 <code>submit</code> 기본값.',
+   opts:[['enter','A. 기본은 Enter, submit:false 면 붙여 넣기만',1],['paste','B. 기본은 붙여 넣기, submit:true 일 때만 Enter']],
+   why:'<b>A 권장 (이슈 제안과 같다).</b> 외부 호출은 대부분 「시키기」다. 붙여 넣기만 하면 사람이 와서 Enter 를 눌러야 해서 자동화의 뜻이 사라진다. 대신 응답에 <code>submitted</code> 를 돌려주고, 기록에도 실행인지 붙여 넣기인지 남긴다.'},
+  {key:'d3',n:3,q:'기존 웹훅을 새 API 로 합칠까요?',p:'<code>/webhook/agent</code> 와 그 키.',
+   opts:[['separate','A. 따로 두고 새 API 를 권장',1],['merge','B. 하나로 합침 (외부 API 탭에 「이전 웹훅 키」로 모음)']],
+   why:'<b>A 권장.</b> 이미 쓰는 키와 URL 을 깨지 않는다. 웹훅 탭 맨 위에 한 줄 안내(「새로 연결한다면 외부 API 를 쓰세요 ›」)만 더한다. B 는 탭이 하나 줄지만, 세션이 고정된 키와 호출마다 세션을 고르는 토큰이 한 목록에 섞인다. 배치 A 에서 B 를 고르면 탭 줄과 토큰 목록이 바뀐다.'},
+  {key:'d4',n:4,q:'출력 읽기(<code>/output</code>)를 넣을까요?',p:'터미널 내용이 밖으로 나간다.',
+   opts:[['read','A. 읽기 권한에 포함 (이슈 초안)'],['scope','B. 별도 권한 「출력 읽기」, 기본 꺼짐',1],['none','C. 넣지 않음']],
+   why:'<b>B 권장.</b> 상태(작업 중·대기)는 밖에 나가도 위험이 작지만, 터미널 화면에는 비밀값과 내부 경로가 섞인다. 「CI 가 상태만 보면 되는」 흔한 경우에 출력까지 열 이유가 없다. 출력이 필요한 토큰만 그 권한을 켠다.'},
+  {key:'d5',n:5,q:'외부 노출은 웹 포트(2002, HTTPS)로 충분한가요?',p:'MCP 리스너는 IP 허용 목록을 따로 둔다.',
+   opts:[['none','A. 웹 포트만, 추가 제한 없음'],['global','B. 외부 API 전체에 IP 허용 목록'],['token','C. 토큰마다 선택 IP 허용 목록',1]],
+   why:'<b>C 권장.</b> 기본은 지금처럼 웹 포트 하나로 끝난다(비워 두면 제한 없음). 고정 IP 에서 부르는 CI 같은 토큰만 좁힐 수 있다. B 처럼 전체에 걸면 휴대폰처럼 IP 가 바뀌는 호출이 모두 막힌다. 원격 접속(#311, WireGuard) 안에서만 쓰는 경우에는 터널 주소 대역을 적으면 된다.'},
+  {key:'d6',n:6,q:'만료 기본값은 얼마로 할까요?',p:'새 토큰 화면에서 미리 골라 두는 값.',
+   opts:[['30','30일'],['90','90일',1],['none','만료 없음']],
+   why:'<b>90일 권장.</b> 분기마다 한 번 바꾸는 정도라 번거롭지 않고, 잊힌 토큰이 영원히 살아 있지 않는다. 「만료 없음」은 고를 수 있지만 노란색으로 표시하고 이유를 적는다. 만료 14일 전부터 목록에 알린다.'},
+  {key:'d7',n:7,q:'회전할 때 이전 토큰은 언제 멈출까요?',p:'',
+   opts:[['now','A. 바로 멈춤 (웹훅과 같음)',1],['grace','B. 1시간 동안 함께 쓸 수 있음']],
+   why:'<b>A 권장.</b> 회전하는 이유는 대개 유출이 의심될 때다. 끊김 없이 바꾸고 싶으면 새 토큰을 하나 더 발급해 옮긴 뒤 이전 것을 폐기하면 된다 — 회전 확인 창이 이 방법을 알려 준다.'}
+];
+
+function ic(n){return '<svg class="i"><use href="#i-'+n+'"/></svg>';}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function codeText(id,map){var t=document.getElementById(id).textContent;t=t.split('{BASE}').join(BASE);if(map){for(var k in map){t=t.split('{'+k+'}').join(map[k]);}}return t;}
+function hl(t){
+  var h=esc(t);
+  h=h.replace(/"[^"\n]*"/g,function(m){return "<span class='s'>"+m+"</span>";});
+  h=h.replace(/^(curl|export)\b/gm,"<span class='k'>$1</span>");
+  h=h.replace(/^(\d{3} [A-Za-z ]+)$/m,"<span class='st'>$1</span>");
+  h=h.replace(/\$BGX_TOKEN/g,"<span class='v'>$BGX_TOKEN</span>");
+  return h;
+}
+function code(id,map,opts){
+  opts=opts||{};
+  var t=codeText(id,map);
+  return '<div class="code'+(opts.resp?' resp':'')+'"><pre>'+hl(t)+'</pre>'+(opts.resp?'':'<button class="btn sm cp" data-act="flash" title="복사">'+ic('copy')+'</button>')+'</div>';
+}
+function seg(key,opts){
+  var h='<div class="seg" data-key="'+key+'">';
+  opts.forEach(function(o){h+='<button data-v="'+o[0]+'">'+o[1]+(o[2]?'<span class="rec">권장</span>':'')+'</button>';});
+  return h+'</div>';
+}
+
+/* ---------- decisions list ---------- */
+function renderDecisions(){
+  var h='';
+  DECISIONS.forEach(function(d){
+    h+='<div class="dec"><span class="n">'+d.n+'</span><div class="q"><b>'+d.q+'</b>'+(d.p?'<p>'+d.p+'</p>':'')+'</div><div>'+seg(d.key,d.opts)+'<div class="why">'+d.why+'</div></div></div>';
+  });
+  document.getElementById('decisions').innerHTML=h;
+}
+
+/* ---------- pieces of the panel ---------- */
+function activeTokens(){return S.tokens.filter(function(t){return t.status==='active';});}
+function retiredTokens(){return S.tokens.filter(function(t){return t.status!=='active';});}
+function scopesOf(t){
+  return t.scopes.filter(function(s){return !(s==='output'&&S.d4!=='scope');});
+}
+function wsText(ws){return ws==='all'?'모든 세션':'Workspace: '+ws.join(', ');}
+function apiRow(){
+  return '<div class="api"><span class="k">API 주소</span><code>'+BASE+'</code><button class="btn sm" data-act="copyApi">'+(S.apiCopied?ic('check')+' 복사함':ic('copy')+' 복사')+'</button></div>';
+}
+function subnav(){
+  var scr=S.screen, onTok=(scr==='tokens'||scr==='create'||scr==='reveal');
+  var n=S.empty?0:activeTokens().length;
+  return '<div class="sub" role="tablist"><button class="'+(onTok?'on':'')+'" data-act="screen" data-arg="tokens">토큰 <span class="cnt">'+n+'</span></button><button class="'+(scr==='guide'?'on':'')+'" data-act="screen" data-arg="guide">사용 안내</button><button class="'+(scr==='log'?'on':'')+'" data-act="screen" data-arg="log">호출 기록</button></div>';
+}
+function statusChip(t){
+  if(t.status==='revoked')return '<span class="chip danger">폐기됨</span>';
+  if(t.status==='expired')return '<span class="chip">만료됨</span>';
+  if(t.fresh)return '<span class="chip new">방금 발급</span>';
+  if(t.exp&&t.left<=14)return '<span class="chip warn">'+t.left+'일 뒤 만료</span>';
+  return '<span class="chip ok">사용 중</span>';
+}
+function tokenRow(t,i){
+  var sc=scopesOf(t).map(function(s){return '<span class="chip acc">'+SCOPE_LABEL[s]+'</span>';}).join('');
+  var last=t.last?'마지막 사용 '+t.last:'아직 쓰지 않음';
+  var exp=t.status!=='active'?t.when:(t.exp?'만료 '+t.exp:'<span style="color:var(--warn-text)">만료 없음</span>');
+  var acts='';
+  if(t.status==='active'){
+    acts='<button class="btn sm" data-act="askRotate" data-arg="'+i+'">'+ic('rotate')+' 회전</button><button class="btn sm dtext" data-act="askRevoke" data-arg="'+i+'">폐기</button><button class="btn sm ghost" data-act="logFor" data-arg="'+i+'" title="이 토큰의 호출 기록">'+ic('list')+' 기록</button>';
+  } else if(t.status==='expired'){
+    acts='<button class="btn sm" data-act="askRotate" data-arg="'+i+'">같은 설정으로 다시 발급</button>';
+  }
+  return '<div class="tk'+(t.status!=='active'?' retired':'')+(t.fresh?' fresh':'')+'"><div class="tk-main"><div class="tk-title"><b>'+esc(t.name)+'</b>'+statusChip(t)+'</div><div class="tk-key mono">bgx_live_••••••••'+t.tail+' · '+t.id+'</div><div class="tk-meta"><span class="scopes">'+sc+'</span><span>'+wsText(t.ws)+'</span><span>'+last+'</span><span>'+exp+'</span></div></div>'+(acts?'<div class="tk-act">'+acts+'</div>':'')+'</div>';
+}
+function screenTokens(m){
+  var h='';
+  if(S.toast)h+='<div class="toast">'+ic('check-circle')+'<span>'+S.toast+'</span></div>';
+  if(S.empty){
+    h+=apiRow();
+    h+='<div class="empty"><div class="big">'+ic('key')+'</div><h3>아직 토큰이 없습니다</h3><p>토큰을 만들면 다른 프로그램이 HTTP 로 세션에 프롬프트를 보내고 상태를 볼 수 있습니다. 토큰이 없으면 외부 API 는 모든 요청을 거부합니다.</p><div class="uses"><span class="chip">CI 가 실패를 알리면 리드 세션이 원인 정리</span><span class="chip">휴대폰 자동화로 세션에 지시</span><span class="chip">스크립트로 작업 상태 확인</span></div><button class="btn primary" data-act="screen" data-arg="create">'+ic('plus')+' 새 토큰 만들기</button><div style="margin-top:10px"><a href="#" data-act="screen" data-arg="guide">사용 안내 먼저 보기 ›</a></div></div>';
+    return h;
+  }
+  h+=apiRow();
+  h+='<div class="sh"><div class="grow"><h3>토큰</h3><p>외부 프로그램은 토큰으로 세션을 부릅니다. 전체 토큰은 발급할 때 한 번만 보입니다.</p></div><button class="btn primary" data-act="screen" data-arg="create">'+ic('plus')+' 새 토큰</button></div>';
+  var act=[];S.tokens.forEach(function(t,i){if(t.status==='active')act.push(tokenRow(t,i));});
+  h+='<div class="tlist">'+act.join('')+'</div>';
+  var ret=[];S.tokens.forEach(function(t,i){if(t.status!=='active')ret.push(tokenRow(t,i));});
+  if(ret.length){
+    h+='<button class="fold" data-act="toggleRetired">'+ic(S.showRetired?'chev-down':'chev-right')+' 폐기·만료된 토큰 ('+ret.length+')</button>';
+    if(S.showRetired)h+='<div class="tlist">'+ret.join('')+'</div>';
+  }
+  if(S.d3==='merge'){
+    h+='<div class="sh" style="margin-top:20px"><div class="grow"><h3>이전 웹훅 키 <span class="chip" style="margin-left:4px">'+LEGACY.length+'</span></h3><p>세션 하나에 묶인 키입니다. 지금처럼 <code>/webhook/agent</code> 로 동작합니다. 새 토큰으로 옮기면 세션을 호출마다 고를 수 있습니다.</p></div></div><div class="tlist">';
+    LEGACY.forEach(function(k){
+      h+='<div class="tk"><div class="tk-main"><div class="tk-title"><b class="mono" style="font-size:var(--fs-sm)">••••••••'+k.tail+'</b><span class="chip">웹훅</span></div><div class="tk-meta"><span>'+(k.target?'대상 세션 '+k.target:'세션 대상 없음 · 새 세션을 엶')+'</span><span>'+k.mode+'</span><span>마지막 사용 '+k.last+'</span></div></div><div class="tk-act"><button class="btn sm">새 토큰으로 옮기기</button><button class="btn sm dtext" data-act="askLegacy">폐기</button></div></div>';
+    });
+    h+='</div>';
+  }
+  h+='<div class="foot">'+ic('info')+'<span>BuilderGate 는 토큰의 해시만 저장합니다. 토큰을 잃어버렸으면 「회전」으로 새 토큰을 받으세요.</span></div>';
+  return h;
+}
+function scopeCard(key,code,desc,warn){
+  var on=S.form.scopes[key];
+  return '<label class="sc'+(on?' on':'')+'"><input type="checkbox" data-scope="'+key+'"'+(on?' checked':'')+'><div><div class="t"><b>'+SCOPE_LABEL[key]+'</b><code>'+code+'</code></div><div class="d'+(warn?' warn':'')+'">'+desc+'</div></div></label>';
+}
+function screenCreate(m){
+  var f=S.form;
+  var fv=formValid(),anyScope=fv.scope,nameOk=fv.name;
+  var h='<button class="back" data-act="screen" data-arg="tokens">'+ic('chev-left')+'토큰</button><div class="form"><h3>새 토큰</h3>';
+  h+='<div class="field"><label class="lbl" for="tk-name-'+(m?'m':'d')+'">이름</label><input class="in" id="tk-name-'+(m?'m':'d')+'" data-name-input placeholder="예: CI 알림" value="'+esc(f.name)+'" autocomplete="off"><div class="help">어디서 쓰는지 알아볼 수 있게 짓습니다. 호출 기록에 이 이름이 남습니다.</div></div>';
+  h+='<div class="field"><span class="lbl">권한</span><div class="scope">';
+  h+=scopeCard('input','session:input','세션에 프롬프트를 넣습니다.');
+  h+=scopeCard('read','session:read',S.d4==='read'?'세션 목록, 상태(작업 중·대기)와 최근 출력을 봅니다. 출력에는 터미널에 보인 내용이 그대로 담깁니다.':'세션 목록과 상태(작업 중·대기)를 봅니다. 터미널 내용은 보지 않습니다.');
+  if(S.d4==='scope')h+=scopeCard('output','session:output','터미널 화면의 최근 줄을 밖으로 보냅니다. 비밀값이나 내부 경로가 섞일 수 있습니다.',true);
+  h+=scopeCard('control','session:control','Ctrl+C, Esc, Enter 를 보냅니다. 세션을 닫거나 새로 만들 수는 없습니다.');
+  h+='</div>'+(anyScope?'':'<div class="help err">권한을 하나 이상 고르세요.</div>')+'</div>';
+  h+='<div class="field"><span class="lbl">만료</span><div class="pills">';
+  ['7','30','90','365','custom','none'].forEach(function(k){h+='<button class="pill'+(k==='none'?' risk':'')+(f.exp===k?' on':'')+'" data-act="exp" data-arg="'+k+'">'+EXP_LABEL[k]+(k===S.d6?' · 기본':'')+'</button>';});
+  h+='</div>';
+  if(f.exp==='custom')h+='<div style="margin-top:8px;max-width:200px"><input class="in mono" type="date" value="2027-01-31"></div>';
+  if(f.exp==='none')h+='<div class="help warn">'+ic('alert')+' 만료 없는 토큰은 유출되면 폐기할 때까지 쓰입니다. 오래 도는 서버처럼 꼭 필요할 때만 고르세요.</div>';
+  else h+='<div class="help">'+EXP_DATE[f.exp]+' 에 만료됩니다. 14일 전부터 목록에 알립니다.</div>';
+  h+='</div>';
+  h+='<div class="field"><span class="lbl">허용 세션</span><div class="radio"><label><input type="radio" name="ws-'+(m?'m':'d')+'" data-ws="all"'+(f.ws==='all'?' checked':'')+'><span>모든 세션<div class="help" style="margin-top:0">나중에 만드는 Workspace 의 세션도 들어갑니다.</div></span></label><label><input type="radio" name="ws-'+(m?'m':'d')+'" data-ws="sel"'+(f.ws==='sel'?' checked':'')+'><span>고른 Workspace 의 세션만</span></label></div>';
+  h+='<div class="wsl">';
+  WS.forEach(function(w){
+    var dis=f.ws!=='sel';
+    h+='<label class="'+(dis?'dis':'')+'"><input type="checkbox" data-wsid="'+w.id+'"'+(f.wsSel[w.id]?' checked':'')+(dis?' disabled':'')+'>'+w.id+(w.lead?' <span class="crown" title="리드 세션이 여기에 있음">'+ic('crown')+'</span>':'')+'<span class="faint">세션 '+w.n+'</span></label>';
+  });
+  h+='</div>';
+  if(!fv.ws)h+='<div class="help err" style="margin-left:24px">Workspace 를 하나 이상 고르세요.</div>';
+  else if(f.ws==='sel'&&!f.wsSel['project-a'])h+='<div class="help warn" style="margin-left:24px">'+ic('alert')+' 리드 세션('+LEAD.name+')이 있는 project-a 가 빠졌습니다. 세션을 지정하지 않은 호출은 거부됩니다(403).</div>';
+  h+='</div>';
+  h+='<div class="adv"><button class="fold" style="margin:0" data-act="toggleAdv">'+ic(f.adv?'chev-down':'chev-right')+' 고급 — 요청 한도 분당 '+f.rate+'회'+(S.d5==='token'?(f.ip?' · IP 제한 있음':' · IP 제한 없음'):'')+'</button>';
+  if(f.adv){
+    h+='<div class="advg"><div><label class="lbl">요청 한도</label><div class="inl"><input class="in mono" data-rate inputmode="numeric" value="'+f.rate+'"><span class="muted">회 / 분</span></div><div class="help">넘으면 429 와 함께 기다릴 시간(Retry-After)을 알려 줍니다.</div></div>';
+    if(S.d5==='token')h+='<div><label class="lbl">허용 IP</label><input class="in mono" placeholder="비워 두면 어디서나" value=""><div class="help">쉼표로 구분합니다. 예: 203.0.113.7, 10.8.0.0/24</div></div>';
+    h+='</div>';
+  }
+  h+='</div>';
+  h+='<div class="ffoot"><button class="btn" data-act="screen" data-arg="tokens">취소</button><button class="btn primary" data-act="create" data-create-btn'+((nameOk&&anyScope&&fv.ws)?'':' disabled')+'>토큰 발급</button></div></div>';
+  return h;
+}
+function summaryGrid(src){
+  var sc=src.scopes.map(function(s){return SCOPE_LABEL[s];}).join(' · ');
+  var h='<dl class="sumgrid"><dt>권한</dt><dd>'+sc+'</dd><dt>허용 세션</dt><dd>'+wsText(src.ws)+'</dd><dt>만료</dt><dd>'+(src.exp?src.exp:'만료 없음')+'</dd><dt>요청 한도</dt><dd>분당 '+(src.rate||'60')+'회</dd></dl>';
+  return h;
+}
+function screenReveal(m){
+  var r=S.reveal||{kind:'create',name:'CI 알림',tail:'e5b1',scopes:['input','read'],ws:'all',exp:'2027-03-10'};
+  var full=FAKE+r.tail;
+  var h='<div class="rv"><div class="rv-h"><span class="ok">'+ic('check')+'</span><div><h3>'+(r.kind==='rotate'?'새 토큰으로 바꿨습니다':r.kind==='reissue'?'다시 발급했습니다':'토큰을 발급했습니다')+' — '+esc(r.name)+'</h3><p>'+(r.kind==='rotate'?(S.d7==='grace'?'이전 토큰은 1시간 뒤(11:42)에 멈춥니다.':'이전 토큰은 지금부터 거부됩니다.'):r.kind==='reissue'?'같은 설정으로 새 토큰을 만들었습니다. 만료된 이전 토큰은 그대로 거부됩니다.':'이제 이 토큰으로 API 를 부를 수 있습니다.')+'</p></div></div>';
+  h+='<div class="banner warn">'+ic('alert')+'<span class="grow"><b>이 토큰은 지금 한 번만 보입니다.</b> 이 화면을 닫으면 다시 볼 수 없습니다. 비밀번호 관리자나 CI 의 비밀 변수에 저장하세요.</span></div>';
+  h+='<div class="secret"><div class="val">'+full+'</div><button class="btn '+(S.copied?'ok':'primary')+'" data-act="copyToken">'+(S.copied?ic('check')+' 복사함':ic('copy')+' 복사')+'</button></div>';
+  if(r.scopes.indexOf('read')>=0){
+    h+='<div class="code-cap">바로 써 보기 — 터미널에 붙여 넣으면 토큰이 되는지 확인합니다</div>';
+    h+='<div class="code"><pre>'+hl(codeText('code-quick',{TOKEN:full}))+'</pre><button class="btn sm cp" data-act="copyQuick">'+(S.quickCopied?ic('check'):ic('copy'))+'</button></div>';
+  } else {
+    h+='<div class="help">'+ic('info')+' 이 토큰에는 읽기 권한이 없어 연결 확인 명령(세션 목록 읽기)을 쓸 수 없습니다. 사용 안내 2단계의 명령으로 바로 보내 보세요.</div>';
+  }
+  h+=summaryGrid(r);
+  h+='<div class="ffoot rv-actions" style="border-top:0"><button class="btn" data-act="screen" data-arg="guide">'+ic('book')+' 사용 안내 보기</button><button class="btn primary" data-act="done">완료</button></div></div>';
+  return h;
+}
+function screenGuide(m){
+  var h=apiRow();
+  var alt=S.d2==='enter'?'false':'true';
+  h+='<div class="step"><span class="num">1</span><div class="body"><h4>토큰이 되는지 확인</h4><p>세션 목록을 받아 옵니다. 읽기 권한이 필요합니다. 토큰은 <code>Authorization: Bearer</code> 헤더로만 받습니다.</p>'+code('code-check')+'<details><summary class="code-cap" style="cursor:pointer">응답 예시</summary>'+code('resp-check',null,{resp:true})+'</details></div></div>';
+  h+='<div class="step"><span class="num">2</span><div class="body"><h4>세션에 프롬프트 보내기</h4><p>'+(S.d2==='enter'?'프롬프트를 넣고 Enter 까지 누릅니다. 붙여 넣기만 하려면 <code>"submit": false</code> 를 더합니다.':'프롬프트를 붙여 넣기만 합니다. Enter 까지 누르려면 <code>"submit": true</code> 를 더합니다.')+'</p>';
+  h+='<div class="mtabs"><button class="'+(S.sendTab==='named'?'on':'')+'" data-act="sendTab" data-arg="named">세션 이름으로</button><button class="'+(S.sendTab==='lead'?'on':'')+'" data-act="sendTab" data-arg="lead">세션 없이 (리드 세션으로)</button><button class="'+(S.sendTab==='alt'?'on':'')+'" data-act="sendTab" data-arg="alt">'+(S.d2==='enter'?'붙여 넣기만':'Enter 까지')+'</button></div>';
+  var sub=S.d2==='enter';
+  if(S.sendTab==='named')h+=code('code-named')+code('resp-input',{KEY:'s-7f3a',NAME:'api-server',WS:'billing',ROUTE:'named',SUBMITTED:String(sub)},{resp:true});
+  else if(S.sendTab==='lead')h+=code('code-lead')+code('resp-input',{KEY:LEAD.key,NAME:LEAD.name,WS:LEAD.ws,ROUTE:'lead',SUBMITTED:String(sub)},{resp:true});
+  else h+=code('code-alt',{SUBMIT_ALT:alt})+code('resp-input',{KEY:'s-7f3a',NAME:'api-server',WS:'billing',ROUTE:'named',SUBMITTED:String(!sub)},{resp:true});
+  h+='<p style="margin-top:6px">202 는 「입력을 맡았다」는 뜻입니다. 에이전트의 답은 3단계로 확인합니다.</p></div></div>';
+  h+='<div class="step"><span class="num">3</span><div class="body"><h4>상태와 결과 보기</h4><p>세션 하나의 상태(<code>agentStatus</code>: working · idle · waiting)를 봅니다.</p>'+code('code-status');
+  if(S.d4!=='none'){h+='<p style="margin-top:8px">터미널의 최근 줄을 가져옵니다. '+(S.d4==='scope'?'<b>출력 읽기</b> 권한이 따로 필요합니다.':'읽기 권한에 들어 있습니다.')+'</p>'+code('code-output');}
+  h+='</div></div>';
+  h+='<div class="step"><span class="num">4</span><div class="body"><h4>멈추거나 답하기 (제어)</h4><p>제어 권한이 필요합니다. 세션을 닫거나 새로 만드는 제어는 없습니다.</p>'+code('code-control');
+  h+='<table class="t" style="margin-top:6px"><tr><th>action</th><th>보내는 키</th><th>쓰는 때</th></tr><tr><td><code>interrupt</code></td><td>Ctrl+C</td><td>잘못 시킨 작업을 멈출 때</td></tr><tr><td><code>escape</code></td><td>Esc</td><td>에이전트의 선택 창을 닫을 때</td></tr><tr><td><code>enter</code></td><td>Enter</td><td>붙여 넣기만 한 프롬프트를 실행하거나, 확인을 누를 때</td></tr></table></div></div>';
+  h+='<div class="gsec"><h4>세션 지정 규칙</h4><p class="muted" style="margin:0 0 8px;font-size:var(--fs-xs)">호출은 언제나 세션 하나로만 갑니다. 맞지 않으면 거절하고, 다른 세션으로 대신 보내지 않습니다.</p><div class="rules">';
+  h+='<div class="rule"><span class="in-v">session 없음</span><span class="ar">'+ic('chev-right')+'</span><span class="out"><b>리드 세션</b>으로 보냅니다. 리드 세션이 없으면 <code>409 NO_LEAD_SESSION</code>.</span></div>';
+  h+='<div class="rule"><span class="in-v">"s-7f3a" (세션 키)</span><span class="ar">'+ic('chev-right')+'</span><span class="out">그 세션 하나. 이름이 겹쳐도 키는 하나뿐이라 가장 확실합니다.</span></div>';
+  h+='<div class="rule"><span class="in-v">"api-server" (이름)</span><span class="ar">'+ic('chev-right')+'</span><span class="out">이름이 <b>정확히 같은</b> 세션이 하나일 때만 보냅니다. 없으면 <code>404 TARGET_NOT_FOUND</code>, 둘 이상이면 <code>409 AMBIGUOUS_TARGET</code>.</span></div>';
+  h+='<div class="rule"><span class="in-v">허용 범위 밖 세션</span><span class="ar">'+ic('chev-right')+'</span><span class="out">토큰이 허용하지 않는 Workspace 면 <code>403 SESSION_OUT_OF_SCOPE</code>. 리드 세션이 범위 밖일 때도 같습니다.</span></div>';
+  h+='</div><details style="margin-top:8px"><summary class="code-cap" style="cursor:pointer">이름이 겹칠 때 응답 예시</summary>'+code('resp-ambig',null,{resp:true})+'</details></div>';
+  h+='<div class="gsec"><h4>현재 리드 세션</h4><div class="leadcard"><span class="crown">'+ic('crown')+'</span><div class="grow"><b>'+LEAD.name+'</b> <span class="muted">· Workspace '+LEAD.ws+' · 키 <code>'+LEAD.key+'</code></span><div class="muted">세션을 지정하지 않은 호출은 여기로 갑니다. 리드 세션은 세션 메뉴의 「리드 세션으로 등록」으로 바꿉니다.</div></div></div></div>';
+  h+='<div class="gsec"><h4>오류 코드</h4><div class="tscroll"><table class="t errs"><tr><th>HTTP</th><th>코드</th><th>뜻</th><th>할 일</th></tr>';
+  var rows=[
+    ['400','INVALID_REQUEST','본문이 JSON 이 아니거나 prompt 가 비었습니다.','요청 본문을 확인합니다.'],
+    ['401','TOKEN_INVALID','토큰이 없거나 맞지 않습니다.','Authorization: Bearer 헤더를 확인합니다.'],
+    ['401','TOKEN_EXPIRED','만료된 토큰입니다.','목록에서 「같은 설정으로 다시 발급」합니다.'],
+    ['401','TOKEN_REVOKED','폐기된 토큰입니다.','새 토큰을 발급합니다.'],
+    ['403','SCOPE_DENIED','이 토큰에 그 권한이 없습니다.','필요한 권한을 켠 새 토큰을 발급합니다.'],
+    ['403','SESSION_OUT_OF_SCOPE','토큰이 허용하지 않는 Workspace 의 세션입니다.','세션을 바꾸거나 허용 범위를 넓힌 토큰을 씁니다.']
+  ];
+  if(S.d5!=='none')rows.push(['403','IP_NOT_ALLOWED',S.d5==='token'?'이 토큰의 허용 IP 목록에 없는 곳에서 왔습니다.':'외부 API 의 허용 IP 목록에 없는 곳에서 왔습니다.','허용 IP 를 확인합니다.']);
+  rows=rows.concat([
+    ['404','TARGET_NOT_FOUND','그 이름이나 키의 세션이 없습니다.','GET /sessions 로 이름을 확인합니다.'],
+    ['409','AMBIGUOUS_TARGET','이름이 같은 세션이 둘 이상입니다. 읽기 권한이 있으면 후보를 함께 돌려줍니다.','세션 키로 다시 보냅니다.'],
+    ['409','NO_LEAD_SESSION','세션을 지정하지 않았는데 리드 세션이 없습니다.','session 을 넣거나 리드 세션을 등록합니다.'],
+    ['409','REPLAY_PENDING','세션이 화면을 복원하는 중이라 입력을 받지 않습니다.','몇 초 뒤 다시 보냅니다.'],
+    ['413','PROMPT_TOO_LARGE','프롬프트가 크기 제한을 넘습니다.','긴 내용은 파일로 두고 경로를 보냅니다.'],
+    ['429','RATE_LIMITED','토큰의 요청 한도를 넘었습니다.','Retry-After 헤더의 초만큼 기다립니다.']
+  ]);
+  rows.forEach(function(r){var c=r[0].charAt(0)==='4'?(r[0]==='401'?'c41':'c4'):'c2';h+='<tr><td><span class="http '+c+'">'+r[0]+'</span></td><td><code>'+r[1]+'</code></td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>';});
+  h+='</table></div></div>';
+  return h;
+}
+function logData(){
+  var rows=[
+    {t:'10:42:13',tok:'휴대폰 자동화',id:'tok_p4zq',req:'POST /sessions/input',lead:true,target:'orchestrator',code:202,res:'입력 후 실행',prev:'빌드 #418 이 실패했습니다. 로그를 읽고 원인을 요약해…',hash:'1f3a9c0e',ip:'198.51.100.23',asg:'asg_5d1c'},
+    S.d4==='none'?{t:'10:41:50',tok:'CI 알림',id:'tok_8k2m',req:'GET /sessions/api-server',target:'api-server',code:200,res:'상태 working',ip:'203.0.113.7'}:{t:'10:41:50',tok:'휴대폰 자동화',id:'tok_p4zq',req:'GET /sessions/api-server/output?lines=80',target:'api-server',code:200,res:'80줄',ip:'198.51.100.23'},
+    {t:'10:38:02',tok:'휴대폰 자동화',id:'tok_p4zq',req:'POST /sessions/input',target:null,asked:'web',code:409,res:'AMBIGUOUS_TARGET',note:'이름이 web 인 세션 2개 (project-a, ops)',prev:'배포 전에 변경 사항을 한 번 더 확인해…',hash:'9be2104d',ip:'198.51.100.23'},
+    {t:'10:20:44',tok:'휴대폰 자동화',id:'tok_p4zq',req:'POST /sessions/worker/control',target:'worker',code:202,res:'interrupt 보냄',ip:'198.51.100.23'},
+    {t:'09:58:10',tok:'오래된 스크립트',id:'tok_3c1d',req:'POST /sessions/input',target:null,code:401,res:'TOKEN_REVOKED',ip:'192.0.2.40'},
+    {t:'09:12:31',tok:'CI 알림',id:'tok_8k2m',req:'POST /sessions/input',target:'billing-api',code:429,res:'RATE_LIMITED',prev:'테스트 결과를 모아서 표로 정리해…',hash:'47cc81aa',ip:'203.0.113.7'},
+    {t:'08:55:07',tok:'휴대폰 자동화',id:'tok_p4zq',req:'POST /sessions/input',target:'scratch',code:409,res:'REPLAY_PENDING',prev:'어제 하던 리팩터링 이어서…',hash:'0d73e512',ip:'198.51.100.23'}
+  ];
+  return rows.filter(function(r){
+    if(S.logTok!=='all'&&r.id!==S.logTok)return false;
+    if(S.logRes==='ok'&&r.code>=300)return false;
+    if(S.logRes==='fail'&&r.code<300)return false;
+    return true;
+  });
+}
+function targetCell(r){
+  if(r.lead)return '<span class="tgt"><span class="crown" title="리드 세션">'+ic('crown')+'</span>리드 → '+r.target+'</span>';
+  if(r.target)return '<span class="tgt">'+r.target+'</span>';
+  if(r.asked)return '<span class="tgt faint">"'+r.asked+'" — 보내지 않음</span>';
+  return '<span class="faint">—</span>';
+}
+function resCell(r){
+  var c=r.code<300?'c2':(r.code===401?'c41':'c4');
+  return '<span class="http '+c+'">'+r.code+'</span> '+(r.code<300?r.res:'<code>'+r.res+'</code>')+(r.note?'<div class="faint">'+r.note+'</div>':'');
+}
+function prevCell(r){return r.prev?'<div class="prev">'+esc(r.prev)+'<span class="h">sha256:'+r.hash+'…</span></div>':'<span class="faint">—</span>';}
+function screenLog(m){
+  var h='<div class="lf"><select class="in" data-logtok><option value="all">모든 토큰</option>';
+  S.tokens.forEach(function(t){h+='<option value="'+t.id+'"'+(S.logTok===t.id?' selected':'')+'>'+esc(t.name)+'</option>';});
+  h+='</select><div class="seg" data-key="logRes"><button data-v="all">전체</button><button data-v="ok">성공</button><button data-v="fail">실패</button></div><span class="faint" style="margin-left:auto;font-size:var(--fs-xs)">오늘 · 최근 순</span></div>';
+  var rows=logData();
+  h+='<div class="ltable"><table class="t"><tr><th>시각</th><th>토큰</th><th>요청</th><th>대상 세션</th><th>결과</th><th>프롬프트</th></tr>';
+  rows.forEach(function(r,i){
+    var open=S.logOpen===i;
+    h+='<tr class="lrow'+(open?' open':'')+'" data-act="logOpen" data-arg="'+i+'"><td class="mono">'+r.t+'</td><td>'+esc(r.tok)+'<div class="faint mono">'+r.id+'</div></td><td class="mono" style="font-size:var(--fs-2xs)">'+r.req+'</td><td>'+targetCell(r)+'</td><td>'+resCell(r)+'</td><td>'+prevCell(r)+'</td></tr>';
+    if(open)h+='<tr class="ldet"><td colspan="6"><dl><dt>할당 ID</dt><dd>'+(r.asg||'—')+'</dd><dt>보낸 곳</dt><dd>'+r.ip+'</dd><dt>프롬프트 해시</dt><dd>'+(r.hash?'sha256:'+r.hash+'7e21c4b0d9a35f6e8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b90':'—')+'</dd></dl></td></tr>';
+  });
+  if(!rows.length)h+='<tr><td colspan="6" class="faint" style="text-align:center;padding:20px">조건에 맞는 호출이 없습니다.</td></tr>';
+  h+='</table></div>';
+  h+='<div class="lcards">';
+  rows.forEach(function(r,i){
+    h+='<div class="lcard" data-act="logOpen" data-arg="'+i+'"><div class="r1"><span>'+resCell(r)+'</span><span class="mono faint">'+r.t+'</span></div><div class="r2">'+targetCell(r)+' · '+esc(r.tok)+'</div><div class="r2 mono" style="font-size:var(--fs-2xs)">'+r.req+'</div>'+(r.prev?prevCell(r):'')+(S.logOpen===i?'<div class="r2 mono" style="font-size:var(--fs-2xs);margin-top:6px;word-break:break-all">할당 ID '+(r.asg||'—')+' · 보낸 곳 '+r.ip+(r.hash?'<br>sha256:'+r.hash+'7e21c4b0d9a35f6e8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b90':'')+'</div>':'')+'</div>';
+  });
+  h+='</div>';
+  h+='<div class="foot">'+ic('info')+'<span>프롬프트 원문과 토큰 원문은 남기지 않습니다. 미리보기 40자와 해시만 보관하며, 보존 기간은 기존 감사 기록과 같습니다.</span></div>';
+  return h;
+}
+function modal(m){
+  if(!S.modal)return '';
+  var t=S.target!=null?S.tokens[S.target]:S.tokens[0];
+  var h='<div class="ov"><div class="dlg" role="dialog" aria-modal="true">';
+  if(S.modal==='revoke'){
+    h+='<h3>「'+esc(t.name)+'」 토큰을 폐기할까요?</h3><p>이 토큰으로 오는 요청은 바로 거부됩니다(401). 되돌릴 수 없습니다.</p><ul><li>최근 7일 '+t.uses+'번 호출 · 마지막 사용 '+(t.last||'없음')+'</li><li>'+wsText(t.ws)+' · '+scopesOf(t).map(function(s){return SCOPE_LABEL[s];}).join(' · ')+'</li></ul><div class="acts"><button class="btn" data-act="closeModal">취소</button><button class="btn danger" data-act="revoke">폐기</button></div>';
+  } else if(S.modal==='rotate'){
+    var expired=t.status==='expired';
+    h+='<h3>「'+esc(t.name)+'」 '+(expired?'토큰을 다시 발급할까요?':'토큰을 회전할까요?')+'</h3>';
+    if(expired)h+='<p>같은 이름·권한·허용 세션으로 새 토큰을 만듭니다. 만료는 오늘부터 '+EXP_LABEL[S.d6==='none'?'90':S.d6]+'입니다.</p>';
+    else h+='<p>같은 설정으로 새 토큰을 만들고 한 번 보여 줍니다. '+(S.d7==='grace'?'이전 토큰은 <b>1시간 동안</b> 함께 쓸 수 있고, 그 뒤 거부됩니다.':'이전 토큰은 <b>바로</b> 거부됩니다. 이 토큰을 쓰는 곳에 새 토큰을 넣어야 다시 동작합니다.')+'</p><ul><li>최근 7일 '+t.uses+'번 호출 · 마지막 사용 '+(t.last||'없음')+'</li>'+(S.d7==='now'?'<li>끊김 없이 바꾸려면: 새 토큰을 하나 더 발급해 옮긴 뒤 이 토큰을 폐기하세요.</li>':'')+'</ul>';
+    h+='<div class="acts"><button class="btn" data-act="closeModal">취소</button><button class="btn primary" data-act="rotate">'+(expired?'다시 발급':'회전')+'</button></div>';
+  } else if(S.modal==='legacy'){
+    h+='<h3>이전 웹훅 키를 폐기할까요?</h3><p><code>/webhook/agent</code> 로 이 키를 쓰는 요청이 바로 거부됩니다. 되돌릴 수 없습니다.</p><div class="acts"><button class="btn" data-act="closeModal">취소</button><button class="btn danger" data-act="legacyRevoke">폐기</button></div>';
+  } else if(S.modal==='unsaved'){
+    h+='<h3>토큰을 복사하지 않았습니다</h3><p>닫으면 이 토큰을 다시 볼 수 없습니다. 잃어버리면 회전해서 새로 받아야 합니다.</p><div class="acts"><button class="btn" data-act="forceDone">복사하지 않고 닫기</button><button class="btn primary" data-act="closeModal">돌아가기</button></div>';
+  }
+  return h+'</div></div>';
+}
+function panel(m){
+  var body='';
+  if(S.screen==='tokens')body=screenTokens(m);
+  else if(S.screen==='create')body=screenCreate(m);
+  else if(S.screen==='reveal')body=screenReveal(m);
+  else if(S.screen==='guide')body=screenGuide(m);
+  else if(S.screen==='log')body=screenLog(m);
+  return subnav()+body;
+}
+
+/* ---------- frames ---------- */
+function mcpWindow(m){
+  var tabs=[['보안'],['에이전트 프로필']];
+  if(S.d3==='separate')tabs.push(['웹훅']);
+  tabs.push(['외부 API',1]);tabs.push(['세션'],['원격 연결'],['감사/상태']);
+  var h='<div class="win"><div class="win-t">'+(m?'':'')+'MCP 제어<span class="sp"></span>'+(m?'':'<span class="ib">'+ic('max')+'</span>')+'<span class="ib">'+ic('close')+'</span></div><div class="mcp"><div class="mcp-ep"><span class="muted">MCP 주소</span><code>http://127.0.0.1:3333/mcp</code><button class="btn sm">'+ic('copy')+' 복사</button></div><div class="tabs" role="tablist">';
+  tabs.forEach(function(t){h+='<button class="tab'+(t[1]?' on':'')+'">'+t[0]+(t[1]?' <span class="chip new">새</span>':'')+'</button>';});
+  h+='</div><div class="panel">'+panel(m)+'</div></div>'+modal(m)+'</div>';
+  return h;
+}
+function settingsPage(m){
+  var h='<div class="app" style="position:relative"><div class="apphead">BuilderGate<span class="sp"></span><span class="ib">'+ic('search')+'</span></div>';
+  h+='<div class="sp-tool"><div class="h"><h2>설정</h2><p>서버와 화면 설정을 바꿉니다. 「저장」을 눌러야 적용되는 항목과 바로 적용되는 항목이 있습니다.</p></div><div class="acts"><button class="btn">닫기</button><button class="btn primary" disabled>저장</button></div></div>';
+  h+='<div class="sp-scroll">'+(m?'<h2 style="margin:0 0 8px;font-size:var(--fs-xl);color:var(--fg-strong)">설정</h2>':'')+'<div class="sp-search"><input class="in" placeholder="설정 검색"></div>';
+  if(m)h+='<div class="jump"><span>언어</span><span>테마</span><span>패스키</span><span>원격 접속</span><span class="on">외부 세션 API</span><span>CORS</span></div>';
+  h+='<div class="sp-grid"><section class="scard dim"><div class="sc-head"><span class="sc-ico">'+ic('key')+'</span><div class="grow"><h3>패스키</h3><p>비밀번호 대신 Touch ID, 휴대폰, 보안 키로 로그인합니다.</p></div></div></section><section class="scard dim"><div class="sc-head"><span class="sc-ico">'+ic('plug')+'</span><div class="grow"><h3>원격 접속 (WireGuard)</h3><p>내장 WireGuard 터널로 집 밖에서 접속합니다.</p></div></div></section>';
+  h+='<section class="scard wide hl"><div class="sc-head"><span class="sc-ico">'+ic('terminal')+'</span><div class="grow"><h3>외부 세션 API</h3><p>다른 프로그램이 HTTP 로 세션에 프롬프트를 보내고 상태를 봅니다. 토큰 발급·회전·폐기는 누르는 즉시 적용되며 「저장」과 상관없습니다.</p></div><span class="chip acc">바로 적용</span></div>'+panel(m)+'</section>';
+  h+='<section class="scard dim"><div class="sc-head"><span class="sc-ico">'+ic('plug')+'</span><div class="grow"><h3>CORS</h3><p>다른 출처의 요청을 허용합니다.</p></div></div></section><section class="scard dim"><div class="sc-head"><span class="sc-ico">'+ic('terminal')+'</span><div class="grow"><h3>터미널</h3><p>PTY 기본값.</p></div></div></section></div></div>'+modal(m)+'</div>';
+  return h;
+}
+function settingsShortcut(){
+  return '<div class="scard" style="max-width:440px"><div class="sc-head" style="margin-bottom:8px"><span class="sc-ico">'+ic('terminal')+'</span><div class="grow"><h3>외부 세션 API</h3><p>다른 프로그램이 HTTP 로 세션을 부르는 토큰을 관리합니다. 지금 사용 중인 토큰 '+(S.empty?0:activeTokens().length)+'개.</p></div></div><button class="btn" data-act="noop">MCP 제어 창에서 관리 '+ic('chev-right')+'</button></div>';
+}
+function frame(m){
+  var inner=S.place==='tab'?mcpWindow(m):settingsPage(m);
+  if(m)return '<div><p class="cap"><b>모바일</b> · 390pt · '+(S.place==='tab'?'MCP 창이 전체 화면으로 열림':'설정 페이지, 카드 바로가기 칩')+'</p><div class="dev-phone"><div class="phone-screen mk m"><div class="phone-status"><span>9:41</span><span>5G ▮▮▮</span></div><div style="flex:1;min-height:0;display:flex;flex-direction:column">'+inner+'</div></div></div></div>';
+  return '<div class="dev-desk"><p class="cap"><b>데스크톱</b> · '+(S.place==='tab'?'MCP 제어 창 (모달리스 창)':'설정 페이지')+'</p><div class="mk">'+inner+'</div></div>';
+}
+function renderStage(){
+  var h='';
+  if(S.view==='desktop'||S.view==='both')h+=frame(false);
+  if(S.view==='mobile'||S.view==='both')h+=frame(true);
+  if(S.place==='tab')h+='<div style="flex-basis:100%"><p class="cap"><b>배치 A 와 함께</b> — 설정 페이지에는 검색에 걸리는 바로가기 카드 하나만 둔다</p>'+settingsShortcut()+'</div>';
+  document.getElementById('stage').innerHTML=h;
+}
+function syncSegs(){
+  var pmap={tokens:'tokens',create:'create',reveal:'reveal',guide:'guide',log:'log'};
+  var preset=S.modal==='revoke'?'revoke':S.modal==='rotate'?'rotate':S.modal==='unsaved'?'unsaved':(S.screen==='tokens'&&S.empty?'empty':pmap[S.screen]);
+  var vals={theme:S.theme,view:S.view,place:S.place,preset:preset,d2:S.d2,d3:S.d3,d4:S.d4,d5:S.d5,d6:S.d6,d7:S.d7,logRes:S.logRes};
+  document.querySelectorAll('.seg[data-key]').forEach(function(sg){
+    var v=vals[sg.dataset.key];
+    sg.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.v===v));});
+  });
+}
+function render(){
+  document.body.className='t-'+S.theme;
+  renderStage();syncSegs();
+}
+
+/* ---------- actions ---------- */
+function reissueDays(){return S.d6==='none'?'90':S.d6;}
+function finishReveal(){
+  var r=S.reveal;if(!r)return;
+  if(r.kind==='create'){S.tokens.forEach(function(t){t.fresh=false;});S.tokens.unshift({id:'tok_n3w1',name:r.name,tail:r.tail,scopes:r.scopes,ws:r.ws,last:null,exp:r.exp,left:90,uses:0,status:'active',fresh:true});S.toast='「'+esc(r.name)+'」 토큰을 발급했습니다.';}
+  else{var tt=S.tokens[r.idx];if(tt){tt.tail=r.tail;if(r.kind==='reissue'){tt.status='active';tt.exp=r.exp;tt.left=+reissueDays();tt.when=null;}}S.toast=r.kind==='reissue'?'「'+esc(r.name)+'」 토큰을 다시 발급했습니다.':'「'+esc(r.name)+'」 토큰을 바꿨습니다. 쓰는 곳의 토큰도 바꿔 주세요.';}
+  S.reveal=null;S.empty=false;
+}
+function formValid(){
+  var f=S.form;
+  return {name:f.name.trim().length>0,scope:!!(f.scopes.input||f.scopes.read||f.scopes.control||(S.d4==='scope'&&f.scopes.output)),ws:f.ws==='all'||WS.some(function(w){return f.wsSel[w.id];})};
+}
+function setPreset(v){
+  S.modal=null;S.toast=null;S.empty=false;
+  if(v==='empty'){S.screen='tokens';S.empty=true;}
+  else if(v==='rotate'){S.screen='tokens';S.modal='rotate';S.target=0;}
+  else if(v==='revoke'){S.screen='tokens';S.modal='revoke';S.target=0;}
+  else if(v==='unsaved'){S.screen='reveal';S.copied=false;S.modal='unsaved';if(!S.reveal)S.reveal={kind:'create',name:'CI 알림',tail:'e5b1',scopes:['input','read'],ws:'all',exp:EXP_DATE['90']};}
+  else if(v==='reveal'){S.screen='reveal';S.copied=false;S.quickCopied=false;if(!S.reveal)S.reveal={kind:'create',name:'CI 알림',tail:'e5b1',scopes:['input','read'],ws:'all',exp:EXP_DATE['90']};}
+  else if(v==='create'){S.screen='create';S.form=freshForm();}
+  else S.screen=v;
+}
+document.addEventListener('click',function(e){
+  var sb=e.target.closest('.seg[data-key] button');
+  if(sb){
+    var key=sb.parentNode.dataset.key,v=sb.dataset.v;
+    if(key==='preset')setPreset(v);
+    else{S[key]=v; if(key==='logRes')S.logOpen=null; if(key==='d6')S.form.exp=v; if(key==='d4'&&v!=='scope')S.form.scopes.output=false;}
+    render();return;
+  }
+  var a=e.target.closest('[data-act]');
+  if(!a)return;
+  var act=a.dataset.act,arg=a.dataset.arg;
+  if(a.tagName==='A')e.preventDefault();
+  switch(act){
+    case 'reset':var th=S.theme,vw=S.view;S=initial();S.form=freshForm();S.theme=th;S.view=vw;break;
+    case 'screen':
+      if(S.screen==='reveal'&&S.reveal&&arg!=='reveal'){if(!S.copied){S.modal='unsaved';S.pending=arg;break;}finishReveal();}
+      if(arg!=='tokens')S.toast=null;S.modal=null;if(arg==='create'){S.form=freshForm();}if(arg!=='tokens')S.empty=false;S.screen=arg;break;
+    case 'toggleRetired':S.showRetired=!S.showRetired;break;
+    case 'toggleAdv':S.form.adv=!S.form.adv;break;
+    case 'exp':S.form.exp=arg;break;
+    case 'create':
+      var f=S.form,scs=['input','read','output','control'].filter(function(k){return f.scopes[k]&&(k!=='output'||S.d4==='scope');});
+      var ws=f.ws==='all'?'all':WS.filter(function(w){return f.wsSel[w.id];}).map(function(w){return w.id;});
+      S.reveal={kind:'create',name:f.name.trim()||'새 토큰',tail:'e5b1',scopes:scs,ws:ws,exp:f.exp==='none'?null:EXP_DATE[f.exp],rate:f.rate};
+      S.copied=false;S.quickCopied=false;S.screen='reveal';break;
+    case 'copyToken':S.copied=true;break;
+    case 'copyQuick':S.quickCopied=true;S.copied=true;break;
+    case 'copyApi':S.apiCopied=true;setTimeout(function(){S.apiCopied=false;render();},1400);break;
+    case 'flash':a.innerHTML=ic('check');return;
+    case 'done':if(!S.copied){S.modal='unsaved';S.pending='tokens';break;}finishReveal();S.screen='tokens';break;
+    case 'forceDone':finishReveal();S.modal=null;S.screen=S.pending||'tokens';if(S.screen!=='tokens')S.toast=null;S.pending=null;break;
+    case 'askRotate':S.modal='rotate';S.target=+arg;break;
+    case 'askRevoke':S.modal='revoke';S.target=+arg;break;
+    case 'askLegacy':S.modal='legacy';break;
+    case 'legacyRevoke':S.modal=null;S.toast='웹훅 키를 폐기했습니다. /webhook/agent 로 이 키를 쓰는 요청은 이제 거부됩니다.';break;
+    case 'closeModal':S.modal=null;break;
+    case 'rotate':var t=S.tokens[S.target],ex=t.status==='expired';S.reveal={kind:ex?'reissue':'rotate',idx:S.target,name:t.name,tail:'b84e',scopes:scopesOf(t),ws:t.ws,exp:ex?EXP_DATE[reissueDays()]:t.exp};S.modal=null;S.copied=false;S.quickCopied=false;S.screen='reveal';break;
+    case 'revoke':var t2=S.tokens[S.target];t2.status='revoked';t2.when=TODAY+' 폐기';S.modal=null;S.toast='「'+esc(t2.name)+'」 토큰을 폐기했습니다. 이 토큰의 요청은 이제 거부됩니다.';S.showRetired=true;break;
+    case 'logFor':S.logTok=S.tokens[+arg].id;S.logRes='all';S.logOpen=null;S.screen='log';S.toast=null;break;
+    case 'logOpen':S.logOpen=(S.logOpen===+arg)?null:+arg;break;
+    case 'sendTab':S.sendTab=arg;break;
+    default:return;
+  }
+  render();
+});
+document.addEventListener('change',function(e){
+  var el=e.target;
+  if(el.dataset.scope){S.form.scopes[el.dataset.scope]=el.checked;render();}
+  else if(el.dataset.ws){S.form.ws=el.dataset.ws;render();}
+  else if(el.dataset.wsid){S.form.wsSel[el.dataset.wsid]=el.checked;render();}
+  else if(el.hasAttribute('data-logtok')){S.logTok=el.value;S.logOpen=null;render();}
+});
+document.addEventListener('input',function(e){
+  var el=e.target;
+  if(el.hasAttribute('data-name-input')){
+    S.form.name=el.value;
+    document.querySelectorAll('[data-name-input]').forEach(function(o){if(o!==el)o.value=el.value;});
+    var fv=formValid();
+    document.querySelectorAll('[data-create-btn]').forEach(function(b){b.disabled=!(fv.name&&fv.scope&&fv.ws);});
+  }
+  else if(el.hasAttribute('data-rate')){S.form.rate=el.value.replace(/[^0-9]/g,'')||'60';}
+});
+renderDecisions();render();
+})();
+</script>
+</body>
+</html>
