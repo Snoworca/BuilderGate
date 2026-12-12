@@ -520,6 +520,14 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       bye(conn, 'PEER_PROTOCOL_ERROR');
       return;
     }
+    // @req FR-MCP-016 AC-10
+    // A hello under my own name is myself (or a twin): refuse it before the key check, so a
+    // one-time pairing token is not spent and I never become my own contact.
+    if (node.toLowerCase() === settings.nodeName.toLowerCase()) {
+      audit({ event: 'peer.self_hello', node });
+      bye(conn, 'PEER_NAME_IS_SELF');
+      return;
+    }
     // Stop the hello wait while the key is checked; the check has no time limit of its own.
     if (conn.watchTimer !== undefined) clock.clearTimeout(conn.watchTimer);
     const auth = await deps.authenticate(frame.key, conn.request, node);
@@ -597,7 +605,8 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     if (frame.t === 'bye') {
       const code = typeof frame.code === 'string' ? frame.code : 'PEER_CLOSED';
       peer.lastError = code;
-      peer.waitLongest = code === 'PEER_AUTH_FAILED' || code === 'PEER_NAME_IN_USE';
+      // @req FR-MCP-017 AC-4 AC-6
+      peer.waitLongest = code === 'PEER_AUTH_FAILED' || code === 'PEER_NAME_IN_USE' || code === 'PEER_NAME_IS_SELF';
       closeAndRetry(conn);
       deps.onRefused?.({ code, name: peer.name, refusingKind: refusingKindOf(code, frame.kind) });
       return;
