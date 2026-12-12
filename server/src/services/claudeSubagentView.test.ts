@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextReturnKey, readClaudeSubagentView } from './claudeSubagentView.js';
-import { createHeldMessages, createMainConversationGate, type ReturnKey } from './mainConversationDelivery.js';
+import { createHeldMessages, createMainConversationGate, createSessionLocks, createSubagentAwareDelivery, type ReturnKey } from './mainConversationDelivery.js';
 
 const RULE = '────────────────────────────────────────────────────────────';
 const agentRule = (name: string) => RULE.slice(0, 50) + ' @' + name + ' ─';
@@ -89,6 +89,30 @@ test('FR-MCP-034 AC-1: a rule line naming @agent above the prompt reads as a sub
   }
 });
 
+test('FR-MCP-034 AC-1 AC-2: a background agent started without a name, its task in the rule, reads as a subagent view and walks back to main', () => {
+  // Drawn by Claude Code 2.1.346 on a dev server (#430 live check): no "@name" in the rule, the panel shows the agent.
+  const unnamed = [
+    RULE.slice(0, 40) + ' sleep 240 background wait ─',
+    '❯ Message @haiku-max…',
+    RULE,
+    STATUS,
+    '  ↑/↓ to select',
+    '',
+    '  ◯ main',
+    '❯ ● haiku-max  sleep 240 in a shell                   39s · ↑ 35.9k tokens',
+  ].join('\n');
+  const view = readClaudeSubagentView(unnamed);
+  assert.equal(view.view, 'subagent');
+  assert.equal(view.agent, 'haiku-max');
+  assert.equal(nextReturnKey(view), 'up');
+  // With a draft in its input and no panel to read, the empty-prompt sign is gone but the shown row still decides.
+  assert.equal(readClaudeSubagentView(unnamed.replace('❯ Message @haiku-max…', '❯ a draft')).view, 'subagent');
+  // No panel at all: the empty prompt addressed to an agent still marks the view.
+  assert.equal(readClaudeSubagentView([RULE.slice(0, 40) + ' sleep 240 background wait ─', '❯ Message @haiku-max…', RULE, STATUS].join('\n')).view, 'subagent');
+  // The main conversation with a labelled rule stays main.
+  assert.equal(readClaudeSubagentView([RULE.slice(0, 40) + ' some label ─', '❯ ', RULE, STATUS, '', '  ● main', '  ◯ haiku-max  idle'].join('\n')).view, 'main');
+});
+
 test('FR-MCP-034 AC-5: the main conversation, a shell and a dialog are not a subagent view', () => {
   assert.equal(readClaudeSubagentView(MAIN).view, 'main');
   assert.equal(readClaudeSubagentView(RETURNED).view, 'main');
@@ -154,18 +178,31 @@ test('FR-MCP-034 AC-5: the main conversation or another program goes through wit
   assert.equal(await gone.prepare('s-1'), 'ready', 'no screen to read: deliver as before');
 });
 
-test('FR-MCP-034 AC-3 AC-6: a view that does not come back within 8 keys is held, and only Up, Down and Enter are pressed', async () => {
+test('FR-MCP-034 AC-3 AC-6: a screen that does not redraw after a key holds at once, so no key is pressed on a stale read', async () => {
   const stuck = fakeSession({}, VIEW_INPUT);
   const gate = createMainConversationGate({ readScreen: stuck.readScreen, pressKey: stuck.pressKey, sleep: async () => undefined });
   assert.equal(await gate.prepare('s-1'), 'hold');
-  assert.equal(stuck.keys.length, 8);
-  assert.ok(stuck.keys.every((key) => key === 'up' || key === 'down' || key === 'enter'));
+  assert.deepEqual(stuck.keys, ['down']);
   // A screen the gate cannot read halfway, or a refused key, also holds.
   const dialog = fakeSession({ [VIEW_INPUT]: { down: DIALOG } }, VIEW_INPUT);
   assert.equal(await createMainConversationGate({ readScreen: dialog.readScreen, pressKey: dialog.pressKey, sleep: async () => undefined }).prepare('s-1'), 'hold');
   assert.deepEqual(dialog.keys, ['down']);
   const refused = createMainConversationGate({ readScreen: async () => VIEW_INPUT, pressKey: async () => false, sleep: async () => undefined });
   assert.equal(await refused.prepare('s-1'), 'hold');
+});
+
+test('FR-MCP-034 AC-3 AC-6: a view that keeps redrawing without reaching main is held after 8 keys of Up, Down and Enter only', async () => {
+  // Every Up lands back on the agent row, drawn a little differently each time.
+  let frame = 0;
+  const keys: ReturnKey[] = [];
+  const gate = createMainConversationGate({
+    readScreen: async () => VIEW_PANEL_ON_AGENT + '\n' + ' '.repeat(frame) + '.',
+    pressKey: async (_sessionId, key) => { keys.push(key); frame += 1; return true; },
+    sleep: async () => undefined,
+  });
+  assert.equal(await gate.prepare('s-1'), 'hold');
+  assert.equal(keys.length, 8);
+  assert.ok(keys.every((key) => key === 'up' || key === 'down' || key === 'enter'));
 });
 
 test('FR-MCP-034 AC-4: held messages wait while the view stays, then go in order once the main conversation shows', async () => {
@@ -197,4 +234,123 @@ test('FR-MCP-034 AC-4: held messages of a session that ended are dropped with a 
   assert.equal(held.isHolding('K'), false);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /K/);
+});
+
+/**
+ * A session as a real terminal behaves: a key changes the program's state at once and the screen shows it a few ms
+ * later. Each key is recorded with the row the program's cursor was really on when it arrived.
+ */
+function laggingSession(start: string) {
+  let state = start;
+  let screen = start;
+  const pressed: string[] = [];
+  const cursorRow = () => {
+    const view = readClaudeSubagentView(state);
+    return view.view === 'main' ? 'main-input' : view.panel.find((row) => row.cursor)?.name ?? 'input';
+  };
+  return {
+    pressed,
+    readScreen: async () => screen,
+    pressKey: async (_sessionId: string, key: ReturnKey) => {
+      pressed.push(key + '@' + cursorRow());
+      const next = (NAVIGATION as Record<string, Partial<Record<ReturnKey, string>>>)[state]?.[key];
+      if (next !== undefined) {
+        state = next;
+        setTimeout(() => { screen = next; }, 5);
+      }
+      return true;
+    },
+  };
+}
+
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, Math.min(ms, 2)));
+
+test('FR-MCP-034 AC-2 AC-4 AC-6: two messages sent at once to a session in a subagent view go one at a time: Enter only on main, in order', async () => {
+  const session = laggingSession(VIEW_PANEL_ON_AGENT);
+  const typed: string[] = [];
+  const exclusive = createSessionLocks();
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen: await session.readScreen() }), log: () => undefined, exclusive });
+  const deliver = createSubagentAwareDelivery({
+    gate: createMainConversationGate({ readScreen: session.readScreen, pressKey: session.pressKey, sleep: realSleep }),
+    held,
+    exclusive,
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt) + '@' + readClaudeSubagentView(await session.readScreen()).view); return { ok: true }; },
+  });
+  const message = (prompt: string) => ({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt });
+  const answers = await Promise.all([deliver(message('one')), deliver(message('two'))]);
+  assert.deepEqual(answers.map((answer) => answer.ok), [true, true]);
+  assert.deepEqual(typed, ['one@main', 'two@main']);
+  assert.ok(session.pressed.every((key) => !key.startsWith('enter') || key === 'enter@main'), session.pressed.join(','));
+});
+
+test('FR-MCP-034 AC-3 AC-4: behind a held message a later one is held too, and both go in order once main shows', async () => {
+  let screen = VIEW_INPUT;
+  const typed: string[] = [];
+  const exclusive = createSessionLocks();
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen }), log: () => undefined, exclusive });
+  const prepared: string[] = [];
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async (sessionId) => { prepared.push(sessionId); return 'hold'; } },
+    held,
+    exclusive,
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: true }; },
+  });
+  const message = (prompt: string) => ({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt });
+  const first = await deliver(message('one'));
+  assert.equal(first.status, 'held');
+  assert.equal(first.code, 'TARGET_SUBAGENT_VIEW');
+  const second = await deliver(message('two'));
+  assert.equal(second.status, 'held');
+  assert.equal(prepared.length, 1, 'the second is held behind the first without pressing keys');
+  await held.tick();
+  assert.deepEqual(typed, []);
+  screen = MAIN;
+  await held.tick();
+  assert.deepEqual(typed, ['one', 'two']);
+});
+
+test('FR-MCP-034 AC-5: pastes, terminal.input, leader replies and an empty prompt go straight through without the gate', async () => {
+  const typed: string[] = [];
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => { throw new Error('the gate must not run'); } },
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined }),
+    exclusive: createSessionLocks(),
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.source) + '/' + String(delivery.deliveryMode)); return { ok: true }; },
+  });
+  await deliver({ source: 'mcp-message-send', deliveryMode: 'paste', sessionKey: 'K', prompt: 'x' });
+  await deliver({ source: 'mcp-terminal-input', deliveryMode: 'submit', sessionKey: 'K', prompt: 'ls' });
+  await deliver({ source: 'mcp-reply-to-leader', deliveryMode: 'submit', sessionKey: 'K', prompt: 'x' });
+  await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: '' });
+  assert.deepEqual(typed, ['mcp-message-send/paste', 'mcp-terminal-input/submit', 'mcp-reply-to-leader/submit', 'mcp-message-send/submit']);
+});
+
+test('FR-MCP-034 AC-4: draining re-reads the screen before each held message and stops when the view comes back', async () => {
+  let screen = MAIN;
+  const typed: string[] = [];
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen }), log: () => undefined });
+  held.hold('K', async () => { typed.push('one'); screen = VIEW_INPUT; });
+  held.hold('K', async () => { typed.push('two'); });
+  await held.tick();
+  assert.deepEqual(typed, ['one']);
+  assert.equal(held.isHolding('K'), true);
+  screen = MAIN;
+  await held.tick();
+  assert.deepEqual(typed, ['one', 'two']);
+});
+
+test('FR-MCP-034 AC-4: a session whose check throws does not stop the others', async () => {
+  const typed: string[] = [];
+  const lines: string[] = [];
+  const held = createHeldMessages({
+    probe: async (sessionKey) => { if (sessionKey === 'bad') throw new Error('no screen'); return { alive: true, screen: MAIN }; },
+    log: (line) => lines.push(line),
+  });
+  held.hold('bad', async () => { typed.push('bad'); });
+  held.hold('good', async () => { typed.push('good'); });
+  await held.tick();
+  assert.deepEqual(typed, ['good']);
+  assert.equal(lines.length, 1);
 });

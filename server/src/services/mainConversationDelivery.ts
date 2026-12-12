@@ -1,14 +1,20 @@
 // @req FR-MCP-034: a submitted message goes to the main conversation of a Claude Code session.
 // The gate walks a subagent view back with Up, Down and Enter; what it cannot bring back is held
-// here, in memory, until the screen shows the main conversation (DR-0060: no time limit).
+// here, in memory, until the screen shows the main conversation (DR-0060: no time limit). Everything
+// one session receives through this path runs one at a time, so two senders never press keys at once.
 import { nextReturnKey, readClaudeSubagentView } from './claudeSubagentView.js';
+
+type Rec = Record<string, unknown>;
 
 export type ReturnKey = 'up' | 'down' | 'enter';
 
 /** AC-3: keys pressed before giving up and holding. */
 export const MAX_RETURN_KEYS = 8;
-/** Time Claude Code gets to draw the screen after a key. */
-export const RETURN_KEY_WAIT_MS = 400;
+/** How long Claude Code gets to redraw after a key; a screen that did not change by then holds. */
+export const RETURN_KEY_WAIT_MS = 1500;
+const SCREEN_POLL_MS = 100;
+
+export const HELD_CODE = 'TARGET_SUBAGENT_VIEW';
 
 export interface MainConversationGateDeps {
   readScreen: (sessionId: string) => Promise<string | null>;
@@ -23,17 +29,31 @@ const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => set
 export function createMainConversationGate(deps: MainConversationGateDeps): { prepare: (sessionId: string) => Promise<'ready' | 'hold'> } {
   const sleep = deps.sleep ?? defaultSleep;
   const maxKeys = deps.maxKeys ?? MAX_RETURN_KEYS;
+  const keyWaitMs = deps.keyWaitMs ?? RETURN_KEY_WAIT_MS;
+  /** The screen once it differs from `before`, or null when it did not change in time. */
+  const changedScreen = async (sessionId: string, before: string | null): Promise<string | null> => {
+    for (let waited = 0; waited < keyWaitMs; waited += SCREEN_POLL_MS) {
+      await sleep(SCREEN_POLL_MS);
+      const screen = await deps.readScreen(sessionId);
+      if (screen !== before) return screen;
+    }
+    return null;
+  };
   return {
     // @req FR-MCP-034 AC-2 AC-3 AC-5 AC-6
     async prepare(sessionId) {
-      let view = readClaudeSubagentView(await deps.readScreen(sessionId));
+      let screen = await deps.readScreen(sessionId);
+      let view = readClaudeSubagentView(screen);
       if (view.view !== 'subagent') return 'ready';
       for (let pressed = 0; pressed < maxKeys; pressed += 1) {
         const key = nextReturnKey(view);
         if (key === null) return 'hold';
         if (!(await deps.pressKey(sessionId, key))) return 'hold';
-        await sleep(deps.keyWaitMs ?? RETURN_KEY_WAIT_MS);
-        view = readClaudeSubagentView(await deps.readScreen(sessionId));
+        // A key is pressed again only on a screen drawn after the last one, never on a stale read.
+        const next = await changedScreen(sessionId, screen);
+        if (next === null) return 'hold';
+        screen = next;
+        view = readClaudeSubagentView(screen);
         if (view.view === 'main') return 'ready';
         if (view.view === 'unknown') return 'hold';
       }
@@ -42,16 +62,54 @@ export function createMainConversationGate(deps: MainConversationGateDeps): { pr
   };
 }
 
+/** One promise chain per session: what runs for a session waits for what came before it. */
+export function createSessionLocks() {
+  const chains = new Map<string, Promise<void>>();
+  return function exclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const previous = chains.get(key) ?? Promise.resolve();
+    const run = previous.then(work);
+    const tail = run.then(() => undefined, () => undefined);
+    chains.set(key, tail);
+    void tail.then(() => { if (chains.get(key) === tail) chains.delete(key); });
+    return run;
+  };
+}
+
+export type SessionExclusive = ReturnType<typeof createSessionLocks>;
+
 export interface HeldMessagesDeps {
   /** Whether the session still exists, and its screen. */
   probe: (sessionKey: string) => Promise<{ alive: boolean; screen: string | null }>;
   log: (line: string) => void;
+  exclusive?: SessionExclusive;
 }
 
 // @req FR-MCP-034 AC-4
 export function createHeldMessages(deps: HeldMessagesDeps) {
   const queues = new Map<string, Array<() => Promise<void>>>();
+  const exclusive: SessionExclusive = deps.exclusive ?? (<T>(_key: string, work: () => Promise<T>) => work());
   let ticking = false;
+  /** Delivers what a session holds while its screen shows the main conversation, checked before each message. */
+  const drain = async (sessionKey: string): Promise<void> => {
+    const queue = queues.get(sessionKey);
+    while (queue && queue.length > 0) {
+      const { alive, screen } = await deps.probe(sessionKey);
+      if (!alive) {
+        deps.log(`[MCP Held] dropped ${queue.length} held message(s) for session ${sessionKey}: the session ended`);
+        queues.delete(sessionKey);
+        return;
+      }
+      if (readClaudeSubagentView(screen).view !== 'main') return;
+      const deliver = queue[0];
+      try {
+        await deliver();
+      } catch (error) {
+        deps.log(`[MCP Held] a held message for session ${sessionKey} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      queue.shift();
+    }
+    if (queue && queue.length === 0) queues.delete(sessionKey);
+  };
   return {
     isHolding: (sessionKey: string): boolean => (queues.get(sessionKey)?.length ?? 0) > 0,
     hold(sessionKey: string, deliver: () => Promise<void>): void {
@@ -64,28 +122,53 @@ export function createHeldMessages(deps: HeldMessagesDeps) {
       if (ticking) return;
       ticking = true;
       try {
-        for (const [sessionKey, queue] of [...queues]) {
-          const { alive, screen } = await deps.probe(sessionKey);
-          if (!alive) {
-            deps.log(`[MCP Held] dropped ${queue.length} held message(s) for session ${sessionKey}: the session ended`);
-            queues.delete(sessionKey);
-            continue;
+        for (const sessionKey of [...queues.keys()]) {
+          try {
+            await exclusive(sessionKey, () => drain(sessionKey));
+          } catch (error) {
+            deps.log(`[MCP Held] could not check session ${sessionKey}: ${error instanceof Error ? error.message : String(error)}`);
           }
-          if (readClaudeSubagentView(screen).view !== 'main') continue;
-          while (queue.length > 0) {
-            const deliver = queue[0];
-            try {
-              await deliver();
-            } catch (error) {
-              deps.log(`[MCP Held] a held message for session ${sessionKey} failed: ${error instanceof Error ? error.message : String(error)}`);
-            }
-            queue.shift();
-          }
-          if (queue.length === 0) queues.delete(sessionKey);
         }
       } finally {
         ticking = false;
       }
     },
+  };
+}
+
+export type HeldMessages = ReturnType<typeof createHeldMessages>;
+
+export interface SubagentAwareDeliveryDeps {
+  gate: { prepare: (sessionId: string) => Promise<'ready' | 'hold'> };
+  held: HeldMessages;
+  exclusive: SessionExclusive;
+  /** The live session id behind a sessionKey, or '' when there is none. */
+  sessionIdOf: (sessionKey: string) => string;
+  deliverNow: (delivery: Rec) => Promise<Rec>;
+  onHeld?: (sessionKey: string) => void;
+}
+
+/**
+ * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5: a submitted message.send passes the gate first, one at a time per session;
+ * behind a held message, or when the gate holds, it is held too. Every other delivery goes straight through.
+ */
+export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (delivery: Rec) => Promise<Rec> {
+  return async (delivery) => {
+    const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
+    const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
+    if (delivery.source !== 'mcp-message-send' || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
+      return deps.deliverNow(delivery);
+    }
+    return deps.exclusive(sessionKey, async () => {
+      const sessionId = deps.sessionIdOf(sessionKey);
+      if (sessionId === '') return deps.deliverNow(delivery);
+      if (!deps.held.isHolding(sessionKey) && (await deps.gate.prepare(sessionId)) === 'ready') return deps.deliverNow(delivery);
+      deps.held.hold(sessionKey, async () => {
+        const result = await deps.deliverNow(delivery);
+        if (result.ok !== true) throw new Error(String(result.code ?? 'DELIVERY_FAILED'));
+      });
+      deps.onHeld?.(sessionKey);
+      return { ok: true, accepted: true, status: 'held', code: HELD_CODE };
+    });
   };
 }

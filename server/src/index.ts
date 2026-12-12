@@ -232,7 +232,7 @@ import {
   type SubmitEnterDelay,
 } from './services/submitDelivery.js';
 import { encodeTerminalKey, type ParsedMcpKey } from './services/terminalKeys.js';
-import { createHeldMessages, createMainConversationGate } from './services/mainConversationDelivery.js';
+import { createHeldMessages, createMainConversationGate, createSessionLocks, createSubagentAwareDelivery } from './services/mainConversationDelivery.js';
 import {
   getFixedMcpAccessKeyScopes,
   validateMcpSecurityConfig,
@@ -642,7 +642,7 @@ function currentSubmitEnterDelay(): SubmitEnterDelay {
 }
 
 function createMcpGatewayDelivery(): (delivery: StringRecord) => Promise<StringRecord> {
-  return async (delivery: StringRecord) => (await holdForSubagentView(delivery)) ?? deliverMcpGatewayNow(delivery);
+  return mcpSubagentAwareDelivery;
 }
 
 // @req FR-MCP-034 AC-1 AC-2 AC-5 AC-6: before a submitted message.send is typed, a Claude Code subagent view is
@@ -660,6 +660,9 @@ function mcpCurrentSessionId(sessionKey: string): string {
   return asString(asRecord(resolveMcpGatewayTarget(sessionKey).binding).currentSessionId) ?? '';
 }
 
+// One session at a time: the gate, the delivery and the held drain of a session never interleave.
+const mcpSessionExclusive = createSessionLocks();
+
 // @req FR-MCP-034 AC-3 AC-4: messages that could not reach the main conversation, in order per session, until it shows.
 const mcpHeldMessages = createHeldMessages({
   probe: async (sessionKey) => {
@@ -668,6 +671,7 @@ const mcpHeldMessages = createHeldMessages({
     return { alive: true, screen: await sessionManager.readScreenBottom(sessionId) };
   },
   log: (line) => console.warn(line),
+  exclusive: mcpSessionExclusive,
 });
 let mcpHeldTicker: NodeJS.Timeout | null = null;
 const MCP_HELD_TICK_MS = 2000;
@@ -685,22 +689,17 @@ function startMcpHeldTicker(): void {
   mcpHeldTicker.unref?.();
 }
 
-async function holdForSubagentView(delivery: StringRecord): Promise<StringRecord | null> {
-  const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
-  const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
-  // AC-5: only a submitted message.send; pastes, terminal.input and leader replies go as before.
-  if (delivery.source !== 'mcp-message-send' || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') return null;
-  const sessionId = mcpCurrentSessionId(sessionKey);
-  if (sessionId === '') return null;
-  if (!mcpHeldMessages.isHolding(sessionKey) && (await mcpMainConversationGate.prepare(sessionId)) === 'ready') return null;
-  mcpHeldMessages.hold(sessionKey, async () => {
-    const result = await deliverMcpGatewayNow(delivery);
-    if (result.ok !== true) throw new Error(String(result.code ?? 'DELIVERY_FAILED'));
-  });
-  startMcpHeldTicker();
-  console.warn('[MCP Held]', JSON.stringify({ sessionKey, reason: 'TARGET_SUBAGENT_VIEW' }));
-  return { ok: true, accepted: true, status: 'held', code: 'TARGET_SUBAGENT_VIEW' };
-}
+const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
+  gate: mcpMainConversationGate,
+  held: mcpHeldMessages,
+  exclusive: mcpSessionExclusive,
+  sessionIdOf: mcpCurrentSessionId,
+  deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
+  onHeld: (sessionKey) => {
+    startMcpHeldTicker();
+    console.warn('[MCP Held]', JSON.stringify({ sessionKey, reason: 'TARGET_SUBAGENT_VIEW' }));
+  },
+});
 
 async function deliverMcpGatewayNow(delivery: StringRecord): Promise<StringRecord> {
   const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';

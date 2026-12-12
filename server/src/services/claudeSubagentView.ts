@@ -1,8 +1,10 @@
 // @req FR-MCP-034 AC-1 AC-2 AC-5: what the bottom of a Claude Code screen says about a subagent view.
 //
-// Claude Code 2.1.346 draws the input box between two rule lines. In a subagent (teammate) view the
-// rule above the prompt ends with "@<name>" and the one input box goes to that agent (#430). Under
-// the input it lists main and the agents; a leading "❯" marks the panel cursor and "●" the one shown.
+// Claude Code 2.1.346 draws the input box between two rule lines, and the one input box goes to the agent
+// shown (#430). Under the input it lists main and the agents; a leading "❯" marks the panel cursor and "●"
+// the one shown, which decides the view. Without that list, the rule above the prompt ending with
+// "@<name>" (a named teammate) or the empty prompt "Message @<name>…" marks a subagent view. A background
+// agent started without a name puts its task, not "@<name>", in that rule.
 
 export interface ClaudePanelRow {
   name: string;
@@ -17,7 +19,8 @@ export interface ClaudeSubagentView {
   panel: ClaudePanelRow[];
 }
 
-const RULE = /^─{8,}(?:\s@(\S+)\s─+)?\s*$/u;
+const RULE = /^─{8,}(?:\s(.+?)\s─+)?\s*$/u;
+const PROMPT_TO_AGENT = /^❯\s+Message @(\S+?)…?$/u;
 const PROMPT = /^❯/u;
 const PANEL_ROW = /^\s*(❯\s+)?([●◯])\s+(\S+)/u;
 
@@ -38,7 +41,10 @@ export function readClaudeSubagentView(screen: string | null | undefined): Claud
     const match = PANEL_ROW.exec(row);
     if (match) panel.push({ name: match[3], cursor: match[1] !== undefined, shown: match[2] === '●' });
   }
-  const agent = RULE.exec(rows[top])?.[1];
+  const shown = panel.find((row) => row.shown);
+  if (shown) return shown.name === 'main' ? { view: 'main', panel } : { view: 'subagent', agent: shown.name, panel };
+  const label = RULE.exec(rows[top])?.[1];
+  const agent = label?.startsWith('@') ? label.slice(1) : PROMPT_TO_AGENT.exec(rows[top + 1])?.[1];
   return agent === undefined ? { view: 'main', panel } : { view: 'subagent', agent, panel };
 }
 
