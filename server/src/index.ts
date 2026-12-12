@@ -232,6 +232,7 @@ import {
   type SubmitEnterDelay,
 } from './services/submitDelivery.js';
 import { encodeTerminalKey, type ParsedMcpKey } from './services/terminalKeys.js';
+import { createHeldMessages, createMainConversationGate, createSessionLocks, createSubagentAwareDelivery } from './services/mainConversationDelivery.js';
 import {
   getFixedMcpAccessKeyScopes,
   validateMcpSecurityConfig,
@@ -641,61 +642,119 @@ function currentSubmitEnterDelay(): SubmitEnterDelay {
 }
 
 function createMcpGatewayDelivery(): (delivery: StringRecord) => Promise<StringRecord> {
-  return async (delivery: StringRecord) => {
-    const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
-    const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
-    const actor = asRecord(delivery.actor);
-    const deliveryMode = delivery.deliveryMode === 'submit' ? 'submit' : 'paste';
-    const targetBinding = resolveMcpGatewayTarget(sessionKey, typeof actor.sessionKey === 'string' ? actor.sessionKey : undefined);
-    const gateway = createSessionInputGateway({
-      writeInput: (write) => sessionManager.writeInput(
-        String(write.sessionId ?? ''),
-        String(write.data ?? ''),
-        write.metadata as never,
-        {
-          inputSeqStart: typeof write.inputSeqStart === 'number' ? write.inputSeqStart : undefined,
-          inputSeqEnd: typeof write.inputSeqEnd === 'number' ? write.inputSeqEnd : undefined,
-        },
-      ),
-      auditInput: (event) => console.info('[MCP Input Audit]', JSON.stringify(event)),
-      resolveTarget: () => targetBinding,
-      readReplayState: () => readMcpReplayState(targetBinding),
-      evaluateInputPolicy: () => ({ ok: true }),
-      resolveLeader: () => targetBinding,
+  return mcpSubagentAwareDelivery;
+}
+
+// @req FR-MCP-034 AC-1 AC-2 AC-5 AC-6: before a submitted message.send is typed, a Claude Code subagent view is
+// walked back to the main conversation with Up, Down and Enter (the screen read after each key).
+const mcpMainConversationGate = createMainConversationGate({
+  readScreen: (sessionId) => sessionManager.readScreenBottom(sessionId),
+  pressKey: (sessionId, key) => {
+    const bytes = key === 'enter' ? '\r' : encodeTerminalKey(key === 'up' ? 'Up' : 'Down', { ctrl: false, alt: false, shift: false }, sessionManager.getApplicationCursorKeysMode(sessionId));
+    console.info('[MCP Main Conversation]', JSON.stringify({ sessionId, key }));
+    return sessionManager.writeInput(sessionId, bytes);
+  },
+});
+
+function mcpCurrentSessionId(sessionKey: string): string {
+  return asString(asRecord(resolveMcpGatewayTarget(sessionKey).binding).currentSessionId) ?? '';
+}
+
+// One session at a time: the gate, the delivery and the held drain of a session never interleave.
+const mcpSessionExclusive = createSessionLocks();
+
+// @req FR-MCP-034 AC-3 AC-4: messages that could not reach the main conversation, in order per session, until it shows.
+const mcpHeldMessages = createHeldMessages({
+  probe: async (sessionKey) => {
+    const sessionId = mcpCurrentSessionId(sessionKey);
+    if (sessionId === '' || !sessionManager.isSessionReady(sessionId)) return { alive: false, screen: null };
+    return { alive: true, screen: await sessionManager.readScreenBottom(sessionId) };
+  },
+  log: (line) => console.warn(line),
+  exclusive: mcpSessionExclusive,
+});
+let mcpHeldTicker: NodeJS.Timeout | null = null;
+const MCP_HELD_TICK_MS = 2000;
+
+function startMcpHeldTicker(): void {
+  if (mcpHeldTicker) return;
+  mcpHeldTicker = setInterval(() => {
+    void mcpHeldMessages.tick().finally(() => {
+      if (mcpHeldMessages.size() === 0 && mcpHeldTicker) {
+        clearInterval(mcpHeldTicker);
+        mcpHeldTicker = null;
+      }
     });
-    const gatewayRequest = {
-      target: { sessionKey },
-      data: prompt,
-      actor,
-      delivery: { mode: deliveryMode, submit: deliveryMode === 'submit' },
-      replayPolicy: 'reject',
-      auditContext: {
-        requestId: asRecord(delivery.context).requestId,
-        sourceIp: asRecord(delivery.context).sourceIp,
-        promptPreviewMaxChars: 24,
+  }, MCP_HELD_TICK_MS);
+  mcpHeldTicker.unref?.();
+}
+
+const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
+  gate: mcpMainConversationGate,
+  held: mcpHeldMessages,
+  exclusive: mcpSessionExclusive,
+  sessionIdOf: mcpCurrentSessionId,
+  deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
+  onHeld: (sessionKey) => {
+    startMcpHeldTicker();
+    console.warn('[MCP Held]', JSON.stringify({ sessionKey, reason: 'TARGET_SUBAGENT_VIEW' }));
+  },
+});
+
+async function deliverMcpGatewayNow(delivery: StringRecord): Promise<StringRecord> {
+  const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
+  const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
+  const actor = asRecord(delivery.actor);
+  const deliveryMode = delivery.deliveryMode === 'submit' ? 'submit' : 'paste';
+  const targetBinding = resolveMcpGatewayTarget(sessionKey, typeof actor.sessionKey === 'string' ? actor.sessionKey : undefined);
+  const gateway = createSessionInputGateway({
+    writeInput: (write) => sessionManager.writeInput(
+      String(write.sessionId ?? ''),
+      String(write.data ?? ''),
+      write.metadata as never,
+      {
+        inputSeqStart: typeof write.inputSeqStart === 'number' ? write.inputSeqStart : undefined,
+        inputSeqEnd: typeof write.inputSeqEnd === 'number' ? write.inputSeqEnd : undefined,
       },
-    };
-    // FR-MCP-023: each MCP tool keeps its own gateway source (message.send, terminal.input, reply_to_leader).
-    const submit = (request: StringRecord) => submitMcpDeliveryInput(gateway, request, delivery.source);
-    const keys = Array.isArray(delivery.keys) ? delivery.keys as ParsedMcpKey[] : [];
-    // FR-MCP-002 AC-7: a submit writes the prompt, then Enter on its own.
-    let result: StringRecord = { accepted: true };
-    if (prompt !== '') {
-      result = await submitWithSeparateEnter(submit, gatewayRequest, { delay: currentSubmitEnterDelay() });
-    }
-    // FR-MCP-015 AC-1/AC-3/AC-6: then the keys, one by one, in the cursor mode the program set.
-    if (keys.length > 0 && isAccepted(result)) {
-      if (prompt !== '') await new Promise((resolve) => setTimeout(resolve, MCP_KEY_GAP_MS));
-      const sessionId = asString(asRecord(asRecord(targetBinding).binding).currentSessionId) ?? '';
-      const applicationCursor = sessionManager.getApplicationCursorKeysMode(sessionId);
-      result = await sendKeysInOrder(
-        submit,
-        prompt !== '' ? (({ auditContext: _audit, ...rest }) => rest)(gatewayRequest) : gatewayRequest,
-        keys.map((key) => ({ name: key.name, bytes: encodeTerminalKey(key.key, key.mods, applicationCursor), submits: key.submits })),
-      );
-    }
-    return buildMcpGatewayDeliveryResponse(result);
+    ),
+    auditInput: (event) => console.info('[MCP Input Audit]', JSON.stringify(event)),
+    resolveTarget: () => targetBinding,
+    readReplayState: () => readMcpReplayState(targetBinding),
+    evaluateInputPolicy: () => ({ ok: true }),
+    resolveLeader: () => targetBinding,
+  });
+  const gatewayRequest = {
+    target: { sessionKey },
+    data: prompt,
+    actor,
+    delivery: { mode: deliveryMode, submit: deliveryMode === 'submit' },
+    replayPolicy: 'reject',
+    auditContext: {
+      requestId: asRecord(delivery.context).requestId,
+      sourceIp: asRecord(delivery.context).sourceIp,
+      promptPreviewMaxChars: 24,
+    },
   };
+  // FR-MCP-023: each MCP tool keeps its own gateway source (message.send, terminal.input, reply_to_leader).
+  const submit = (request: StringRecord) => submitMcpDeliveryInput(gateway, request, delivery.source);
+  const keys = Array.isArray(delivery.keys) ? delivery.keys as ParsedMcpKey[] : [];
+  // FR-MCP-002 AC-7: a submit writes the prompt, then Enter on its own.
+  let result: StringRecord = { accepted: true };
+  if (prompt !== '') {
+    result = await submitWithSeparateEnter(submit, gatewayRequest, { delay: currentSubmitEnterDelay() });
+  }
+  // FR-MCP-015 AC-1/AC-3/AC-6: then the keys, one by one, in the cursor mode the program set.
+  if (keys.length > 0 && isAccepted(result)) {
+    if (prompt !== '') await new Promise((resolve) => setTimeout(resolve, MCP_KEY_GAP_MS));
+    const sessionId = asString(asRecord(asRecord(targetBinding).binding).currentSessionId) ?? '';
+    const applicationCursor = sessionManager.getApplicationCursorKeysMode(sessionId);
+    result = await sendKeysInOrder(
+      submit,
+      prompt !== '' ? (({ auditContext: _audit, ...rest }) => rest)(gatewayRequest) : gatewayRequest,
+      keys.map((key) => ({ name: key.name, bytes: encodeTerminalKey(key.key, key.mods, applicationCursor), submits: key.submits })),
+    );
+  }
+  return buildMcpGatewayDeliveryResponse(result);
 }
 
 // The AI agent in a session, or null for a plain terminal: foreground detection (the session save's
