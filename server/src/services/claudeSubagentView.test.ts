@@ -113,6 +113,21 @@ test('FR-MCP-034 AC-1 AC-2: a background agent started without a name, its task 
   assert.equal(readClaudeSubagentView([RULE.slice(0, 40) + ' some label ─', '❯ ', RULE, STATUS, '', '  ● main', '  ◯ haiku-max  idle'].join('\n')).view, 'main');
 });
 
+test('FR-MCP-034 AC-1 AC-5: a status line that starts with "●" is not read as the panel', () => {
+  const bulletStatus = (name: string) => '  ● ' + name + ' | Haiku 5.5 | ctx:35%';
+  assert.equal(readClaudeSubagentView(VIEW_INPUT.replace(STATUS, bulletStatus('main'))).view, 'subagent');
+  assert.equal(readClaudeSubagentView(MAIN.replace(STATUS, bulletStatus('feat/x'))).view, 'main');
+  assert.equal(nextReturnKey(readClaudeSubagentView(VIEW_PANEL_ON_AGENT.replace(STATUS, bulletStatus('main')))), 'up');
+});
+
+test('FR-MCP-034 AC-2: after a key the gate waits for the key to land before it trusts a redrawn screen', async () => {
+  const waits: number[] = [];
+  const session = fakeSession(NAVIGATION, VIEW_PANEL_ON_AGENT);
+  const gate = createMainConversationGate({ readScreen: session.readScreen, pressKey: session.pressKey, sleep: async (ms) => { waits.push(ms); } });
+  assert.equal(await gate.prepare('s-1'), 'ready');
+  assert.ok(waits.length > 0 && waits[0] >= 400, waits.join(','));
+});
+
 test('FR-MCP-034 AC-5: the main conversation, a shell and a dialog are not a subagent view', () => {
   assert.equal(readClaudeSubagentView(MAIN).view, 'main');
   assert.equal(readClaudeSubagentView(RETURNED).view, 'main');

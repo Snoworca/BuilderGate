@@ -36,10 +36,17 @@ export function readClaudeSubagentView(screen: string | null | undefined): Claud
   if (top < 0) return { view: 'unknown', panel: [] };
   let bottom = top + 2;
   while (bottom < rows.length && !RULE.test(rows[bottom])) bottom += 1;
-  const panel: ClaudePanelRow[] = [];
-  for (const row of rows.slice(bottom + 1)) {
+  // The panel is the last run of adjacent rows that lists main; a status line starting with "●" is not part of it.
+  let panel: ClaudePanelRow[] = [];
+  let run: ClaudePanelRow[] = [];
+  for (const row of [...rows.slice(bottom + 1), '']) {
     const match = PANEL_ROW.exec(row);
-    if (match) panel.push({ name: match[3], cursor: match[1] !== undefined, shown: match[2] === '●' });
+    if (match) {
+      run.push({ name: match[3], cursor: match[1] !== undefined, shown: match[2] === '●' });
+      continue;
+    }
+    if (run.some((entry) => entry.name === 'main')) panel = run;
+    run = [];
   }
   const shown = panel.find((row) => row.shown);
   if (shown) return shown.name === 'main' ? { view: 'main', panel } : { view: 'subagent', agent: shown.name, panel };

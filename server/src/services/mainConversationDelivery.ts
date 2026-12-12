@@ -13,6 +13,8 @@ export const MAX_RETURN_KEYS = 8;
 /** How long Claude Code gets to redraw after a key; a screen that did not change by then holds. */
 export const RETURN_KEY_WAIT_MS = 1500;
 const SCREEN_POLL_MS = 100;
+/** A running agent redraws its row every moment, so a change alone is not proof the key landed: wait this long first. */
+export const RETURN_KEY_SETTLE_MS = 400;
 
 export const HELD_CODE = 'TARGET_SUBAGENT_VIEW';
 
@@ -32,7 +34,8 @@ export function createMainConversationGate(deps: MainConversationGateDeps): { pr
   const keyWaitMs = deps.keyWaitMs ?? RETURN_KEY_WAIT_MS;
   /** The screen once it differs from `before`, or null when it did not change in time. */
   const changedScreen = async (sessionId: string, before: string | null): Promise<string | null> => {
-    for (let waited = 0; waited < keyWaitMs; waited += SCREEN_POLL_MS) {
+    await sleep(Math.min(RETURN_KEY_SETTLE_MS, keyWaitMs));
+    for (let waited = RETURN_KEY_SETTLE_MS; waited < keyWaitMs; waited += SCREEN_POLL_MS) {
       await sleep(SCREEN_POLL_MS);
       const screen = await deps.readScreen(sessionId);
       if (screen !== before) return screen;
