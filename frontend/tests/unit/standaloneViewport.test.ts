@@ -123,3 +123,14 @@ test('FR-ARCH-016 AC-7: overlays fixed to the screen stay clear of the status ba
   assert.match(ruleFor('.settings-page'), /top:\s*calc\(48px \+ env\(safe-area-inset-top/, 'settings start below the header');
   assert.match(ruleFor('.msgr-toast-host'), /top:\s*calc\(64px \+ env\(safe-area-inset-top/, 'messenger toasts start below the header');
 });
+
+test('FR-ARCH-016 AC-7: the full-screen decision view keeps its close button clear of the status bar in the home-screen app (#438)', () => {
+  const css = readFileSync(new URL('../../src/styles/globals.css', import.meta.url), 'utf8');
+  const ruleFor = (selector: string) =>
+    css.match(new RegExp(`html\\.${STANDALONE_CLASS} ${selector.replace(/\./g, '\\.')}\\s*[,{][^}]*\\}`))?.[0] ?? '';
+  for (const selector of ['.decision-surface-mobile', '.decision-surface-page']) {
+    assert.match(ruleFor(selector), /padding-top:\s*env\(safe-area-inset-top/, `${selector} pads the status bar`);
+    assert.match(ruleFor(selector), /padding-bottom:\s*env\(safe-area-inset-bottom/, `${selector} pads the home indicator`);
+  }
+  assert.match(ruleFor('.decision-mobile-bar'), /padding-bottom:\s*var\(--sp-2\)/, 'the pager does not add the home indicator twice');
+});
