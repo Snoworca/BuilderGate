@@ -106,6 +106,19 @@ html.standalone-app .git-mobile {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* #438: the decision view's title bar, close button included, sat under the status bar. */
+html.standalone-app .decision-surface-mobile,
+html.standalone-app .decision-surface-page {
+  bottom: auto;
+  height: 100lvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html.standalone-app .decision-mobile-bar {
+  padding-bottom: var(--sp-2);
+}
+
 html.standalone-app .settings-page {
   top: calc(48px + env(safe-area-inset-top, 0px));
   bottom: auto;
