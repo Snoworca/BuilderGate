@@ -99,7 +99,8 @@ html.standalone-app .mobile-drawer {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-html.standalone-app .git-mobile {
+html.standalone-app .git-mobile,
+html.standalone-app .todo-panel--mobile {
   bottom: auto;
   height: 100lvh;
   padding-top: env(safe-area-inset-top, 0px);
