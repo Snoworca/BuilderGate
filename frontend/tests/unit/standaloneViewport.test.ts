@@ -113,10 +113,10 @@ test('FR-ARCH-016 AC-7: windows that fill the screen are sized to the safe area 
 test('FR-ARCH-016 AC-7: overlays fixed to the screen stay clear of the status bar in the home-screen app', () => {
   const css = readFileSync(new URL('../../src/styles/globals.css', import.meta.url), 'utf8');
   const ruleFor = (selector: string) =>
-    css.match(new RegExp(`html\\.${STANDALONE_CLASS} ${selector.replace(/\./g, '\\.')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+    css.match(new RegExp(`html\\.${STANDALONE_CLASS} ${selector.replace(/\./g, '\\.')}\\s*[,{][^}]*\\}`))?.[0] ?? '';
   assert.match(ruleFor('.window-dialog-layer'), /top:\s*env\(safe-area-inset-top/, 'the window layer starts below the status bar');
   assert.match(ruleFor('.window-dialog-layer'), /height:\s*calc\(100lvh/, 'the window layer ends above the home indicator');
-  for (const selector of ['.mobile-drawer', '.git-mobile']) {
+  for (const selector of ['.mobile-drawer', '.git-mobile', '.todo-panel--mobile']) {
     assert.match(ruleFor(selector), /padding-top:\s*env\(safe-area-inset-top/, `${selector} pads the status bar`);
     assert.match(ruleFor(selector), /padding-bottom:\s*env\(safe-area-inset-bottom/, `${selector} pads the home indicator`);
   }
