@@ -1,4 +1,4 @@
-# SRS-MD Authoring Rules v2.7.0
+# SRS-MD Authoring Rules v2.8.0
 
 Subtitle: **Git-native Markdown SRS authoring rules based on an extended ISO/IEC/IEEE 29148**
 
@@ -15,7 +15,7 @@ Subtitle: **Git-native Markdown SRS authoring rules based on an extended ISO/IEC
 | Audience | developers, reviewers, maintainers, AI coding agents |
 | Primary Use | SRS authoring, review, search, status updates, implementation verification |
 | Source Format | GitHub Flavored Markdown |
-| Canonical Location | `docs/rule/SRS-MD-Rules-v2.7.0.md` |
+| Canonical Location | `docs/rule/SRS-MD-Rules-v2.8.0.md` |
 | Last Updated | 2026-05-10 |
 
 ---
@@ -104,7 +104,7 @@ To mark a requirement as `verified`, the acceptance criteria must be satisfied a
 ```text
 docs/
 ├─ rule/
-│  └─ SRS-MD-Rules-v2.7.0.md
+│  └─ SRS-MD-Rules-v2.8.0.md
 │
 ├─ spec/
 │  ├─ 00.index.md
@@ -141,7 +141,7 @@ The responsibility of each path is as follows.
 
 | Path | Responsibility |
 |---|---|
-| `docs/rule/SRS-MD-Rules-v2.7.0.md` | SRS-MD authoring, parsing, validation, agent workflow rules |
+| `docs/rule/SRS-MD-Rules-v2.8.0.md` | SRS-MD authoring, parsing, validation, agent workflow rules |
 | `docs/spec/00.index.md` | Entry point for the whole SRS document set, target list, scope document links, summary |
 | `docs/spec/*.srs.md` | Source of truth for requirements per functional scope |
 | `docs/spec/90.appendix.md` | Common terms, enums, status definitions, cross-scope map, supplementary rules |
@@ -149,6 +149,14 @@ The responsibility of each path is as follows.
 | `docs/tech/*.md` | Technical design, API design, data model, operational policy |
 | `docs/adr/*.md` | Architectural decision records |
 | `scripts/spec/*.js` | Helper scripts for document validation, search, summary, and status updates |
+
+Keep `docs/` at the git top level, so that the SRS root and the top level of the repository are one directory. A `docs/spec/` below the git top level still parses and validates, but these parts assume the top level and go wrong there:
+
+- An evidence reference resolves from the SRS root and cannot name a file outside it, such as a test in a sibling module (§22.4). Until the SRS moves, name such a file in words on a `Manual` row, such as `XTest in module-b`, with its path and command in Notes, or give its URL in the remote repository.
+- Code trace paths and `@req` checks see only the files under the SRS root.
+- `speckiwi init` installs no pre-commit hook there, because git runs hooks from the top level, and the `kiwi/` pipeline journal can split between that directory and the git top level.
+- The orchestrator preflight refuses a root that is not the git top level.
+- One MCP session reads one SRS root; a requirement under another root is handled from an agent session started in that directory.
 
 ---
 
@@ -250,7 +258,7 @@ SRS documents are authored on the basis of GitHub Flavored Markdown, hereafter G
 | Document Type | srs_index |
 | Version | 1.0.0 |
 | Active Target |  |
-| Rules | [SRS-MD Authoring Rules v2.7.0](../rule/SRS-MD-Rules-v2.7.0.md) |
+| Rules | [SRS-MD Authoring Rules v2.8.0](../rule/SRS-MD-Rules-v2.8.0.md) |
 | Last Updated | YYYY-MM-DD |
 
 ## 1. Purpose
@@ -278,6 +286,8 @@ SRS documents are authored on the basis of GitHub Flavored Markdown, hereafter G
 ```
 
 The §7 Completed Work Log heading must be present in the index, but its inline data rows are optional. The rows may live in the separate history file `docs/spec/91.completed-work-log.md`, and the parser merges both sources — see §7.4.
+
+The §5 Status Summary and §6 Requirement Type Summary sections are optional: a project may remove either or both, for example when parallel pull requests keep conflicting on their count rows. Without them, `speckiwi sync-index --dry-run --json` (MCP `sync_index` with `dryRun`) reports the counts over the whole SRS as `statusCounts` and `typeCounts`, and `speckiwi summary` (MCP `summarize_target`) reports them per target; both compute them from the requirement blocks. `speckiwi sync-index` and the rollup sync after a mutation update only a table that exists and never add one, and a table that exists is checked for drift (`SRS-W019`, `SRS-W020`). `speckiwi init` writes both tables into a new index.
 
 The `Rules` metadata row is required: it is what §30.5 reads to determine which rules version governs the package. `speckiwi init` writes it for a new project, `speckiwi upgrade` inserts it into an existing index that has none, and `speckiwi doctor` reports its absence — though a project that is also missing the rules document itself gets that report first, so fix the missing document and re-run before reading the row's state.
 
@@ -612,7 +622,7 @@ OBS-AGENT-001
 5. When merging multiple requirements, keep one representative ID and handle the rest with `discarded` or `Superseded By`.
 6. The prefix of the ID and the `Type` in the metadata table must match.
 7. The scope segment of the ID must match a prefix registered in the Scope Map of the SRS Index.
-8. A new requirement may take a number chosen by its author, such as one parallel worktrees agreed on, provided no SRS document of the checkout has used that number in the same prefix and scope, however it is padded (`FR-AUTH-0001` is the number `FR-AUTH-001` holds); unused numbers between IDs are valid and are not reported.
+8. A new requirement may take a number chosen by its author, such as one parallel worktrees agreed on, provided no SRS document of the checkout has used that number in the same prefix and scope, however it is padded (`FR-AUTH-0001` is the number `FR-AUTH-001` holds); unused numbers between IDs are valid and are not reported. A mention of the chosen number on a text line inside another requirement block is not a use when the author confirms that line, by its position, as a forward reference to the new requirement (`add_requirement` `acceptMentions`); a heading, a discarded heading and a mention outside every requirement block always are.
 
 ---
 
@@ -1013,10 +1023,11 @@ Acceptance Criteria must be written as a task list.
 3. Where possible, include the condition, the input, and the expected result.
 4. A non-functional requirement includes a measurable criterion.
 5. In the `verified` status, every AC must be `- [x]`.
-6. Deleting an AC in order to meet the `verified` conditions is forbidden. When the criterion has changed, record the reason in `Change Notes`. Expiring an AC for that purpose is forbidden as well: expire a criterion only when it no longer describes intended behaviour.
+6. Deleting an AC in order to meet the `verified` conditions is forbidden. When the criterion has changed, record the reason in `Change Notes`. Rewording a checked AC with `edit_acceptance_criterion` keeps its tick and reports `SRS-W086`: check that the evidence covers the new sentence, and untick the AC until it does. Expiring an AC for that purpose is forbidden as well: expire a criterion only when it no longer describes intended behaviour.
 7. A live AC longer than 4,000 characters is reported as `SRS-W083`: it usually carries design prose or several conditions. Split it into atomic conditions with `edit_acceptance_criterion` and `append_acceptance_criterion`, and move design prose to Implementation Notes. The warning never blocks a write, and no write route refuses an AC for its length.
 8. An AC judges a result this repository produces. Another system's behaviour belongs to that system's requirement: move it there and expire the original criterion naming that requirement as successor (§21.7).
 9. A declared limitation or a scope statement is not an AC: write it in `Rationale` or `Implementation Notes`, or in the scope document's `Out of Scope`.
+10. The writing tools put the `AC-{N}:` head on the line; the text a caller sends does not carry it. A text that begins with the head of the number the tool gives it has that head removed once, with an `SRS-W085` note in the result; a head with another number is refused, because it would bind `Covers` cells and test citations to the wrong criterion. A line that already repeats its head (`- [ ] AC-1: AC-1: …`) is reported as `SRS-W084`, saying whether the repeated number is the same or different; reword it with `edit_acceptance_criterion`. The warning blocks neither a write nor a dispatch, and reading a line never removes the repeated head.
 
 ### 21.4 Functional Requirement AC Example
 
@@ -1100,6 +1111,7 @@ A criterion that this repository's automated tests cannot reproduce, such as a c
 | `Demo` | A demo video, screenshot, or demonstration record |
 | `Monitoring` | An operational log, metric, alert, or dashboard |
 | `Manual` | A manual verification record |
+| `Command` | A command that ran the verification, recorded as the evidence itself |
 
 ### 22.3 Evidence ID Rules
 
@@ -1117,6 +1129,7 @@ A criterion that this repository's automated tests cannot reproduce, such as a c
 4. Do not write a file path that does not exist.
 5. Do not write a false URL.
 6. When evidence does not yet exist, do not change the status to `verified`.
+7. On a `Test` row, the Reference names the test file and the command that ran it goes in Notes: a command written in the Reference, such as `./gradlew test`, is read as a path and refused unless it starts with `$` or a command name the tool knows. A command recorded as the evidence itself goes on a `Command` row, and release readiness reports a command its command evidence policy does not accept.
 
 ---
 
@@ -1709,6 +1722,8 @@ Validation items:
 | `SRS-E076` | error | Ambiguous Requirement ID reference |
 | `SRS-E077` | error | MCP server unbound |
 | `SRS-E078` | error | Duplicate acceptance criterion number |
+| `SRS-E079` | error | Unresolved Git conflict marker |
+| `SRS-E080` | error | MCP write fenced |
 | `SRS-W001` | warning | Rationale section missing |
 | `SRS-W002` | warning | Target is not registered |
 | `SRS-W003` | warning | Related Docs local link missing |
@@ -1768,8 +1783,15 @@ Validation items:
 | `SRS-W081` | warning | Trace Link row points at a discarded requirement |
 | `SRS-W082` | warning | Verification Evidence reference does not resolve yet |
 | `SRS-W083` | warning | Acceptance criterion is longer than the threshold |
+| `SRS-W084` | warning | Acceptance criterion repeats its line head |
+| `SRS-W085` | info | Acceptance criterion head removed from the written text |
+| `SRS-W086` | warning | Checked acceptance criterion reworded |
+| `SRS-W087` | warning | Lines still name the old id after a Requirement ID collision repair |
+| `SRS-W088` | warning | Collision repair plan leaves ambiguous references |
 
 This table lists every code `validate-spec` can emit, and only those. A code the runtime cannot produce is not listed, because a listed code reads as an enforced check.
+
+Three rows above are the exception: they are registered `SRS-` codes that a writing tool reports with its own result and `validate-spec` never emits, `SRS-W086` when `edit_acceptance_criterion` rewords a checked criterion, `SRS-W087` when a Requirement ID collision repair leaves code, test or completed-work lines naming the old id, and `SRS-W088` when a collision repair plan leaves ambiguous references that apply will refuse.
 
 Three surfaces report findings that this table does not cover, and none is a gap in it:
 
@@ -2129,7 +2151,7 @@ This document carries no copy of the block, because a copy drifts from the tool.
 
 ## 41. Document End
 
-This document is the reference document for SRS-MD Authoring Rules v2.7.0. Detailed enums, scope prefixes, and target naming that suit each repository's situation may be extended in `docs/spec/00.index.md` and `docs/spec/90.appendix.md`. However, the Requirement Block heading format, the metadata table, the status meanings, and the Acceptance Criteria, Verification Evidence, and Trace Links rules must be kept for compatibility.
+This document is the reference document for SRS-MD Authoring Rules v2.8.0. Detailed enums, scope prefixes, and target naming that suit each repository's situation may be extended in `docs/spec/00.index.md` and `docs/spec/90.appendix.md`. However, the Requirement Block heading format, the metadata table, the status meanings, and the Acceptance Criteria, Verification Evidence, and Trace Links rules must be kept for compatibility.
 
 ---
 

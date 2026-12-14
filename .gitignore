@@ -130,3 +130,6 @@ kiwi/.status.json
 
 # session handoff notes (local only)
 docs/next/
+# SpecKiwi: orchestrator run journal and run state, kept per checkout; never commit them (speckiwi remove takes these entries back)
+kiwi/waves.jsonl
+kiwi/orchestrator/
