@@ -111,7 +111,8 @@
     "frontend/src/components/decision/DecisionWindow.tsx",
     "frontend/src/components/decision/decisionModel.ts",
     "frontend/src/components/decision/useLimitedInput.ts",
-    "frontend/tests/unit/decisionSummaryOverallNote.test.ts"
+    "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+    "frontend/tsconfig.test.json"
    ],
    "description": "D-001..D-008",
    "github_issues": [
@@ -162,6 +163,7 @@
     "frontend/src/components/decision/DecisionWindow.css",
     "frontend/src/components/decision/decisionListModel.ts",
     "frontend/src/services/apiErrorMessages.ts",
+    "frontend/tsconfig.test.json",
     "server/src/routes/decisionRoutes.ts",
     "server/src/services/McpDecisionTools.test.ts",
     "server/src/services/McpDecisionTools.ts",
@@ -229,6 +231,7 @@
     "frontend/src/components/decision/DecisionWindow.css",
     "frontend/src/components/decision/DecisionWindow.tsx",
     "frontend/src/components/decision/decisionModel.ts",
+    "frontend/tsconfig.test.json",
     "server/src/routes/decisionRoutes.ts",
     "server/src/services/McpDecisionTools.test.ts",
     "server/src/services/McpDecisionTools.ts",

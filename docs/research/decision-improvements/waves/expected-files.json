@@ -14,7 +14,8 @@
   {
    "path": "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
    "new": true
-  }
+  },
+  "frontend/tsconfig.test.json"
  ],
  "FR-DEC-022": [
   "server/src/services/decision/decisionDatabase.ts",
@@ -30,7 +31,8 @@
   "frontend/src/components/decision/DecisionWindow.css",
   "frontend/src/services/apiErrorMessages.ts",
   "frontend/public/locales/messages.en.json",
-  "frontend/public/locales/messages.ko.json"
+  "frontend/public/locales/messages.ko.json",
+  "frontend/tsconfig.test.json"
  ],
  "FR-DEC-023": [
   "server/src/services/decision/decisionDatabase.ts",
@@ -49,7 +51,8 @@
   "frontend/src/components/decision/decisionModel.ts",
   "frontend/src/components/decision/DecisionWindow.css",
   "frontend/public/locales/messages.en.json",
-  "frontend/public/locales/messages.ko.json"
+  "frontend/public/locales/messages.ko.json",
+  "frontend/tsconfig.test.json"
  ],
  "FR-DEC-024": [
   "server/src/services/decision/decisionDatabase.ts",
