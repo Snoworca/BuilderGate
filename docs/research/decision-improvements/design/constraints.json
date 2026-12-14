@@ -1,0 +1,73 @@
+{
+ "run_id": "2026-12-14.BuilderGate.decision-improvements",
+ "constraints": [
+  {
+   "id": "C-001",
+   "rule": "Do not edit sealed sources: server/src/ws/WsRouter.ts, server/src/ws/wsSendPolicy.ts, server/src/services/TerminalResourcePolicy.ts, server/src/services/TerminalResourcePolicyCanary.ts, server/src/benchmarks/terminalFairnessCharacterization.ts, server/src/benchmarks/fairSchedulerAuthorityLocator.ts. Broadcast only by calling broadcastAll on app.get('wsRouter').",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-002",
+   "rule": "server/src/index.ts and server/src/services/McpToolService.ts are hash-pinned by the consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json). Reseal with tools/wave3/terminal-resource-consumer-manifest-reseal.ts as the last step before each commit that touches them, then run npm run check:consumer-manifest. Do not edit SessionManager.ts, WebSocketContext.tsx or TerminalView.tsx (also pinned).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-003",
+   "rule": "Naming (IR-FOP-002): no exported type named DecisionRequest and no field named decisionId in new code or WS payloads; use DecisionRecord / id with DR-<n> values.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-007",
+   "rule": "i18n: every UI string in both frontend/public/locales/messages.en.json and messages.ko.json with the same keys; no Korean literals in src; no t()/tn() at module load; no phonology-dependent particle right after a placeholder; agent-written text is not translated; run frontend/tests/unit/i18nGuards.test.ts.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-101",
+   "rule": "Every new schema step in decisionDatabase.ts is guarded by `if (version < n)` and has a test that opens a file of the previous version.",
+   "applies_to": [
+    "wave-2",
+    "wave-3",
+    "wave-4"
+   ],
+   "origin": "2026-12-14.BuilderGate.decision-improvements"
+  },
+  {
+   "id": "C-102",
+   "rule": "The audit log records ids and status only, never ack notes, revise reasons or search queries (SEC-DEC-001 AC-5).",
+   "applies_to": [
+    "wave-2",
+    "wave-3",
+    "wave-4"
+   ],
+   "origin": "2026-12-14.BuilderGate.decision-improvements"
+  },
+  {
+   "id": "C-103",
+   "rule": "Verification servers use port 2222 with MCP 23333; never stop or touch the production daemon on 2001/2002/3333/3334.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-14.BuilderGate.decision-improvements"
+  },
+  {
+   "id": "C-104",
+   "rule": "At most two subagents at the same time in this run (user instruction).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-14.BuilderGate.decision-improvements"
+  }
+ ]
+}

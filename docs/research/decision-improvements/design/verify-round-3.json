@@ -1,0 +1,368 @@
+{
+ "rows": [
+  {
+   "id": "D-001",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-002",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-003",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-004",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-005",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-006",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-007",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-008",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-009",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-010",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-011",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-012",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-013",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-014",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-015",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-016",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-017",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-018",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-019",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-020",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-021",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-022",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-023",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-024",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-025",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-026",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-027",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-028",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-029",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-030",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-031",
+   "verdict": "implementable",
+   "note": "A refused draft save keeps its answers and is retried after every reread; an unsaved choice of a removed option would then be resent and refused with DECISION_ANSWER_INVALID unless the drop also clears it from the DraftSaver queue.",
+   "pointer": "frontend/src/components/decision/DecisionWindow.tsx:478,566-573; server/src/services/decision/DecisionService.ts:1840"
+  },
+  {
+   "id": "D-032",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-033",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-034",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-035",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-036",
+   "verdict": "implementable",
+   "note": "Does not say whether a submit or correction without requestVersion is refused or accepted unchecked; submit body today carries only expectedRevision.",
+   "pointer": "server/src/routes/decisionRoutes.ts:63-66,225"
+  },
+  {
+   "id": "D-037",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-038",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-039",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-040",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-041",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-042",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-043",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-044",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-045",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-046",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-047",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-048",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-049",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-050",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-051",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-001",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-002",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-003",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-004",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-005",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-006",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-007",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  }
+ ],
+ "open_questions_unresolved": [],
+ "invalid_grounds": [],
+ "missed_prd": [],
+ "constraint_violations": [],
+ "fixes": [
+  {
+   "id": "D-031",
+   "severity": "low",
+   "change": "State that removing the choice also removes it from the pending draft-save queue, so the retry after the reread does not resend the removed option key."
+  },
+  {
+   "id": "D-036",
+   "severity": "low",
+   "change": "State what the server does with a submit or Decide again that carries no requestVersion (refuse, or accept unchecked)."
+  }
+ ]
+}
