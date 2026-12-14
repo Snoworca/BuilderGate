@@ -1,0 +1,828 @@
+{
+  "evaluator": "verify-pass-1",
+  "iter": 3,
+  "findings": [
+    {
+      "id": "D-201",
+      "disposition": "drop",
+      "axis": "conflict",
+      "req_id": "FR-DEC-024",
+      "evidence": {
+        "kind": "deterministic_check",
+        "detail": "docs/research/decision-improvements/design/00.design.md:71 [D-046] now reads \"…turning it on again starts the host when it is not running and resets the host's failure count, as the memory toggle does today (amended 2026-12-14 to match FR-DEC-024 AC-5 and FR-MEM-020 AC-7)\"; same text in 00.design.body.json and 00.design.lock.json (written_at 2026-12-14T08:23:56Z). Matches docs/spec/55.decision-request.srs.md:3490 FR-DEC-024 AC-5 \"…starts the host again when it is not running and resets the host failure count to 0\". grep for the old clause \"memory client's failure state\" in docs/research/decision-improvements: 0 hits."
+      },
+      "evidence_path": "docs/research/decision-improvements/design/00.design.md:71; docs/spec/55.decision-request.srs.md:3490; docs/spec/54.agent-memory.srs.md:2086",
+      "description": "Iteration 2 finding F-101 (design D-046 contradicted FR-DEC-024 AC-5 and FR-MEM-020 AC-7) re-checked.",
+      "suggested_action": "none",
+      "reason": "Resolved: D-046 amended to the SRS behaviour; FR-DEC-024 Implementation Notes pointing at D-041..D-051 now lead to consistent text."
+    },
+    {
+      "id": "D-202",
+      "disposition": "drop",
+      "axis": "mcp_srsmd",
+      "req_id": null,
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "npx speckiwi validate --root . --json: errors 0, warnings 798 (W084 406, W080 305, W077 79, W081 3, W078 1, W023 3, W015 1) = iteration 2 baseline; on the changed requirements only SRS-W023 on FR-DEC-022/023/024."
+      },
+      "evidence_path": "speckiwi validate --json",
+      "description": "Validator state after the design amendment.",
+      "suggested_action": "none",
+      "reason": "Draft stability of the three new requirements is the run instruction (same as iter2 D-102)."
+    },
+    {
+      "id": "D-203",
+      "disposition": "drop",
+      "axis": "trace",
+      "req_id": null,
+      "evidence": {
+        "kind": "tool_diagnostic",
+        "detail": "SRS-W078 (FR-PARSE-045): 1 diagnostic, on FR-BGSTAB-028 (docs/spec/30.buildergate-stability.srs.md:7239); 0 on the 16 changed requirements."
+      },
+      "evidence_path": "speckiwi validate --json",
+      "description": "FR-PARSE-045 check on the changed requirements.",
+      "suggested_action": "none",
+      "reason": "No prose-only dependency warning on changed requirements."
+    },
+    {
+      "id": "D-204",
+      "disposition": "drop",
+      "axis": "golden_rule",
+      "req_id": null,
+      "evidence": {
+        "kind": "deterministic_check",
+        "detail": "docs/spec/54.agent-memory.srs.md and 55.decision-request.srs.md mtime 17:19:37, before eval_iter2.json (17:23:27); the iteration 2 per-requirement diff vs srs_delta comparison (D-104) therefore still holds. The only change after iter2 is under docs/research/decision-improvements/design/ (not SRS)."
+      },
+      "evidence_path": "docs/analysis/kiwi-srs-2026-12-14.buildergate.decision-improvements/srs_delta.json",
+      "description": "Edit after mutation check.",
+      "suggested_action": "none",
+      "reason": "No SRS edit since iteration 2."
+    },
+    {
+      "id": "D-205",
+      "disposition": "drop",
+      "axis": "internal_coherence",
+      "req_id": "FR-DEC-024",
+      "evidence": {
+        "kind": "none",
+        "detail": "55.decision-request.srs.md:3507 Trace note \"failure handling per corpus client (AC-7)\" vs AC-5 :3490 \"holds the only consecutive-failure count\""
+      },
+      "evidence_path": "docs/spec/55.decision-request.srs.md:3507",
+      "description": "Carried from iter2 D-101.",
+      "suggested_action": "optional: reword the Trace note when the table is next edited",
+      "reason": "Trace notes are not contract text; the failed state stays per corpus (FR-MEM-020 AC-7). Iter2 drops D-105..D-110 unchanged because the SRS files did not change."
+    }
+  ],
+  "prd_items": [
+    {
+      "id": "PRD-1",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 (Purpose, AC-1, AC-7)",
+        "IR-DEC-003 AC-2",
+        "FR-DEC-002 AC-9"
+      ],
+      "note": "intent: applied mark and unapplied list survive compaction"
+    },
+    {
+      "id": "PRD-2",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023",
+        "FR-DEC-024"
+      ],
+      "note": "intent: search and revise"
+    },
+    {
+      "id": "PRD-3",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-29"
+      ],
+      "note": "intent: additional-request input above Decide"
+    },
+    {
+      "id": "PRD-4",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-29"
+      ],
+      "note": "multi-line, 2,000 code points"
+    },
+    {
+      "id": "PRD-5",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-30"
+      ],
+      "note": "saved as overallNote through the draft path, survives reopen"
+    },
+    {
+      "id": "PRD-6",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-30"
+      ],
+      "note": "preview shows the overall-request line of previewText"
+    },
+    {
+      "id": "PRD-7",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-31"
+      ],
+      "note": "editable in Decide again; server accepts overallNote on correction (decisionRoutes.ts:65)"
+    },
+    {
+      "id": "PRD-8",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-32"
+      ],
+      "note": "read-only plain text after decide"
+    },
+    {
+      "id": "PRD-9",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-1, AC-4",
+        "IR-DEC-002 AC-1",
+        "SEC-DEC-001 AC-10, AC-11"
+      ],
+      "note": "ack with time and one-line note"
+    },
+    {
+      "id": "PRD-10",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-5"
+      ],
+      "note": "Decide again clears the mark"
+    },
+    {
+      "id": "PRD-11",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-7",
+        "IR-DEC-003 AC-2"
+      ],
+      "note": "unapplied filter"
+    },
+    {
+      "id": "PRD-12",
+      "verdict": "accepted",
+      "refs": [
+        "IR-DEC-002 AC-3",
+        "FR-DEC-005 AC-1",
+        "IR-DEC-003 AC-1"
+      ],
+      "note": "followUp stored, delivered and returned by get"
+    },
+    {
+      "id": "PRD-13",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-002 AC-9"
+      ],
+      "note": "three SKILL.md points"
+    },
+    {
+      "id": "PRD-14",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-024 AC-1, AC-3"
+      ],
+      "note": "all listed text sources indexed"
+    },
+    {
+      "id": "PRD-15",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-024 AC-4, AC-6"
+      ],
+      "note": "memory analyzer and substring before ready"
+    },
+    {
+      "id": "PRD-16",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-024 AC-1, AC-2"
+      ],
+      "note": "status, session, workspace, period filters"
+    },
+    {
+      "id": "PRD-17",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-024 AC-1"
+      ],
+      "note": "id, locator, excerpt, status, final answer"
+    },
+    {
+      "id": "PRD-18",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-002 AC-11"
+      ],
+      "note": "search-first guidance"
+    },
+    {
+      "id": "PRD-19",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-1, AC-3",
+        "IR-DEC-002 AC-10",
+        "§2 Scope Boundaries 55.decision-request.srs.md:27, :36, :42"
+      ],
+      "note": "pending only, requester only; scope now lists revise in scope (iter1 F-001 fixed)"
+    },
+    {
+      "id": "PRD-20",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-5"
+      ],
+      "note": "add and edit options"
+    },
+    {
+      "id": "PRD-21",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-5"
+      ],
+      "note": "add items, edit question, detail, background"
+    },
+    {
+      "id": "PRD-22",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-10, AC-7"
+      ],
+      "note": "draft kept; selected option cannot be removed so no stored answer is cleared"
+    },
+    {
+      "id": "PRD-23",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-10, AC-11, AC-12",
+        "IR-DEC-001 AC-5",
+        "IR-DEC-003 AC-1"
+      ],
+      "note": "marks with before → after, live redraw"
+    },
+    {
+      "id": "PRD-24",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-1, AC-9",
+        "DR-DEC-001 AC-4, AC-15"
+      ],
+      "note": "version row with reason and explanation link"
+    },
+    {
+      "id": "PRD-25",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-005 AC-1"
+      ],
+      "note": "revision count and last reason line"
+    },
+    {
+      "id": "PRD-26",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-3"
+      ],
+      "note": "requester or delivery target only"
+    },
+    {
+      "id": "PRD-27",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-6, AC-9"
+      ],
+      "note": "applied mark in the list window"
+    },
+    {
+      "id": "PRD-28",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-5, AC-7, AC-12"
+      ],
+      "note": "edit selected option with mark, removal refused"
+    },
+    {
+      "id": "PRD-29",
+      "verdict": "respected",
+      "refs": [
+        "FR-DEC-023 Rationale \"Excluded: ...#PRD-29\""
+      ],
+      "note": "no AC accepts an explanation-answer suggestion; AC-1 only links the source question/seq (PRD-24)"
+    },
+    {
+      "id": "PRD-30",
+      "verdict": "respected",
+      "refs": [
+        "FR-DEC-024 Rationale \"Excluded: ...#PRD-30\""
+      ],
+      "note": "decision.search is separate from memory.recall; only the worker is shared (PRD-42)"
+    },
+    {
+      "id": "PRD-31",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-007 AC-29"
+      ],
+      "note": "end of scrolling summary, never inside the fixed row"
+    },
+    {
+      "id": "PRD-32",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-9",
+        "FR-DEC-023 AC-12"
+      ],
+      "note": "both cite docs/design/2026-12-14.decision-applied-and-revise-marks.html, which exists"
+    },
+    {
+      "id": "PRD-33",
+      "verdict": "respected",
+      "refs": [],
+      "note": "no requirement in the diff references #411, #412 or #417 (matches: 0)"
+    },
+    {
+      "id": "PRD-34",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-1, AC-2, AC-7, AC-8"
+      ],
+      "note": "any delivery state; other statuses refused"
+    },
+    {
+      "id": "PRD-35",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-7",
+        "IR-DEC-003 AC-2"
+      ],
+      "note": "MCP list scoped to caller"
+    },
+    {
+      "id": "PRD-36",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-022 AC-3",
+        "FR-DEC-023 AC-3"
+      ],
+      "note": "exact sessionKey"
+    },
+    {
+      "id": "PRD-37",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-4",
+        "FR-DEC-001 Rationale note 55.decision-request.srs.md:212"
+      ],
+      "note": "staged import blocks revise; pre-revise export stale via doc_hash; FR-DEC-001 premise updated (iter1 F-004 fixed)"
+    },
+    {
+      "id": "PRD-38",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-6"
+      ],
+      "note": "append only; keys, order, types kept"
+    },
+    {
+      "id": "PRD-39",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-5, AC-7"
+      ],
+      "note": "unselected removable, selected not, min 2 options"
+    },
+    {
+      "id": "PRD-40",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-11, AC-13, AC-15",
+        "DR-DEC-001 AC-15"
+      ],
+      "note": "mark until seen; history fold"
+    },
+    {
+      "id": "PRD-41",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-14"
+      ],
+      "note": "Decide and Decide again refused on version mismatch"
+    },
+    {
+      "id": "PRD-42",
+      "verdict": "accepted",
+      "refs": [
+        "DR-DEC-001 AC-16",
+        "FR-DEC-024 AC-5, AC-6",
+        "FR-MEM-019 AC-8, AC-9",
+        "FR-MEM-020 AC-7",
+        "FR-MEM-021 AC-2",
+        "FR-MEM-023 AC-4"
+      ],
+      "note": "index in decisions.db, shared worker, works with memory off; FR-DEC-024 AC-5 and FR-MEM-020 AC-7 now agree (iter1 F-002 fixed) but contradict frozen design D-046, see F-101"
+    },
+    {
+      "id": "PRD-43",
+      "verdict": "accepted",
+      "refs": [
+        "FR-DEC-023 AC-12, AC-16"
+      ],
+      "note": "variant 1, no left strip, 1px dividers"
+    }
+  ],
+  "srs_items": [
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "Requirement",
+      "verdict": "grounded",
+      "ground": "PRD-1, PRD-9, PRD-10, PRD-11, PRD-27"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "ground": "PRD-9, PRD-34"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "ground": "PRD-34"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "ground": "PRD-26, PRD-36"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-4",
+      "verdict": "fills",
+      "ground": "PRD-9 hole: 200 code points, no line break"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "ground": "PRD-10; delivery cancel returns answers to the draft (DecisionService.ts cancelDelivery), so clearing follows the same intent"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "ground": "PRD-9, PRD-27"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "ground": "PRD-11, PRD-35; REST part fills PRD-27 hole (tagged)"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "ground": "PRD-9, PRD-27"
+    },
+    {
+      "req_id": "FR-DEC-022",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "ground": "PRD-27, PRD-32"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "Requirement",
+      "verdict": "grounded",
+      "ground": "PRD-2, PRD-19..PRD-24, PRD-40"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "ground": "PRD-19, PRD-24"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-2",
+      "verdict": "fills",
+      "ground": "PRD-24 hole: requestVersion name kept apart from answer revision (tagged)"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "ground": "PRD-19, PRD-36"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "ground": "PRD-37"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "ground": "PRD-20, PRD-21, PRD-39"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-6",
+      "verdict": "fills",
+      "ground": "PRD-38; min/max freeze now tagged fills (55.decision-request.srs.md:3393)"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "ground": "PRD-28, PRD-39; DECISION_INVALID fills a tagged hole"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "ground": "PRD-19 (reuse of registration validator)"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-9",
+      "verdict": "fills",
+      "ground": "PRD-24 hole: reason required, 200 code points (tagged)"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "ground": "PRD-22, PRD-23"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-11",
+      "verdict": "grounded",
+      "ground": "PRD-23, PRD-40"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-12",
+      "verdict": "grounded",
+      "ground": "PRD-23, PRD-40, PRD-43"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-13",
+      "verdict": "grounded",
+      "ground": "PRD-40"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-14",
+      "verdict": "grounded",
+      "ground": "PRD-41"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-15",
+      "verdict": "grounded",
+      "ground": "PRD-40 (전체 변경 기록은 계속 볼 수 있다)"
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "ac": "AC-16",
+      "verdict": "grounded",
+      "ground": "PRD-43"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "Requirement",
+      "verdict": "grounded",
+      "ground": "PRD-2, PRD-14, PRD-15, PRD-42"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-1",
+      "verdict": "fills",
+      "ground": "PRD-14, PRD-16, PRD-17; limit default 10 / max 20 now tagged fills (55.decision-request.srs.md:3481)"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "ground": "PRD-16, PRD-42"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "ground": "PRD-14"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "ground": "PRD-15, PRD-42"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "ground": "PRD-15, PRD-42; reworded in iter1 (host holds the only failure count). Agrees with FR-MEM-020 AC-7 but not with design D-046 (F-101)"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-6",
+      "verdict": "grounded",
+      "ground": "PRD-42; no-download part now tagged fills (55.decision-request.srs.md:3482)"
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "ac": "AC-7",
+      "verdict": "fills",
+      "ground": "PRD-15 hole: decision-owned search port (tagged)"
+    },
+    {
+      "req_id": "FR-DEC-007",
+      "ac": "AC-29",
+      "verdict": "grounded",
+      "ground": "PRD-3, PRD-4, PRD-31"
+    },
+    {
+      "req_id": "FR-DEC-007",
+      "ac": "AC-30",
+      "verdict": "grounded",
+      "ground": "PRD-5, PRD-6"
+    },
+    {
+      "req_id": "FR-DEC-007",
+      "ac": "AC-31",
+      "verdict": "grounded",
+      "ground": "PRD-7"
+    },
+    {
+      "req_id": "FR-DEC-007",
+      "ac": "AC-32",
+      "verdict": "grounded",
+      "ground": "PRD-8"
+    },
+    {
+      "req_id": "IR-DEC-002",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "ground": "PRD-9, PRD-14, PRD-19"
+    },
+    {
+      "req_id": "IR-DEC-002",
+      "ac": "AC-3",
+      "verdict": "grounded",
+      "ground": "PRD-12; 500 code-point limit fills a tagged hole"
+    },
+    {
+      "req_id": "IR-DEC-002",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "ground": "PRD-2, PRD-19; reworded in iter1 to \"changes the request body\" (iter1 F-003 fixed)"
+    },
+    {
+      "req_id": "DR-DEC-001",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "ground": "PRD-19, PRD-24"
+    },
+    {
+      "req_id": "DR-DEC-001",
+      "ac": "AC-14",
+      "verdict": "fills",
+      "ground": "PRD-9; defect fill grounded in code: decisionDatabase.ts:213 runs SCHEMA_V4_STEP without a version guard"
+    },
+    {
+      "req_id": "DR-DEC-001",
+      "ac": "AC-15",
+      "verdict": "grounded",
+      "ground": "PRD-24, PRD-40"
+    },
+    {
+      "req_id": "DR-DEC-001",
+      "ac": "AC-16",
+      "verdict": "grounded",
+      "ground": "PRD-42"
+    },
+    {
+      "req_id": "FR-DEC-005",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "ground": "PRD-12, PRD-25; ack line fills a tagged PRD-13 hole"
+    },
+    {
+      "req_id": "IR-DEC-001",
+      "ac": "AC-5",
+      "verdict": "grounded",
+      "ground": "PRD-23, PRD-27"
+    },
+    {
+      "req_id": "IR-DEC-003",
+      "ac": "AC-1",
+      "verdict": "grounded",
+      "ground": "PRD-9, PRD-12, PRD-23"
+    },
+    {
+      "req_id": "IR-DEC-003",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "ground": "PRD-11, PRD-35"
+    },
+    {
+      "req_id": "SEC-DEC-001",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "ground": "PRD-9, PRD-14, PRD-19"
+    },
+    {
+      "req_id": "SEC-DEC-001",
+      "ac": "AC-11",
+      "verdict": "fills",
+      "ground": "PRD-16 hole: search query kept out of the audit log (tagged), C-102"
+    },
+    {
+      "req_id": "FR-DEC-002",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "ground": "PRD-13"
+    },
+    {
+      "req_id": "FR-DEC-002",
+      "ac": "AC-10",
+      "verdict": "grounded",
+      "ground": "PRD-2, PRD-19"
+    },
+    {
+      "req_id": "FR-DEC-002",
+      "ac": "AC-11",
+      "verdict": "grounded",
+      "ground": "PRD-18"
+    },
+    {
+      "req_id": "FR-MEM-023",
+      "ac": "AC-4",
+      "verdict": "grounded",
+      "ground": "PRD-42"
+    },
+    {
+      "req_id": "FR-MEM-019",
+      "ac": "AC-8",
+      "verdict": "grounded",
+      "ground": "PRD-42"
+    },
+    {
+      "req_id": "FR-MEM-019",
+      "ac": "AC-9",
+      "verdict": "grounded",
+      "ground": "PRD-42"
+    },
+    {
+      "req_id": "FR-MEM-021",
+      "ac": "AC-2",
+      "verdict": "grounded",
+      "ground": "PRD-42"
+    },
+    {
+      "req_id": "FR-MEM-020",
+      "ac": "AC-7",
+      "verdict": "grounded",
+      "ground": "PRD-42; reworded in iter1, consistent with FR-DEC-024 AC-5 (see F-101 for design D-046)"
+    },
+    {
+      "req_id": "FR-DEC-001",
+      "ac": "Rationale note (2026-12-14)",
+      "verdict": "grounded",
+      "ground": "PRD-19, PRD-37 (iter1 F-004 fix; old line kept as history)"
+    },
+    {
+      "req_id": "(document) 55 §2 Scope Boundaries",
+      "ac": "In Scope :27, :36; Out of Scope :42, :44",
+      "verdict": "grounded",
+      "ground": "PRD-2, PRD-9, PRD-14, PRD-19; PRD-30 respected (search stays separate from memory.recall). Hand edit recorded in FR-DEC-023 Change Note :3449"
+    }
+  ],
+  "summary": {
+    "kept": 0,
+    "dropped": 5,
+    "prd_fail": [],
+    "prd_total": 43,
+    "residual": [],
+    "iter2_findings_resolved": [
+      "F-101"
+    ],
+    "note": "SRS files unchanged since eval_iter2 (mtime 17:19 < 17:23); prd_items and srs_items carried from eval_iter2 after confirming no SRS change. Only D-046 in the design was amended."
+  }
+}

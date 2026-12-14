@@ -1,0 +1,16 @@
+{
+ "implementability": "high",
+ "product_fit": "core",
+ "rationale": "All three issues build on existing decision service, MCP adapter, and the #300 search analyzer; no external modules; one sealed file (index.ts) needs a reseal, handled by the existing reseal tool.",
+ "code_evidence": [
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/memory/search/searchWorkerCore.ts",
+  "server/src/services/memory/search/bm25Index.ts"
+ ],
+ "blockers": [],
+ "conditions": [
+  "decisionDatabase.ts v4 step guard fixed first (design D-009)",
+  "consumer manifest reseal last (design D-051)"
+ ],
+ "external_module_required": false
+}
