@@ -1,0 +1,352 @@
+{
+ "schema_version": "2.0.0",
+ "run_id": "2026-12-14.BuilderGate.decision-improvements",
+ "title": "Decision request improvements: #416 #413 #415",
+ "prd": "docs/prd/2026-12-14.decision-improvements.prd.md",
+ "scope": {
+  "requirements": [
+   "DR-DEC-001",
+   "FR-DEC-002",
+   "FR-DEC-005",
+   "FR-DEC-007",
+   "FR-DEC-022",
+   "FR-DEC-023",
+   "FR-DEC-024",
+   "FR-MEM-019",
+   "FR-MEM-020",
+   "FR-MEM-021",
+   "FR-MEM-023",
+   "IR-DEC-001",
+   "IR-DEC-002",
+   "IR-DEC-003",
+   "SEC-DEC-001"
+  ],
+  "acs": [
+   "FR-DEC-007 AC-29",
+   "FR-DEC-007 AC-30",
+   "FR-DEC-007 AC-31",
+   "FR-DEC-007 AC-32",
+   "FR-DEC-022 AC-1",
+   "FR-DEC-022 AC-2",
+   "FR-DEC-022 AC-3",
+   "FR-DEC-022 AC-4",
+   "FR-DEC-022 AC-5",
+   "FR-DEC-022 AC-6",
+   "FR-DEC-022 AC-7",
+   "FR-DEC-022 AC-8",
+   "FR-DEC-022 AC-9",
+   "DR-DEC-001 AC-14",
+   "IR-DEC-002 AC-3",
+   "IR-DEC-003 AC-2",
+   "FR-DEC-023 AC-1",
+   "FR-DEC-023 AC-2",
+   "FR-DEC-023 AC-3",
+   "FR-DEC-023 AC-4",
+   "FR-DEC-023 AC-5",
+   "FR-DEC-023 AC-6",
+   "FR-DEC-023 AC-7",
+   "FR-DEC-023 AC-8",
+   "FR-DEC-023 AC-9",
+   "FR-DEC-023 AC-10",
+   "FR-DEC-023 AC-11",
+   "FR-DEC-023 AC-12",
+   "FR-DEC-023 AC-13",
+   "FR-DEC-023 AC-14",
+   "FR-DEC-023 AC-15",
+   "FR-DEC-023 AC-16",
+   "DR-DEC-001 AC-4",
+   "DR-DEC-001 AC-15",
+   "IR-DEC-002 AC-10",
+   "IR-DEC-003 AC-1",
+   "FR-DEC-024 AC-1",
+   "FR-DEC-024 AC-2",
+   "FR-DEC-024 AC-3",
+   "FR-DEC-024 AC-4",
+   "FR-DEC-024 AC-5",
+   "FR-DEC-024 AC-6",
+   "FR-DEC-024 AC-7",
+   "DR-DEC-001 AC-16",
+   "IR-DEC-002 AC-1",
+   "SEC-DEC-001 AC-10",
+   "SEC-DEC-001 AC-11",
+   "FR-MEM-019 AC-8",
+   "FR-MEM-019 AC-9",
+   "FR-MEM-020 AC-7",
+   "FR-MEM-021 AC-2",
+   "FR-MEM-023 AC-4",
+   "FR-DEC-002 AC-9",
+   "FR-DEC-002 AC-10",
+   "FR-DEC-002 AC-11",
+   "FR-DEC-005 AC-1",
+   "IR-DEC-001 AC-5"
+  ]
+ },
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Additional request input (#416)",
+   "purpose": "Overall note textarea above Decide, saved with the draft, shown in preview and read-only view",
+   "acs": [
+    "FR-DEC-007 AC-29",
+    "FR-DEC-007 AC-30",
+    "FR-DEC-007 AC-31",
+    "FR-DEC-007 AC-32"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/decision-improvements/waves/verify.sh passes (server tsc, monolithic runner, decision and MCP suites, frontend tsc -b, i18n guards, decision unit tests)"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionSummary.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/src/components/decision/useLimitedInput.ts",
+    "frontend/tests/unit/decisionSummaryOverallNote.test.ts"
+   ],
+   "description": "D-001..D-008",
+   "github_issues": [
+    416
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-improvements/design/00.design.md and constraints.json (C-001..C-104); UI follows docs/design/2026-12-14.decision-applied-and-revise-marks.html variant 1 (안 1): no left colour strips, 1px dividers between items",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/services/McpToolService.ts, server/src/index.ts unless this node says so); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-2",
+   "title": "Applied mark and unapplied list (#413)",
+   "purpose": "decision.ack, schema v5 with the v4 step guard, unapplied filter, followUp, ack line, list chips, skill text",
+   "acs": [
+    "FR-DEC-022 AC-1",
+    "FR-DEC-022 AC-2",
+    "FR-DEC-022 AC-3",
+    "FR-DEC-022 AC-4",
+    "FR-DEC-022 AC-5",
+    "FR-DEC-022 AC-6",
+    "FR-DEC-022 AC-7",
+    "FR-DEC-022 AC-8",
+    "FR-DEC-022 AC-9",
+    "DR-DEC-001 AC-14",
+    "IR-DEC-002 AC-3",
+    "IR-DEC-003 AC-2"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/decision-improvements/waves/verify.sh passes (server tsc, monolithic runner, decision and MCP suites, frontend tsc -b, i18n guards, decision unit tests)"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/decisionListModel.ts",
+    "frontend/src/services/apiErrorMessages.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionRequestValidation.ts",
+    "server/src/services/decision/decisionTerminalText.ts"
+   ],
+   "description": "D-009..D-022, D-053",
+   "github_issues": [
+    413
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-improvements/design/00.design.md and constraints.json (C-001..C-104); UI follows docs/design/2026-12-14.decision-applied-and-revise-marks.html variant 1 (안 1): no left colour strips, 1px dividers between items",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/services/McpToolService.ts, server/src/index.ts unless this node says so); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-3",
+   "title": "Revise a pending request (#415)",
+   "purpose": "decision.revise with versions (schema v6), change marks after mockup variant 1, stale-view refusal, revision line",
+   "acs": [
+    "FR-DEC-023 AC-1",
+    "FR-DEC-023 AC-2",
+    "FR-DEC-023 AC-3",
+    "FR-DEC-023 AC-4",
+    "FR-DEC-023 AC-5",
+    "FR-DEC-023 AC-6",
+    "FR-DEC-023 AC-7",
+    "FR-DEC-023 AC-8",
+    "FR-DEC-023 AC-9",
+    "FR-DEC-023 AC-10",
+    "FR-DEC-023 AC-11",
+    "FR-DEC-023 AC-12",
+    "FR-DEC-023 AC-13",
+    "FR-DEC-023 AC-14",
+    "FR-DEC-023 AC-15",
+    "FR-DEC-023 AC-16",
+    "DR-DEC-001 AC-4",
+    "DR-DEC-001 AC-15",
+    "IR-DEC-002 AC-10",
+    "IR-DEC-003 AC-1"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/decision-improvements/waves/verify.sh passes (server tsc, monolithic runner, decision and MCP suites, frontend tsc -b, i18n guards, decision unit tests)"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionModel.ts",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/DecisionServiceRevise.test.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionRequestValidation.ts",
+    "server/src/services/decision/decisionTerminalText.ts"
+   ],
+   "description": "D-023..D-040, D-052",
+   "github_issues": [
+    415
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-improvements/design/00.design.md and constraints.json (C-001..C-104); UI follows docs/design/2026-12-14.decision-applied-and-revise-marks.html variant 1 (안 1): no left colour strips, 1px dividers between items",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/services/McpToolService.ts, server/src/index.ts unless this node says so); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-4",
+   "title": "Decision search on a shared search worker (#415)",
+   "purpose": "decision.search over decisions.db (schema v7) through one worker shared with memory search; memory off detaches only the memory corpus; index.ts reseal",
+   "acs": [
+    "FR-DEC-024 AC-1",
+    "FR-DEC-024 AC-2",
+    "FR-DEC-024 AC-3",
+    "FR-DEC-024 AC-4",
+    "FR-DEC-024 AC-5",
+    "FR-DEC-024 AC-6",
+    "FR-DEC-024 AC-7",
+    "DR-DEC-001 AC-16",
+    "IR-DEC-002 AC-1",
+    "SEC-DEC-001 AC-10",
+    "SEC-DEC-001 AC-11",
+    "FR-MEM-019 AC-8",
+    "FR-MEM-019 AC-9",
+    "FR-MEM-020 AC-7",
+    "FR-MEM-021 AC-2",
+    "FR-MEM-023 AC-4",
+    "FR-DEC-002 AC-9",
+    "FR-DEC-002 AC-10",
+    "FR-DEC-002 AC-11",
+    "FR-DEC-005 AC-1",
+    "IR-DEC-001 AC-5"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/decision-improvements/waves/verify.sh passes (server tsc, monolithic runner, decision and MCP suites, frontend tsc -b, i18n guards, decision unit tests)"
+    },
+    {
+     "id": "DW-3",
+     "text": "memory search tests (searchWorkerCore, MemorySearch, MemoryServiceSearch, memorySearchKiwi) pass and npm run check:consumer-manifest passes after the reseal"
+    }
+   ],
+   "files": [
+    "server/src/mcp-skills/decision-request/SKILL.md",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionFeature.ts",
+    "server/src/services/decision/decisionRequestValidation.ts",
+    "server/src/services/decision/decisionSearch.test.ts",
+    "server/src/services/decision/decisionSearch.ts",
+    "server/src/services/decision/decisionTerminalText.test.ts",
+    "server/src/services/decision/decisionTerminalText.ts",
+    "server/src/services/memory/memoryFeature.ts",
+    "server/src/services/memory/search/MemorySearch.ts",
+    "server/src/services/memory/search/searchProtocol.ts",
+    "server/src/services/memory/search/searchStore.ts",
+    "server/src/services/memory/search/searchWorkerCore.ts",
+    "server/src/services/memory/search/searchWorkerEntry.ts",
+    "server/src/index.ts"
+   ],
+   "description": "D-041..D-051",
+   "github_issues": [
+    415
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/decision-improvements/design/00.design.md and constraints.json (C-001..C-104); UI follows docs/design/2026-12-14.decision-applied-and-revise-marks.html variant 1 (안 1): no left colour strips, 1px dividers between items",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Do not edit sealed paths (server/src/ws/WsRouter.ts, server/src/services/McpToolService.ts, server/src/index.ts except the one composition change D-051); the host reseals the consumer manifest",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file",
+    "FR-DEC-002 AC-9..11, FR-DEC-005 AC-1 and IR-DEC-001 AC-5 close here because their requirements span waves; ack and revise behaviour is built in wave-2/3, this node adds the cross-cutting tests"
+   ],
+   "on_complete": []
+  }
+ ],
+ "edges": [
+  {
+   "from": "wave-1",
+   "to": "wave-2",
+   "reason": "I-001 serial order; shared decisionModel.ts, DecisionWindow.css and catalogs"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-3",
+   "reason": "I-001; schema v6 after v5, FR-DEC-023 depends on FR-DEC-022"
+  },
+  {
+   "from": "wave-3",
+   "to": "wave-4",
+   "reason": "I-001; schema v7 after v6, FR-DEC-024 depends on FR-DEC-023 (reindex on revise)"
+  }
+ ]
+}

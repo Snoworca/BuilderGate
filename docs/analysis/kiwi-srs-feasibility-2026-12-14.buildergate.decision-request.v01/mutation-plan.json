@@ -1,0 +1,57 @@
+{
+  "run": "2026-12-14.buildergate.decision-request.v01",
+  "policy": "default (high → evolving, medium → keep, low → draft, blocked → deprecated)",
+  "plan": [
+    {
+      "req_id": "FR-DEC-022",
+      "current_stability": "draft",
+      "proposed_stability": "evolving",
+      "requires_user_confirm": false,
+      "reason": "Feasibility=high (score 91). Blockers: none. Run: 2026-12-14.buildergate.decision-request.v01",
+      "dryrun_guard_verdict": {
+        "verdict": "pass",
+        "written": false,
+        "errors": 0,
+        "warnings": 0,
+        "operations": [
+          "replaceLine@3274",
+          "replaceLine@3284",
+          "insertLines@3351"
+        ],
+        "workspaceRoot": "/home/beom/work/git/BuilderGate",
+        "rootSource": "server-cwd-discovery",
+        "packageVersion": "5.12.3"
+      }
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "current_stability": "draft",
+      "proposed_stability": "evolving",
+      "requires_user_confirm": false,
+      "reason": "Feasibility=high (score 81). Blockers: none. Run: 2026-12-14.buildergate.decision-request.v01",
+      "dryrun_guard_verdict": {
+        "verdict": "pass",
+        "written": false,
+        "errors": 0,
+        "warnings": 0,
+        "operations": [
+          "replaceLine@3352",
+          "replaceLine@3362",
+          "insertLines@3450"
+        ],
+        "workspaceRoot": "/home/beom/work/git/BuilderGate",
+        "rootSource": "server-cwd-discovery",
+        "packageVersion": "5.12.3"
+      }
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "current_stability": "draft",
+      "proposed_stability": "draft",
+      "requires_user_confirm": true,
+      "reason": "Feasibility=medium (score 72). Blockers: none. Run: 2026-12-14.buildergate.decision-request.v01",
+      "note": "Kept at draft under the default medium → keep rule, so no dry-run was called. The user decides whether to move it to evolving under the conditions in per-req-judgement.json.",
+      "dryrun_guard_verdict": "not-called (no change planned)"
+    }
+  ]
+}

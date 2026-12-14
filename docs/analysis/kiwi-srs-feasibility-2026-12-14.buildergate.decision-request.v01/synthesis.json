@@ -1,0 +1,64 @@
+{
+  "run": "2026-12-14.buildergate.decision-request.v01",
+  "evaluated": [
+    "FR-DEC-022",
+    "FR-DEC-023",
+    "FR-DEC-024"
+  ],
+  "target_verdict": {
+    "label": "conditionally-ready",
+    "summary": "FR-DEC-022 (91, high) and FR-DEC-023 (81, high) can be moved to evolving. FR-DEC-024 (72, medium) stays draft under the default policy because the shared search host needs refactoring of verified memory search and a reseal of the sealed index.ts. No real blockers were found. A kiwi-pm or orchestrator run over all three needs FR-DEC-024 at evolving, so the user must decide whether to accept the conditions and promote it.",
+    "counts": {
+      "high": 2,
+      "medium": 1,
+      "low": 0,
+      "blocked": 0
+    },
+    "mean_score": 81.3
+  },
+  "dependency_chains": [
+    {
+      "chain": [
+        "FR-DEC-024",
+        "FR-DEC-023",
+        "FR-DEC-022"
+      ],
+      "relation": "depends_on",
+      "order_to_build": [
+        "FR-DEC-022",
+        "FR-DEC-023",
+        "FR-DEC-024"
+      ],
+      "links": [
+        {
+          "from": "FR-DEC-024",
+          "to": "FR-DEC-023",
+          "evidence": "docs/spec/55.decision-request.srs.md:3503",
+          "why": "revise rewrites the search parts; schema v7 builds on v6"
+        },
+        {
+          "from": "FR-DEC-023",
+          "to": "FR-DEC-022",
+          "evidence": "docs/spec/55.decision-request.srs.md:3423",
+          "why": "DECISION_NOT_PERMITTED and schema v5 come first; v6 builds on it"
+        }
+      ],
+      "shared_dependency": {
+        "id": "DR-DEC-001",
+        "acs": [
+          "AC-14 (v5)",
+          "AC-15 (v6)",
+          "AC-16 (v7)"
+        ],
+        "evidence": "docs/spec/55.decision-request.srs.md:61-63",
+        "note": "The three schema steps must land in order. The v4 step at decisionDatabase.ts:211 is unguarded today."
+      },
+      "health": "Each link points from a weaker requirement to a stronger one, so no requirement depends on a weaker one. Serial waves are required because DecisionService.ts, decisionDatabase.ts and McpDecisionTools.ts are shared by all three."
+    }
+  ],
+  "cross_cutting_risks": [
+    "Sealed files: McpToolService.ts (avoidable) and server/src/index.ts (needed by FR-DEC-024, reseal last). Evidence: terminal-resource-consumer-manifest.current.json:45,48.",
+    "Pinned lists in McpDecisionTools.test.ts:169-209 change in every wave.",
+    "A restored session has a new sessionKey (McpDecisionTools.ts:449), so ack and revise are lost to the agent after a restore."
+  ]
+}

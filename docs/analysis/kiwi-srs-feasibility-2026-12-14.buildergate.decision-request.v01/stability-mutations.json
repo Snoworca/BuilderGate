@@ -1,0 +1,32 @@
+{
+ "mode": "live",
+ "applied": [
+  {
+   "req_id": "FR-DEC-022",
+   "from": "draft",
+   "to": "evolving",
+   "ok": true,
+   "diag": "{\"ok\":true,\"value\":{\"id\":\"FR-DEC-022\",\"stability\":\"evolving\",\"written\":true,\"warnings\":[]},\"diagnostics\":[],\"diagnosticsSummary\":{\"errors\":0,\"warnings\":0,\"byCode\":{}},\"mutation\":{\"kind\":\"update_stabil"
+  },
+  {
+   "req_id": "FR-DEC-023",
+   "from": "draft",
+   "to": "evolving",
+   "ok": true,
+   "diag": "{\"ok\":true,\"value\":{\"id\":\"FR-DEC-023\",\"stability\":\"evolving\",\"written\":true,\"warnings\":[]},\"diagnostics\":[],\"diagnosticsSummary\":{\"errors\":0,\"warnings\":0,\"byCode\":{}},\"mutation\":{\"kind\":\"update_stabil"
+  }
+ ],
+ "skipped": [
+  {
+   "req_id": "FR-DEC-024",
+   "reason": "feasibility medium (72) → keep draft; re-evaluated before its wave (PW-4)"
+  }
+ ],
+ "guard_blocked": [],
+ "user_rejected": [],
+ "system_failed": [],
+ "summary": {
+  "applied_count": 2,
+  "skipped_count": 1
+ }
+}
