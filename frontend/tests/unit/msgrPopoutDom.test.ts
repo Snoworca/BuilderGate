@@ -284,6 +284,19 @@ test('FR-MSG-022 AC-4, AC-5: while the messenger is out, the header badge keeps 
   assert.ok(out.querySelector('.msgr-toast'), 'the new invitation is not shown in the separate window');
 });
 
+// @req FR-MSG-013 AC-1
+test('FR-MSG-013 AC-1 (#447): a message naming me adds a yellow mark beside the blue count badge', async () => {
+  const button = (unread: { total: number; mention: number }) =>
+    React.createElement(MessengerButton, { state: stateOf([summaryOf(room, { unread: unread.total })], { unread }), active: false, onClick: () => undefined });
+  const rendered = await render(button({ total: 2, mention: 0 }));
+  assertAbsent(document.querySelector('.header-messenger-mention'), 'no message names me yet');
+  await rendered.rerender(button({ total: 2, mention: 1 }));
+  assert.ok(document.querySelector('.header-messenger-mention'), 'the yellow mark is missing');
+  const badge = document.querySelector('.header-messenger-badge');
+  assert.equal(badge?.textContent, '2');
+  assert.ok(badge?.classList.contains('ui-badge-accent'), 'a mention turned the count badge red');
+});
+
 // @req FR-MSG-022 AC-9
 test('FR-MSG-022 AC-9: a key pressed in the separate window does not reach the main tab\'s shortcuts', async () => {
   await openMessenger();

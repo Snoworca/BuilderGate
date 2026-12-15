@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  addressedToMe,
   classifyContactInput,
+  headerMentionMark,
   connectFailureKey,
   deliveryLabel,
   foldAgentRuns,
@@ -93,8 +95,8 @@ test('FR-MSG-005 AC-3: a held room shows ! before any count', () => {
   assert.equal(roomBadge(summary({})), null);
 });
 
-test('FR-MSG-013 AC-1: the header badge counts unread plus things waiting for me; red on a mention or a request', () => {
-  assert.deepEqual(headerBadge({ total: 3, mention: 1 }, 0), { count: 3, tone: 'danger' });
+test('FR-MSG-013 AC-1: the header badge counts unread plus things waiting for me; red only on a request, a mention stays blue', () => {
+  assert.deepEqual(headerBadge({ total: 3, mention: 1 }, 0), { count: 3, tone: 'accent' });
   assert.deepEqual(headerBadge({ total: 3, mention: 0 }, 0), { count: 3, tone: 'accent' });
   assert.deepEqual(headerBadge({ total: 0, mention: 0 }, 1), { count: 1, tone: 'danger' });
   assert.equal(headerBadge({ total: 0, mention: 0 }, 0), null);
@@ -254,7 +256,7 @@ test('H-4: room and header badges read a numeric mention, and true as 1', () => 
   assert.deepEqual(roomBadge(summary({ unread: 2, mention: 3 })), { tone: 'mention', text: '@3' });
   assert.deepEqual(roomBadge(summary({ unread: 2, mention: true })), { tone: 'mention', text: '@1' });
   assert.deepEqual(roomBadge(summary({ unread: 2, mention: false })), { tone: 'unread', text: '2' });
-  assert.deepEqual(headerBadge({ total: 2, mention: true }, 0), { count: 2, tone: 'danger' });
+  assert.deepEqual(headerBadge({ total: 2, mention: true }, 0), { count: 2, tone: 'accent' });
   assert.deepEqual(headerBadge({ total: 2, mention: false }, 0), { count: 2, tone: 'accent' });
 });
 
@@ -591,4 +593,48 @@ test('FR-MSG-008 AC-22 (#266): a pasted connection code says it is connecting, n
   assert.equal(codeRedeemedKey('contact'), 'messenger.contacts.codeConnecting');
   assert.equal(codeRedeemedKey('invite'), 'messenger.contacts.inviteRedeemed');
   assert.match(koMessages['messenger.contacts.codeConnecting'] ?? '', /연결하는 중/);
+});
+
+// FR-MSG-013 AC-7 (#447) — the same rule as the room list's mention count (roomService summary()).
+test('FR-MSG-013 AC-7: a message naming me or one of my sessions in the room is addressed to me', () => {
+  const sessions = [
+    { id: 'Me::s1', node: 'Me', sessionKey: 's1', name: 'build', enter: true, pasteAll: false },
+    { id: 'bob::s2', node: 'bob', sessionKey: 's2', name: 'api', enter: true, pasteAll: false },
+  ];
+  const from = { node: 'bob', kind: 'human' as const };
+  assert.equal(addressedToMe(msg(1, 'human', { from, to: ['me'] }), 'Me', sessions), true);
+  assert.equal(addressedToMe(msg(2, 'human', { from, to: ['Me::s1'] }), 'Me', sessions), true);
+  assert.equal(addressedToMe(msg(3, 'agent', { from: { node: 'bob', kind: 'agent', sessionKey: 's2' }, to: ['bob::s2', 'Me::s1'] }), 'Me', sessions), true);
+});
+
+test('FR-MSG-013 AC-7: a whole-room message, a message to others, my own message and a system line are not', () => {
+  const sessions = [
+    { id: 'Me::s1', node: 'Me', sessionKey: 's1', name: 'build', enter: true, pasteAll: false },
+    { id: 'bob::s2', node: 'bob', sessionKey: 's2', name: 'api', enter: true, pasteAll: false },
+  ];
+  const from = { node: 'bob', kind: 'human' as const };
+  assert.equal(addressedToMe(msg(1, 'human', { from, to: [] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(2, 'human', { from, to: ['bob::s2', 'carol'] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(3, 'human', { from, to: ['Me::gone'] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(4, 'human', { from: { node: 'me', kind: 'human' }, to: ['Me', 'Me::s1'] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(5, 'system', { from: { node: 'bob', kind: 'system' }, to: ['Me'] }), 'Me', sessions), false);
+});
+
+// FR-MSG-013 AC-1 (#447) — the yellow mark beside the blue count, apart from it.
+test('FR-MSG-013 AC-1: the header shows the yellow mark while an unread message names me', () => {
+  assert.equal(headerMentionMark({ total: 3, mention: 1 }), true);
+  assert.equal(headerMentionMark({ total: 3, mention: true }), true);
+  assert.equal(headerMentionMark({ total: 3, mention: 0 }), false);
+  assert.equal(headerMentionMark({ total: 3, mention: false }), false);
+  assert.equal(headerMentionMark({ total: 0, mention: 0 }), false);
+});
+
+// FR-MSG-001 AC-2, FR-MSG-003 AC-4 (#447) — the room list's @N badge is yellow like the header mark and the highlighted rows.
+test('FR-MSG-001 AC-2: the room list mention badge is yellow with dark text, not red', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../src/components/Messenger/Messenger.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.msgr-room-u-mention\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /background:\s*var\(--msgr-for-me-bar\)/);
+  assert.match(rule, /color:\s*var\(--msgr-on-for-me\)/);
+  assert.doesNotMatch(rule, /danger/);
 });
