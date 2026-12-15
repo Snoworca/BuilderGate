@@ -5957,11 +5957,12 @@ export class SessionManager {
     }
 
     const escapedPath = cwdFilePath.replace(/'/g, "''");
+    // @req FR-AITUI-014 AC-11
+    // handleCwdFilePrompt reads every change of this file as a prompt, so only the prompt writes it.
     const hookScript = [
       "$Global:__BuilderGateUtf8NoBom = [System.Text.UTF8Encoding]::new($false)",
       "$Global:__BuilderGateWritePwd = { param([string]$PathValue) try { [System.IO.File]::WriteAllText('" + escapedPath + "', $PathValue, $Global:__BuilderGateUtf8NoBom) } catch {} }",
       '$Global:__BuilderGateOrigPrompt = $function:prompt',
-      '& $Global:__BuilderGateWritePwd $pwd.Path',
       "function Global:prompt { & $Global:__BuilderGateWritePwd $pwd.Path; if ($Global:__BuilderGateOrigPrompt) { & $Global:__BuilderGateOrigPrompt } else { \"PS $($pwd.Path)> \" } }",
     ].join('; ');
     const encodedScript = Buffer.from(hookScript, 'utf16le').toString('base64');
