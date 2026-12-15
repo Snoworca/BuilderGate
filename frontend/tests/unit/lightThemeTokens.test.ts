@@ -224,6 +224,7 @@ const THEME_NEUTRAL: ReadonlyMap<string, string> = new Map([
   ['--toast-fg', 'a toast over the terminal is a self-contained white-on-scrim pair'],
   ['--drop-preview-bg', 'the translucent blue drop target over the grid reads on either theme'],
   ['--drop-preview-line', 'the translucent blue drop target over the grid reads on either theme'],
+  ['--msgr-on-for-me', 'dark text on the yellow mention badge; both themes keep the badge a light yellow'],
 ]);
 
 test('FR-UIDS-018 AC-1: every dark colour token has a light value, or is listed as theme-neutral with a reason', () => {

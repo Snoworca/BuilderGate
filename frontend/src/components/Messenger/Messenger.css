@@ -94,7 +94,8 @@
   font-size: 10px;
   font-weight: var(--fw-bold);
 }
-.msgr-room-u-mention { background: var(--danger-fill); }
+/* FR-MSG-001 AC-2: a message naming me is yellow here too, like the header mark and the highlighted rows. */
+.msgr-room-u-mention { background: var(--msgr-for-me-bar); color: var(--msgr-on-for-me); }
 .msgr-room-u-hold { background: var(--warn); color: var(--msgr-on-warn); }
 .msgr-contact { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: var(--fs-xs); min-width: 0; }
 .msgr-contact-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -628,3 +628,13 @@ test('FR-MSG-013 AC-1: the header shows the yellow mark while an unread message 
   assert.equal(headerMentionMark({ total: 3, mention: false }), false);
   assert.equal(headerMentionMark({ total: 0, mention: 0 }), false);
 });
+
+// FR-MSG-001 AC-2, FR-MSG-003 AC-4 (#447) — the room list's @N badge is yellow like the header mark and the highlighted rows.
+test('FR-MSG-001 AC-2: the room list mention badge is yellow with dark text, not red', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../src/components/Messenger/Messenger.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.msgr-room-u-mention\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /background:\s*var\(--msgr-for-me-bar\)/);
+  assert.match(rule, /color:\s*var\(--msgr-on-for-me\)/);
+  assert.doesNotMatch(rule, /danger/);
+});
