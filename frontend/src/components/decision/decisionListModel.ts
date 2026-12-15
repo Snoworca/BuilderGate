@@ -1,7 +1,7 @@
 // FR-DEC-008: the list of decision requests, without React. The rows come from the decisions:changed feed
 // (useDecisions); this module groups and orders them, says what each row shows, and opens the list.
 import type { DecisionCallResult, DecisionClient, DecisionListRow } from './decisionModel.ts';
-import { closeDecision, openDecisionInsteadOfList, showDecisionList } from './decisionWindowStore.ts';
+import { closeDecision, isDecisionListOpen, openDecisionInsteadOfList, raiseDecisionList, showDecisionList } from './decisionWindowStore.ts';
 
 export { closeDecisionList, isDecisionListOpen, isOpenedInsteadOfList, subscribeDecisionList } from './decisionWindowStore.ts';
 
@@ -157,9 +157,13 @@ export function decisionFeedClient(base: DecisionClient, list: DecisionListClien
   return { ...base, list: () => list.listAll() };
 }
 
-// @req FR-DEC-008 AC-6
-/** Opens the list, or the one pending request directly when exactly one is pending. */
+// @req FR-DEC-008 AC-6 AC-8
+/** Opens the list, or the one pending request directly when exactly one is pending; a list already open comes to the front. */
 export function openDecisionList(rows: readonly DecisionListRow[]): void {
+  if (isDecisionListOpen()) {
+    raiseDecisionList();
+    return;
+  }
   const pending = rows.filter((row) => row.status === 'pending');
   if (pending.length === 1) {
     openDecisionInsteadOfList(pending[0].id);
