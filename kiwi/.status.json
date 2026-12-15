@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-15T02:26:14.556Z",
+  "generatedAt": "2026-12-15T04:31:32.908Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "1704597272033cd3a4cdf1da2767e1fca5682ec31ac1dc4d43890cff24b4b53d",
+    "value": "58de0139e1f583bbbb1e65f0e3ba12d224e313eba26b58b15e481ccd5711cea4",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -88,7 +88,7 @@
         "path": "docs/spec/49.usage-limits.srs.md",
         "sha256": "bec62dbb73db5b418bf464325ae2a1edc08cf3a669022e58f47b51e122234270",
         "size": 37977,
-        "mtimeMs": 1797301574449.9832
+        "mtimeMs": 1797309007412.6118
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "e7e756e34dd8c0020c609b7723e55e13b525b236bea76f46025d3a8bf777157d",
-        "size": 359552,
-        "mtimeMs": 1797291893255.8408
+        "sha256": "856d3048b46c3723389bedfd9bff9d46efd62da73df3e4e3a627f5a9974f9097",
+        "size": 360209,
+        "mtimeMs": 1797309074115.86
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",

@@ -814,3 +814,28 @@ test('FR-DEC-008 AC-6: a request opened instead of the list leads to the whole l
     for (const id of store.openDecisionIds()) store.closeDecision(id);
   }
 });
+
+test('FR-DEC-008 AC-8: the decisions button brings the open list in front of the decision windows, one pending request or more', async () => {
+  const dialogStack = await import('../../src/components/dialog/dialogStack.ts');
+  const front = () => dialogStack.getDialogStackEntries('modeless').at(-1)?.dialogId;
+  listModel.openDecisionList([row({ id: 'DR-0040' }), row({ id: 'DR-0041' })]);
+  const unregisterList = dialogStack.registerDialogStackEntry({ token: 'ac8-list', dialogId: store.DECISION_LIST_DIALOG_ID, mode: 'modeless' });
+  const unregisterWindow = dialogStack.registerDialogStackEntry({ token: 'ac8-window', dialogId: store.DECISION_WINDOW_DIALOG_ID, mode: 'modeless' });
+  try {
+    assert.equal(front(), store.DECISION_WINDOW_DIALOG_ID, 'the decision window stands over the list');
+    listModel.openDecisionList([row({ id: 'DR-0040' }), row({ id: 'DR-0041' })]);
+    assert.equal(front(), store.DECISION_LIST_DIALOG_ID, 'the list comes to the front');
+    assert.equal(store.isDecisionListInFront(), true, 'and stands over the decision screens of a phone');
+
+    dialogStack.raiseDialogById(store.DECISION_WINDOW_DIALOG_ID, 'modeless');
+    listModel.openDecisionList([row({ id: 'DR-0040' })]);
+    assert.equal(front(), store.DECISION_LIST_DIALOG_ID, 'one pending request raises the open list too');
+    assert.equal(listModel.isDecisionListOpen(), true);
+    assert.equal(store.openDecisionIds().includes('DR-0040'), false, 'AC-6 does not open the one request in place of the open list');
+  } finally {
+    unregisterWindow();
+    unregisterList();
+    listModel.closeDecisionList();
+    for (const id of store.openDecisionIds()) store.closeDecision(id);
+  }
+});
