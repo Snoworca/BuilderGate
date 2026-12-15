@@ -15,6 +15,8 @@ export const CLAUDE_USAGE_FILE = 'buildergate-usage.json';
 export const CLAUDE_SESSIONS_FILE = 'buildergate-usage-sessions.json';
 /** Holds the statusLine the relay replaced, so it can run it and so turning off can restore it. */
 export const CLAUDE_RELAY_STATE_FILE = 'buildergate-statusline.json';
+/** FR-USAGE-002 AC-8: when each Claude Code process started, asked once per session and process. */
+export const CLAUDE_PROCESSES_FILE = 'buildergate-usage-processes.json';
 
 /** FR-USAGE-002: the script Claude Code runs as its statusline while collection is on. */
 export function claudeRelaySource(): string {
@@ -22,20 +24,13 @@ export function claudeRelaySource(): string {
 // BuilderGate usage relay (FR-USAGE-002). Records Claude Code's rate limits and the account, then
 // runs the statusline it replaced with the same input. Turn it off in BuilderGate to restore it.
 import { createHash } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
 // The script's own folder is the Claude config folder it was installed into.
 const dir = path.dirname(path.resolve(process.argv[1]));
-const chunks = [];
-process.stdin.on('data', (chunk) => chunks.push(chunk));
-process.stdin.on('end', () => {
-  const input = Buffer.concat(chunks);
-  try { record(JSON.parse(input.toString('utf8'))); } catch {}
-  runOriginal(input);
-});
 
 function readJson(file) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
@@ -74,7 +69,9 @@ function resetMs(window) {
 // @req FR-USAGE-002 AC-6: within one window the newest report wins. An idle re-render is not
 // recorded (AC-7), so a new value is the session's latest call, and a wrong high value does not
 // stay until the window resets (#392).
-function mergeWindow(previous, next, now) {
+// @req FR-USAGE-002 AC-6: a report from a process known to run as this account replaces any window
+// it has not reached the end of. Two unexpired windows cannot both be one account's (#443).
+function mergeWindow(previous, next, now, certain) {
   if (!next) {
     const reset = resetMs(previous);
     return previous && (reset === null || reset > now) ? previous : null;
@@ -84,6 +81,7 @@ function mergeWindow(previous, next, now) {
   const after = resetMs(next);
   if (before === null || after === null) return next;
   if (Math.abs(after - before) <= 5 * 60 * 1000) return next;
+  if (certain && after > now) return next;
   return after > before ? next : previous;
 }
 
@@ -93,6 +91,9 @@ const SESSION_MAX = 200;
 const LOGIN_HISTORY_MAX = 50;
 
 const SESSIONS_FILE = path.join(dir, '${CLAUDE_SESSIONS_FILE}');
+const PROCESSES_FILE = path.join(dir, '${CLAUDE_PROCESSES_FILE}');
+/** A probe still running after this long is taken as lost, and asked again. */
+const PROBE_PENDING_MS = 30 * 1000;
 
 // On Windows a rename fails while another Claude session is renaming onto the same file; try a
 // few times, and never leave the temp file behind (the next render records again anyway).
@@ -184,6 +185,82 @@ function accountAtStart(memory, started) {
   return key;
 }
 
+// @req FR-USAGE-002 AC-8: a running Claude Code calls as the account it started with, and the
+// transcript's creation is not that start: a resumed conversation keeps an old file, and /clear
+// makes a new one in an old process (#443). Claude Code names its process in CLAUDE_PID. Asking the
+// system takes seconds on Windows and Claude Code stops a statusline that a newer render overtakes,
+// so a detached probe asks once per session and process.
+// Returns null without CLAUDE_PID, 'pending' while the probe runs, else the start (null if unknown).
+function claudeProcessStart(sessionId, now) {
+  const pid = Number(process.env.CLAUDE_PID);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+  const id = pid + ':' + sessionId;
+  const known = readProcesses();
+  const entry = known[id];
+  if (entry && typeof entry.started === 'number') return entry.started;
+  if (entry && entry.started === null && entry.done) return null;
+  if (process.env.BUILDERGATE_RELAY_TEST_PROCESS_START) {
+    const started = processStartedAt(pid);
+    saveProcess(id, { started, done: true, at: now });
+    return started;
+  }
+  if (entry && entry.pending && now - entry.pending < PROBE_PENDING_MS) return 'pending';
+  saveProcess(id, { started: null, pending: now, at: now });
+  try {
+    spawn(process.execPath, [path.resolve(process.argv[1]), '--probe', String(pid), id], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {
+    saveProcess(id, { started: null, done: true, at: now });
+    return null;
+  }
+  return 'pending';
+}
+
+function probe(pid, id) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || typeof id !== 'string') return;
+  saveProcess(id, { started: processStartedAt(pid), done: true, at: Date.now() });
+}
+
+function processStartedAt(pid) {
+  const injected = process.env.BUILDERGATE_RELAY_TEST_PROCESS_START;
+  if (injected) return Number.isFinite(Number(injected)) ? Number(injected) : null;
+  const quiet = { encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] };
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        '([DateTimeOffset](Get-Process -Id ' + pid + ' -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()'], quiet);
+      return finiteOrNull(Number(out.trim()));
+    }
+    if (process.platform === 'linux') {
+      // Field 22 of /proc/<pid>/stat is the start in clock ticks after boot (USER_HZ, 100 on Linux).
+      const stat = readFileSync('/proc/' + pid + '/stat', 'utf8');
+      const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+      const boot = Number((/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8')) || [])[1]);
+      return finiteOrNull(boot * 1000 + ticks * 10);
+    }
+    return finiteOrNull(Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], quiet).trim()));
+  } catch {
+    return null;
+  }
+}
+
+function finiteOrNull(value) {
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function readProcesses() {
+  const stored = readJson(PROCESSES_FILE);
+  return stored && stored.version === 1 && stored.processes ? stored.processes : {};
+}
+
+function saveProcess(id, entry) {
+  const now = Date.now();
+  const processes = Object.fromEntries(Object.entries({ ...readProcesses(), [id]: entry })
+    .filter(([, value]) => value && now - value.at < SESSION_KEEP_MS)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, SESSION_MAX));
+  try { writeAtomic(PROCESSES_FILE, JSON.stringify({ version: 1, processes })); } catch {}
+}
+
 /** When the session began: its transcript's creation. Null when that cannot be told. */
 function sessionStart(input) {
   const file = typeof input.transcript_path === 'string' ? input.transcript_path : null;
@@ -206,6 +283,7 @@ function record(input) {
   const key = who ? who.key : 'unknown';
   const now = Date.now();
   const memory = sessionId ? readMemory() : null;
+  const processStart = sessionId ? claudeProcessStart(sessionId, now) : null;
   const started = sessionId ? sessionStart(input) : null;
   const firstSeen = memory ? !memory.sessions[sessionId] : false;
   const loginMoved = memory ? noteLogin(memory, key, now, firstSeen ? started : null) : false;
@@ -223,23 +301,30 @@ function record(input) {
   // a change means the session has just made a call.
   const signature = JSON.stringify([fiveHour, sevenDay]);
   let owner = key;
+  let certain = false;
   if (sessionId) {
     const seen = memory.sessions[sessionId];
     if (seen && seen.signature === signature) {
       rememberSession(memory, sessionId, signature, now);
       return;
     }
+    // @req FR-USAGE-002 AC-8: the report waits, unremembered, until its process's start is known.
+    if (processStart === 'pending') return;
     // @req FR-USAGE-002 AC-8: a session with a known start belongs to the login of that moment. One
     // that started before the first login seen, or whose start cannot be told and is seen for the
     // first time, is written only while the account logged in now has no record (AC-7).
-    const atStart = started === null ? null : accountAtStart(memory, started);
+    const begun = typeof processStart === 'number' ? processStart : started;
+    const atStart = begun === null ? null : accountAtStart(memory, begun);
     if (atStart) owner = atStart;
-    else if ((started !== null || !seen) && data.accounts[key]) owner = null;
+    else if ((begun !== null || !seen) && data.accounts[key]) owner = null;
     if (!owner) {
       rememberSession(memory, sessionId, signature, now);
       return;
     }
-    owner = correctedOwner(owner, key, data.accounts, sevenDay, now);
+    // @req FR-USAGE-002 AC-8: a process that started under the login of now runs as that account;
+    // the weekly reset of a record cannot overrule it, as an earlier misplaced report may hold it.
+    certain = typeof processStart === 'number' && owner === key;
+    if (!certain) owner = correctedOwner(owner, key, data.accounts, sevenDay, now);
   }
   const previous = data.accounts[owner] || {};
   // @req FR-USAGE-002 AC-8: another account's record keeps its own address and plan.
@@ -248,8 +333,8 @@ function record(input) {
     email: self ? (who ? who.email : null) : previous.email ?? null,
     plan: self ? (who ? who.plan : null) : previous.plan ?? null,
     observedAt: new Date(now).toISOString(),
-    five_hour: mergeWindow(previous.five_hour, fiveHour, now),
-    seven_day: mergeWindow(previous.seven_day, sevenDay, now),
+    five_hour: mergeWindow(previous.five_hour, fiveHour, now, certain),
+    seven_day: mergeWindow(previous.seven_day, sevenDay, now, certain),
   };
   writeAtomic(file, JSON.stringify(data, null, 2));
   // Only now is the report recorded; a failed write leaves the session free to report it again.
@@ -278,6 +363,19 @@ function runOriginal(input) {
   child.on('exit', (code) => process.exit(code ?? 0));
   child.stdin.on('error', () => {});
   child.stdin.end(input);
+}
+
+// Last, so the probe finds every constant above already set.
+const chunks = [];
+if (process.argv[2] === '--probe') {
+  probe(Number(process.argv[3]), process.argv[4]);
+} else {
+  process.stdin.on('data', (chunk) => chunks.push(chunk));
+  process.stdin.on('end', () => {
+    const input = Buffer.concat(chunks);
+    try { record(JSON.parse(input.toString('utf8'))); } catch {}
+    runOriginal(input);
+  });
 }
 `;
 }
@@ -378,7 +476,7 @@ const STALE_TEMP_MS = 60_000;
 
 /** @req FR-USAGE-002 AC-7: temp files earlier relays left when a rename failed. */
 async function removeStaleRelayTemps(configDir: string): Promise<void> {
-  const ours = (name: string) => name.endsWith('.tmp') && [CLAUDE_USAGE_FILE, CLAUDE_SESSIONS_FILE].some((base) => name.startsWith(`${base}.`));
+  const ours = (name: string) => name.endsWith('.tmp') && [CLAUDE_USAGE_FILE, CLAUDE_SESSIONS_FILE, CLAUDE_PROCESSES_FILE].some((base) => name.startsWith(`${base}.`));
   const names = await fs.readdir(configDir).catch(() => [] as string[]);
   const now = Date.now();
   await Promise.all(names.filter(ours).map(async (name) => {
@@ -404,6 +502,7 @@ export async function uninstallClaudeRelay(configDir: string): Promise<void> {
   await fs.rm(statePath, { force: true });
   // With collection off, the last record would only show as a stale bar.
   await fs.rm(path.join(configDir, CLAUDE_USAGE_FILE), { force: true });
+  await fs.rm(path.join(configDir, CLAUDE_PROCESSES_FILE), { force: true });
 }
 
 /** FR-USAGE-003 AC-4: installed, or turned on but replaced since. */
