@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  addressedToMe,
   classifyContactInput,
   connectFailureKey,
   deliveryLabel,
@@ -591,4 +592,29 @@ test('FR-MSG-008 AC-22 (#266): a pasted connection code says it is connecting, n
   assert.equal(codeRedeemedKey('contact'), 'messenger.contacts.codeConnecting');
   assert.equal(codeRedeemedKey('invite'), 'messenger.contacts.inviteRedeemed');
   assert.match(koMessages['messenger.contacts.codeConnecting'] ?? '', /연결하는 중/);
+});
+
+// FR-MSG-013 AC-7 (#447) — the same rule as the room list's mention count (roomService summary()).
+test('FR-MSG-013 AC-7: a message naming me or one of my sessions in the room is addressed to me', () => {
+  const sessions = [
+    { id: 'Me::s1', node: 'Me', sessionKey: 's1', name: 'build', enter: true, pasteAll: false },
+    { id: 'bob::s2', node: 'bob', sessionKey: 's2', name: 'api', enter: true, pasteAll: false },
+  ];
+  const from = { node: 'bob', kind: 'human' as const };
+  assert.equal(addressedToMe(msg(1, 'human', { from, to: ['me'] }), 'Me', sessions), true);
+  assert.equal(addressedToMe(msg(2, 'human', { from, to: ['Me::s1'] }), 'Me', sessions), true);
+  assert.equal(addressedToMe(msg(3, 'agent', { from: { node: 'bob', kind: 'agent', sessionKey: 's2' }, to: ['bob::s2', 'Me::s1'] }), 'Me', sessions), true);
+});
+
+test('FR-MSG-013 AC-7: a whole-room message, a message to others, my own message and a system line are not', () => {
+  const sessions = [
+    { id: 'Me::s1', node: 'Me', sessionKey: 's1', name: 'build', enter: true, pasteAll: false },
+    { id: 'bob::s2', node: 'bob', sessionKey: 's2', name: 'api', enter: true, pasteAll: false },
+  ];
+  const from = { node: 'bob', kind: 'human' as const };
+  assert.equal(addressedToMe(msg(1, 'human', { from, to: [] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(2, 'human', { from, to: ['bob::s2', 'carol'] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(3, 'human', { from, to: ['Me::gone'] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(4, 'human', { from: { node: 'me', kind: 'human' }, to: ['Me', 'Me::s1'] }), 'Me', sessions), false);
+  assert.equal(addressedToMe(msg(5, 'system', { from: { node: 'bob', kind: 'system' }, to: ['Me'] }), 'Me', sessions), false);
 });

@@ -268,6 +268,8 @@
   --msgr-warn-line: rgba(216, 165, 52, 0.5);
   --msgr-warn-bg: rgba(216, 165, 52, 0.1);
   --msgr-warn-fg: #f0d38f;
+  --msgr-for-me-bar: #f2c94c;
+  --msgr-for-me-bg: rgba(242, 201, 76, 0.1);
   --msgr-warn-strong: #ffe2a0;
   --msgr-info-line: rgba(108, 182, 255, 0.45);
   --msgr-info-bg: rgba(108, 182, 255, 0.08);
@@ -543,6 +545,8 @@
   --msgr-warn-line: rgba(154, 103, 0, 0.45);
   --msgr-warn-bg: rgba(212, 167, 44, 0.14);
   --msgr-warn-fg: #6b4800;
+  --msgr-for-me-bar: #d4a72c;
+  --msgr-for-me-bg: rgba(212, 167, 44, 0.12);
   --msgr-warn-strong: #4d3300;
   --msgr-info-line: rgba(9, 105, 218, 0.35);
   --msgr-info-bg: rgba(9, 105, 218, 0.06);
