@@ -40,12 +40,16 @@ const statusInput = JSON.stringify({
 /** An "original statusline" that prints what it read, so pass-through can be checked. */
 const echoCommand = `"${process.execPath}" -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{process.stdout.write('HUD:'+JSON.parse(s).session_id);process.exit(3)})"`;
 
-function runRelay(dir: string, input: string) {
+function runRelay(dir: string, input: string, extraEnv: Record<string, string> = {}) {
   writeFileSync(path.join(dir, CLAUDE_RELAY_FILE), claudeRelaySource());
+  const env: Record<string, string | undefined> = { ...process.env, CLAUDE_CONFIG_DIR: dir };
+  // The tests themselves may run inside Claude Code, which sets CLAUDE_PID for its children.
+  delete env.CLAUDE_PID;
+  delete env.BUILDERGATE_RELAY_TEST_PROCESS_START;
   return spawnSync(process.execPath, [path.join(dir, CLAUDE_RELAY_FILE)], {
     input,
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_CONFIG_DIR: dir },
+    env: { ...env, ...extraEnv },
     timeout: 20_000,
   });
 }
@@ -662,6 +666,130 @@ test('FR-USAGE-002 AC-8: an unreadable login noted by an older relay is not take
     const accounts = usageAccounts(c.dir);
     assert.equal(accounts.unknown, undefined);
     assert.equal((Object.values(accounts)[0] as any).seven_day.used_percentage, 13);
+  } finally {
+    c.done();
+  }
+});
+
+// FR-USAGE-002 AC-8 (#443): the transcript's creation is not when the process started. A resumed
+// conversation keeps a file days old, and /clear makes a new one in an old process.
+const KEY_A = keyOf('acc-uuid-1', 'org-uuid-1');
+const KEY_B = keyOf('acc-uuid-2', 'org-uuid-2');
+
+function processRender(dir: string) {
+  return (session: string, file: string | null, used: number, resetsAt: number, env: Record<string, string>) =>
+    runRelay(dir, JSON.stringify({ session_id: session, ...(file ? { transcript_path: file } : {}), rate_limits: { seven_day: { used_percentage: used, resets_at: resetsAt } } }), env);
+}
+
+function writeLogins(dir: string, logins: { key: string; since: number }[]) {
+  writeFileSync(path.join(dir, 'buildergate-usage-sessions.json'), JSON.stringify({ version: 1, login: logins[logins.length - 1], logins, sessions: {} }));
+}
+
+function writeWeekly(dir: string, weeks: Record<string, { used: number; resetsAt: number; email: string }>) {
+  const accounts = Object.fromEntries(Object.entries(weeks).map(([key, week]) => [key, {
+    email: week.email, plan: null, observedAt: new Date().toISOString(), five_hour: null,
+    seven_day: { used_percentage: week.used, resets_at: week.resetsAt },
+  }]));
+  writeFileSync(path.join(dir, CLAUDE_USAGE_FILE), JSON.stringify({ version: 1, accounts }));
+}
+
+/** Waits until every detached probe has written its answer. */
+function waitForProbe(dir: string) {
+  const file = path.join(dir, 'buildergate-usage-processes.json');
+  for (const deadline = Date.now() + 15_000; Date.now() < deadline; setTimeoutSync(100)) {
+    const processes = existsSync(file) ? Object.values(JSON.parse(readFileSync(file, 'utf8')).processes) as any[] : [];
+    if (processes.length > 0 && processes.every((entry) => entry.done)) return;
+  }
+  assert.fail('the probe did not finish');
+}
+
+const startedAt = (ms: number) => ({ CLAUDE_PID: '4242', BUILDERGATE_RELAY_TEST_PROCESS_START: String(ms) });
+
+test('FR-USAGE-002 AC-8: a resumed conversation in a process started after the current login goes to that account, though another record holds its window (#443)', () => {
+  const c = configDir();
+  try {
+    const weekReal = Math.floor(Date.now() / 1000) + 5 * 86400;
+    const weekWrong = Math.floor(Date.now() / 1000) + 4 * 86400;
+    switchToB(c.dir);
+    writeLogins(c.dir, [{ key: KEY_A, since: Date.now() - 3_600_000 }, { key: KEY_B, since: Date.now() + 200 }]);
+    // An older relay swapped the two accounts' weekly windows.
+    writeWeekly(c.dir, { [KEY_A]: { used: 50, resetsAt: weekReal, email: 'beom@hancomins.com' }, [KEY_B]: { used: 99, resetsAt: weekWrong, email: 'other@example.com' } });
+    const old = transcript(c.dir, 'old'); // the conversation began under A
+    setTimeoutSync(300);
+    processRender(c.dir)('old', old, 57, weekReal, startedAt(Date.now())); // claude --resume, started under B
+    const accounts = usageAccounts(c.dir);
+    assert.deepEqual(accounts[KEY_B].seven_day, { used_percentage: 57, resets_at: weekReal });
+    assert.equal(accounts[KEY_A].seven_day.used_percentage, 50, 'A is not touched');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-6/AC-8: a process known to run as the account replaces its unexpired window, even one with a later reset (#443)', () => {
+  const c = configDir();
+  try {
+    const weekReal = Math.floor(Date.now() / 1000) + 4 * 86400;
+    const weekWrong = Math.floor(Date.now() / 1000) + 6 * 86400;
+    switchToB(c.dir);
+    writeLogins(c.dir, [{ key: KEY_A, since: Date.now() - 3_600_000 }, { key: KEY_B, since: Date.now() - 1_800_000 }]);
+    writeWeekly(c.dir, { [KEY_A]: { used: 50, resetsAt: weekReal, email: 'beom@hancomins.com' }, [KEY_B]: { used: 99, resetsAt: weekWrong, email: 'other@example.com' } });
+    processRender(c.dir)('s1', transcript(c.dir, 's1'), 57, weekReal, startedAt(Date.now() - 60_000));
+    const accounts = usageAccounts(c.dir);
+    assert.deepEqual(accounts[KEY_B].seven_day, { used_percentage: 57, resets_at: weekReal });
+    assert.equal(accounts[KEY_A].seven_day.used_percentage, 50);
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: the process start is asked once per session and process', () => {
+  const c = configDir();
+  try {
+    const week = Math.floor(Date.now() / 1000) + 4 * 86400;
+    switchToB(c.dir);
+    writeLogins(c.dir, [{ key: KEY_A, since: Date.now() - 3_600_000 }, { key: KEY_B, since: Date.now() - 1_800_000 }]);
+    const render = processRender(c.dir);
+    const s1 = transcript(c.dir, 's1');
+    render('s1', s1, 10, week, startedAt(Date.now() - 60_000));
+    render('s1', s1, 11, week, startedAt(1)); // a second answer would put the process before every login
+    assert.equal(usageAccounts(c.dir)[KEY_B].seven_day.used_percentage, 11);
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: /clear in a process started before the switch is told by the real process start, though the new account has no record', () => {
+  const c = configDir();
+  try {
+    const weekA = Math.floor(Date.now() / 1000) + 4 * 86400;
+    writeLogins(c.dir, [{ key: KEY_A, since: 0 }, { key: KEY_B, since: Date.now() }]);
+    switchToB(c.dir);
+    writeWeekly(c.dir, { [KEY_A]: { used: 40, resetsAt: weekA, email: 'beom@hancomins.com' } });
+    setTimeoutSync(100);
+    // This test process started before B logged in; /clear in it makes a new conversation file.
+    const render = processRender(c.dir);
+    const c1 = transcript(c.dir, 'c1');
+    render('c1', c1, 41, weekA, { CLAUDE_PID: String(process.pid) });
+    assert.equal(usageAccounts(c.dir)[KEY_A].seven_day.used_percentage, 40, 'the report waits for the probe');
+    waitForProbe(c.dir);
+    render('c1', c1, 41, weekA, { CLAUDE_PID: String(process.pid) }); // the same numbers are still news
+    const accounts = usageAccounts(c.dir);
+    assert.equal(accounts[KEY_A].seven_day.used_percentage, 41);
+    assert.equal(accounts[KEY_B], undefined, 'B gets none of A\'s numbers');
+  } finally {
+    c.done();
+  }
+});
+
+test('FR-USAGE-002 AC-8: a process whose start cannot be read is placed as before and the statusline still runs', () => {
+  const c = configDir();
+  try {
+    writeFileSync(path.join(c.dir, 'buildergate-statusline.json'), JSON.stringify({ original: { type: 'command', command: echoCommand } }));
+    assert.equal(runRelay(c.dir, statusInput, { CLAUDE_PID: '2147483640' }).stdout, 'HUD:s1');
+    waitForProbe(c.dir);
+    const run = runRelay(c.dir, statusInput, { CLAUDE_PID: '2147483640' });
+    assert.equal(run.stdout, 'HUD:s1');
+    assert.equal(usageAccounts(c.dir)[KEY_A].seven_day.used_percentage, 71);
   } finally {
     c.done();
   }
