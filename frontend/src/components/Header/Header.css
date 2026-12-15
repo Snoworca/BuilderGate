@@ -135,7 +135,8 @@
   pointer-events: none;
 }
 
-/* FR-MSG-013 AC-1: the messenger button's unread badge; red when a message names me. */
+/* FR-MSG-013 AC-1: the messenger button's unread badge, red when something waits for me,
+ * and a yellow mark at the other top corner when an unread message names me. */
 .header-messenger-button { position: relative; }
 .header-messenger-badge {
   position: absolute;
@@ -144,6 +145,17 @@
   pointer-events: none;
 }
 .header-messenger-badge-danger { background: var(--danger-fill); color: var(--accent-fg); }
+.header-messenger-mention {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--msgr-for-me-bar);
+  box-shadow: 0 0 0 2px var(--bg-chrome);
+  pointer-events: none;
+}
 
 /* Phone widths: every header button gets a whole fingertip (--ctl-touch). The
  * header is 58px tall, so the larger face still fits. FR-UIDS-011: the row has

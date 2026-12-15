@@ -2628,6 +2628,7 @@
   "messenger.system.hostMoved": "이제 {subject} 님 PC에 방을 보관합니다",
   "messenger.system.continued": "이전 방의 기록을 가지고 이어 갑니다",
   "messenger.button.unread.other": "읽지 않은 메시지 {count}개",
+  "messenger.button.mention": "나를 지정한 메시지가 있습니다",
   "messenger.picker.sessionCount.other": "세션 {count} ›",
   "messenger.hostOff.body.other": "다른 사람에게 갈 메시지 {count}개는 그 PC가 켜지면 전달됩니다. 이 PC 안의 세션끼리는 계속 주고받습니다.",
   "messenger.hold.heldCount.other": "멈춘 동안의 메시지 {count}개는 기록에만 있습니다.",

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   addressedToMe,
   classifyContactInput,
+  headerMentionMark,
   connectFailureKey,
   deliveryLabel,
   foldAgentRuns,
@@ -94,8 +95,8 @@ test('FR-MSG-005 AC-3: a held room shows ! before any count', () => {
   assert.equal(roomBadge(summary({})), null);
 });
 
-test('FR-MSG-013 AC-1: the header badge counts unread plus things waiting for me; red on a mention or a request', () => {
-  assert.deepEqual(headerBadge({ total: 3, mention: 1 }, 0), { count: 3, tone: 'danger' });
+test('FR-MSG-013 AC-1: the header badge counts unread plus things waiting for me; red only on a request, a mention stays blue', () => {
+  assert.deepEqual(headerBadge({ total: 3, mention: 1 }, 0), { count: 3, tone: 'accent' });
   assert.deepEqual(headerBadge({ total: 3, mention: 0 }, 0), { count: 3, tone: 'accent' });
   assert.deepEqual(headerBadge({ total: 0, mention: 0 }, 1), { count: 1, tone: 'danger' });
   assert.equal(headerBadge({ total: 0, mention: 0 }, 0), null);
@@ -255,7 +256,7 @@ test('H-4: room and header badges read a numeric mention, and true as 1', () => 
   assert.deepEqual(roomBadge(summary({ unread: 2, mention: 3 })), { tone: 'mention', text: '@3' });
   assert.deepEqual(roomBadge(summary({ unread: 2, mention: true })), { tone: 'mention', text: '@1' });
   assert.deepEqual(roomBadge(summary({ unread: 2, mention: false })), { tone: 'unread', text: '2' });
-  assert.deepEqual(headerBadge({ total: 2, mention: true }, 0), { count: 2, tone: 'danger' });
+  assert.deepEqual(headerBadge({ total: 2, mention: true }, 0), { count: 2, tone: 'accent' });
   assert.deepEqual(headerBadge({ total: 2, mention: false }, 0), { count: 2, tone: 'accent' });
 });
 
@@ -617,4 +618,13 @@ test('FR-MSG-013 AC-7: a whole-room message, a message to others, my own message
   assert.equal(addressedToMe(msg(3, 'human', { from, to: ['Me::gone'] }), 'Me', sessions), false);
   assert.equal(addressedToMe(msg(4, 'human', { from: { node: 'me', kind: 'human' }, to: ['Me', 'Me::s1'] }), 'Me', sessions), false);
   assert.equal(addressedToMe(msg(5, 'system', { from: { node: 'bob', kind: 'system' }, to: ['Me'] }), 'Me', sessions), false);
+});
+
+// FR-MSG-013 AC-1 (#447) — the yellow mark beside the blue count, apart from it.
+test('FR-MSG-013 AC-1: the header shows the yellow mark while an unread message names me', () => {
+  assert.equal(headerMentionMark({ total: 3, mention: 1 }), true);
+  assert.equal(headerMentionMark({ total: 3, mention: true }), true);
+  assert.equal(headerMentionMark({ total: 3, mention: 0 }), false);
+  assert.equal(headerMentionMark({ total: 3, mention: false }), false);
+  assert.equal(headerMentionMark({ total: 0, mention: 0 }), false);
 });

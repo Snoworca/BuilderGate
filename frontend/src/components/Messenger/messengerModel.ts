@@ -113,11 +113,17 @@ export function roomBadge(room: RoomSummary): RoomBadge | null {
 /**
  * The header button's badge (FR-MSG-013 AC-1). `pending` counts what waits for
  * me to act: invitations, approvals and contact requests (FR-MSG-010 AC-1).
+ * A mention keeps it blue; `headerMentionMark` shows it.
  */
 export function headerBadge(unread: { total: number; mention: number | boolean }, pending: number): { count: number; tone: 'danger' | 'accent' } | null {
   const count = unread.total + pending;
   if (count <= 0) return null;
-  return { count, tone: mentionCount(unread.mention) > 0 || pending > 0 ? 'danger' : 'accent' };
+  return { count, tone: pending > 0 ? 'danger' : 'accent' };
+}
+
+/** @req FR-MSG-013 AC-1: the yellow mark on the header button, apart from the count badge. */
+export function headerMentionMark(unread: { total: number; mention: number | boolean }): boolean {
+  return mentionCount(unread.mention) > 0;
 }
 
 export function sortRooms<T extends { lastAt: string }>(rooms: T[]): T[] {
