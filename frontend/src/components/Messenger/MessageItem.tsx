@@ -5,7 +5,7 @@ import { Button } from '../ui';
 import { t, tn } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { labelMentions, splitMessageText, stripControlChars, type MentionRoom } from './mentions.ts';
-import { agentRunLabel, deliveryLabel, localReceiptLabel, memberLabel, senderView, skipReasonHints, type DeliveryContext } from './messengerModel.ts';
+import { addressedToMe, agentRunLabel, deliveryLabel, localReceiptLabel, memberLabel, senderView, skipReasonHints, type DeliveryContext } from './messengerModel.ts';
 import { formatTime } from './messengerFormat.ts';
 import { failureLine } from './attachmentView.ts';
 import { MessageAttachments } from './AttachmentCard.tsx';
@@ -113,8 +113,10 @@ export function MessageItem({ message, room, me, sessions, delivery, rowProps, o
     : refused !== null ? t(refused.key, refused.params) : null;
   // @req FR-MSG-002 AC-6 FR-MSG-025 AC-6: a message without a seq shows a small spinner beside its sending label.
   const sending = message.seq === null && reason === null;
+  // @req FR-MSG-013 AC-7
+  const forMe = addressedToMe(message, me, sessions);
   const row = (
-    <div {...rowProps} className={`msgr-msg${sending ? ' is-sending' : ''}${reason !== null ? ' is-failed' : ''}`}>
+    <div {...rowProps} className={`msgr-msg${sending ? ' is-sending' : ''}${reason !== null ? ' is-failed' : ''}${forMe ? ' is-for-me' : ''}`}>
       <span className={`msgr-av msgr-av-${sender.tone}`} aria-hidden="true">{sender.initial}</span>
       <div className="msgr-msg-body">
         <div className="msgr-meta">
