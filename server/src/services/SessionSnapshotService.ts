@@ -233,7 +233,12 @@ export interface SessionSnapshotDeps {
   /** FR-LOOP-004 AC-7: a workspace whose tabs are never saved or restored (the loops' @schedule-{n}). */
   skipWorkspace?: (workspaceId: string) => boolean;
   getRuntime: (sessionId: string) => SnapshotTabRuntime | null;
-  scheduleResume: (tabId: string, command: string, args: string[]) => boolean;
+  /** FR-AITUI-014 AC-12: `delayMs` is added to the usual wait before the command is typed. */
+  scheduleResume: (tabId: string, command: string, args: string[], delayMs?: number) => boolean;
+  /** FR-MSG-004 AC-16: an agent seen only in the process list becomes the tab foreground. */
+  markAgentForeground?: (sessionId: string, agent: AgentKind) => void;
+  /** FR-AITUI-014 AC-12: the gap between the agent tabs an automatic resume types. */
+  resumeStaggerMs?: number;
   /**
    * FR-AITUI-018 AC-6: opens a tab in the saved workspace, or in `fallbackWorkspaceId` (the
    * client's active one) when that is gone, in the saved folder; the new tab's id, or null.
@@ -263,6 +268,8 @@ const AUTO_ID = 'auto';
 const DEFAULT_RETENTION = 10;
 const DEFAULT_CONFIRM_TIMEOUT_MS = 20_000;
 const DEFAULT_CONFIRM_POLL_MS = 2_000;
+// Twenty Claude Code starts at once overran its 10 s MCP headersHelper limit (#451).
+const DEFAULT_RESUME_STAGGER_MS = 3_000;
 const MAX_COMMAND_LINE_LENGTH = 2000;
 const MANUAL_ID = /^[A-Za-z0-9-]{1,80}$/;
 
@@ -595,6 +602,22 @@ export class SessionSnapshotService {
       });
     }
     return out;
+  }
+
+  /**
+   * FR-MSG-004 AC-16: a tab whose agent runs under its PTY but was never detected gets that agent as
+   * its foreground, so the room, the decisions and this save stop treating it as a shell.
+   */
+  private runningAgentAdopter(records: SnapshotTabRecord[], processes: ProcessInfo[] | undefined): (ctx: TabAgentContext) => TabAgentContext {
+    const sessionOf = new Map(records.map((record) => [record.tab.id, record.tab.sessionId]));
+    return (ctx) => {
+      if (ctx.agent || !processes || typeof ctx.ptyPid !== 'number') return ctx;
+      const agent = detectAgentFromProcesses(descendantsOf(ctx.ptyPid, processes))?.agent;
+      const sessionId = sessionOf.get(ctx.tabId);
+      if (!agent || !sessionId) return ctx;
+      this.deps.markAgentForeground?.(sessionId, agent);
+      return { ...ctx, agent };
+    };
   }
 
   private async processList(): Promise<ProcessInfo[] | undefined> {
@@ -1172,7 +1195,8 @@ export class SessionSnapshotService {
         return Boolean(runtime?.foregroundAppId || runtime?.outputHint || runtime?.runningCommand || agentFromCommand(record.tab.recoveryCommand));
       });
       const processes = agentish ? await this.processList() : undefined;
-      const { contexts, resolved } = await this.resolveAll(records, processes, new Map(), (ctx) => liveHintOnly(ctx, processes));
+      const adopt = this.runningAgentAdopter(records, processes);
+      const { contexts, resolved } = await this.resolveAll(records, processes, new Map(), (ctx) => liveHintOnly(adopt(ctx), processes));
       const inherited = new Set<SnapshotEntry>();
       const entries = await this.withLivePermissionModes(dropCarriedDuplicates(
         contexts.map(({ record, ctx }) => this.autoEntryFor(record, ctx, resolved.get(ctx.tabId) ?? null, inherited)),
@@ -1423,15 +1447,16 @@ export class SessionSnapshotService {
     else this.report.push(item);
   }
 
+  // @req FR-AITUI-014 AC-12
   /** Types the entry's command into its tab and starts watching for the agent. */
-  private runEntry(entry: SnapshotEntry, tabIds: ReadonlySet<string>): RestoreReportItem {
+  private runEntry(entry: SnapshotEntry, tabIds: ReadonlySet<string>, delayMs = 0): RestoreReportItem {
     // An earlier wait on this tab stays until this one is typed: a failure here leaves it to settle.
     if (!tabIds.has(entry.tabId)) return this.reportItemOf(entry, 'failed', 'tab-missing');
     if (entry.mode === 'shell') return this.reportItemOf(entry, 'shell');
-    const scheduled = this.deps.scheduleResume(entry.tabId, entry.resumeCommand, entry.resumeArguments);
+    const scheduled = this.deps.scheduleResume(entry.tabId, entry.resumeCommand, entry.resumeArguments, delayMs);
     if (!scheduled) return this.reportItemOf(entry, 'failed', 'input-not-scheduled');
     if (entry.mode !== 'agent' || !entry.agent) return this.reportItemOf(entry, 'typed');
-    this.waiting.set(entry.tabId, { agent: entry.agent, deadline: Date.now() + (this.deps.confirmTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS), entry });
+    this.waiting.set(entry.tabId, { agent: entry.agent, deadline: Date.now() + delayMs + (this.deps.confirmTimeoutMs ?? DEFAULT_CONFIRM_TIMEOUT_MS), entry });
     this.scheduleWatch();
     return this.reportItemOf(entry, 'waiting');
   }
@@ -1481,6 +1506,8 @@ export class SessionSnapshotService {
         }
         found = processes ? detectAgentFromProcesses(descendantsOf(runtime.ptyPid, processes))?.agent === watch.agent : false;
       }
+      // @req FR-MSG-004 AC-16
+      if (found && runtime?.foregroundAppId !== watch.agent) this.deps.markAgentForeground?.(record.tab.sessionId, watch.agent);
       if (found) this.settle(tabId, 'confirmed');
       else if (Date.now() >= watch.deadline) this.settle(tabId, 'unconfirmed');
     }
@@ -1501,8 +1528,12 @@ export class SessionSnapshotService {
     this.report = [];
     this.reportId = randomUUID();
     this.reportSource = { origin: source.origin ?? 'manual', id: String(source.id), savedAt: source.savedAt };
+    // @req FR-AITUI-014 AC-12
+    const stagger = Math.max(0, this.deps.resumeStaggerMs ?? DEFAULT_RESUME_STAGGER_MS);
+    let agentSlot = 0;
     for (const entry of source.entries) {
-      const item = this.runEntry(await this.attachCommandFor(entry), tabIds);
+      const planned = await this.attachCommandFor(entry);
+      const item = this.runEntry(planned, tabIds, planned.mode === 'agent' ? stagger * agentSlot++ : 0);
       entry.restore = item.result === 'failed' ? 'failed' : 'restored';
       entry.processedAt = processedAt;
       this.report.push(item);

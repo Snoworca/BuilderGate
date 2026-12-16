@@ -114,6 +114,7 @@ export class WorkspaceService {
   private sessionManager: SessionManager;
   private recoveryOptionService: RecoveryOptionService | null;
   private restoreInputDelayMs: number;
+  private restoreAgentStaggerMs: number;
   private pendingTerminalTitles = new Map<string, { title: string; timer: NodeJS.Timeout }>();
   private tabUpdatedCallback: ((event: TabUpdatedEvent) => void) | null = null;
   private readonly tabsRemovedListeners: Array<(sessionKeys: readonly string[]) => void> = [];
@@ -131,6 +132,7 @@ export class WorkspaceService {
       terminalTitleDebounceMs: options.terminalTitleDebounceMs ?? wsConfig?.terminalTitleDebounceMs ?? 250,
     };
     this.restoreInputDelayMs = Math.max(0, options.restoreInputDelayMs ?? wsConfig?.restoreInputDelayMs ?? 600);
+    this.restoreAgentStaggerMs = Math.max(0, wsConfig?.restoreAgentStaggerMs ?? 3000);
     this.dataFilePath = path.resolve(this.config.dataPath);
 
     // Register CWD change callback to persist lastCwd to tab metadata
@@ -1405,11 +1407,17 @@ export class WorkspaceService {
     this.stoppedTabRecoverable = checker;
   }
 
+  // @req FR-AITUI-014 AC-12
+  getRestoreAgentStaggerMs(): number {
+    return this.restoreAgentStaggerMs;
+  }
+
   /**
    * FR-AITUI-008 AC-2/AC-4: types one resume command into a tab once its shell
    * is ready, quoted for that shell like a recovery restore.
    */
-  scheduleAgentResume(tabId: string, command: string, args: string[]): boolean {
+  // @req FR-AITUI-014 AC-12
+  scheduleAgentResume(tabId: string, command: string, args: string[], extraDelayMs = 0): boolean {
     const tab = this.state.tabs.find(current => current.id === tabId);
     if (!tab || !this.sessionManager.hasSession(tab.sessionId)) {
       return false;
@@ -1429,7 +1437,7 @@ export class WorkspaceService {
     }
     const sessionId = tab.sessionId;
     scheduler.call(this.sessionManager, sessionId, input, {
-      delayMs: this.restoreInputDelayMs,
+      delayMs: this.restoreInputDelayMs + Math.max(0, extraDelayMs),
       guard: () => this.state.tabs.some(current => current.id === tabId && current.sessionId === sessionId),
     });
     return true;

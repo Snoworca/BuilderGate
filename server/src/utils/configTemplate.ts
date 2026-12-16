@@ -157,6 +157,7 @@ export function renderBootstrapConfigTemplate(platform: NodeJS.Platform): string
     flushDebounceMs: 5000,
     terminalTitleDebounceMs: 250,
     restoreInputDelayMs: 600,
+    restoreAgentStaggerMs: 3000,
   },
 
   twoFactor: {
