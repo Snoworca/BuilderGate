@@ -418,5 +418,7 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 101 leaves', () 
   // session.codexTuiSuppression.
   // 100 -> 101 on 2026-12-04 (REL-BGSTAB-062): pty.bundledConpty, operator-file only, which
   // ConPTY Windows sessions run on.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 101);
+  // 101 -> 102 on 2026-12-16 (FR-AITUI-014 AC-12): workspace.restoreAgentStaggerMs, operator-file
+  // only, the gap between the agent tabs an automatic resume types.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 102);
 });

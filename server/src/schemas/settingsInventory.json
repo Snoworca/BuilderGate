@@ -1669,6 +1669,19 @@
       ]
     },
     {
+      "path": "workspace.restoreAgentStaggerMs",
+      "classification": "reserved",
+      "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",
+      "editableInSettings": false,
+      "consumers": [
+        {
+          "module": "server/src/services/WorkspaceService.ts",
+          "symbol": "WorkspaceServiceOptions",
+          "match": "dotted-path"
+        }
+      ]
+    },
+    {
       "path": "workspace.terminalTitleDebounceMs",
       "classification": "reserved",
       "reason": "Has a runtime consumer but is deliberately absent from the Settings surface; it is operator-file configuration rather than a user-tunable value.",

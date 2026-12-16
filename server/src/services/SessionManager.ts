@@ -4592,6 +4592,26 @@ export class SessionManager {
     this.agentDetectionLog = log;
   }
 
+  // @req FR-MSG-004 AC-16
+  // Seen only in the process list: the launch command stays as recorded, the save resumes with it.
+  adoptProcessAgent(sessionId: string, appId: ForegroundAppId): boolean {
+    const data = this.sessions.get(sessionId);
+    if (!data || !isInteractiveAiAppId(appId) || this.ensureDerivedState(data).foregroundAppId) {
+      return false;
+    }
+    this.cancelPendingRunningTransition(data);
+    this.updateDerivedState(sessionId, 'process_tree_agent', (state) => {
+      state.ownership = 'foreground_app';
+      state.activity = 'waiting_input';
+      state.foregroundAppId = appId;
+    });
+    const now = Date.now();
+    data.foregroundStartedAt ??= now;
+    data.agentStartedAt ??= now;
+    this.captureDebugEvent(sessionId, 'pty', 'process_agent_adopted', { appId });
+    return true;
+  }
+
   markRecoveryCommandForeground(sessionId: string, command: string): void {
     const data = this.sessions.get(sessionId);
     if (!data) {
