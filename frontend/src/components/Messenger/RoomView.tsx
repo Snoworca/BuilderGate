@@ -52,7 +52,7 @@ interface RoomViewProps {
 // @req FR-MSG-025 AC-3: one queue for the page, so a room's pending rows outlive switching rooms.
 const sendListeners = new Set<() => void>();
 const roomSends = createRoomSendQueue<SendResult>({
-  send: (roomId, text, clientMsgId, attachments) => messengerApi.send(roomId, text, clientMsgId, attachments),
+  send: (roomId, text, clientMsgId, attachments, cc) => messengerApi.send(roomId, text, clientMsgId, attachments, cc),
   // @req FR-MSG-033 AC-13
   reupload: (roomId, body) => roomFileUploadPort.put(roomId, body, new AbortController().signal, () => undefined),
   makeId: newClientMsgId,
@@ -240,9 +240,9 @@ export function RoomView({
     setNotice(result.status === 'waiting-host' ? 'waiting-host' : null);
     void room.reload();
   };
-  const send = (text: string, files: PendingFile[]) => {
+  const send = (text: string, files: PendingFile[], cc: readonly string[] = []) => {
     atBottomRef.current = true;
-    void roomSends.submit(roomData.id, text, files).then(afterSend);
+    void roomSends.submit(roomData.id, text, files, cc).then(afterSend);
   };
   // @req FR-MSG-031 AC-8: a row the keeping PC refused leaves the outbox and the log.
   const discardRefused = (clientMsgId: string) => { void run(() => messengerApi.discardFailed(roomData.id, clientMsgId)); };

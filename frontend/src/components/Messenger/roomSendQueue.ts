@@ -11,7 +11,7 @@ import type { PendingFile, PendingRow, SendFailure } from './messengerTypes.ts';
 export type QueuedFile = PendingFile;
 
 export interface RoomSendQueueOptions<R> {
-  send: (roomId: string, text: string, clientMsgId: string, attachments: readonly PostAttachment[]) => Promise<R>;
+  send: (roomId: string, text: string, clientMsgId: string, attachments: readonly PostAttachment[], cc: readonly string[]) => Promise<R>;
   /** Uploads a file again for a retry after FILE_NOT_FOUND. */
   reupload?: (roomId: string, body: Blob) => Promise<UploadOutcome>;
   makeId: () => string;
@@ -22,7 +22,7 @@ export interface RoomSendQueueOptions<R> {
 
 export interface RoomSendQueue<R> {
   /** Adds the pending row synchronously, then sends it after the room's earlier rows; resolves to the answer, or null on failure. */
-  submit(roomId: string, text: string, files?: readonly QueuedFile[]): Promise<R | null>;
+  submit(roomId: string, text: string, files?: readonly QueuedFile[], cc?: readonly string[]): Promise<R | null>;
   /** Sends a failed row again with its clientMsgId and text; null when there is no such failed row or it fails again. */
   retry(roomId: string, clientMsgId: string): Promise<R | null>;
   remove(roomId: string, clientMsgId: string): void;
@@ -99,7 +99,7 @@ export function createRoomSendQueue<R>(options: RoomSendQueueOptions<R>): RoomSe
     let failure: SendFailure | null;
     let answer: R | null = null;
     try {
-      answer = await options.send(roomId, row.text, row.clientMsgId, postOf(row.files));
+      answer = await options.send(roomId, row.text, row.clientMsgId, postOf(row.files), row.cc ?? []);
       failure = refusal(answer);
     } catch (reason) {
       failure = failureOf(reason);
@@ -116,15 +116,21 @@ export function createRoomSendQueue<R>(options: RoomSendQueueOptions<R>): RoomSe
   };
 
   return {
-    submit(roomId, text, files = []) {
-      const row: PendingRow = { clientMsgId: options.makeId(), text, at: now().toISOString(), state: 'sending', ...(files.length === 0 ? {} : { files }) };
+    submit(roomId, text, files = [], cc = []) {
+      const row: PendingRow = {
+        clientMsgId: options.makeId(), text, at: now().toISOString(), state: 'sending',
+        ...(files.length === 0 ? {} : { files }), ...(cc.length === 0 ? {} : { cc }),
+      };
       setRows(roomId, [...rows(roomId), row]);
       return enqueue(roomId, row);
     },
     retry(roomId, clientMsgId) {
       const row = rows(roomId).find((candidate) => candidate.clientMsgId === clientMsgId && candidate.state === 'failed');
       if (row === undefined) return Promise.resolve(null);
-      const again: PendingRow = { clientMsgId: row.clientMsgId, text: row.text, at: row.at, state: 'sending', ...(row.files === undefined ? {} : { files: row.files }) };
+      const again: PendingRow = {
+        clientMsgId: row.clientMsgId, text: row.text, at: row.at, state: 'sending',
+        ...(row.files === undefined ? {} : { files: row.files }), ...(row.cc === undefined ? {} : { cc: row.cc }),
+      };
       update(roomId, clientMsgId, () => again);
       return enqueue(roomId, again, row.failure?.code === 'FILE_NOT_FOUND' ? row.failure.fileId : undefined);
     },

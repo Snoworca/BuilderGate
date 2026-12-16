@@ -74,9 +74,12 @@ export function deliveryLabel(message: RoomMessage, context: DeliveryContext): L
   // Skipped targets leave the count. The headline names the real reason: "no agent" only when
   // that is the reason for every skip (an older server sends no reasons: no agent was the only one).
   const skipped = receipts.skipped ?? 0;
-  const noAgentOnly = receipts.skippedReasons === undefined || (receipts.skippedReasons.NO_AGENT ?? 0) >= skipped;
+  // @req FR-MSG-040 AC-12: a cc kept for a later bundle is no failure.
+  const kept = receipts.skippedReasons?.CC_DEFERRED ?? 0;
+  const noAgentOnly = receipts.skippedReasons === undefined || (receipts.skippedReasons.NO_AGENT ?? 0) + kept >= skipped;
   const failed = skipped > 0 && !noAgentOnly;
   const pasteable = receipts.targets - skipped;
+  if (pasteable <= 0 && kept > 0 && kept >= skipped) return { tone: 'neutral', key: 'messenger.delivery.ccKept' };
   if (pasteable <= 0) return { tone: 'wait', key: noAgentOnly ? 'messenger.delivery.noAgent' : 'messenger.delivery.notPasted' };
   if (receipts.pasted > 0) {
     return { tone: 'ok', key: 'messenger.delivery.pasted', params: { pasted: Math.min(receipts.pasted, pasteable), total: pasteable } };
@@ -183,7 +186,9 @@ export function addressedToMe(message: RoomMessage, me: string, sessions: RoomSe
   const lower = me.toLowerCase();
   if (message.from.kind === 'system' || message.from.node.toLowerCase() === lower) return false;
   const mine = new Set(sessions.filter((session) => session.node.toLowerCase() === lower).map((session) => session.id));
-  return message.to.some((id) => id.toLowerCase() === lower || mine.has(id));
+  // @req FR-MSG-040 AC-14: cc is not a mention.
+  const cc = Array.isArray(message.cc) ? message.cc : [];
+  return message.to.some((id) => !cc.includes(id) && (id.toLowerCase() === lower || mine.has(id)));
 }
 
 /** 「에이전트 없음 · 붙여넣지 않음」 for a room session without an AI agent; null otherwise or when unknown. */
@@ -445,7 +450,7 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
 
 export type SkipReasonKey = 'messenger.delivery.skippedNoAgent' | 'messenger.delivery.skippedFailed' | 'messenger.delivery.skippedMultiline' | 'messenger.delivery.skippedNotReady'
   | 'messenger.delivery.skippedInputBusy' | 'messenger.delivery.skippedNotInRoom' | 'messenger.delivery.skippedSessionGone'
-  | 'messenger.delivery.skippedTargetUncertain' | 'messenger.delivery.skippedInputRefused';
+  | 'messenger.delivery.skippedTargetUncertain' | 'messenger.delivery.skippedInputRefused' | 'messenger.delivery.skippedCc';
 
 /** Why some targets were not pasted into, one hint per reason (「1개 세션은 에이전트 없음」). */
 export function skipReasonHints(receipts: Receipts | undefined): Array<{ key: SkipReasonKey; count: number }> {
@@ -461,6 +466,8 @@ export function skipReasonHints(receipts: Receipts | undefined): Array<{ key: Sk
   if ((reasons.SESSION_GONE ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedSessionGone', count: reasons.SESSION_GONE as number });
   if ((reasons.TARGET_UNCERTAIN ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedTargetUncertain', count: reasons.TARGET_UNCERTAIN as number });
   if ((reasons.INPUT_REFUSED ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedInputRefused', count: reasons.INPUT_REFUSED as number });
+  // @req FR-MSG-040 AC-12
+  if ((reasons.CC_DEFERRED ?? 0) > 0) hints.push({ key: 'messenger.delivery.skippedCc', count: reasons.CC_DEFERRED as number });
   return hints;
 }
 

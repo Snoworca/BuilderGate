@@ -11,7 +11,7 @@ type Req = (method: string, path: string, body?: unknown) => Promise<{ status: n
 
 /** FR-MSG-029 AC-11: the size keys of the settings view, at their defaults. */
 // FR-MSG-034 AC-1: with the photo resize switch, on by default.
-const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true } as const;
+const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true, ccMaxDelayMinutes: 30 } as const;
 
 async function withRoutes(run: (req: Req, net: FakeNetwork) => Promise<void>) {
   const net = new FakeNetwork();

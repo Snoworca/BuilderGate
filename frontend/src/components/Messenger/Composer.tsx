@@ -28,8 +28,8 @@ interface ComposerProps {
   picker: PickerSource;
   /** FR-MSG-033 AC-1: the room the staged files upload to. */
   roomId: string;
-  /** Takes the message and its uploaded files; the room shows it as sending and reports a failure on its row (FR-MSG-025). */
-  onSend: (text: string, files: PendingFile[]) => void;
+  /** Takes the message, its uploaded files and the mentions turned to cc; the room shows it as sending and reports a failure on its row (FR-MSG-025). */
+  onSend: (text: string, files: PendingFile[], cc: string[]) => void;
   /** FR-MSG-033 AC-2: files dropped on the room; each new id stages them once. */
   dropped?: { files: readonly File[]; id: number } | null;
   notice?: string | null;
@@ -44,6 +44,8 @@ export function Composer({ room, roomId, picker, onSend, notice, insert = null, 
   const [caret, setCaret] = useState(0);
   const [selection, setSelection] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
+  // @req FR-MSG-040 AC-3: the chips (by label) the sender turned to cc.
+  const [ccLabels, setCcLabels] = useState<ReadonlySet<string>>(() => new Set());
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
   const beforeCaret = value.slice(0, caret);
@@ -54,6 +56,11 @@ export function Composer({ room, roomId, picker, onSend, notice, insert = null, 
   const current = Math.min(selection, Math.max(items.length - 1, 0));
   const summary = useMemo(() => recipientSummary(value, room), [value, room]);
   const blocked = summary.missing.length > 0 || summary.ambiguous.length > 0;
+  // @req FR-MSG-040 AC-3: a mention gone from the text takes its cc mark with it, so typing it again starts as "to".
+  useEffect(() => {
+    const live = new Set(summary.chips.map((chip) => chip.label));
+    setCcLabels((before) => ([...before].every((label) => live.has(label)) ? before : new Set([...before].filter((label) => live.has(label)))));
+  }, [summary]);
   // @req FR-MSG-033 AC-7: text or a file, and every staged file uploaded.
   const canSend = canSendStaged(value, files.staged) && !blocked;
 
@@ -118,9 +125,10 @@ export function Composer({ room, roomId, picker, onSend, notice, insert = null, 
     if (!canSend) return;
     const text = value.trim();
     const sent = files.take();
-    flushSync(() => setText('', 0));
+    const cc = summary.chips.filter((chip) => ccLabels.has(chip.label)).map((chip) => chip.raw);
+    flushSync(() => { setText('', 0); setCcLabels(new Set()); });
     areaRef.current?.focus();
-    onSend(text, sent);
+    onSend(text, sent, cc);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -206,16 +214,36 @@ export function Composer({ room, roomId, picker, onSend, notice, insert = null, 
           ? <span className="msgr-faint">{t('messenger.composer.toRoom', { count: summary.sessions })}</span>
           : (
             <>
-              {summary.chips.map((chip) => (
-                <span key={chip.index} className="msgr-chip">
-                  @{chip.label}
+              {summary.chips.map((chip) => {
+                const isCc = ccLabels.has(chip.label);
+                return (
+                <span key={chip.index} className={`msgr-chip${isCc ? ' is-cc' : ''}`}>
+                  <button
+                    type="button"
+                    className="msgr-chip-mode"
+                    aria-pressed={isCc}
+                    title={t('messenger.composer.ccToggle')}
+                    onClick={() => setCcLabels((before) => {
+                      const next = new Set(before);
+                      if (isCc) next.delete(chip.label);
+                      else next.add(chip.label);
+                      return next;
+                    })}
+                  >
+                    {isCc && <span className="msgr-chip-cc">{t('messenger.composer.ccTag')}</span>}
+                    @{chip.label}
+                  </button>
                   <button
                     type="button"
                     aria-label={t('messenger.composer.removeTarget')}
-                    onClick={() => setText(removeMentionAt(value, chip.index), Math.min(caret, value.length))}
+                    onClick={() => {
+                      setCcLabels((before) => { const next = new Set(before); next.delete(chip.label); return next; });
+                      setText(removeMentionAt(value, chip.index), Math.min(caret, value.length));
+                    }}
                   ><Icon name="close" size={12} /></button>
                 </span>
-              ))}
+                );
+              })}
               <span className="msgr-faint">{`1:${summary.chips.length}`}</span>
             </>
           )}

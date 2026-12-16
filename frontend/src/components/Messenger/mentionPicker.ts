@@ -126,6 +126,8 @@ export function movePickerSelection(current: number, count: number, step: 1 | -1
 
 export interface RecipientChip {
   label: string;
+  /** @req FR-MSG-040 AC-3: the mention as typed, sent as a cc entry. */
+  raw: string;
   /** Index of the mention in the text, for removing it. */
   index: number;
 }
@@ -151,7 +153,7 @@ export function recipientSummary(text: string, room: MentionRoom): RecipientSumm
   findMentions(text).forEach((token, index) => {
     const target = resolveMention(token, room);
     if (target.kind === 'session') {
-      chips.push({ label: token.node === null ? token.name : `${token.node}::${token.name}`, index });
+      chips.push({ label: token.node === null ? token.name : `${token.node}::${token.name}`, raw: token.raw, index });
     } else if (target.kind === 'missing') {
       missing.push(token.raw);
     } else if (target.kind === 'ambiguous') {

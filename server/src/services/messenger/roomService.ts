@@ -4,7 +4,7 @@
 // WebSocket, Express or MCP: it talks to the world through the ports in RoomServiceDeps.
 import { createHash, randomBytes } from 'node:crypto';
 import { addOfflineReport, OFFLINE_WINDOW_MS } from './offlineReports.js';
-import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isForSession, numberedSinceJoin, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
+import { BACKLOG_AGE_MS, ccBundle, ccOf, entranceNotice, displayMember, hasInvalidNameChars, isForSession, keptAsCc, numberedSinceJoin, planDelivery, senderLabel, stripControls, type PasteJob } from './delivery.js';
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
@@ -360,6 +360,8 @@ export class RoomService {
   private readonly draining = new Set<string>();
   /** FR-MSG-004 AC-6: sessions whose queue head was refused for a moment; tick() or the next paste retries them. */
   private readonly parked = new Set<string>();
+  /** @req FR-MSG-040 AC-5: "<roomId>\n<sessionKey>" of the cc bundles queued and not settled yet. */
+  private readonly ccFlushing = new Set<string>();
   /** FR-MSG-004 AC-10: pastes still to settle, by clientMsgId — not planned again, not summarized. */
   private readonly inFlight = new Map<string, number>();
   /** FR-MSG-004 AC-6: rooms loaded at start; their next delivery plans again what never settled (the retry queue is not stored). */
@@ -512,6 +514,7 @@ export class RoomService {
   async tick(): Promise<void> {
     if (this.storageProblem) return;
     for (const record of this.records.values()) this.retryCopies(record);
+    this.flushAgedCc();
     for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
     // @req FR-MSG-024 AC-12: rooms side by side, so one unreachable keeping PC delays no other room.
     await Promise.allSettled([...this.records.values()].map((record) => this.tickRoom(record)));
@@ -616,7 +619,9 @@ export class RoomService {
       ok: true,
       room: {
         ...record.room,
-        sessions: this.sessionsWithAgents(record.room),
+        // @req FR-MSG-040 AC-9: this PC's own "cc at once" choice, shown only here.
+        sessions: this.sessionsWithAgents(record.room).map((session) => (sameNode(session.node, this.self())
+          && (record.meta.ccImmediate ?? []).includes(session.sessionKey) ? { ...session, ccImmediate: true } : session)),
         isHost: this.isHost(record.room),
         invitedPending: invitedPending(record.room),
         ...(this.isHost(record.room) ? this.offlineSummary(record) : {}),
@@ -699,7 +704,7 @@ export class RoomService {
   }
 
   // @req FR-MSG-024 AC-7 FR-MSG-032 AC-6 AC-7
-  async postFromUi(roomId: string, text: unknown, options: { clientMsgId?: unknown; attachments?: unknown } = {}): Promise<SendResult | Fail> {
+  async postFromUi(roomId: string, text: unknown, options: { clientMsgId?: unknown; attachments?: unknown; cc?: unknown } = {}): Promise<SendResult | Fail> {
     const refused = this.storageRefusal();
     if (refused) return refused;
     const record = this.visible(roomId);
@@ -710,7 +715,7 @@ export class RoomService {
     }
     const files = await this.restAttachments(options.attachments);
     if (!files.ok) return files;
-    return this.send(record, text, [], { kind: 'human' }, clientMsgId, files.attachments);
+    return this.send(record, text, [], { kind: 'human' }, clientMsgId, files.attachments, strings(options.cc));
   }
 
   /**
@@ -1289,10 +1294,17 @@ export class RoomService {
     return this.memberOp(record, { op: 'settings', ...checked });
   }
 
-  async updateSession(roomId: string, sessionKey: string, patch: { enter?: unknown; pasteAll?: unknown }): Promise<Rec> {
+  async updateSession(roomId: string, sessionKey: string, patch: { enter?: unknown; pasteAll?: unknown; ccImmediate?: unknown }): Promise<Rec> {
     const record = this.visible(roomId);
     if (!record) return fail('ROOM_NOT_FOUND');
     if (!record.room.sessions.some((session) => session.id === sessionMemberId(this.self(), sessionKey))) return fail('SESSION_NOT_IN_ROOM');
+    // @req FR-MSG-040 AC-9: kept on this PC; the keeping PC never hears of it.
+    if (typeof patch.ccImmediate === 'boolean') {
+      const others = (record.meta.ccImmediate ?? []).filter((key) => key !== sessionKey);
+      record.meta.ccImmediate = patch.ccImmediate ? [...others, sessionKey] : others;
+      this.changed(roomId, 'room');
+      if (typeof patch.enter !== 'boolean' && typeof patch.pasteAll !== 'boolean') return { ok: true };
+    }
     return this.memberOp(record, {
       op: 'update-session', sessionKey,
       ...(typeof patch.enter === 'boolean' ? { enter: patch.enter } : {}),
@@ -1677,6 +1689,8 @@ export class RoomService {
         name: record.room.name, id: record.room.id,
         members: record.room.people.filter((person) => person.state === 'joined').length + record.room.sessions.length,
         unread: summary.unread, held: record.room.held, hostOnline: summary.hostOnline,
+        // @req FR-MSG-040 AC-8
+        pendingCc: record.meta.ccPending?.[sessionKey]?.length ?? 0,
       };
     });
   }
@@ -1707,14 +1721,14 @@ export class RoomService {
   }
 
   // @req FR-MSG-037 AC-1 AC-4: files by path go with the message; nothing waits for a person.
-  async postFromSession(sessionKey: string, ref: string, text: unknown, to?: unknown, files?: unknown): Promise<SendResult | Fail> {
+  async postFromSession(sessionKey: string, ref: string, text: unknown, to?: unknown, files?: unknown, cc?: unknown): Promise<SendResult | Fail> {
     const refused = this.storageRefusal();
     if (refused) return refused;
     const found = this.roomForSession(sessionKey, ref);
     if ('code' in found) return found;
     const attached = await this.agentAttachments(sessionKey, files);
     if (!attached.ok) return attached;
-    return this.send(found, text, strings(to), { kind: 'agent', sessionKey }, undefined, attached.attachments);
+    return this.send(found, text, strings(to), { kind: 'agent', sessionKey }, undefined, attached.attachments, strings(cc));
   }
 
   /**
@@ -1801,7 +1815,14 @@ export class RoomService {
       && (before === undefined || message.seq < before) && (after === undefined || message.seq > after));
     messages = after !== undefined && before === undefined ? messages.slice(0, limit) : messages.slice(-limit);
     const roomId = found.room.id;
-    return { ok: true, room: { id: roomId, name: found.room.name }, messages: this.withReceipts(roomId, messages).map((message) => this.forAgent(roomId, message)) };
+    const id = sessionMemberId(this.self(), sessionKey);
+    this.dropKeptCc(found, sessionKey, new Set(messages.map((message) => message.clientMsgId)));
+    // @req FR-MSG-040 AC-8: whether the caller was named, and how.
+    const forYou = (message: RoomMessage) => (!isForSession(message, id) ? {} : { forYou: ccOf(message).includes(id) ? 'cc' : 'to' });
+    return {
+      ok: true, room: { id: roomId, name: found.room.name },
+      messages: this.withReceipts(roomId, messages).map((message) => ({ ...this.forAgent(roomId, message), ...forYou(message) })),
+    };
   }
 
   /** @req FR-MSG-037 AC-5: an agent sees each file without its preview and with here, not-here or removed. */
@@ -2257,7 +2278,7 @@ export class RoomService {
 
   private async send(
     record: RoomRecord, rawText: unknown, toEntries: string[], from: { kind: SenderKind; sessionKey?: string }, clientMsgId?: string,
-    attachments: Attachment[] = [],
+    attachments: Attachment[] = [], ccEntries: string[] = [],
   ): Promise<SendResult | Fail> {
     const text = typeof rawText === 'string' ? stripControls(rawText).trim() : '';
     // @req FR-MSG-032 AC-6: a message with a file may have no text.
@@ -2274,6 +2295,10 @@ export class RoomService {
       if (!mentioned.ok) return mentioned;
       const targets = resolveTargets(toEntries, roster);
       if (!targets.ok) return targets;
+      const copies = resolveTargets(ccEntries, roster);
+      if (!copies.ok) return copies;
+      // @req FR-MSG-040 AC-1 AC-2: the to argument wins over cc; a text @mention does not, so a name can be called as cc.
+      const cc = [...new Set(copies.to)].filter((id) => !targets.to.includes(id));
       return {
         ok: true,
         repeat: false,
@@ -2283,7 +2308,8 @@ export class RoomService {
           roomId: record.room.id,
           at: this.nowIso(),
           from: sender,
-          to: [...new Set([...mentioned.to, ...targets.to])],
+          to: [...new Set([...mentioned.to, ...targets.to, ...cc])],
+          ...(cc.length > 0 ? { cc } : {}),
           text,
           ...(attachments.length > 0 ? { attachments } : {}),
         },
@@ -3696,7 +3722,8 @@ export class RoomService {
     const sentAt = new Map(messages.map((message) => [message.clientMsgId, Math.min(Date.parse(message.at) || now, now)]));
     const alreadyPasted = new Set(only === undefined ? [...settledOf(record.meta), ...this.inFlight.keys()] : []);
     const joinSeq = (sessionKey: string) => record.meta.sessionJoinSeq?.[sessionKey];
-    const jobs = planDelivery({ room: record.room, messages, selfNode: self, pasted: alreadyPasted, now: this.now(), canPaste, joinSeq });
+    const keepCc = (sessionKey: string) => !(record.meta.ccImmediate ?? []).includes(sessionKey);
+    const jobs = planDelivery({ room: record.room, messages, selfNode: self, pasted: alreadyPasted, now: this.now(), canPaste, joinSeq, keepCc });
     const outcomes = new Map<string, Array<Promise<PasteOutcome>>>();
     const add = (id: string, outcome: Promise<PasteOutcome>) => {
       if (!late.has(id)) outcomes.set(id, [...(outcomes.get(id) ?? []), outcome]);
@@ -3713,6 +3740,9 @@ export class RoomService {
       for (const id of job.clientMsgIds) add(id, done);
     }
     const fresh = messages.filter((message) => !alreadyPasted.has(message.clientMsgId));
+    this.keepCc(record, fresh, (sessionKey) => canPaste(sessionKey) && keepCc(sessionKey), joinSeq, add);
+    // @req FR-MSG-040 AC-5: a session that got a paste now gets its kept cc after it.
+    for (const sessionKey of new Set(jobs.map((job) => job.sessionKey))) this.flushCc(sessionKey);
     for (const message of fresh) {
       for (const session of record.room.sessions) {
         if (!sameNode(session.node, self) || !takes(session.sessionKey) || canPaste(session.sessionKey) || !isForSession(message, session.id)) continue;
@@ -3733,6 +3763,84 @@ export class RoomService {
   private settleUnplanned(record: RoomRecord, unplanned: readonly string[]): void {
     if (unplanned.length === 0) return;
     record.meta.settled = this.settledWith(record, unplanned);
+    this.persist();
+  }
+
+  /** @req FR-MSG-040 AC-4 AC-12: cc messages kept for local sessions instead of pasted; their outcome is CC_DEFERRED. */
+  private keepCc(
+    record: RoomRecord, fresh: readonly RoomMessage[], keeps: (sessionKey: string) => boolean,
+    joinSeq: (sessionKey: string) => number | undefined, add: (id: string, outcome: Promise<PasteOutcome>) => void,
+  ): void {
+    const self = this.self();
+    let kept = false;
+    for (const message of fresh) {
+      for (const session of record.room.sessions) {
+        if (!sameNode(session.node, self) || !keeps(session.sessionKey) || !isForSession(message, session.id)) continue;
+        if (!numberedSinceJoin(message, joinSeq(session.sessionKey)) || !keptAsCc(message, session.id, true)) continue;
+        const pending = (record.meta.ccPending ??= {});
+        const list = pending[session.sessionKey] ?? [];
+        if (!list.some((entry) => entry.id === message.clientMsgId)) list.push({ id: message.clientMsgId, at: this.nowIso() });
+        pending[session.sessionKey] = list;
+        kept = true;
+        add(message.clientMsgId, Promise.resolve({ pasted: [], skipped: { [session.id]: 'CC_DEFERRED' } }));
+      }
+    }
+    if (kept) this.persist();
+  }
+
+  /**
+   * @req FR-MSG-040 AC-5 AC-6 AC-7: the cc kept for a local session, one bundle line per room, queued after what is queued for
+   * it, and the kept lists emptied.
+   */
+  private flushCc(sessionKey: string): void {
+    const self = this.self();
+    for (const record of this.records.values()) {
+      const roomId = record.room.id;
+      const flight = `${roomId}\n${sessionKey}`;
+      const kept = record.meta.ccPending?.[sessionKey];
+      if (!kept || this.ccFlushing.has(flight)) continue;
+      const session = record.room.sessions.find((candidate) => sameNode(candidate.node, self) && candidate.sessionKey === sessionKey);
+      const ids = new Set(kept.map((entry) => entry.id));
+      const byId = new Map([...this.outboxOf(roomId), ...this.logOf(roomId)]
+        .filter((message) => ids.has(message.clientMsgId)).map((message) => [message.clientMsgId, message]));
+      const messages = kept.map((entry) => byId.get(entry.id)).filter((message): message is RoomMessage => message !== undefined);
+      if (record.meta.left || !session || messages.length < kept.length) {
+        this.dropKeptCc(record, sessionKey, new Set(kept.filter((entry) => !session || record.meta.left || !byId.has(entry.id)).map((entry) => entry.id)));
+      }
+      if (record.meta.left || !session || messages.length === 0) continue;
+      const target = { roomId, sessionId: session.id };
+      this.ccFlushing.add(flight);
+      // The kept list lets go once the bundle is written (or may be on screen) or ended unwritten, like a "to" paste refused
+      // until the limit (room.history still has it); only "no agent yet" keeps it, and the timed flush skips such sessions.
+      void this.enqueuePaste(sessionKey, ccBundle(record.room, messages, self), session.enter, target, this.now().getTime(), (reason) => {
+        this.ccFlushing.delete(flight);
+        if (reason === 'NO_AGENT') return;
+        this.dropKeptCc(record, sessionKey, new Set(messages.map((message) => message.clientMsgId)));
+      });
+    }
+  }
+
+  /** @req FR-MSG-040 AC-6: the sessions whose oldest kept cc is older than the setting get their bundles without a "to" paste. */
+  private flushAgedCc(): void {
+    const limit = this.settings.ccMaxDelayMinutes * 60_000;
+    const now = this.now().getTime();
+    const agents = this.agentSessions();
+    const due = new Set<string>();
+    for (const record of this.records.values()) {
+      for (const [sessionKey, kept] of Object.entries(record.meta.ccPending ?? {})) {
+        if (kept.length > 0 && agents.has(sessionKey) && now - Math.min(...kept.map((entry) => Date.parse(entry.at))) > limit) due.add(sessionKey);
+      }
+    }
+    for (const sessionKey of due) this.flushCc(sessionKey);
+  }
+
+  /** @req FR-MSG-040 AC-8: what room.history returned to a session is no longer kept for its bundle. */
+  private dropKeptCc(record: RoomRecord, sessionKey: string, returned: ReadonlySet<string>): void {
+    const kept = record.meta.ccPending?.[sessionKey];
+    if (!kept || !kept.some((entry) => returned.has(entry.id))) return;
+    const left = kept.filter((entry) => !returned.has(entry.id));
+    if (left.length > 0) record.meta.ccPending![sessionKey] = left;
+    else delete record.meta.ccPending![sessionKey];
     this.persist();
   }
 
@@ -4144,7 +4252,9 @@ export class RoomService {
       if ((message.seq ?? 0) <= record.meta.readSeq) break;
       if (message.from.kind === 'system' || sameNode(message.from.node, self)) continue;
       unread += 1;
-      if (message.to.some((id) => sameNode(id, self) || mine.has(id))) mention += 1;
+      // @req FR-MSG-040 AC-14: cc is unread, not a mention.
+      const cc = ccOf(message);
+      if (message.to.some((id) => !cc.includes(id) && (sameNode(id, self) || mine.has(id)))) mention += 1;
     }
     const filesPending = this.filesPending.get(record.room.id)?.size ?? 0;
     return {
@@ -4233,10 +4343,13 @@ export class RoomService {
     const sessionKey = kind === 'agent' ? asString(sender.sessionKey) : undefined;
     // @req FR-MSG-032 AC-2 AC-3 AC-5: entries are checked by the one validator, up to 2 GiB; a bad entry is dropped.
     const attachments = peerAttachments(message.attachments);
+    const to = strings(message.to);
+    // @req FR-MSG-040 AC-13: only cc inside to, so a cc is never wider than what an older PC pastes at once.
+    const cc = [...new Set(strings(message.cc))].filter((id) => to.includes(id));
     return {
       seq: null, clientMsgId, roomId, at: asString(message.at) ?? this.nowIso(),
       from: { node: from, ...(sessionKey ? { sessionKey } : {}), kind },
-      to: strings(message.to), text: clean,
+      to, ...(cc.length > 0 ? { cc } : {}), text: clean,
       ...(attachments.length > 0 ? { attachments } : {}),
     };
   }

@@ -70,6 +70,8 @@ export interface RoomMessage {
   at: string;
   from: { node: string; sessionKey?: string; kind: SenderKind };
   to: string[];
+  /** @req FR-MSG-040 AC-1 AC-13: the targets named as cc — always also in `to`, so a PC that does not know cc pastes them at once. */
+  cc?: string[];
   text: string;
   held?: boolean;
   /** FR-MSG-005 AC-2: agent messages since the last human one, this one included (set by the host). */
