@@ -1545,10 +1545,12 @@ export const messengerApi = {
     messengerCall<RoomDetail & { ok: true }>('GET', `${roomPath(id)}?limit=50${before === undefined ? '' : `&before=${before}`}`),
   // @req FR-MSG-024 AC-7 FR-MSG-025 AC-8: the clientMsgId makes a retry safe.
   // @req FR-MSG-033 AC-12: the uploaded files go with the text as {id, name, width?, height?, thumb?}.
-  send: (id: string, text: string, clientMsgId?: string, attachments: readonly PostAttachment[] = []) =>
+  // @req FR-MSG-040 AC-3: the mention texts the sender turned to cc.
+  send: (id: string, text: string, clientMsgId?: string, attachments: readonly PostAttachment[] = [], cc: readonly string[] = []) =>
     messengerCall<SendResult>('POST', `${roomPath(id)}/messages`, {
       ...(clientMsgId === undefined ? { text } : { text, clientMsgId }),
       ...(attachments.length === 0 ? {} : { attachments }),
+      ...(cc.length === 0 ? {} : { cc }),
     }),
   // @req FR-MSG-035 AC-4: a one-use 60 s link to a room file; inline only for a photo.
   fileLink: (id: string, fileId: string, inline: boolean) =>
@@ -1571,7 +1573,7 @@ export const messengerApi = {
   leave: (id: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/leave`),
   updateSettings: (id: string, settings: { invitePolicy?: InvitePolicy; visibility?: RoomVisibility }) =>
     messengerCall<{ ok: true; room: Room }>('PATCH', `${roomPath(id)}/settings`, settings),
-  updateSession: (id: string, sessionKey: string, patch: { enter?: boolean; pasteAll?: boolean }) =>
+  updateSession: (id: string, sessionKey: string, patch: { enter?: boolean; pasteAll?: boolean; ccImmediate?: boolean }) =>
     messengerCall<{ ok: true }>('PATCH', `${roomPath(id)}/sessions/${encodeURIComponent(sessionKey)}`, patch),
   resume: (id: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/resume`),
   transfer: (id: string, node: string) => messengerCall<{ ok: true }>('POST', `${roomPath(id)}/transfer`, { node }),

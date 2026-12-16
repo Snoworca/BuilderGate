@@ -5,6 +5,10 @@ import { sameNode, type Attachment, type Room, type RoomMessage } from './types.
 export const TRUNCATE_AT = 2_000;
 export const BACKLOG_COUNT = 5;
 export const BACKLOG_AGE_MS = 30 * 60_000;
+/** @req FR-MSG-040 AC-7: the summary of one kept cc message is cut here. */
+export const CC_SUMMARY_MAX = 120;
+/** @req FR-MSG-040 AC-7: a bundle lists at most this many messages, then " 외 k건". */
+export const CC_BUNDLE_MAX = 20;
 
 const TRUNCATED_SUFFIX = ' … (전문은 buildergate.room.history 로 읽으세요)';
 
@@ -51,8 +55,13 @@ export function senderLabel(room: Room, message: RoomMessage, selfNode: string):
 }
 
 export function formatPrefix(room: Room, message: RoomMessage, selfNode: string): string {
-  const targets = message.to.map((id) => `@${label(displayMember(room, id, selfNode))}`);
-  const arrow = targets.length > 0 ? ` → ${targets.join(' ')}` : '';
+  const mention = (id: string) => `@${label(displayMember(room, id, selfNode))}`;
+  // @req FR-MSG-040 AC-16: cc targets apart, after the "to" ones.
+  const cc = new Set(ccOf(message));
+  const targets = message.to.filter((id) => !cc.has(id)).map(mention);
+  const copies = message.to.filter((id) => cc.has(id)).map(mention);
+  const parts = [...targets, ...(copies.length > 0 ? [`(참조 ${copies.join(' ')})`] : [])];
+  const arrow = parts.length > 0 ? ` → ${parts.join(' ')}` : '';
   return `[BG-ROOM:${label(room.name)} | ${label(senderLabel(room, message, selfNode))}${arrow}] `;
 }
 
@@ -110,6 +119,37 @@ export function isForSession(message: RoomMessage, sessionId: string): boolean {
   return message.to.includes(sessionId);
 }
 
+/** @req FR-MSG-040 AC-13: the cc of a message as a list of strings, whatever another PC sent. */
+export function ccOf(message: RoomMessage): string[] {
+  return Array.isArray(message.cc) ? message.cc.filter((id): id is string => typeof id === 'string') : [];
+}
+
+/**
+ * @req FR-MSG-040 AC-4 AC-10: whether `message` is kept for the local session `sessionId` instead of pasted — an agent's message
+ * naming it as cc, while the session keeps cc for a bundle. A person's message is pasted at once.
+ */
+export function keptAsCc(message: RoomMessage, sessionId: string, keepCc: boolean): boolean {
+  return keepCc && message.from.kind === 'agent' && ccOf(message).includes(sessionId) && message.to.includes(sessionId);
+}
+
+/** @req FR-MSG-040 AC-7: the first line without its leading [ … ] heads, at most 120 characters; the first line when nothing is left. */
+export function bundleSummary(text: string): string {
+  const first = stripControls(text).replace(/\t/gu, ' ').split('\n')[0]!.trim();
+  const body = first.replace(/^(?:\[[^\]\n]*\]\s*)+/u, '').trim();
+  return (body === '' ? first : body).slice(0, CC_SUMMARY_MAX);
+}
+
+/** @req FR-MSG-040 AC-7: one line, so a session that refuses multi-line pastes still takes it. */
+export function ccBundle(room: Room, messages: readonly RoomMessage[], selfNode: string): string {
+  const shown = messages.slice(0, CC_BUNDLE_MAX).map((message) => {
+    const summary = bundleSummary(message.text) || (message.attachments?.length ? `(첨부 ${message.attachments.length}개)` : '');
+    return `${message.seq === null ? '' : `#${message.seq} `}${label(senderLabel(room, message, selfNode))}: ${summary}`;
+  });
+  const more = messages.length - shown.length;
+  return `[BG-ROOM:${label(room.name)} | 참조 ${messages.length}건] ${shown.join(' / ')}${more > 0 ? ` 외 ${more}건` : ''}`
+    + ' — 전문은 buildergate.room.history 로 읽으세요';
+}
+
 /**
  * @req FR-MSG-010 AC-6
  * Whether the host numbered `message` after `joinSeq`, the number at which a session came into the room. A session with no
@@ -134,6 +174,8 @@ export function planDelivery(input: {
   canPaste?: (sessionKey: string) => boolean;
   /** @req FR-MSG-010 AC-6: the host's number at which a local session came into the room. Default: none, so every message counts. */
   joinSeq?: (sessionKey: string) => number | undefined;
+  /** @req FR-MSG-040 AC-4 AC-9 AC-11: sessions that keep cc for a bundle (left out here, backlog included). Default: none. */
+  keepCc?: (sessionKey: string) => boolean;
 }): PasteJob[] {
   const { room, selfNode, pasted, now } = input;
   const jobs: PasteJob[] = [];
@@ -141,7 +183,9 @@ export function planDelivery(input: {
     if (!sameNode(session.node, selfNode)) continue;
     if (input.canPaste && !input.canPaste(session.sessionKey)) continue;
     const joinSeq = input.joinSeq?.(session.sessionKey);
-    const mine = input.messages.filter((message) => !pasted.has(message.clientMsgId) && isForSession(message, session.id) && numberedSinceJoin(message, joinSeq));
+    const keepCc = input.keepCc?.(session.sessionKey) ?? false;
+    const mine = input.messages.filter((message) => !pasted.has(message.clientMsgId) && isForSession(message, session.id)
+      && numberedSinceJoin(message, joinSeq) && !keptAsCc(message, session.id, keepCc));
     if (mine.length === 0) continue;
     const oldest = Math.min(...mine.map((message) => Date.parse(message.at)));
     const backlog = mine.length > BACKLOG_COUNT || now.getTime() - oldest > BACKLOG_AGE_MS;

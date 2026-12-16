@@ -128,3 +128,8 @@ test('FR-MSG-003 AC-6: a person row can also name just the person (@name, no ::)
   assert.equal(model.items[0].personInsert, '@김철수_대리 ');
   assert.equal(model.items.find((item) => item.section === 'mine')?.personInsert, undefined);
 });
+
+test('FR-MSG-040 AC-3: each chip carries the mention as typed, so a chip turned to cc is sent as that text', () => {
+  const summary = recipientSummary('@api-server @김철수_대리::frontend-auth go', room);
+  assert.deepEqual(summary.chips.map((chip) => chip.raw), ['@api-server', '@김철수_대리::frontend-auth']);
+});

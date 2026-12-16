@@ -118,3 +118,25 @@ test('FR-MSG-025 AC-1: newClientMsgId makes ids the server accepts, a new one ea
   assert.equal(ids.size, 50);
   for (const id of ids) assert.match(id, /^cm_[A-Za-z0-9]{8,40}$/);
 });
+
+// @req FR-MSG-040 AC-3
+test('FR-MSG-040 AC-3: the cc of a message goes with it, and again with a retry', async () => {
+  const sent: Array<readonly string[]> = [];
+  let fail = true;
+  const queue = createRoomSendQueue<Answer>({
+    send: async (_roomId, _text, _id, _files, cc) => {
+      sent.push(cc);
+      if (fail) throw new Error('down');
+      return { ok: true, messageId: 'm1' };
+    },
+    makeId: () => 'cm_test00001',
+    onChange: () => undefined,
+  });
+  assert.equal(await queue.submit('r1', '참고 @api', [], ['@api']), null);
+  fail = false;
+  assert.deepEqual(await queue.retry('r1', 'cm_test00001'), { ok: true, messageId: 'm1' });
+  assert.deepEqual(sent, [['@api'], ['@api']]);
+  void queue.submit('r1', 'plain');
+  await turn();
+  assert.deepEqual(sent[sent.length - 1], []);
+});

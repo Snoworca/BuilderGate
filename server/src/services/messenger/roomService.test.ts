@@ -11,10 +11,10 @@ import path from 'node:path';
 
 /** FR-MSG-026 AC-4: the view without the size and storage keys of wave 3, so any other key (a webhook address) still fails. */
 const shown = (view: unknown) => {
-  const { storage: _storage, maxFileBytes: _max, storageLimitBytes: _limit, ...rest } = view as Rec;
+  const { storage: _storage, maxFileBytes: _max, storageLimitBytes: _limit, ccMaxDelayMinutes: _delay, ...rest } = view as Rec;
   return rest;
 };
-const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true } as const;
+const SIZES = { maxFileBytes: 26_214_400, storageLimitBytes: 1_073_741_824, photoResize: true, ccMaxDelayMinutes: 30 } as const;
 
 
 type Rec = Record<string, unknown>;

@@ -186,6 +186,14 @@ export function MembersPanel({
                         >
                           {t('messenger.members.pasteAll')}
                         </Switch>
+                        {/* @req FR-MSG-040 AC-9: kept on this PC only. */}
+                        <Switch
+                          checked={session.ccImmediate === true}
+                          disabled={busy}
+                          onChange={(event) => void run(() => messengerApi.updateSession(room.id, session.sessionKey, { ccImmediate: event.target.checked }))}
+                        >
+                          {t('messenger.members.ccImmediate')}
+                        </Switch>
                       </div>
                     )}
                   </div>

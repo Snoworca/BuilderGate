@@ -115,7 +115,8 @@ export function createMessengerRoutes(deps: MessengerRoutesDeps): Router {
   router.get('/rooms/:id', handle((req) => rooms.getRoom(req.params.id, { before: numberQuery(req.query.before), limit: numberQuery(req.query.limit) })));
   // @req FR-MSG-024 AC-7: the web client's clientMsgId makes a retry safe (FR-MSG-025 AC-8).
   // @req FR-MSG-033 AC-12: the files of the message, uploaded before.
-  router.post('/rooms/:id/messages', handle((req) => rooms.postFromUi(req.params.id, body(req).text, { clientMsgId: body(req).clientMsgId, attachments: body(req).attachments })));
+  // @req FR-MSG-040 AC-3: the targets the sender turned to cc.
+  router.post('/rooms/:id/messages', handle((req) => rooms.postFromUi(req.params.id, body(req).text, { clientMsgId: body(req).clientMsgId, attachments: body(req).attachments, cc: body(req).cc })));
   // @req FR-MSG-031 AC-8: the sender removes a row the keeping PC refused.
   router.delete('/rooms/:id/outbox/:clientMsgId', handle((req) => rooms.discardFailed(req.params.id, req.params.clientMsgId)));
   router.post('/rooms/:id/read', handle((req) => rooms.markRead(req.params.id, body(req).seq)));

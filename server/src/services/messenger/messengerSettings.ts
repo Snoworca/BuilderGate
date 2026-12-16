@@ -18,6 +18,8 @@ export interface MessengerSettings {
   readonly photoResize: boolean;
   /** @req FR-MSG-038 AC-6: absolute; absent means the downloads folder of each calling session. */
   readonly agentDownloadDir?: string;
+  /** @req FR-MSG-040 AC-6: the longest a kept cc waits for its bundle, in minutes (5 to 120). */
+  readonly ccMaxDelayMinutes: number;
   /** @req FR-MSG-030 AC-1: absolute; absent means <data/messenger>/files. Changed only by a move. */
   readonly filesDir?: string;
   /** @req FR-MSG-030 AC-1: absolute; absent means <data/messenger>, the logs being under <logsDir>/rooms. Changed only by a move. */
@@ -37,6 +39,8 @@ export interface MessengerSettingsView {
   photoResize: boolean;
   /** @req FR-MSG-038 AC-6: empty means the downloads folder of each calling session. */
   agentDownloadDir: string;
+  /** @req FR-MSG-040 AC-6 */
+  ccMaxDelayMinutes: number;
 }
 
 export type StorageKind = 'files' | 'logs';
@@ -62,6 +66,7 @@ export const MESSENGER_SETTINGS_DEFAULTS: MessengerSettings = Object.freeze({
   maxFileBytes: 25 * MiB,
   storageLimitBytes: GiB,
   photoResize: true,
+  ccMaxDelayMinutes: 30,
 });
 
 const STORE_ID = /^st_[A-Za-z0-9]{4,64}$/u;
@@ -120,6 +125,12 @@ const KEYS: { [K in SettingKey]: KeySpec<K> } = {
   agentDownloadDir: {
     expected: 'an absolute folder, or empty for the downloads folder of each session',
     parse: (value) => (value === '' ? { valid: true, value: undefined } : absolutePath(value)),
+    patchable: true,
+  },
+  // @req FR-MSG-040 AC-6
+  ccMaxDelayMinutes: {
+    expected: 'a whole number of minutes from 5 to 120',
+    parse: (value) => (typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 120 ? { valid: true, value } : { valid: false }),
     patchable: true,
   },
   filesDir: { expected: 'changed by a directory move', parse: absolutePath, patchable: false },
@@ -200,6 +211,7 @@ export function messengerSettingsView(settings: MessengerSettings): MessengerSet
     storageLimitBytes: settings.storageLimitBytes,
     photoResize: settings.photoResize,
     agentDownloadDir: settings.agentDownloadDir ?? '',
+    ccMaxDelayMinutes: settings.ccMaxDelayMinutes,
   };
 }
 

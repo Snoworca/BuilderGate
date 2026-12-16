@@ -7,9 +7,11 @@ import type { MessengerSettingsPatch, MessengerSettingsView, MessengerStorageVie
 import { errorText } from '../Messenger/messengerFormat.ts';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon';
-import { Button, Field, NumberInput, ProgressBar, Spinner, Switch, TextInput } from '../ui';
+import { Button, Field, NumberInput, ProgressBar, Select, Spinner, Switch, TextInput } from '../ui';
 
 const MiB = 1_048_576;
+/** @req FR-MSG-040 AC-6: the choices within 5 to 120 minutes. */
+const CC_DELAY_CHOICES = [5, 10, 15, 30, 60, 120] as const;
 /** While a move copies, the card reads the settings again this often. */
 const MOVE_REFRESH_MS = 500;
 
@@ -307,6 +309,21 @@ export function MessengerCard({ order, hidden }: { order?: number; /** FR-UIDS-0
             )}
           >
             {null}
+          </Field>
+        )}
+        {settings !== null && (
+          // @req FR-MSG-040 AC-6
+          <Field className="settings-field-row" label={t('settings.messenger.ccMaxDelay')} htmlFor="settings-messenger-cc-delay" help={t('settings.messenger.ccMaxDelayHelp')}>
+            <Select
+              id="settings-messenger-cc-delay"
+              value={String(settings.ccMaxDelayMinutes ?? 30)}
+              disabled={busy}
+              onChange={(event) => void saveSwitch({ ccMaxDelayMinutes: Number(event.target.value) })}
+            >
+              {CC_DELAY_CHOICES.map((minutes) => (
+                <option key={minutes} value={String(minutes)}>{t('settings.messenger.ccMaxDelayOption', { count: minutes })}</option>
+              ))}
+            </Select>
           </Field>
         )}
         {settings !== null && (

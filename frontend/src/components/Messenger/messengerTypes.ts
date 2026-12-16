@@ -23,6 +23,8 @@ export interface RoomSession {
   name: string;
   enter: boolean;
   pasteAll: boolean;
+  /** @req FR-MSG-040 AC-9: this PC's own session pastes cc at once; absent means cc waits for a bundle. */
+  ccImmediate?: boolean;
   /** The AI agent detected in the session; null means none, and then nothing is pasted into it. */
   agent?: { kind: string; status: string } | null;
 }
@@ -83,6 +85,8 @@ export interface RoomMessage {
   at: string;
   from: MessageFrom;
   to: string[];
+  /** @req FR-MSG-040 AC-1: the targets named as cc (also in to). */
+  cc?: string[];
   text: string;
   held?: boolean;
   system?: { event: SystemEvent; actor?: string; subject?: string; files?: string[] };
@@ -127,6 +131,8 @@ export interface PendingRow {
   failure?: SendFailure;
   /** @req FR-MSG-033 AC-12: absent for a message without files. */
   files?: readonly PendingFile[];
+  /** @req FR-MSG-040 AC-3: the mention texts sent as cc; absent when none. */
+  cc?: readonly string[];
 }
 
 export interface Receipts {
@@ -136,7 +142,9 @@ export interface Receipts {
   /** Targets not pasted into; `targets` includes them. */
   skipped?: number;
   skippedReasons?: { NO_AGENT?: number; PASTE_FAILED?: number; MULTILINE_UNSUPPORTED?: number; AGENT_NOT_READY?: number; INPUT_BUSY?: number; NOT_IN_ROOM?: number;
-    SESSION_GONE?: number; TARGET_UNCERTAIN?: number; INPUT_REFUSED?: number };
+    SESSION_GONE?: number; TARGET_UNCERTAIN?: number; INPUT_REFUSED?: number;
+    /** @req FR-MSG-040 AC-12: kept as cc for a later bundle. */
+    CC_DEFERRED?: number };
 }
 
 export interface DeliveryCounts {
@@ -318,6 +326,8 @@ export interface MessengerSettingsView {
   photoResize?: boolean;
   /** @req FR-MSG-038 AC-6: empty means the downloads folder of each session; absent from an older server. */
   agentDownloadDir?: string;
+  /** @req FR-MSG-040 AC-6: absent from an older server. */
+  ccMaxDelayMinutes?: number;
   /** Absent from a server without a file store. */
   storage?: MessengerStorageView;
 }
@@ -331,6 +341,8 @@ export interface MessengerSettingsPatch {
   photoResize?: boolean;
   /** @req FR-MSG-038 AC-6: an absolute folder, or empty for the default. */
   agentDownloadDir?: string;
+  /** @req FR-MSG-040 AC-6: 5 to 120 minutes. */
+  ccMaxDelayMinutes?: number;
   filesDir?: string;
   logsDir?: string;
 }

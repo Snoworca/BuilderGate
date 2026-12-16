@@ -19,6 +19,10 @@ export type McpRoomToolName = typeof MCP_ROOM_TOOL_NAMES[number];
 
 const roomRef = { type: 'string', description: 'Room name or id (from buildergate.room.list).' };
 
+/** @req FR-MSG-040 AC-15 */
+const CC_RULE = 'Use cc only for notices that may wait. Send urgent notices (a merge stop, for example) and anything that needs '
+  + 'an answer or an action as to (an @mention or the to argument).';
+
 export const MCP_ROOM_TOOL_SCHEMAS: Record<McpRoomToolName, Rec> = {
   'buildergate.room.list': { type: 'object', properties: {}, additionalProperties: false },
   'buildergate.room.members': { type: 'object', properties: { room: roomRef }, required: ['room'], additionalProperties: false },
@@ -28,6 +32,12 @@ export const MCP_ROOM_TOOL_SCHEMAS: Record<McpRoomToolName, Rec> = {
       room: roomRef,
       text: { type: 'string', description: 'The message. @mentions in it pick who gets it pasted; none means the whole room.' },
       to: { type: 'array', items: { type: 'string' }, description: 'Extra targets: mention texts from room.members (e.g. "@bob::api") or member ids.' },
+      // @req FR-MSG-040 AC-1 AC-15
+      cc: {
+        type: 'array', items: { type: 'string' },
+        description: 'Targets that get this as cc (mention texts or member ids): kept unpasted and pasted later in one bundle line. '
+          + CC_RULE,
+      },
       // @req FR-MSG-037 AC-1
       files: {
         type: 'array', items: { type: 'string' }, maxItems: 10,
@@ -72,6 +82,7 @@ export const MCP_ROOM_TOOL_DESCRIPTIONS: Record<McpRoomToolName, string> = {
     + 'of this server, @bob::api for one on bob\'s server; quote names with spaces).',
   'buildergate.room.send': `Post to a room as your session. ${ROOM_MESSAGE_RULES} `
     + 'Name sessions with @mentions (from room.members) to paste only to them; with none the whole room gets it. '
+    + `Name a session in cc to keep it for a later bundle instead of pasting now; a name both mentioned and in cc is cc. ${CC_RULE} `
     + 'On status: "waiting-host" the storage PC is off — the message is kept and sent later, keep working instead of waiting. '
     + 'delivery is the planned count of target sessions; what each session really got is in the receipts room.history returns.',
   'buildergate.room.history': 'Read earlier room messages by sequence number (before/after, limit ≤ 100). Long messages are cut when '
@@ -109,7 +120,7 @@ export async function callMcpRoomTool(control: McpRoomControl | undefined, name:
     case 'buildergate.room.members':
       return control.membersForSession(sessionKey, room);
     case 'buildergate.room.send':
-      return await control.postFromSession(sessionKey, room, args.text, args.to, args.files);
+      return await control.postFromSession(sessionKey, room, args.text, args.to, args.files, args.cc);
     case 'buildergate.room.history':
       return control.historyForSession(sessionKey, room, { before: args.before, after: args.after, limit: args.limit });
     case 'buildergate.room.file.save':

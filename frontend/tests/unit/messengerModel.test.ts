@@ -638,3 +638,15 @@ test('FR-MSG-001 AC-2: the room list mention badge is yellow with dark text, not
   assert.match(rule, /color:\s*var\(--msgr-on-for-me\)/);
   assert.doesNotMatch(rule, /danger/);
 });
+
+test('FR-MSG-040 AC-12 AC-14: a message kept as cc reads "kept as cc", not a failure, and is not a mention', () => {
+  const ctx = { hostOnline: true, hostNode: 'h' };
+  const kept = msg(3, 'agent', { receipts: { targets: 1, delivered: 1, pasted: 0, skipped: 1, skippedReasons: { CC_DEFERRED: 1 } } });
+  assert.deepEqual(deliveryLabel(kept, ctx), { tone: 'neutral', key: 'messenger.delivery.ccKept' });
+  const mixed = msg(3, 'agent', { receipts: { targets: 2, delivered: 2, pasted: 1, skipped: 1, skippedReasons: { CC_DEFERRED: 1 } } });
+  assert.deepEqual(deliveryLabel(mixed, ctx), { tone: 'ok', key: 'messenger.delivery.pasted', params: { pasted: 1, total: 1 } });
+  const sessions = [{ id: 'me::s1', node: 'me', sessionKey: 's1', name: 'w', enter: true, pasteAll: false }];
+  const asCc = { ...msg(3, 'agent'), from: { node: 'bob', sessionKey: 'b1', kind: 'agent' as const }, to: ['me::s1'], cc: ['me::s1'] };
+  assert.equal(addressedToMe(asCc, 'me', sessions), false);
+  assert.equal(addressedToMe({ ...asCc, cc: [] }, 'me', sessions), true);
+});

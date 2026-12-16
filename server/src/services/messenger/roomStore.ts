@@ -50,6 +50,10 @@ export interface RoomMeta {
    * before this was kept) gets every message.
    */
   sessionJoinSeq?: Record<string, number>;
+  /** @req FR-MSG-040 AC-4: local session key → cc messages kept for its next bundle (clientMsgId, when kept here). */
+  ccPending?: Record<string, Array<{ id: string; at: string }>>;
+  /** @req FR-MSG-040 AC-9: local sessions that take cc at once; kept on this PC only, never sent to the keeping PC. */
+  ccImmediate?: string[];
   pendingInvites: PendingInvite[];
   /** This server left, or was removed from, the room. */
   left?: boolean;
