@@ -56,6 +56,11 @@ export function Composer({ room, roomId, picker, onSend, notice, insert = null, 
   const current = Math.min(selection, Math.max(items.length - 1, 0));
   const summary = useMemo(() => recipientSummary(value, room), [value, room]);
   const blocked = summary.missing.length > 0 || summary.ambiguous.length > 0;
+  // @req FR-MSG-040 AC-3: a mention gone from the text takes its cc mark with it, so typing it again starts as "to".
+  useEffect(() => {
+    const live = new Set(summary.chips.map((chip) => chip.label));
+    setCcLabels((before) => ([...before].every((label) => live.has(label)) ? before : new Set([...before].filter((label) => live.has(label)))));
+  }, [summary]);
   // @req FR-MSG-033 AC-7: text or a file, and every staged file uploaded.
   const canSend = canSendStaged(value, files.staged) && !blocked;
 

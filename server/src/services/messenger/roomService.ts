@@ -3810,11 +3810,11 @@ export class RoomService {
       if (record.meta.left || !session || messages.length === 0) continue;
       const target = { roomId, sessionId: session.id };
       this.ccFlushing.add(flight);
-      // The kept list lets go once the bundle is written (or may be on screen) or refused for good; a refusal that may pass
-      // (refused until the limit, no agent yet) keeps it for a later bundle.
+      // The kept list lets go once the bundle is written (or may be on screen) or ended unwritten, like a "to" paste refused
+      // until the limit (room.history still has it); only "no agent yet" keeps it, and the timed flush skips such sessions.
       void this.enqueuePaste(sessionKey, ccBundle(record.room, messages, self), session.enter, target, this.now().getTime(), (reason) => {
         this.ccFlushing.delete(flight);
-        if (reason !== null && (TRANSIENT_REFUSALS.has(reason) || reason === 'NO_AGENT')) return;
+        if (reason === 'NO_AGENT') return;
         this.dropKeptCc(record, sessionKey, new Set(messages.map((message) => message.clientMsgId)));
       });
     }

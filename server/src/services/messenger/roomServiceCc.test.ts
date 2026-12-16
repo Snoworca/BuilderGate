@@ -205,6 +205,7 @@ test('FR-MSG-040 AC-15: room.send tells agents to use cc only for notices that m
     assert.match(text, /may wait/u);
     assert.match(text, /merge stop/u);
   }
+  assert.match(MCP_ROOM_TOOL_DESCRIPTIONS['buildergate.room.send'], /cc alone reaches only the cc sessions/u);
 });
 
 test('FR-MSG-040 AC-16: the head of a pasted message shows cc apart', () => {
