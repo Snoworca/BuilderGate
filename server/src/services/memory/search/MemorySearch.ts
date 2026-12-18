@@ -123,13 +123,8 @@ interface AttachedCorpus {
   wanted: boolean;
   /** Its init has been posted to the current worker. */
   inited: boolean;
-  /** The worker has sent it a state past loading since its init, so it is out of the start-up limit. */
+  /** The worker has sent it a state past loading since its init, so the start-up limit no longer waits for it. */
   answered: boolean;
-  /** The worker has sent it a state since its init. */
-  heard: boolean;
-  /** It inherited the start-up limit while its init waited behind another corpus's init; its own first state restarts it. */
-  limitAwaitsFirstState: boolean;
-  cancelStartupLimit: (() => void) | null;
   /** Init errors of this corpus in a row (a fatal that names it); its own ready resets it. */
   failures: number;
 }
@@ -144,8 +139,11 @@ interface AttachedCorpus {
 export class SearchHost {
   private worker: SearchWorkerPort | null = null;
   private starting = false;
-  /** The current worker has sent a message: it is alive, so only a corpus's own start-up is under the limit. */
-  private workerAnswered = false;
+  /**
+   * The one start-up limit of the worker (FR-MEM-020 AC-8): it runs while a wanted corpus has not answered yet, every
+   * message of the worker starts it again, and it ends in a failure when the worker says nothing for that long.
+   */
+  private cancelStartupLimit: (() => void) | null = null;
   /** Bumped whenever the current worker is let go, so its late events are ignored. */
   private generation = 0;
   private failures = 0;
@@ -177,13 +175,13 @@ export class SearchHost {
 
   attach(corpus: SearchCorpus, dbPath: string, listener: SearchCorpusListener): void {
     this.detach(corpus);
-    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, heard: false, limitAwaitsFirstState: false, cancelStartupLimit: null, failures: 0 });
+    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, failures: 0 });
   }
 
   // @req FR-MEM-023 AC-4
   /**
-   * The corpus leaves the worker; the worker stops when no other corpus uses it. The start-up limit of a corpus that
-   * started the worker passes to a corpus still using it, so the shared worker cannot stay starting forever.
+   * The corpus leaves the worker; the worker stops when no other corpus uses it. The start-up limit goes on while a
+   * corpus still using the worker has not answered, so the shared worker cannot stay starting forever.
    */
   detach(corpus: SearchCorpus): void {
     const attached = this.corpora.get(corpus);
@@ -194,18 +192,7 @@ export class SearchHost {
 
   /** The corpus no longer uses the worker: it has left the corpora or is no longer wanted. */
   private release(corpus: SearchCorpus, attached: AttachedCorpus): void {
-    const startupLimit = attached.cancelStartupLimit;
-    attached.cancelStartupLimit = null;
-    attached.limitAwaitsFirstState = false;
-    const heir = startupLimit ? [...this.corpora.values()].find((entry) => entry.wanted && !entry.answered && !entry.cancelStartupLimit) : undefined;
-    if (!heir) startupLimit?.();
-    else if (attached.inited && !attached.answered && heir.inited && !heir.heard) {
-      // The worker cannot abort this corpus's init, so the heir's init waits behind it, indexing included. The limit
-      // goes on only while the worker has said nothing at all; the heir's own first state starts it again.
-      heir.limitAwaitsFirstState = true;
-      if (this.workerAnswered) startupLimit?.();
-      else heir.cancelStartupLimit = startupLimit;
-    } else heir.cancelStartupLimit = startupLimit;
+    if (!this.awaitingAnswer()) this.stopStartupLimit();
     if (attached.inited) this.worker?.post({ type: 'detach', corpus });
     this.settleCorpus(corpus, 'dropped');
     if (![...this.corpora.values()].some((entry) => entry.wanted)) {
@@ -229,15 +216,15 @@ export class SearchHost {
     this.armIdle();
     if (this.running()) {
       if (attached.wanted) return 'active';
-      this.want(corpus, attached, false);
+      this.want(corpus, attached);
       return 'joined';
     }
     if (this.failures >= FAILURES_BEFORE_GIVING_UP) return 'failed';
     // @req FR-DEC-024 AC-6: no worker without the model; asking for the download is left to the caller.
     const model = this.deps.kiwiModel;
     if (model && !model.available()) return 'model-missing';
-    this.start();
-    this.want(corpus, attached, true);
+    this.start(corpus);
+    this.want(corpus, attached);
     return 'started';
   }
 
@@ -256,43 +243,43 @@ export class SearchHost {
     });
   }
 
-  /**
-   * The start-up limit belongs to the corpus that started the worker. A corpus that joins a running worker waits behind
-   * whatever the worker is doing for the other corpus, so it gets no limit of its own.
-   */
-  private want(corpus: SearchCorpus, attached: AttachedCorpus, startsWorker: boolean): void {
+  /** A corpus that joins a running worker waits behind whatever the worker is doing; the one start-up limit covers it. */
+  private want(corpus: SearchCorpus, attached: AttachedCorpus): void {
     attached.wanted = true;
-    attached.cancelStartupLimit?.();
-    attached.cancelStartupLimit = null;
     if (this.worker) this.init(corpus, attached);
-    if (startsWorker) this.armStartupLimit(attached);
+    if (!this.cancelStartupLimit) this.armStartupLimit();
   }
 
-  private armStartupLimit(attached: AttachedCorpus): void {
-    attached.cancelStartupLimit?.();
+  /** A wanted corpus of the running worker has not answered yet. */
+  private awaitingAnswer(): boolean {
+    return this.running() && [...this.corpora.values()].some((entry) => entry.wanted && !entry.answered);
+  }
+
+  // @req FR-MEM-020 AC-8
+  private armStartupLimit(): void {
+    this.stopStartupLimit();
     const generation = this.generation;
-    attached.cancelStartupLimit = this.deps.setTimer(() => {
-      attached.cancelStartupLimit = null;
+    this.cancelStartupLimit = this.deps.setTimer(() => {
+      this.cancelStartupLimit = null;
       if (generation === this.generation) this.fail(`the search worker start-up timed out after ${SEARCH_WORKER_STARTUP_LIMIT_MS / 1000} s`);
     }, SEARCH_WORKER_STARTUP_LIMIT_MS);
   }
 
-  /** The first message of the current worker: a limit handed to a corpus queued behind another init stops here. */
-  private heardFromWorker(): void {
-    if (this.workerAnswered) return;
-    this.workerAnswered = true;
-    for (const entry of this.corpora.values()) {
-      if (!entry.limitAwaitsFirstState) continue;
-      entry.cancelStartupLimit?.();
-      entry.cancelStartupLimit = null;
-    }
+  private stopStartupLimit(): void {
+    this.cancelStartupLimit?.();
+    this.cancelStartupLimit = null;
   }
 
-  private start(): void {
+  /** A message of the worker: it is alive, so the start-up limit starts again while a wanted corpus has not answered. */
+  private heardFromWorker(): void {
+    if (this.awaitingAnswer()) this.armStartupLimit();
+    else this.stopStartupLimit();
+  }
+
+  private start(starter: SearchCorpus): void {
     this.generation += 1;
     const generation = this.generation;
     this.starting = true;
-    this.workerAnswered = false;
     this.kiwiSent = false;
     const failStart = (error: unknown) => {
       if (generation === this.generation) this.fail(`the search worker could not start: ${error instanceof Error ? error.message : String(error)}`);
@@ -306,16 +293,15 @@ export class SearchHost {
       this.starting = false;
       worker.onMessage((message) => {
         if (generation !== this.generation) return;
-        this.heardFromWorker();
         this.receive(message);
+        if (generation === this.generation) this.heardFromWorker();
       });
       worker.onExit((reason) => { if (generation === this.generation) this.fail(reason); });
-      // @req FR-MEM-020 AC-8: the worker handles inits one at a time in order, so the corpus under the start-up limit
-      // goes first and does not wait at start for the other corpus's indexing, which has no limit. When that corpus is
-      // released before it answers, its init still runs ahead of the heir's, so release() restarts the heir's limit from
-      // the heir's own first state.
+      // @req FR-MEM-020 AC-8: the worker handles inits one at a time in order, so the corpus that started it goes first.
+      // An init that waits behind another corpus's indexing is still under the limit, which every message of the worker
+      // starts again, so only a worker that says nothing for the whole limit fails.
       const wanted = [...this.corpora].filter(([, attached]) => attached.wanted);
-      wanted.sort(([, a], [, b]) => Number(b.cancelStartupLimit !== null) - Number(a.cancelStartupLimit !== null));
+      wanted.sort(([a], [b]) => Number(b === starter) - Number(a === starter));
       for (const [corpus, attached] of wanted) this.init(corpus, attached);
     }).catch(failStart);
   }
@@ -326,8 +312,6 @@ export class SearchHost {
     if (!worker || !kiwi || attached.inited) return;
     attached.inited = true;
     attached.answered = false;
-    attached.heard = false;
-    attached.limitAwaitsFirstState = false;
     if (!kiwi.ok) {
       worker.post({ type: 'init', corpus, dbPath: attached.dbPath, kiwi: null, kiwiUnavailableReason: oneLineReason(kiwi.reason) });
       return;
@@ -344,20 +328,11 @@ export class SearchHost {
       case 'state': {
         const attached = this.corpora.get(message.corpus);
         if (!attached) return;
-        attached.heard = true;
-        if (attached.limitAwaitsFirstState) {
-          attached.limitAwaitsFirstState = false;
-          if (message.state === 'loading') this.armStartupLimit(attached);
-        }
         if (message.state === 'ready') {
           this.failures = 0;
           attached.failures = 0;
         }
-        if (message.state !== 'loading') {
-          attached.answered = true;
-          attached.cancelStartupLimit?.();
-          attached.cancelStartupLimit = null;
-        }
+        if (message.state !== 'loading') attached.answered = true;
         attached.listener.state(message);
         return;
       }
@@ -414,14 +389,11 @@ export class SearchHost {
     const worker = this.worker;
     this.worker = null;
     this.starting = false;
+    this.stopStartupLimit();
     for (const entry of this.corpora.values()) {
-      entry.cancelStartupLimit?.();
-      entry.cancelStartupLimit = null;
       entry.wanted = false;
       entry.inited = false;
       entry.answered = false;
-      entry.heard = false;
-      entry.limitAwaitsFirstState = false;
     }
     void worker?.terminate().catch(() => undefined);
     this.settleCorpus(null, 'dropped');
