@@ -1,0 +1,24 @@
+{
+  "tests": [],
+  "probed": [
+    "FR-DEC-022 AC-1/2: ack permission is an exact requester or delivery-target key; ACKABLE covers every delivery state of a decided request (executed: ack while delivery is waiting succeeds)",
+    "FR-DEC-022 AC-5/6: Decide again and cancelDelivery clear applied_at/note/by/revision (executed: unapplied list empties after ack and returns after Decide again)",
+    "FR-DEC-022 AC-3/7: MCP unapplied list is caller-scoped; requester always required so sessionKey is present",
+    "FR-DEC-023: revise check order (permission, state/staged import, reason one line <=200, explanation source, ops, draft-chosen removal, checkDecisionRequest, conditional store); 2-option minimum judged on final state (loopF defect fixed in 3572c197)",
+    "FR-DEC-023: revise keeps overall note and draft; search drops removed option text and finds edited label (executed)",
+    "FR-DEC-023 AC-11/15: get includeVersions and versionView use the body before version seen+1; markExplanationsRead(id, undefined, version) clears changes (executed)",
+    "FR-DEC-023 AC-12/16: no left colour strip in DecisionWindow.css; .decision-item-divider is border-top 1px var(--line); every decision-* class used in the new TSX has a rule",
+    "FR-DEC-002 AC-9..11 / IR-DEC-001 AC-5: submit and Decide again check requestVersion; frontend submit sends requestVersion",
+    "FR-DEC-024 AC-1: default limit 10 with 12 matches, limit 12 accepted (executed); filters before limit; summary empty for pending and <=200 code points for decided (executed)",
+    "FR-DEC-024 AC-2: workspace filter returns only that workspace's requests (executed)",
+    "FR-DEC-024 AC-3: after Decide again the old answer text is no longer found and the new one is (executed)",
+    "FR-DEC-007 AC-29..32 / FR-DEC-024: overall note in a draft is searchable with locator 'overall note' (executed); an explanation answer is searchable (executed)",
+    "FR-DEC-024 AC-5 / FR-MEM-019..023: SearchHost shared worker per-corpus lanes, init lane, detach on memory disable, failure counts, idle stop; decision corpus uses substring until ready and never downloads Kiwi",
+    "searchAnalyzer firstTermAt offsets: identifier/foreign blanks keep length so offsets stay aligned",
+    "FR-DEC-005 AC-1: terminal closing lines order followUp -> revised -> ack -> reread; CR stripped in one-line text",
+    "SEC-DEC-001 AC-10/11 / IR-DEC-002/003: decision.search is read scope, ack/revise write scope; audit set has ack and revise; LOCAL_ONLY spreads MCP_DECISION_TOOL_NAMES",
+    "Frontend DraftSaver (executed): a failed in-flight answer is resent without the forgotten option; the overall note waits behind an in-flight save and goes with the next; a failed note is retried",
+    "Frontend decisionListView applied mark present for a decided row (executed)",
+    "i18nGuards.test.ts 7/7 pass; TerminalResourcePolicy.test.ts 21/21 pass; check:consumer-manifest passes"
+  ]
+}
