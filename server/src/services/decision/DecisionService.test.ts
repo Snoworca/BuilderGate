@@ -1475,6 +1475,32 @@ test('FR-DEC-022 AC-4 a note longer than 200 code points or with a line break is
   assert.equal((h.realPrepare(APPLIED_SQL).get(id) as { applied_note: string | null }).applied_note, null, 'an omitted note is null');
 });
 
+test('FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const before = appliedRow(h, id);
+  for (const note of ['x'.repeat(201), 'first line\nsecond line', 7]) {
+    const refused = h.service.ack(id, { note }, { sessionKey: 'key-b' }) as Acked;
+    assert.equal(refused.ok, false, JSON.stringify(note).slice(0, 40));
+    assert.equal(refused.code, 'DECISION_NOT_PERMITTED', JSON.stringify(note).slice(0, 40));
+    assert.equal(appliedRow(h, id), before, JSON.stringify(note).slice(0, 40) + ': nothing changed');
+  }
+});
+
+test('FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused with DECISION_INVALID naming note', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const before = appliedRow(h, id);
+  for (const ch of ['\u0085', '\u000B', '\u000C', '\u2028', '\u2029']) {
+    const refused = h.service.ack(id, { note: 'first' + ch + 'second' }, { sessionKey: 'key-a' }) as Acked;
+    const label = 'U+' + ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
+    assert.equal(refused.ok, false, label);
+    assert.equal(refused.code, 'DECISION_INVALID', label);
+    assert.match(String(refused.reason), /\bnote\b/, label + ': the reason names the note field');
+    assert.equal(appliedRow(h, id), before, label + ': nothing changed');
+  }
+});
+
 test('FR-DEC-022 AC-5 Decide again clears the applied mark, and a correction that loses keeps it', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');

@@ -180,6 +180,34 @@ test('FR-DEC-022 AC-9 a failed read of the unapplied list shows its error until 
   }
 });
 
+test('FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes', async () => {
+  for (const withUnappliedRead of [false, true]) {
+    const client = {
+      listAll: async () => ROWS as DecisionListRow[],
+      ...(withUnappliedRead ? { listUnapplied: async () => [] as DecisionListRow[] } : {}),
+      dismiss: async () => ({ ok: false, code: 'DECISION_STATE_CONFLICT', message: 'dismiss refused' }),
+    } as unknown as DecisionListClient;
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => { root.render(h(DecisionList, { rows: ROWS, workspaceId: 'w1', client, nowMs: NOW })); });
+      const menuButton = rowEl(container, 'DR-0001')?.querySelector('.decision-list-menu-button') as HTMLButtonElement;
+      await act(async () => { menuButton.click(); });
+      const close = [...container.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === msg('decision.list.row.closeWithoutDeciding')) as HTMLButtonElement | undefined;
+      assert.equal(close !== undefined, true, 'the row menu offers Close without deciding');
+      await act(async () => { close?.click(); await Promise.resolve(); });
+      assert.equal(container.querySelector('[role="alert"]')?.textContent ?? '', 'dismiss refused', String(withUnappliedRead) + ': before the feed changes');
+      await act(async () => { root.render(h(DecisionList, { rows: [...ROWS], workspaceId: 'w1', client, nowMs: NOW })); });
+      await act(async () => { await Promise.resolve(); });
+      assert.equal(container.querySelector('[role="alert"]')?.textContent ?? '', 'dismiss refused', String(withUnappliedRead) + ': after the feed changes');
+    } finally {
+      await act(async () => { root.unmount(); });
+      container.remove();
+    }
+  }
+});
+
 test('FR-DEC-022 AC-9 while the unapplied list is being read the list does not say it is empty', async () => {
   let release: (rows: DecisionListRow[]) => void = () => {};
   const client = {
