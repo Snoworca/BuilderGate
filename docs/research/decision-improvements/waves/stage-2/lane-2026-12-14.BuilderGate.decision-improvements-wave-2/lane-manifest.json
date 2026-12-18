@@ -1,0 +1,30 @@
+{
+  "lane": "lane-2026-12-14.BuilderGate.decision-improvements-wave-2",
+  "wave": "wave-2",
+  "status": "TASK_DONE",
+  "commits": [
+    "47bee538b7bd4aa4492dc0fb763a851a6c533f54",
+    "3e11bafbaf4e6584afe145a502516b60579f37cc",
+    "f4aa33dc0eac47ea38abdffad9694283a0b8593d",
+    "3e5259ebca149f9016f9c21e12989c408d2a54fc",
+    "fdb0499eb980507b49e726a1b990b1e3eaae6364",
+    "c668903718b2a5fe1f5e6a8365a84ca5aacbe3f1",
+    "7ecb440e54ce36ce9fe035d1e525914c83cfad31",
+    "990f2998f0f56c1409956e2843ba8d0f917af0d1",
+    "3f6fc1c4dd3a5d41290641f55ae8daecd52c9d89",
+    "b3617cb4b66372cc8f3b8d194c401cdf58d2c212",
+    "32a987f391c5c728b7ebe82c4eb405c6330aade7",
+    "4b18fc01e64942ff324943459ba88b3d144d4399"
+  ],
+  "tests_added": [
+    "server/src/services/decision/decisionDatabase.test.ts (FR-DEC-022 AC-1 v5 columns; DR-DEC-001 AC-14 v2/v3/v4 file upgrade and v6 refusal)",
+    "server/src/services/decision/DecisionService.test.ts (FR-DEC-022 AC-1..AC-8, AC-3 caller-before-note, AC-4 NEL/VT/FF)",
+    "server/src/services/McpDecisionTools.test.ts (FR-DEC-022 ack tool and unapplied list; IR-DEC-002 AC-3 followUp; IR-DEC-003 AC-2 list contract)",
+    "frontend/tests/unit/decisionApplied.test.ts (FR-DEC-022 AC-9 chips, filter, dismiss error kept on feed update; registered in frontend/tsconfig.test.json)",
+    "frontend/tests/unit/decisionListApi.test.ts (FR-DEC-022 AC-9 listUnapplied reads GET /api/decisions?status=unapplied; registered in frontend/tsconfig.test.json)"
+  ],
+  "verification_exit": 0,
+  "deferred_srs_mutations": 59,
+  "srs_deltas": [],
+  "notes": "Host approved frontend/src/services/api.ts for one change: listUnapplied added test-first (test 32a987f3 red, implementation 4b18fc01 green); FR-DEC-022 AC-9 now in the deferred check_acceptance_criteria entries. | Result-text lines (followUp line D-019, ack hint line D-020) were not added: they are FR-DEC-005 AC-1 in wave 4 and decisionTerminalText.test.ts, which pins the full text, is outside this write set. | IR-DEC-003 AC-2 tests were green on first run (behaviour came with the FR-DEC-022 commits); test-only commit 7ecb440e, no implementation commit. | Removed three deferred update_status in_progress lines for DR-DEC-001, IR-DEC-002, IR-DEC-003 (they are implemented; that would be a backward transition). FR-DEC-022 planned->in_progress kept. | decisionDatabase.test.ts: the schema version assertion changed 4->5 and the newer-version refusal test 5->6 (contract change for v5, not a weakening). | Review loop: 2 rounds, check_review_round PASS; round 1 found 3 blocking defects (ack permission order, NEL/VT/FF in note, dismiss error cleared on feed update), fixed test-first in 990f2998/3f6fc1c4; clean-code round 1 refactor b3617cb4 (CC-003); CC-001 left as is. | Test sufficiency: every scoped AC is cited; only gaps are DR-DEC-001 AC-15/AC-16 (later waves). | Untracked server/node_modules symlink and .kiwi/ session files are not staged."
+}

@@ -1,0 +1,395 @@
+{
+ "findings": [
+  {
+   "id": "FND-001",
+   "axis": "P3",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-2/server && timeout 600 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test --test-concurrency=1 /tmp/claude-1000/s/622358901341/scratchpad/probeAck.test.ts  (probe: decidedIn(h,'delivered') by key-a, then h.service.ack(id, {note:'x'.repeat(201)}, {sessionKey:'key-b'}) and the same with note 'a\\nb')",
+    "output": "PROBE-A code=DECISION_INVALID\nPROBE-A2 code=DECISION_INVALID   (caller sessionKey 'key-b'; request requester 'key-a', delivery target 'key-a'; notes 'x'.repeat(201) and 'a\\nb')",
+    "intent_output": "FR-DEC-022 AC-3: WHEN ack is called by a session whose sessionKey is not exactly the stored requester_session_key or delivery_target_session_key THE SYSTEM SHALL refuse it with DECISION_NOT_PERMITTED. Expected code=DECISION_NOT_PERMITTED for key-b; got DECISION_INVALID."
+   },
+   "title": "ack checks the note before the caller, so a session with no right to ack gets DECISION_INVALID instead of DECISION_NOT_PERMITTED",
+   "location": {
+    "file": "server/src/services/decision/DecisionService.ts",
+    "line_range": "1383-1390"
+   },
+   "description": "DecisionService.ack runs ackNoteProblem (line 1388) before mayAck (line 1390). A session that is neither requester nor delivery target and sends a note over 200 code points or with a line break is answered DECISION_INVALID (REST 400 / MCP path note), not DECISION_NOT_PERMITTED (403). The authorization answer depends on the shape of the note, so the AC-3 refusal is not given for every non-permitted call. Nothing is written either way.",
+   "suggested_fix": "Move the mayAck(row, caller.sessionKey) check directly after the NOT_FOUND check and before ackNoteProblem; add a test case to the AC-3 test with an invalid note from key-b expecting DECISION_NOT_PERMITTED.",
+   "is_behavioral": true,
+   "tags": [
+    "bug",
+    "authorization"
+   ]
+  },
+  {
+   "id": "FND-002",
+   "axis": "P2",
+   "verdict": "keep",
+   "evidence": {
+    "command": "cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-2/server && timeout 600 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test --test-concurrency=1 /tmp/claude-1000/s/622358901341/scratchpad/probeAck.test.ts  (probe: h.service.ack(id, {note:'first'+ch+'second'}, {sessionKey:'key-a'}) for ch = U+0085, U+000B, U+000C)",
+    "output": "PROBE-C NEL ok=true code=undefined\nPROBE-C VT ok=true code=undefined\nPROBE-C FF ok=true code=undefined",
+    "intent_output": "FR-DEC-022 AC-4: WHEN the ack note holds a line break THE SYSTEM SHALL refuse the call with DECISION_INVALID naming the note field. The code already treats U+2028/U+2029 as line breaks, i.e. the Unicode notion of a line break; Unicode §5.8 (Newline Guidelines) and UAX #14 class BK also list NEL U+0085, VT U+000B and FF U+000C as mandatory line breaks. Expected ok=false code=DECISION_INVALID; got ok=true and the note stored."
+   },
+   "title": "ack note accepts NEL, VT and FF line breaks although it refuses CR, LF, LS and PS",
+   "location": {
+    "file": "server/src/services/decision/DecisionService.ts",
+    "line_range": "531-534"
+   },
+   "description": "ackNoteProblem tests only /[\\r\\n\\u2028\\u2029]/. A note holding U+0085 (NEL), U+000B (VT) or U+000C (FF) passes as one line and is stored in applied_note, then rendered in the applied tooltip as a broken line in renderers that honour NEL. The one-line rule of AC-4 is only partly enforced.",
+   "suggested_fix": "Use /[\\n\\v\\f\\r\\u0085\\u2028\\u2029]/ in ackNoteProblem and add these three characters to the AC-4 refusal list in DecisionService.test.ts.",
+   "is_behavioral": true,
+   "tags": [
+    "bug",
+    "validation"
+   ]
+  },
+  {
+   "id": "FND-003",
+   "axis": "P5",
+   "verdict": "keep",
+   "evidence": {
+    "command": "HEAD: cd /home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-2/frontend && timeout 600 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test --test-concurrency=1 /tmp/claude-1000/s/622358901341/scratchpad/probeList.test.mts ; BASE (5fcc87636f473ec68ea237e022df4e84d754f249 exported with git archive to /tmp/claude-1000/s/622358901341/scratchpad/base): cd /tmp/claude-1000/s/622358901341/scratchpad/base/frontend && (same command) ./probeList.test.mts. Probe: render DecisionList with a client without listUnapplied (as services/api.ts is today) whose dismiss answers {ok:false, message:'dismiss refused'}; open the row menu, click Close without deciding, then re-render with a new rows array (a decisions:changed feed update).",
+    "output": "HEAD:\nPROBE-I before refresh alert=\"dismiss refused\"\nPROBE-I after refresh alert=null\nBASE 5fcc8763:\nPROBE-I before refresh alert=\"dismiss refused\"\nPROBE-I after refresh alert=\"dismiss refused\"",
+    "intent_output": "Existing FR-DEC-008 behaviour (base): a refused dismiss shows its error until the next action. The new FR-DEC-022 AC-9 filter must not change it while the filter is off; at HEAD the error vanishes on the next feed update."
+   },
+   "title": "The unapplied-filter effect clears the dismiss error on every feed update, even with the filter off",
+   "location": {
+    "file": "frontend/src/components/decision/DecisionList.tsx",
+    "line_range": "183-199"
+   },
+   "description": "The new useEffect depends on [unappliedOnly, rows, client] and, when the filter is off or listUnapplied is missing, calls setError(null) (line 187). rows changes on every decisions:changed, so any error the list shows (a refused or failed dismiss) is wiped as soon as any decision changes anywhere. In production listUnapplied is absent, so this branch runs on every feed update. With the filter on, a successful unapplied read (line 194) also clears a dismiss error. Regression against the base commit, proven by the same probe passing differently on base and HEAD.",
+   "suggested_fix": "Keep a separate state for the unapplied read error (or clear only the error that this effect set); do not call setError(null) in the filter-off branch. Add a unit test: refused dismiss, then a new rows array, the alert still shows.",
+   "is_behavioral": true,
+   "tags": [
+    "bug",
+    "regression",
+    "ui"
+   ]
+  },
+  {
+   "id": "FND-004",
+   "axis": "P8",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "Performance claim not proven by execution: list() now runs one extra SELECT over applied rows and record() one extra SELECT per request; no measurement shows a user-visible cost. Recorded as a clean-code note instead.",
+   "title": "Applied mark is read with separate queries instead of RECORD_COLUMNS",
+   "location": {
+    "file": "server/src/services/decision/DecisionService.ts",
+    "line_range": "637, 1662"
+   },
+   "description": "listDecisionAppliedMarks on every list call and getDecisionAppliedMark per record add queries that could be columns of the existing row read.",
+   "suggested_fix": "Add applied_at and applied_note to RECORD_COLUMNS and toDecisionRequestRecord.",
+   "is_behavioral": false,
+   "tags": [
+    "performance"
+   ]
+  },
+  {
+   "id": "FND-005",
+   "axis": "P3",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "ack answers DECISION_NOT_FOUND before the permission check, which tells any session whether an id exists; but decision.get already lets any session read any request (IR-DEC-003 AC-1), so nothing new leaks.",
+   "title": "ack reveals request existence before checking permission",
+   "location": {
+    "file": "server/src/services/decision/DecisionService.ts",
+    "line_range": "1385-1386"
+   },
+   "description": "Existence oracle by design-equivalent route; not a defect.",
+   "suggested_fix": "None.",
+   "is_behavioral": false,
+   "tags": [
+    "security"
+   ]
+  },
+  {
+   "id": "FND-006",
+   "axis": "P7",
+   "verdict": "drop",
+   "evidence": {
+    "command": "",
+    "output": "",
+    "intent_output": ""
+   },
+   "drop_reason": "Rows read through listUnapplied may lack the batch fields (batchAction, batchExclusion) the feed rows carry, which could change the Send all count while the filter is on; the filter is hidden in production (listUnapplied missing in services/api.ts, a known open item) so it cannot be reproduced against the shipped client.",
+   "title": "Unapplied-only rows may miss batch fields used by Send all",
+   "location": {
+    "file": "frontend/src/components/decision/DecisionList.tsx",
+    "line_range": "201-256"
+   },
+   "description": "Speculative; depends on the not-yet-wired client.",
+   "suggested_fix": "When listUnapplied is wired, filter the feed rows by the returned ids instead of drawing the REST rows.",
+   "is_behavioral": true,
+   "tags": [
+    "ui"
+   ]
+  }
+ ],
+ "clean_code": [
+  {
+   "id": "CC-001",
+   "principle": "Single responsibility of a read path / no duplicated reads (DRY)",
+   "location": {
+    "file": "server/src/services/decision/decisionDatabase.ts",
+    "line_range": "369-404"
+   },
+   "description": "The applied mark is read by three new functions (listUnappliedDecisionRequests, getDecisionAppliedMark, listDecisionAppliedMarks) and merged in the service, while every other request column comes from RECORD_COLUMNS/toDecisionRequestRecord. Two parallel row shapes for one table; adding applied_at/applied_note to the record read would remove the merge in DecisionService.list (line 637-644) and record() (line 1662)."
+  },
+  {
+   "id": "CC-002",
+   "principle": "One owner per rule (no duplicated responsibility)",
+   "location": {
+    "file": "server/src/services/decision/DecisionService.ts",
+    "line_range": "1383-1398"
+   },
+   "description": "The permission rule is stated three times in ack: mayAck before the UPDATE, the same predicate in the UPDATE WHERE clause, and mayAck again after a failed UPDATE. The conditional UPDATE alone plus one re-read would carry the rule once."
+  },
+  {
+   "id": "CC-003",
+   "principle": "Named constant for a shared predicate",
+   "location": {
+    "file": "server/src/services/decision/decisionDatabase.ts",
+    "line_range": "375"
+   },
+   "description": "The unapplied predicate \"status = 'decided' AND applied_at IS NULL\" is an inline local string in the database module while the related ACKABLE/APPLIED_CLEARED predicates live as named constants in DecisionService.ts; the applied-mark SQL vocabulary is split across two modules."
+  },
+  {
+   "id": "CC-004",
+   "principle": "Effect does one thing",
+   "location": {
+    "file": "frontend/src/components/decision/DecisionList.tsx",
+    "line_range": "183-199"
+   },
+   "description": "The unapplied-read effect both fetches rows and manages the shared error state of the whole list (also used by dismiss), mixing two concerns; see FND-003."
+  }
+ ],
+ "coverage_rows": [
+  {
+   "file": "frontend/public/locales/messages.en.json",
+   "hunks_total": 2,
+   "anchors": [
+    "\"apiError.DECISION_NOT_PERMITTED\": \"Only the session that asked for this decision or received its result can mark it applied.\",",
+    "\"decision.list.unappliedOnly\": \"Not applied only\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/public/locales/messages.ko.json",
+   "hunks_total": 2,
+   "anchors": [
+    "\"apiError.DECISION_NOT_PERMITTED\": \"이 결정을 요청했거나 결과를 받은 세션만 반영 표시를 할 수 있습니다.\",",
+    "\"decision.list.unappliedOnly\": \"미반영만\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/decision/DecisionList.tsx",
+   "hunks_total": 11,
+   "anchors": [
+    "import { useEffect, useState, useSyncExternalStore } from 'react';",
+    "decisionAppliedTimeText,",
+    "type DecisionAppliedView,",
+    "// @req FR-DEC-022 AC-9",
+    "{entry.applied !== null && <DecisionAppliedMark mark={entry.applied} />}",
+    "// @req FR-DEC-022 AC-9: the rows GET /api/decisions?status=unapplied answered, read again whenever the feed changes.",
+    "const view = decisionListView(rows, {",
+    "const shownRows = rows.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id));",
+    "delivery={decisionRowDeliveryMark(rows.find((row) => row.id === entry.id) ?? { id: entry.id, title: entry.title, status: 'pending' })}",
+    "const empty = view.needsDecision.length + view.waitingDelivery.length + view.finished.length === 0;",
+    "<label className=\"decision-list-filter-label\">"
+   ],
+   "findings": [
+    "FND-003",
+    "FND-006"
+   ]
+  },
+  {
+   "file": "frontend/src/components/decision/DecisionWindow.css",
+   "hunks_total": 2,
+   "anchors": [
+    "/* FR-DEC-022 AC-9: This workspace only and Not applied only side by side at the right. */",
+    "/* FR-DEC-022 AC-9: the applied chip of a decided row (mockup 2026-12-14 A): applied in the ok colours with its time and"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/components/decision/decisionListModel.ts",
+   "hunks_total": 6,
+   "anchors": [
+    "/** FR-DEC-022 AC-8: when the agent marked the decision applied, and its note; null while it has not. */",
+    "/** FR-DEC-022 AC-9: GET /api/decisions?status=unapplied, the decided requests of every session not marked applied; without it the list offers no unapplied filter. */",
+    "/** The applied mark of a decided row, taken from the row fields. */",
+    "/** FR-DEC-022 AC-9: set on a decided row only. */",
+    "applied: row.status === 'decided'",
+    "/** When a decision was marked applied, as a date and time in the given language. */"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/src/services/apiErrorMessages.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "DECISION_NOT_PERMITTED: 'apiError.DECISION_NOT_PERMITTED',"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tests/unit/decisionApplied.test.ts",
+   "hunks_total": 1,
+   "anchors": [
+    "// FR-DEC-022 AC-9: the applied mark on decided rows of the decision list and the unapplied-only filter, drawn under"
+   ],
+   "findings": []
+  },
+  {
+   "file": "frontend/tsconfig.test.json",
+   "hunks_total": 1,
+   "anchors": [
+    "\"./tests/unit/decisionApplied.test.ts\","
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/routes/decisionRoutes.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "// @req FR-DEC-022 AC-3",
+    "case 'DECISION_NOT_PERMITTED': return `only the session that asked for decision request ${failure.id} or received its result may mark it applied`;"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/McpDecisionTools.test.ts",
+   "hunks_total": 8,
+   "anchors": [
+    "'buildergate.decision.ack',",
+    "'buildergate.decision.request': ['background', 'backgroundHtml', 'items', 'lang', 'references', 'replaces', 'title'],",
+    "'buildergate.decision.ack': ['id', 'note'],",
+    "// @req IR-DEC-002 AC-3",
+    "const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel', 'buildergate.decision.explain', 'buildergate.decision.import'];",
+    "if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel' || name === 'buildergate.decision.export') return { id };",
+    "['buildergate.decision.ack', () => ({ id, note: 'Applied it' })],",
+    "// FR-DEC-022: buildergate.decision.ack marks a decided request applied; decision.list lists the caller's unapplied ones."
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/McpDecisionTools.ts",
+   "hunks_total": 15,
+   "anchors": [
+    "DECISION_ACK_NOTE_MAX_CHARS,",
+    "export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult'>;",
+    "/** Marks a decided request applied once the agent has acted on it; nothing about the decision itself changes. */",
+    "DECISION_ACK_TOOL,",
+    "type: 'string',",
+    "// @req FR-DEC-022 AC-1 AC-4",
+    "// @req FR-DEC-022 AC-1 AC-7",
+    "[DECISION_ACK_TOOL]: 'mcp:decisions.write',",
+    "return list(service, args);",
+    "case DECISION_ACK_TOOL:",
+    "// @req FR-DEC-022 AC-8",
+    "/** Summary rows, longest wait first, with no request body, answers or typed text. */",
+    "appliedAt: row.appliedAt,",
+    "// @req FR-DEC-022 AC-1 AC-2 AC-3 AC-4",
+    "DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL, DECISION_EXPORT_TOOL, DECISION_IMPORT_TOOL,"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/decision/DecisionService.test.ts",
+   "hunks_total": 2,
+   "anchors": [
+    "import { readFileSync } from 'node:fs';",
+    "// ---- FR-DEC-022: the applied mark of a decided request -------------------------------------------------------------"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/decision/DecisionService.ts",
+   "hunks_total": 18,
+   "anchors": [
+    "getDecisionAppliedMark,",
+    "listDecisionAppliedMarks,",
+    "listUnappliedDecisionRequests,",
+    "type DecisionAppliedMark,",
+    "// @req FR-DEC-022 AC-1 AC-4",
+    "export const DECISION_LIST_FILTERS = [...DECISION_STATUSES, 'all'] as const;",
+    "export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredText'> {",
+    "export interface DecisionRecord extends DecisionRequestRecord {",
+    "| { ok: false; code: 'DECISION_BATCH_NOT_FOUND'; id: string };",
+    "// @req FR-DEC-022 AC-1 AC-2",
+    "/** Why an ack note is refused: not text, more than one line, or over DECISION_ACK_NOTE_MAX_CHARS; null is no note. */",
+    "list(filter: unknown = 'pending'): DecisionListing {",
+    "const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)",
+    "...(applied.get(row.id) ?? NOT_APPLIED),",
+    "delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED},",
+    "delivery_target_session_key = NULL, delivery_enter = NULL`,",
+    "// @req FR-DEC-022 AC-1 AC-2 AC-3 AC-4 AC-6",
+    "...getDecisionAppliedMark(db, row.id),"
+   ],
+   "findings": [
+    "FND-001",
+    "FND-002",
+    "FND-004",
+    "FND-005"
+   ]
+  },
+  {
+   "file": "server/src/services/decision/decisionDatabase.test.ts",
+   "hunks_total": 11,
+   "anchors": [
+    "assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 4, 'a new file runs version 1, then the steps of versions 2, 3 and 4');",
+    "test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a new decisions.db is at the current schema version 4, its requests carrying nullable superseded_by and delivered_revision', async () => {",
+    "assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 4);",
+    "test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a version 1 decisions.db is upgraded in place through versions 2 and 3 to version 4, keeping its requests and answers', async () => {",
+    "test('DR-DEC-001 AC-12: a new decisions.db is at schema version 4 with decision_imports and the nullable decider columns', async () => {",
+    "assert.equal(DECISION_SCHEMA_VERSION, 4);",
+    "test('DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 4 in place, keeping its rows and leaving decision_answers as it was', async () => {",
+    "test('DR-DEC-001 AC-12 FR-DEC-005 AC-7: a version 3 decisions.db is upgraded to version 4 in place, keeping the decider of a decided request', async () => {",
+    "test('DR-DEC-001 AC-12: a decisions.db of schema version 5 is still refused and left unchanged', async () => {",
+    "newer.exec('PRAGMA user_version = 5');",
+    "// FR-DEC-022: schema version 5 adds the applied mark of a decided request (DR-DEC-001 AC-14)."
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/decision/decisionDatabase.ts",
+   "hunks_total": 4,
+   "anchors": [
+    "export const DECISION_SCHEMA_VERSION = 4;",
+    "// Version 5 adds the applied mark of a decided request: when and by which session the agent said it applied the decision,",
+    "db.exec(SCHEMA_V4_STEP);",
+    "// @req FR-DEC-022 AC-7"
+   ],
+   "findings": []
+  },
+  {
+   "file": "server/src/services/decision/decisionRequestValidation.ts",
+   "hunks_total": 4,
+   "anchors": [
+    "/** IR-DEC-002 AC-3: what the agent will do once the decision arrives, counted in code points. */",
+    "const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces'];",
+    "// @req IR-DEC-002 AC-3",
+    "?? followUpRefusal(request.followUp)"
+   ],
+   "findings": []
+  }
+ ],
+ "summary": {
+  "total": 6,
+  "keep": 3,
+  "drop": 3,
+  "residual": 0,
+  "clean_code": 4,
+  "executed_checks": "DecisionService.test.ts 74/74, decisionDatabase.test.ts 39/39, McpDecisionTools.test.ts 100/100, decisionApplied.test.ts 8/8, i18nGuards 7/7, server tsc and frontend tsconfig.app.json tsc clean; followUp probe (500/501 astral code points, non-string) matched IR-DEC-002 AC-3; ack audit carries id only."
+ }
+}

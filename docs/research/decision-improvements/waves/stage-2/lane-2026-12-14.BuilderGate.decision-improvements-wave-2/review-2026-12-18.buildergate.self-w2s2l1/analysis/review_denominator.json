@@ -1,0 +1,66 @@
+[
+ {
+  "file": "frontend/public/locales/messages.en.json",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/public/locales/messages.ko.json",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/src/components/decision/DecisionList.tsx",
+  "hunks_total": 11
+ },
+ {
+  "file": "frontend/src/components/decision/DecisionWindow.css",
+  "hunks_total": 2
+ },
+ {
+  "file": "frontend/src/components/decision/decisionListModel.ts",
+  "hunks_total": 6
+ },
+ {
+  "file": "frontend/src/services/apiErrorMessages.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "frontend/tests/unit/decisionApplied.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "frontend/tsconfig.test.json",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/routes/decisionRoutes.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "server/src/services/McpDecisionTools.test.ts",
+  "hunks_total": 8
+ },
+ {
+  "file": "server/src/services/McpDecisionTools.ts",
+  "hunks_total": 15
+ },
+ {
+  "file": "server/src/services/decision/DecisionService.test.ts",
+  "hunks_total": 2
+ },
+ {
+  "file": "server/src/services/decision/DecisionService.ts",
+  "hunks_total": 18
+ },
+ {
+  "file": "server/src/services/decision/decisionDatabase.test.ts",
+  "hunks_total": 11
+ },
+ {
+  "file": "server/src/services/decision/decisionDatabase.ts",
+  "hunks_total": 4
+ },
+ {
+  "file": "server/src/services/decision/decisionRequestValidation.ts",
+  "hunks_total": 4
+ }
+]

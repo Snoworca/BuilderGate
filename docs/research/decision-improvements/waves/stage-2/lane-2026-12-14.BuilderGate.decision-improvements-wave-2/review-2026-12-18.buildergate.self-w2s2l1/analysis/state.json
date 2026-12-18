@@ -1,0 +1,22 @@
+{
+ "run_id": "2026-12-18.buildergate.self-w2s2l1",
+ "skill": "kiwi-review-fix-loop",
+ "mode": "self",
+ "mode_flags": [
+  "--auto",
+  "--mini"
+ ],
+ "phase": "1",
+ "guarantee_scope": "lane write set changes base 5fcc8763..HEAD for the scoped ACs",
+ "limits": {
+  "round_cap": 3,
+  "token_budget": null
+ },
+ "rounds": [],
+ "clean_code_round": 0,
+ "clean_code_dismissed": [],
+ "clean_code_skip": false,
+ "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-improvements/waves/regression-baseline.json",
+ "regression_cmd": null,
+ "regression_scope": "full"
+}
