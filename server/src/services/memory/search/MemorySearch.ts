@@ -123,6 +123,8 @@ interface AttachedCorpus {
   wanted: boolean;
   /** Its init has been posted to the current worker. */
   inited: boolean;
+  /** The worker has sent it a state past loading since its init, so it is out of the start-up limit. */
+  answered: boolean;
   cancelStartupLimit: (() => void) | null;
 }
 
@@ -167,15 +169,23 @@ export class SearchHost {
 
   attach(corpus: SearchCorpus, dbPath: string, listener: SearchCorpusListener): void {
     this.detach(corpus);
-    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, cancelStartupLimit: null });
+    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, cancelStartupLimit: null });
   }
 
-  /** The corpus leaves the worker; the worker stops when no other corpus uses it. */
+  // @req FR-MEM-023 AC-4
+  /**
+   * The corpus leaves the worker; the worker stops when no other corpus uses it. The start-up limit of a corpus that
+   * started the worker passes to a corpus still using it, so the shared worker cannot stay starting forever.
+   */
   detach(corpus: SearchCorpus): void {
     const attached = this.corpora.get(corpus);
     if (!attached) return;
     this.corpora.delete(corpus);
-    attached.cancelStartupLimit?.();
+    const startupLimit = attached.cancelStartupLimit;
+    attached.cancelStartupLimit = null;
+    const heir = startupLimit ? [...this.corpora.values()].find((entry) => entry.wanted && !entry.answered && !entry.cancelStartupLimit) : undefined;
+    if (heir) heir.cancelStartupLimit = startupLimit;
+    else startupLimit?.();
     if (attached.inited) this.worker?.post({ type: 'detach', corpus });
     this.settleCorpus(corpus, 'dropped');
     if (![...this.corpora.values()].some((entry) => entry.wanted)) {
@@ -267,6 +277,7 @@ export class SearchHost {
     const kiwi = this.kiwi;
     if (!worker || !kiwi || attached.inited) return;
     attached.inited = true;
+    attached.answered = false;
     if (!kiwi.ok) {
       worker.post({ type: 'init', corpus, dbPath: attached.dbPath, kiwi: null, kiwiUnavailableReason: oneLineReason(kiwi.reason) });
       return;
@@ -285,6 +296,7 @@ export class SearchHost {
         if (!attached) return;
         if (message.state === 'ready') this.failures = 0;
         if (message.state !== 'loading') {
+          attached.answered = true;
           attached.cancelStartupLimit?.();
           attached.cancelStartupLimit = null;
         }
@@ -332,6 +344,7 @@ export class SearchHost {
       entry.cancelStartupLimit = null;
       entry.wanted = false;
       entry.inited = false;
+      entry.answered = false;
     }
     void worker?.terminate().catch(() => undefined);
     this.settleCorpus(null, 'dropped');
