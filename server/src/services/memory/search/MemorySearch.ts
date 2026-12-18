@@ -22,6 +22,8 @@ export type KiwiBytesResult = { ok: true; bytes: KiwiBytes } | { ok: false; reas
 export interface KiwiModelPort {
   available(): boolean;
   request(): void;
+  /** FR-DEC-024 AC-6: checks a model already in the data folder against its pinned hashes; never fetches. */
+  checkOnDisk(): void;
   status(): { phase: 'present' | 'missing' | 'checking' | 'downloading' | 'failed'; reason: string | null };
   onAvailable(listener: () => void): void;
 }
@@ -673,11 +675,16 @@ export class DecisionCorpusSearch {
   }
 
   // @req FR-MEM-019 AC-9
-  // @req FR-DEC-024 AC-6: while the Kiwi model is absent nothing starts and no download is asked for.
+  // @req FR-DEC-024 AC-6: while the Kiwi model is absent nothing starts and no download is asked for; a model an earlier
+  // run left in the data folder is checked without fetching, and the boot goes on once it (or a download by memory) is there.
   /** At boot: starts the shared worker only when decision parts wait for analysis by the analyzer it will use. */
   boot(countStale: (analyzerId: string) => number): void {
     const model = this.host.kiwiModel;
-    if (model && !model.available()) return;
+    if (model && !model.available()) {
+      model.onAvailable(() => this.boot(countStale));
+      model.checkOnDisk();
+      return;
+    }
     const analyzerId = this.host.kiwiAvailable() ? KIWI_ANALYZER_ID : BASIC_ANALYZER_ID;
     if (countStale(analyzerId) > 0) this.request();
   }
