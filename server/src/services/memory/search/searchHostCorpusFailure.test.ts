@@ -178,3 +178,19 @@ test('FR-MEM-020 AC-8 FR-DEC-024 AC-5: a worker that never answers still fails a
   const observed = { at29s, at31s: r.worker().terminated, workers: r.workers.length };
   assert.equal(JSON.stringify(observed), JSON.stringify({ at29s: false, at31s: true, workers: 1 }));
 });
+
+test('FR-MEM-020 AC-8 FR-MEM-023 AC-4: memory turned off after the worker answered once, while its init stalls in loading, still lets the start-up limit end the decision corpus\'s wait; the decision corpus does not stay starting', async () => {
+  const r = rig();
+  r.memory.touch();
+  await r.decision.search('q', [''], 10);
+  await r.advance(0);
+  r.worker().emit(loading('memory'));
+  r.memory.setEnabled(false);
+  const decisionState = () => String(Reflect.get(r.decision, 'state'));
+  const before = decisionState();
+  await r.advance(31_000);
+  const at31s = { decision: decisionState(), terminated: r.worker().terminated };
+  await r.advance(30 * 60_000);
+  const observed = { before, at31s: at31s.decision, terminated31s: at31s.terminated, after30min: decisionState(), workers: r.workers.length };
+  assert.equal(JSON.stringify(observed), JSON.stringify({ before: 'starting', at31s: 'failed', terminated31s: true, after30min: 'failed', workers: 1 }));
+});
