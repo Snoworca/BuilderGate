@@ -352,3 +352,22 @@ test('FR-DEC-024 AC-1 AC-4: with the index, an excerpt is centered on a word the
   assert.equal(englishExcerpt.includes('store keeps'), true, 'the excerpt shows store for the query stores: ' + englishExcerpt.slice(0, 40));
   assert.equal(decisionSearchExcerpt('a'.repeat(300) + ' zzz', 'qqqq').startsWith('aaa'), true, 'no word of the query matches: the excerpt starts at the part start');
 });
+
+test('FR-DEC-024 AC-1: with more than one query word, the excerpt is centered on the word the index matched, not on a shared prefix of an unmatched word earlier in the part', () => {
+  const content = 'The relevant team met on Monday. ' + 'filler words '.repeat(30) + 'the note says we ship on Friday.';
+  const excerpt = decisionSearchExcerpt(content, 'release notes');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('note says'), true, 'the excerpt shows note for the query word notes: ' + excerpt.slice(0, 40));
+  const inside = decisionSearchExcerpt('An irrelevant aside. ' + 'filler words '.repeat(30) + 'the note says we ship on Friday.', 'release notes');
+  assert.equal(inside.includes('note says'), true, 'a prefix inside another word is not a match: ' + inside.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1: building an excerpt stays fast for a 20,000-code-point query against a 16,000-code-point part', () => {
+  const content = ('a'.repeat(40) + 'b ').repeat(400) + ' the cache store keeps the sessions.';
+  const query = 'stores ' + 'a'.repeat(20000);
+  const started = performance.now();
+  const excerpt = decisionSearchExcerpt(content, query);
+  const elapsed = performance.now() - started;
+  assert.equal(elapsed < 200, true, 'decisionSearchExcerpt took ' + Math.round(elapsed) + ' ms');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+});

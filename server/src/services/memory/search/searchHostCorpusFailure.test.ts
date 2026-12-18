@@ -121,3 +121,60 @@ test('FR-MEM-021 AC-2 FR-DEC-024 AC-5: a fatal that names no corpus is still a f
   const observed = { terminated: r.worker().terminated, memory: r.memory.status().state, reason: r.memory.status().reason };
   assert.equal(JSON.stringify(observed), JSON.stringify({ terminated: true, memory: 'failed', reason: 'out of memory' }));
 });
+
+const loading = (corpus: SearchCorpus): FromSearchWorker => ({ type: 'state', corpus, state: 'loading', analyzer: 'kiwi', reason: null, progress: null });
+
+test('FR-MEM-023 AC-4 FR-DEC-024 AC-5: memory turned off while it loads hands the start-up limit to the decision corpus, whose init waits behind the memory init; the limit starts from the decision corpus\'s own first state, so the worker and the decision corpus stay', async () => {
+  const r = rig();
+  r.memory.touch();
+  await r.decision.search('q', [''], 10);
+  await r.advance(0);
+  r.worker().emit(loading('memory'));
+  r.memory.setEnabled(false);
+  // The worker cannot abort the memory init: it goes on indexing before it reaches the decision init.
+  for (let second = 5; second <= 40; second += 5) {
+    await r.advance(5_000);
+    r.worker().emit(indexing('memory', second * 50));
+  }
+  const whileMemoryIndexes = r.worker().terminated;
+  r.worker().emit(loading('decision'));
+  await r.advance(29_000);
+  const decisionLoading29s = r.worker().terminated;
+  await r.advance(2_000);
+  const decisionLoading31s = r.worker().terminated;
+  const observed = { inits: r.worker().inits().join(','), whileMemoryIndexes, decisionLoading29s, decisionLoading31s, workers: r.workers.length };
+  assert.equal(JSON.stringify(observed), JSON.stringify({ inits: 'memory,decision', whileMemoryIndexes: false, decisionLoading29s: false, decisionLoading31s: true, workers: 1 }));
+});
+
+test('FR-MEM-023 AC-4 FR-DEC-024 AC-5: the start-up limit handed to the decision corpus before the worker said anything stops once the worker answers for the memory init ahead of it', async () => {
+  const r = rig();
+  r.memory.touch();
+  await r.decision.search('q', [''], 10);
+  await r.advance(0);
+  r.memory.setEnabled(false);
+  await r.advance(1_000);
+  r.worker().emit(loading('memory'));
+  for (let second = 5; second <= 40; second += 5) {
+    await r.advance(5_000);
+    r.worker().emit(indexing('memory', second * 50));
+  }
+  const whileMemoryIndexes = r.worker().terminated;
+  r.worker().emit(ready('memory'));
+  r.worker().emit(loading('decision'));
+  await r.advance(31_000);
+  const observed = { whileMemoryIndexes, decisionLoading31s: r.worker().terminated, workers: r.workers.length };
+  assert.equal(JSON.stringify(observed), JSON.stringify({ whileMemoryIndexes: false, decisionLoading31s: true, workers: 1 }));
+});
+
+test('FR-MEM-020 AC-8 FR-DEC-024 AC-5: a worker that never answers still fails after the start-up limit when the corpus that started it is turned off', async () => {
+  const r = rig();
+  r.memory.touch();
+  await r.decision.search('q', [''], 10);
+  await r.advance(0);
+  r.memory.setEnabled(false);
+  await r.advance(29_000);
+  const at29s = r.worker().terminated;
+  await r.advance(2_000);
+  const observed = { at29s, at31s: r.worker().terminated, workers: r.workers.length };
+  assert.equal(JSON.stringify(observed), JSON.stringify({ at29s: false, at31s: true, workers: 1 }));
+});
