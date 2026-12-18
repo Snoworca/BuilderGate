@@ -1211,7 +1211,7 @@ export class DecisionService {
   submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
     const version = this.checkRequestVersion(id, input);
     if (!version.ok) return version;
-    if (input.expectedRevision !== undefined) return this.correct(id, input);
+    if (input.expectedRevision !== undefined) return this.correct(id, input, version.requestVersion);
     const checked = this.checkDecision(id, input, 'pending');
     if (!checked.ok) return checked;
     const { db, clock } = this.deps;
@@ -1243,7 +1243,7 @@ export class DecisionService {
    * correction is delivered again to the session the decision went to. The earlier typed text is cleared with it, so
    * a delivery record never pairs the correction's answers with text the agent got for the earlier ones.
    */
-  private correct(id: string, input: DecisionDraftInput): DecisionOutcome {
+  private correct(id: string, input: DecisionDraftInput, requestVersion: number): DecisionOutcome {
     const expected = input.expectedRevision;
     if (!isRevision(expected)) return invalid(EXPECTED_REVISION_REASON);
     const checked = this.checkDecision(id, input, 'decided');
@@ -1258,7 +1258,7 @@ export class DecisionService {
           delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED}, ${DECISION_APPLIED_CLEARED},
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
         WHERE id = ? AND ${CORRECTABLE} AND request_version = ?`)
-        .run(...decideParams(at, input), received, id, expected, input.requestVersion as number).changes;
+        .run(...decideParams(at, input), received, id, expected, requestVersion).changes;
       if (Number(changes) === 0) return false;
       this.writeRevision(id, checked.answers, at);
       return true;
