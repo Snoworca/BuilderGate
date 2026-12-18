@@ -1,0 +1,494 @@
+{
+  "findings": [
+    {
+      "id": "FND-B01",
+      "axis": "P2",
+      "verdict": "keep",
+      "title": "A ready corpus search waits behind the other corpus init on the shared worker, with no bound (recall and decision.search hang during the other corpus re-analysis)",
+      "location": {
+        "file": "server/src/services/memory/search/MemorySearch.ts",
+        "line_range": "SearchHost.search/ask (~245-262), MemorySearch.search (~575-579), DecisionCorpusSearch.search (~711-717); server/src/services/memory/search/searchWorkerCore.ts receive queue (~171-178) and init indexing loop (~95-114)"
+      },
+      "description": "The worker core handles messages one at a time in a single promise chain, and an init (with its whole indexing loop, which only yields to the event loop between batches) is one message. Before this run only the memory corpus used the worker, so a recall could only queue behind its own init, which also kept memory not ready (recall then answered by substring within 5 s, FR-MEM-020 AC-5; VE-8 measured 99 ms during a re-analysis). With the shared worker, a corpus whose state is ready posts its search/locate straight to the worker, and it waits until the other corpus init finishes. MemorySearch.search in state ready and DecisionCorpusSearch.search/locate in state ready have no timeout, so memory.recall and buildergate.decision.search hang for the whole re-analysis of the other corpus (e.g. after the Kiwi model arrives both corpora re-analyse; memory 20k items take 23-25 s per the SRS, decision parts after the v7 backfill). Probe 1: memory ready, decision corpus joins and indexes (indexing held at its batch yield); after 30 s of fake time (6x RECALL_READY_WAIT_MS) the recall has not settled; it answers bm25 only after the decision init ends. Probe 2 (reverse): decision index ready, memory boots with stale items; decision.search does not settle within 60 s, answers only when the memory init ends.",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-recall-hol.test.ts ; timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-decision-hol.test.ts",
+        "output": "memory state ready recall settled after 30000 ms: null held yields 1\nafter the decision init finished: bm25\n✖ probe: a recall with the memory index ready is not answered while the decision corpus is being indexed (156.047337ms)\nℹ pass 0\nℹ fail 1\n✖ probe: a recall with the memory index ready is not answered while the decision corpus is being indexed (156.047337ms)\n  AssertionError [ERR_ASSERTION]: a ready memory index answers a recall within the 5 s recall bound (FR-MEM-020 AC-5) even while the decision corpus indexes\n  null !== 'bm25'\n---\nmemory state indexing decision search settled after 60 s: null\nafter the memory init finished: index\n✖ probe: a decision search with its index ready is not answered while the memory corpus is being indexed (57.489281ms)\nℹ pass 0\nℹ fail 1\n✖ probe: a decision search with its index ready is not answered while the memory corpus is being indexed (57.489281ms)\n  AssertionError [ERR_ASSERTION]: decision.search answers (index or substring) while the memory corpus indexes, instead of waiting for it",
+        "intent_output": "FR-MEM-020 AC-5: recall waits for ready at most 5 s, otherwise answers by substring, and a ready index answers by BM25 (VE-8: recall answered in 99 ms during a 30k re-analysis). FR-DEC-024 AC-6/requirement: decision search answers by substring until its index is ready; the DecisionCorpusSearch doc says it never waits for the index. Both probes show an unbounded wait (null after 30 s / 60 s) that exists only because the two corpora share one serial queue (FR-DEC-024 AC-5)."
+      },
+      "drop_reason": "",
+      "suggested_fix": "Do not let a ready corpus request wait behind another corpus init: e.g. in the worker core, run search/locate of a corpus that is already loaded between the indexing batches of another corpus (handle them outside the init chain, keeping per-corpus order for changed/removed/search), or in SearchHost treat a corpus whose init is not at the head/finished as busy and have MemorySearch/DecisionCorpusSearch fall back to substring (with a bounded wait such as RECALL_READY_WAIT_MS) while another corpus init is in progress. Add the two probes as regression tests.",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "cross-wave",
+        "availability"
+      ]
+    },
+    {
+      "id": "FND-B02",
+      "axis": "P1",
+      "verdict": "drop",
+      "title": "searchAnalyzer refactor (TermSink/analyzerOf) could change analyze output under unchanged analyzer ids, leaving stored terms inconsistent",
+      "location": {
+        "file": "server/src/services/memory/search/searchAnalyzer.ts",
+        "line_range": "analyzerOf, splitForeignWords, splitIdentifiers, createKiwiAnalyzer, basicAnalyzer"
+      },
+      "description": "Checked by a differential probe: the base analyzer (6d87ceaf) and the head analyzer give identical analyze() output for basic and Kiwi (stub tokenizer) on 20,000 random mixes of Hangul, identifiers, camelCase, foreign scripts, combining marks and astral code points.",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-analyzer-equiv.test.ts",
+        "output": "diffs 0 \nℹ pass 1\nℹ fail 0",
+        "intent_output": "diffs 0, pass 1"
+      },
+      "drop_reason": "Disproven by execution: analyze output is unchanged (0 differences in 20,000 inputs).",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "disproven"
+      ]
+    },
+    {
+      "id": "FND-B03",
+      "axis": "P2",
+      "verdict": "drop",
+      "title": "A corpus init queued behind another corpus indexing stays starting longer than 30 s without the start-up limit (FR-MEM-020 AC-8 wording)",
+      "location": {
+        "file": "server/src/services/memory/search/MemorySearch.ts",
+        "line_range": "SearchHost.init/initProgress"
+      },
+      "description": "The start-up deadline is armed only for the init at the head of initQueue, so a queued memory init shows starting while the decision corpus indexes.",
+      "evidence": {
+        "command": "code reading of SearchHost.initProgress/init",
+        "output": "deadline armed only for the head init (documented in the @req FR-MEM-020 AC-8 comment)",
+        "intent_output": ""
+      },
+      "drop_reason": "Deliberate design documented in the code: failing a queued init would kill a healthy worker; AC-8 aims at start errors, not queued inits. The user-visible effect is part of FND-B01.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "design"
+      ]
+    },
+    {
+      "id": "FND-B04",
+      "axis": "P5",
+      "verdict": "drop",
+      "title": "checkOnDisk overwrites a failed phase with checking, so a request during the check could skip the download backoff",
+      "location": {
+        "file": "server/src/services/memory/search/kiwiModelStore.ts",
+        "line_range": "checkOnDisk / request"
+      },
+      "description": "request() checks phase === failed for the backoff; checkOnDisk sets phase = checking while it runs.",
+      "evidence": {
+        "command": "code reading",
+        "output": "checkOnDisk is called only from DecisionCorpusSearch.boot at start-up, and returns early while a request is in flight (requested); a failed phase cannot exist before that boot in the real start order",
+        "intent_output": ""
+      },
+      "drop_reason": "Not reachable in the real call path; unproven.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "unproven"
+      ]
+    },
+    {
+      "id": "FND-B05",
+      "axis": "P8",
+      "verdict": "drop",
+      "title": "The run-pinned verify.sh does not run the memory search test files this run changed",
+      "location": {
+        "file": "docs/research/decision-improvements/waves/verify.sh",
+        "line_range": "9"
+      },
+      "description": "server_tests lists decision, MCP and two memory files only; sharedSearchWorkerLife, searchHost, searchHostCorpusFailure, searchWorkerCorpora etc. are not in it.",
+      "evidence": {
+        "command": "for each of the 16 test files in this denominator: timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test <file> (cwd server)",
+        "output": "src/services/memory/memoryDisabledSharedSearch.test.ts: exit 0 ℹ tests 7 | ℹ pass 7 | ℹ fail 0\nsrc/services/memory/memoryFeature.test.ts: exit 0 ℹ tests 13 | ℹ pass 13 | ℹ fail 0\nsrc/services/memory/memorySearchWorkerFailure.test.ts: exit 0 ℹ tests 4 | ℹ pass 4 | ℹ fail 0\nsrc/services/memory/search/MemorySearch.test.ts: exit 0 ℹ tests 20 | ℹ pass 20 | ℹ fail 0\nsrc/services/memory/search/MemorySearchKiwiModel.test.ts: exit 0 ℹ tests 6 | ℹ pass 6 | ℹ fail 0\nsrc/services/memory/search/kiwiModelStore.test.ts: exit 0 ℹ tests 11 | ℹ pass 11 | ℹ fail 0\nsrc/services/memory/search/memorySearchKiwi.test.ts: exit 0 ℹ tests 14 | ℹ pass 14 | ℹ fail 0\nsrc/services/memory/search/memorySearchStateMeaning.test.ts: exit 0 ℹ tests 4 | ℹ pass 4 | ℹ fail 0\nsrc/services/memory/search/searchAnalyzer.test.ts: exit 0 ℹ tests 15 | ℹ pass 15 | ℹ fail 0\nsrc/services/memory/search/searchCorpusPlacement.test.ts: exit 0 ℹ tests 1 | ℹ pass 1 | ℹ fail 0\nsrc/services/memory/search/searchHost.test.ts: exit 0 ℹ tests 13 | ℹ pass 13 | ℹ fail 0\nsrc/services/memory/search/searchHostCorpusFailure.test.ts: exit 0 ℹ tests 9 | ℹ pass 9 | ℹ fail 0\nsrc/services/memory/search/searchWorkerCore.test.ts: exit 0 ℹ tests 14 | ℹ pass 14 | ℹ fail 0\nsrc/services/memory/search/searchWorkerCorpora.test.ts: exit 0 ℹ tests 2 | ℹ pass 2 | ℹ fail 0\nsrc/services/memory/search/searchWorkerHost.test.ts: exit 0 ℹ tests 3 | ℹ pass 3 | ℹ fail 0\nsrc/services/memory/search/sharedSearchWorkerLife.test.ts: exit 0 ℹ tests 6 | ℹ pass 6 | ℹ fail 0",
+        "intent_output": "all 16 files exit 0"
+      },
+      "drop_reason": "Process/coverage remark, not a product defect; every changed test file passes on the head.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "process"
+      ]
+    },
+    {
+      "id": "FND-B06",
+      "axis": "P3",
+      "verdict": "drop",
+      "title": "createSharedSearchHost runs in startServer outside the memory feature, so a throw there would stop the server start",
+      "location": {
+        "file": "server/src/index.ts",
+        "line_range": "1849-1851"
+      },
+      "description": "builtSearchAssets moved from inside startMemoryFeature to startServer.",
+      "evidence": {
+        "command": "grep -n -A25 \"export function resolveMemorySearchAssets\" server/src/services/memory/search/searchAssets.ts",
+        "output": "resolveMemorySearchAssets falls back to candidates[0] and does not throw; createKiwiModelGate only reads the manifest and checks files",
+        "intent_output": ""
+      },
+      "drop_reason": "No throwing path found; unproven worry.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "unproven"
+      ]
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/index.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "import { createSharedSearchHost, decisionSearchIndexOn, startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';",
+        "// FR-DEC-024 AC-5 (D-051): one search worker host, made once, for memory search and decision search.",
+        "file: path.resolve('./data/memory.db'),",
+        "searchIndex: decisionSearchIndexOn(searchHost),"
+      ],
+      "findings": [
+        "FND-B06"
+      ]
+    },
+    {
+      "file": "server/src/services/memory/memoryDisabledSharedSearch.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "import { createSharedSearchHost, decisionSearchIndexOn, MEMORY_SEARCH_STATUS_EVENT, startMemoryFeature } from './memoryFeature.js';"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/memoryFeature.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "worker.emit({ type: 'state', corpus: 'memory', state: 'ready', analyzer: 'basic', reason: 'no Kiwi in this test', progress: null });"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/memoryFeature.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "import { DecisionCorpusSearch, MemorySearch, SearchHost, type SearchHostDeps, type SearchStatus } from './search/MemorySearch.js';",
+        "/** FR-DEC-024 AC-5: the process-level search host shared with decision search; search is not used when given. */",
+        "type SearchAssetDeps = Pick<MemorySearchDeps, 'startWorker' | 'loadKiwiBytes' | 'kiwiAvailable' | 'kiwiModel'>;",
+        "export function createSharedSearchHost(memoryFile: string, overrides: { search?: SearchAssetDeps; setTimer?: SearchHostDeps['setTimer'] } = {}): SearchHost {",
+        "...(deps.searchHost ? { host: deps.searchHost } : { ...(deps.search ?? builtSearchAssets(deps.file)), setTimer }),"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/memorySearchWorkerFailure.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "getState: () => ({ workspaces: [{ id: 'w1', name: 'One' }], tabs: [{ sessionKey: 'A', workspaceId: 'w1', name: 'Alpha', sessionId: 's-a' }] }) as never,"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/MemorySearch.test.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "const ready = (analyzer: 'kiwi' | 'basic' = 'kiwi', reason: string | null = null): FromSearchWorker => ({ type: 'state', state: 'ready', analyzer, reason, progress: null });",
+        "worker.emit({ type: 'searched', corpus: 'memory', requestId: request.requestId, total: hits.length, hits });",
+        "r.worker().emit({ type: 'fatal', corpus: 'memory', message: `line one\\nline two ${'x'.repeat(400)}` });"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/MemorySearch.ts",
+      "hunks_total": 34,
+      "anchors": [
+        "// life: started on the first request of either corpus (or at boot when items of either corpus wait for analysis), ended after",
+        "import type { FromSearchWorker, KiwiBytes, SearchIndexState, SearchProgress, ToSearchWorker } from './searchProtocol.js';",
+        "/** FR-DEC-024 AC-6: checks a model already in the data folder against its pinned hashes; never fetches. */",
+        "export interface MemorySearchDeps {",
+        "/** OPS-MEM-001: while it is not available no worker starts and recall answers by substring. */",
+        "kiwiModel?: KiwiModelPort;",
+        "/** The shared host of the server (FR-DEC-024 AC-5), or the worker parts to build a host of its own. */",
+        "// @req FR-DEC-024 AC-5",
+        "/** offsets[i]: where the analyzer found the first term of the query in texts[i] (SearchAnalyzer.firstTermAt), or null. */",
+        "* Set while the synchronous turn of a touch that restarted the worker from failed lasts. MemoryService.recall touches",
+        "private cancelStartupLimit: (() => void) | null = null;",
+        "this.setState('failed', { reason: oneLineReason(reason), progress: null });",
+        "this.host = 'host' in deps ? deps.host : new SearchHost(deps);",
+        "this.host.kiwiModel?.onAvailable(() => {",
+        "/** OPS-MEM-001 AC-3: the model is still being fetched (or could not be); asks for it and says why. */",
+        "const model = this.deps.kiwiModel;",
+        "const waiting = this.enabled && this.state === 'idle' && !this.host.running() ? this.modelWaitReason() : null;",
+        "if (this.deps.countStale(KIWI_ANALYZER_ID) > 0) this.deps.kiwiModel.request();",
+        "const analyzerId = this.deps.kiwiAvailable() ? KIWI_ANALYZER_ID : BASIC_ANALYZER_ID;",
+        "else if (outcome === 'failed' && this.state !== 'failed') this.setState('failed', { reason: oneLineReason(this.host.lastFailureReason() ?? 'the search worker failed'), progress: null });",
+        "this.host.post('memory', { type: 'changed', corpus: 'memory', id });",
+        "this.host.post('memory', { type: 'removed', corpus: 'memory', id });",
+        "// MemoryService touches before it searches, so the restart from failed may already be under way.",
+        "this.restartedFromFailed = false;",
+        "if (model && !model.available() && !this.host.running()) {",
+        "return { mode: 'bm25', total: answer.total, hits: answer.hits, analyzer: this.analyzer, indexState: this.state };",
+        "// @req FR-DEC-024 AC-5: off detaches the memory corpus only; on again resets the host failure count and boots.",
+        "this.host.detach('memory');",
+        "this.host.attach('memory', this.deps.dbPath, this.listener);",
+        "this.cancelIdle?.();",
+        "if (generation === this.generation) this.fail(`the search worker start-up timed out after ${SEARCH_WORKER_STARTUP_LIMIT_MS / 1000} s`);",
+        "for (const requestId of waiting) this.settle(requestId, { mode: 'substring', analyzer: this.analyzer, indexState: 'failed' });",
+        "if (!this.worker && this.state !== 'starting') return;",
+        "// run left in the data folder is checked without fetching, and the boot goes on once it (or a download by memory) is there."
+      ],
+      "findings": [
+        "FND-B01",
+        "FND-B03"
+      ]
+    },
+    {
+      "file": "server/src/services/memory/search/MemorySearchKiwiModel.test.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "checkOnDisk(): void {}",
+        "workers[0].emit({ type: 'state', corpus: 'memory', state: 'ready', analyzer: 'kiwi', reason: null, progress: null });",
+        "workers[0].emit({ type: 'searched', corpus: 'memory', requestId: request.requestId, total: 0, hits: [] });"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/kiwiModelStore.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-DEC-024 AC-6 / OPS-MEM-001 AC-4: checkOnDisk uses a model an earlier run left in the data folder once its hashes match, and fetches nothing', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/kiwiModelStore.ts",
+      "hunks_total": 10,
+      "anchors": [
+        "/** FR-DEC-024 AC-6: check a folder an earlier run left in the data folder against the pinned hashes; never fetches. */",
+        "let onDisk: Promise<boolean> | null = null;",
+        "const problems = await checkModelDir(target, manifest, (name) => log(`[memory-search] deleted ${name}: it does not match its pinned SHA-256`));",
+        "// @req OPS-MEM-001 AC-4: a folder from an earlier run is used only after its hashes are checked.",
+        "if (await checkDataFolder()) return;",
+        "if (checked !== null || requested || onDisk !== null) return;",
+        "if (checked !== null || phase === 'checking' || phase === 'downloading') return;",
+        "requested = true;",
+        "log(`[memory-search] the Kiwi model ${manifest.version} is ready in ${target}`);",
+        "requested = false;"
+      ],
+      "findings": [
+        "FND-B04"
+      ]
+    },
+    {
+      "file": "server/src/services/memory/search/memorySearchKiwi.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "import { countStaleDecisionSearchParts, openDecisionDatabase } from '../../decision/decisionDatabase.js';",
+        "type DecisionRig = { ids: Record<keyof typeof DECISION_BACKGROUNDS, string>; service: DecisionService; close: () => void };"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/memorySearchStateMeaning.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// memory is failed only when the memory corpus itself cannot use the worker. The worker, the clock and the timers are stand-ins."
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchAnalyzer.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "type SearchAnalyzer,",
+        "/** A tokenizer that answers each Hangul run as one noun at its UTF-16 position in the text it was given, as Kiwi does. */"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchAnalyzer.ts",
+      "hunks_total": 13,
+      "anchors": [
+        "/** Where the morpheme starts in the text given to tokenize, in UTF-16 code units. */",
+        "function analyzerOf(id: string, kind: SearchAnalyzerKind, visit: (text: string, emit: TermSink) => void): SearchAnalyzer {",
+        "/** The pieces of an identifier between its dots, underscores and hyphens. */",
+        "function splitForeignWords(text: string): { terms: string[]; rest: string } {",
+        "let at = offset;",
+        "at += run.text.length;",
+        "emit(cut(run.text.toLowerCase()), start);",
+        "return { terms, rest };",
+        "* Emits the identifier terms of a text and returns the text with each identifier (and its particle) blanked out. Each",
+        "const parts = match[0].split(/[._-]+/).flatMap((piece) => piece.split(PART_BOUNDARY)).filter(Boolean);",
+        "return { terms, rest: rest.replace(LONE_PARTICLE, (particle) => ' '.repeat(particle.length)) };",
+        "const symbolWithWord = token.tag === SYMBOL_TAG && HAS_WORD.test(token.str);",
+        "export const basicAnalyzer: SearchAnalyzer = analyzerOf(BASIC_ANALYZER_ID, 'basic', (text, emit) => {"
+      ],
+      "findings": [
+        "FND-B02"
+      ]
+    },
+    {
+      "file": "server/src/services/memory/search/searchCorpusPlacement.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-MEM-019 AC-8: with one worker serving both corpora, the search index writes only search_terms and search_analyzer of"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchHost.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "import { DecisionCorpusSearch, MemorySearch, SearchHost, type KiwiModelPort, type SearchWorkerPort } from './MemorySearch.js';"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchHostCorpusFailure.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// failure that belongs to one corpus. The worker, the clock and the timers are stand-ins; the stand-in worker answers the"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchProtocol.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "// The messages between the main thread and the search worker (FR-MEM-019, PERF-MEM-002, FR-DEC-024 AC-5).",
+        "/** The closed set of corpora one worker serves, each with its own BM25 index and store. */",
+        "/** Kiwi is loaded once per worker, by the first init; a later init carries kiwi null and reuses that analyzer. */",
+        "// @req FR-DEC-024 AC-1: where the analyzer finds the first term of the query in each text (the shown parts of a search).",
+        "| { type: 'state'; state: 'loading' | 'indexing' | 'ready'; analyzer: SearchAnalyzerKind; reason: string | null; progress: SearchProgress | null }"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchStore.ts",
+      "hunks_total": 11,
+      "anchors": [
+        "// re-analysis itself). It reads items and writes only search_terms and search_analyzer (FR-MEM-019 AC-8, FR-DEC-024 AC-4).",
+        "import type { SearchCorpus } from './searchProtocol.js';",
+        "/** A decision part with no workspace has scope key '', searched only without a workspace filter (FR-DEC-024 AC-2). */",
+        "workspace_id: string;",
+        "id: Number(row.id), content: row.content, contentHash: row.content_hash, scopeKey: row.workspace_id, updatedAt: row.updated_at,",
+        "const update = db.prepare('UPDATE memory_items SET search_terms = ?, search_analyzer = ? WHERE id = ? AND content_hash = ?');",
+        "'SELECT id, workspace_id, updated_at, search_terms FROM memory_items WHERE search_analyzer = ? AND search_terms IS NOT NULL',",
+        "id: Number(row.id), scopeKey: row.workspace_id, updatedAt: row.updated_at, terms: row.search_terms ? row.search_terms.split(' ') : [],",
+        "return Number((db.prepare(`SELECT count(*) AS n FROM memory_items WHERE ${STALE}`).get(analyzerId) as { n: number }).n);",
+        "`SELECT id, content, content_hash, workspace_id, updated_at FROM memory_items WHERE ${STALE} AND id > ? ORDER BY id LIMIT ?`,",
+        "const row = db.prepare('SELECT id, content, content_hash, workspace_id, updated_at FROM memory_items WHERE id = ?').get(id) as ItemRow | undefined;"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerCore.test.ts",
+      "hunks_total": 14,
+      "anchors": [
+        "import { SEARCH_TABLES, createSqliteSearchStore, type SearchStore } from './searchStore.js';",
+        "return [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG', position: m.index ?? 0 }));",
+        "openStore: () => (options.store ?? ((store) => store))(createSqliteSearchStore(db, SEARCH_TABLES.memory)),",
+        "await core.receive({ type: 'search', corpus: 'memory', requestId: id, query, scopeKeys, limit });",
+        "await h.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: KIWI, kiwiUnavailableReason: null });",
+        "await h.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: null, kiwiUnavailableReason: 'missing model file cong.mdl' });",
+        "await h.send({ type: 'init', dbPath: ':memory:', kiwi: KIWI, kiwiUnavailableReason: null });",
+        "await h.send({ type: 'changed', corpus: 'memory', id });",
+        "await h.send({ type: 'removed', corpus: 'memory', id });",
+        "assert.deepEqual(await h.search('!!!'), { type: 'searched', corpus: 'memory', requestId: 1, total: 0, hits: [] });",
+        "await core.receive({ type: 'init', corpus: 'memory', dbPath: '/nowhere/memory.db', kiwi: null, kiwiUnavailableReason: 'x' });",
+        "await h.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: null, kiwiUnavailableReason: 'none' });",
+        "await next.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: KIWI, kiwiUnavailableReason: null });",
+        "test('FR-DEC-024 AC-1: a locate message answers, for each text, the offset of its first term that is a term of the analyzed query', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerCore.ts",
+      "hunks_total": 26,
+      "anchors": [
+        "// logic runs in a test thread as it does on the worker (FR-MEM-019, FR-MEM-020). One worker serves the memory and the",
+        "import type { FromSearchWorker, KiwiBytes, SearchCorpus, SearchProgress, ToSearchWorker } from './searchProtocol.js';",
+        "openStore: (dbPath: string, corpus: SearchCorpus) => SearchStore;",
+        "interface CorpusIndex {",
+        "const corpora = new Map<SearchCorpus, CorpusIndex>();",
+        "let analyzerSettled = false;",
+        "const state = (corpus: SearchCorpus, name: 'loading' | 'indexing' | 'ready', progress: SearchProgress | null = null) =>",
+        "const put = (index: Bm25Index, item: ItemToAnalyze, terms: string[]) =>",
+        "function refresh({ index, store: db }: CorpusIndex, id: number): void {",
+        "put(index, item, terms);",
+        "// @req FR-DEC-024 AC-4 AC-5: Kiwi is loaded by the first init only; every corpus uses that one analyzer.",
+        "async function init(message: Extract<ToSearchWorker, { type: 'init' }>): Promise<void> {",
+        "state(corpus, 'indexing', { done, total });",
+        "if (written.has(item.id)) put(index, item, terms);",
+        "state(corpus, 'ready');",
+        "deps.post({ type: 'searched', corpus: message.corpus, requestId: message.requestId, total: result.total, hits: result.hits });",
+        "deps.post({ type: 'fatal', corpus: message.corpus, message: errorText(error) });",
+        "const attached = corpora.get(message.corpus);",
+        "if (attached) refresh(attached, message.id);",
+        "attached?.index.remove(message.id);",
+        "}",
+        "corpora.get(message.corpus)?.index.remove(message.id);",
+        "case 'locate':",
+        "if (message.type === 'search') search(message);",
+        "deps.post({ type: 'searchFailed', corpus: message.corpus, requestId: message.requestId, message: errorText(error) });",
+        "detach(message.corpus);"
+      ],
+      "findings": [
+        "FND-B01"
+      ]
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerCorpora.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-024 AC-4 AC-5: the search worker core serves the memory and the decision corpus with one Kiwi, each corpus with"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerEntry.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "// The search worker of the memory and decision corpora (PERF-MEM-002, FR-DEC-024 AC-5). Bundled into one CommonJS file by",
+        "import { SEARCH_TABLES, createSqliteSearchStore } from './searchStore.js';",
+        "openStore: (dbPath, corpus) => {",
+        "return createSqliteSearchStore(db, SEARCH_TABLES[corpus]);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerHost.test.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "port.post({ type: 'removed', corpus: 'memory', id: 1 });",
+        "const { file, dispose } = workerFile(\"const { parentPort } = require('node:worker_threads'); parentPort.on('message', (m) => parentPort.postMessage({ type: 'fatal', message: 'echo ' + m.type }));\");",
+        "port.post({ type: 'changed', corpus: 'memory', id: 1 });",
+        "assert.deepEqual(reply, { type: 'fatal', corpus: 'memory', message: 'echo changed' });"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/sharedSearchWorkerLife.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// minutes after the last request of either corpus, and at boot it starts only when one of them has items to re-analyze."
+      ],
+      "findings": []
+    },
+    {
+      "file": "docs/research/decision-improvements/waves/verify.sh",
+      "hunks_total": 1,
+      "anchors": [
+        "# Run-pinned verification command for 2026-12-14.BuilderGate.decision-improvements. Run from the repository (or lane worktree) root."
+      ],
+      "findings": [
+        "FND-B05"
+      ]
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "by_verdict": {
+      "keep": 1,
+      "drop": 5,
+      "residual": 0
+    }
+  }
+}
