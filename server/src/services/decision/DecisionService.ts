@@ -1383,7 +1383,19 @@ export class DecisionService {
   /** The typed text of a revision's answers: the one formatting the delivery and the correction preview share. */
   // @req FR-DEC-012 AC-11
   private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers' | 'decidedBy'>): string {
-    return formatDecisionResult({ id, request, ...revision, explanationItems: this.askedExplanationItemNos(id), withdrawnQuestions: this.withdrawnByDeciding(id) });
+    return formatDecisionResult({
+      id, request, ...revision, ...this.revisedOf(id), explanationItems: this.askedExplanationItemNos(id), withdrawnQuestions: this.withdrawnByDeciding(id),
+    });
+  }
+
+  // @req FR-DEC-005 AC-1
+  // @req FR-DEC-023 AC-1
+  /** The version of the request body and the reason of its last revise, for the revised line of the result text. */
+  private revisedOf(id: string): Pick<DecisionResultSource, 'requestVersion' | 'reviseReason'> {
+    const state = getDecisionVersionState(this.deps.db, id);
+    if (state === undefined || state.requestVersion <= 1) return {};
+    const latest = listDecisionVersions(this.deps.db, id).find((entry) => entry.version === state.requestVersion);
+    return { requestVersion: state.requestVersion, reviseReason: latest?.reason ?? null };
   }
 
   // @req FR-DEC-012 AC-11
