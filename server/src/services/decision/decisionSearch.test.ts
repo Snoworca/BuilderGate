@@ -383,3 +383,21 @@ test('FR-DEC-024 AC-1: punctuation around a query word is not part of the word, 
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('cache store'), true, 'the excerpt shows cache store for the query "store": ' + excerpt.slice(0, 40));
 });
+
+test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits where the script changes is located, so 호출 finds API호출', () => {
+  const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the API호출 failed twice.', '호출');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('API호출 failed'), true, 'the excerpt shows API호출 for the query 호출: ' + excerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits at an underscore is located, so store finds backup_store', () => {
+  const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the backup_store keeps the sessions.', 'store');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('backup_store keeps'), true, 'the excerpt shows backup_store for the query store: ' + excerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits where lower case turns upper is located, so store finds backupStore', () => {
+  const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the backupStore keeps the sessions.', 'store');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('backupStore keeps'), true, 'the excerpt shows backupStore for the query store: ' + excerpt.slice(0, 40));
+});
