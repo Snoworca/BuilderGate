@@ -225,6 +225,9 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   /** FR-DEC-007 AC-1: the server preview of the correction being decided again; null until it comes. */
   const [correctionPreview, setCorrectionPreview] = useState<string | null>(null);
   const correctionPreviewSeqRef = useRef(0);
+  /** FR-DEC-007 AC-30 AC-31: the additional request being written, read from the server on opening, on Fill with this and when Decide again starts. */
+  const [overallNote, setOverallNote] = useState('');
+  const overallNoteRef = useRef('');
   /** FR-DEC-014 AC-3: the item the user is on, whose card stays open; null until the user goes to one. */
   const [activeItem, setActiveItem] = useState<number | null>(null);
   /** FR-DEC-013 AC-2: the revision of the decision being decided again, sent as expectedRevision; null when not correcting. */
@@ -348,6 +351,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     choicesRef.current = next;
     setChoices(next);
   }, []);
+  const putOverallNote = useCallback((next: string) => {
+    overallNoteRef.current = next;
+    setOverallNote(next);
+  }, []);
 
   // @req FR-DEC-003 AC-7 AC-9 AC-10 AC-11
   /** Takes a server record: the choices are read from it once, then only the answers of a request no longer pending replace them. */
@@ -384,10 +391,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     }
     if (choicesRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.status === 'pending' || next.answers.length === 0 ? next.draft : next.answers));
+      // @req FR-DEC-007 AC-30: the note saved before shows again when the window opens.
+      putOverallNote(next.overallNote ?? '');
     } else if (next.status !== 'pending' && next.answers.length > 0 && correctingRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.answers));
     }
-  }, [putChoices]);
+  }, [putChoices, putOverallNote]);
 
   // @req FR-DEC-003 AC-9 AC-11
   /** The answer to a submit, or a refused draft save: a refusal that carries the current state shows that state. */
@@ -442,9 +451,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   const fillImport = useCallback(async () => {
     const result = await clientRef.current.fillImport(id);
     takeAnswer(result);
-    if (result.ok) putChoices(choicesFromAnswers(readDecisionDocument(result.decision.request), result.decision.draft));
+    if (result.ok) {
+      putChoices(choicesFromAnswers(readDecisionDocument(result.decision.request), result.decision.draft));
+      putOverallNote(result.decision.overallNote ?? '');
+    }
     return result;
-  }, [id, takeAnswer, putChoices]);
+  }, [id, takeAnswer, putChoices, putOverallNote]);
   const discardImport = useCallback(() => {
     clientRef.current.discardImport(id).then(takeAnswer, () => undefined);
   }, [id, takeAnswer]);
@@ -534,7 +546,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     const seq = ++correctionPreviewSeqRef.current;
     if (expectedRevision === null) return;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
-    clientRef.current.correctionPreview(id, { answers, uiLang: activeLanguage(), expectedRevision }).then((result) => {
+    clientRef.current.correctionPreview(id, { answers, uiLang: activeLanguage(), expectedRevision, overallNote: overallNoteRef.current }).then((result) => {
       if (seq === correctionPreviewSeqRef.current) setCorrectionPreview(result.ok ? result.previewText : null);
     }, () => {
       if (seq === correctionPreviewSeqRef.current) setCorrectionPreview(null);
@@ -543,6 +555,25 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
 
   const readOnly = record === null || (record.status !== 'pending' && !correcting);
   const locked = readOnly || busy;
+
+  // @req FR-DEC-003 AC-9
+  // @req FR-DEC-007 AC-30
+  /** Made on the first change: the item answers and the overall note go to the draft through this one saver. */
+  const draftSaver = useCallback((): DraftSaver => {
+    // An accepted draft echoes the pending state the screen already shows, so it neither replaces the
+    // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11). A refused or
+    // failed save keeps its answers for the next one, so the error clears only once they are saved.
+    saverRef.current ??= createDraftSaver(async (answers, note) => {
+      const result = await clientRef.current.saveDraft(id, { answers, uiLang: activeLanguage(), ...(note === undefined ? {} : { overallNote: note }) });
+      if (result.ok) {
+        setError(null);
+        // @req FR-DEC-007 AC-1: the preview follows the saved draft, as the server formats it.
+        readDelivery();
+      } else takeAnswer(result);
+      return result.ok;
+    }, (failure) => setError(messageOf(failure)));
+    return saverRef.current;
+  }, [id, takeAnswer, readDelivery]);
 
   // @req FR-DEC-003 AC-9
   // @req FR-DEC-013 AC-2
@@ -561,21 +592,23 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       readCorrectionPreview(next);
       return true;
     }
-    // An accepted draft echoes the pending state the screen already shows, so it neither replaces the
-    // record nor cancels a reread; only a refusal carries newer state (AC-10, AC-11). A refused or
-    // failed save keeps its answers for the next one, so the error clears only once they are saved.
-    saverRef.current ??= createDraftSaver(async (answers) => {
-      const result = await clientRef.current.saveDraft(id, { answers, uiLang: activeLanguage() });
-      if (result.ok) {
-        setError(null);
-        // @req FR-DEC-007 AC-1: the preview follows the saved draft, as the server formats it.
-        readDelivery();
-      } else takeAnswer(result);
-      return result.ok;
-    }, (failure) => setError(messageOf(failure)));
-    for (const [item, choice] of updates) void saverRef.current.save(answerOf(item, choice));
+    const saver = draftSaver();
+    for (const [item, choice] of updates) void saver.save(answerOf(item, choice));
     return true;
-  }, [id, putChoices, takeAnswer, readDelivery, readCorrectionPreview]);
+  }, [putChoices, draftSaver, readCorrectionPreview]);
+
+  // @req FR-DEC-007 AC-30 AC-31
+  /** The additional request: saved as overallNote of the draft, or during Decide again read into its preview. */
+  const changeOverallNote = useCallback((next: string) => {
+    const correction = correctingRef.current !== null;
+    if ((recordRef.current?.status !== 'pending' && !correction) || submittingRef.current) return;
+    putOverallNote(next);
+    if (correction) {
+      if (choicesRef.current !== null) readCorrectionPreview(choicesRef.current);
+      return;
+    }
+    void draftSaver().saveOverallNote(next);
+  }, [putOverallNote, draftSaver, readCorrectionPreview]);
 
   // @req FR-DEC-014 AC-3: the item the user answers becomes the one whose card stays open.
   const change = useCallback((item: DecisionDocItem, next: DecisionChoice) => {
@@ -656,7 +689,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     // @req FR-DEC-007 AC-2
     // @req FR-DEC-013 AC-8
     const result = await clientRef.current.submit(id, {
-      answers, uiLang: activeLanguage(), pressEnter: true, ...(expectedRevision === null ? {} : { expectedRevision }),
+      answers, uiLang: activeLanguage(), pressEnter: true, overallNote: overallNoteRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),
     })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
@@ -684,12 +717,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     if (current === null || !offersDecideAgain(current)) return;
     correctingRef.current = current.revision;
     setCorrecting(true);
+    // @req FR-DEC-007 AC-31: the note opens from the decision being corrected.
+    putOverallNote(current.overallNote ?? '');
     setCorrectionPreview(null);
     setFocusDeliveryBar(false);
     setHintItem(null);
     setError(null);
     if (choicesRef.current !== null) readCorrectionPreview(choicesRef.current);
-  }, [readCorrectionPreview]);
+  }, [readCorrectionPreview, putOverallNote]);
 
   // @req FR-DEC-013 AC-1
   /** Keep the earlier decision: the correction is dropped and the decided answers come back on screen. */
@@ -1045,6 +1080,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         fillable={fillable}
         onFillRecommended={fillRecommended}
         waitingQuestions={record.status === 'pending' ? waitingItems : undefined}
+        overallNote={readOnly ? record.overallNote : overallNote}
+        onOverallNoteChange={changeOverallNote}
       />
     );
     body = (

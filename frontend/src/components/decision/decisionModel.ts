@@ -130,6 +130,8 @@ export interface DecisionDraftBody {
   pressEnter?: boolean;
   /** Submit only: the revision of the decision being corrected, which makes the submit Decide again (FR-DEC-013 AC-2). */
   expectedRevision?: number;
+  /** The additional request for the whole decision; absent keeps the one the server has (FR-DEC-007 AC-30). */
+  overallNote?: string;
 }
 
 /** The server's answer to a read or a change; a refusal is an answer, and a refused change carries the current state. */
@@ -546,33 +548,43 @@ export function fillWithRecommendations(doc: DecisionDocument, choices: readonly
 export interface DraftSaver {
   /** Resolves once this answer has been sent with the next request, or that request failed. */
   save(answer: DecisionAnswerInput): Promise<void>;
+  /** Resolves once this overall note has been sent with the next request, or that request failed. */
+  saveOverallNote(note: string): Promise<void>;
   /** Sends the answers a failed request kept, unless a request is in flight or nothing waits. */
   retry(): void;
 }
 
 // @req FR-DEC-003 AC-9
+// @req FR-DEC-007 AC-30
 /**
  * One draft request at a time. Answers changed while one is in flight wait, merged per item so the
  * latest answer of each item goes with the next request; the server merges per item too. A request
  * that fails (send rejects or resolves false) keeps its answers for the next request, unless the item
- * has a newer answer by then; it is not retried until the next change or retry().
+ * has a newer answer by then; it is not retried until the next change or retry(). The overall note waits and is kept
+ * the same way, the latest note going with the next request; undefined when no note waits.
  */
-export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promise<void | boolean>, onError?: (error: unknown) => void): DraftSaver {
+export function createDraftSaver(send: (answers: DecisionAnswerInput[], overallNote: string | undefined) => Promise<void | boolean>, onError?: (error: unknown) => void): DraftSaver {
   let waiting = new Map<number, DecisionAnswerInput>();
+  let waitingNote: string | undefined;
   let waiters: Array<() => void> = [];
   let inFlight = false;
 
   const flush = (): void => {
-    if (inFlight || waiting.size === 0) return;
+    if (inFlight || (waiting.size === 0 && waitingNote === undefined)) return;
     const answers = [...waiting.values()].sort((a, b) => a.itemNo - b.itemNo);
+    const note = waitingNote;
     const settled = waiters;
     waiting = new Map();
+    waitingNote = undefined;
     waiters = [];
     inFlight = true;
-    send(answers)
+    send(answers, note)
       .then((saved) => saved !== false, (error: unknown) => { onError?.(error); return false; })
       .then((saved) => {
-        if (!saved) for (const answer of answers) if (!waiting.has(answer.itemNo)) waiting.set(answer.itemNo, answer);
+        if (!saved) {
+          for (const answer of answers) if (!waiting.has(answer.itemNo)) waiting.set(answer.itemNo, answer);
+          if (waitingNote === undefined) waitingNote = note;
+        }
         inFlight = false;
         for (const done of settled) done();
         if (saved || waiters.length > 0) flush();
@@ -582,6 +594,12 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promi
   return {
     save(answer) {
       waiting.set(answer.itemNo, answer);
+      const done = new Promise<void>((resolve) => { waiters.push(resolve); });
+      flush();
+      return done;
+    },
+    saveOverallNote(note) {
+      waitingNote = note;
       const done = new Promise<void>((resolve) => { waiters.push(resolve); });
       flush();
       return done;

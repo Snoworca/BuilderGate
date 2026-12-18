@@ -3,11 +3,13 @@
 // FR-DEC-007: before deciding it shows what will be typed and where: the chosen answers, the target
 // session and the preview the server built, which the browser never formats itself. Decide always presses Enter.
 // FR-DEC-014: Fill with recommendations fills the unanswered items that have a recommended option.
+import { useId } from 'react';
 import { t } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { Button } from '../ui';
 import { createDecisionStoredFlag, useDecisionStoredFlag } from './decisionStoredFlag.ts';
-import type { DecisionChosenAnswer } from './decisionModel.ts';
+import { codePointLength, DECISION_NOTE_MAX_CHARS, type DecisionChosenAnswer } from './decisionModel.ts';
+import { useLimitedInput } from './useLimitedInput.ts';
 
 export interface DecisionSummaryProps {
   readOnly: boolean;
@@ -28,6 +30,10 @@ export interface DecisionSummaryProps {
   onFillRecommended?: () => void;
   /** FR-DEC-012 AC-11: the items whose explanation question still waits for its answer. */
   waitingQuestions?: readonly number[];
+  /** FR-DEC-007 AC-29: the additional request for the whole decision; null when none was written. */
+  overallNote?: string | null;
+  /** FR-DEC-007 AC-29: the field is editable only with this; without it a written note is shown as text. */
+  onOverallNoteChange?: (next: string) => void;
 }
 
 const NO_ITEMS: readonly number[] = Object.freeze([]);
@@ -42,9 +48,11 @@ export const decisionSummaryCollapsed = createDecisionStoredFlag('buildergate.de
 // @req FR-DEC-014 AC-1
 // @req FR-DEC-012 AC-11
 // @req FR-DEC-007 AC-10 AC-11 AC-12
+// @req FR-DEC-007 AC-29 AC-32
 export function DecisionSummary({
   readOnly, busy, answers, targetAlias, preview, recorded,
   correction = null, onDecideAgain, onKeepEarlier, fillable = 0, onFillRecommended, waitingQuestions = NO_ITEMS,
+  overallNote = null, onOverallNoteChange,
 }: DecisionSummaryProps) {
   const [collapsed, setCollapsed] = useDecisionStoredFlag(decisionSummaryCollapsed);
   const unanswered = answers.filter((answer) => !answer.later && answer.parts.length === 0).map((answer) => answer.no);
@@ -113,7 +121,40 @@ export function DecisionSummary({
       {!readOnly && waitingQuestions.length > 0 && (
         <p className="decision-summary-questions-waiting">{t('decision.summary.questionsWaiting', { items: waitingQuestions.join(', ') })}</p>
       )}
+      {!readOnly && onOverallNoteChange !== undefined
+        ? <DecisionOverallNoteField note={overallNote ?? ''} busy={busy} onChange={onOverallNoteChange} />
+        : overallNote !== null && overallNote.trim() !== '' && (
+          <div className="decision-overall">
+            <span className="decision-overall-label">{t('decision.summary.overallNote')}</span>
+            <p className="decision-overall-text">{overallNote}</p>
+          </div>
+        )}
     </section>
+  );
+}
+
+// @req FR-DEC-007 AC-29
+/** The additional-request field that ends the summary, held to DECISION_NOTE_MAX_CHARS code points like the item notes. */
+function DecisionOverallNoteField({ note, busy, onChange }: { note: string; busy: boolean; onChange: (next: string) => void }) {
+  const fieldId = `${useId()}-overall-note`;
+  const input = useLimitedInput(note, DECISION_NOTE_MAX_CHARS, onChange);
+  return (
+    <div className="decision-overall">
+      <div className="decision-overall-head">
+        <label className="decision-overall-label" htmlFor={fieldId}>{t('decision.summary.overallNote')}</label>
+        <span className="decision-overall-optional">{t('decision.summary.overallNoteOptional')}</span>
+      </div>
+      <textarea
+        id={fieldId}
+        className="decision-overall-input"
+        value={note}
+        placeholder={t('decision.summary.overallNotePlaceholder')}
+        readOnly={busy}
+        rows={3}
+        {...input}
+      />
+      <span className="decision-overall-count">{t('decision.item.textCount', { count: codePointLength(note), max: DECISION_NOTE_MAX_CHARS })}</span>
+    </div>
   );
 }
 
