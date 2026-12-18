@@ -393,6 +393,29 @@ test('FR-DEC-023 AC-15: a revised request has a folded Change history that reads
   assert.equal(entries[0].querySelector('.decision-history-time')?.getAttribute('dateTime'), '2026-12-14T03:10:00.000Z');
 });
 
+test('FR-DEC-023 AC-15: while the Change history is open, a new revise reads the versions again and lists the newest version with its reason', async () => {
+  const state = fake();
+  const { container } = await openWindow(state);
+  const history = container.querySelector('details.decision-history') as HTMLDetailsElement | null;
+  await act(async () => {
+    history!.open = true;
+    history!.dispatchEvent(new (view().Event)('toggle'));
+  });
+  await settle();
+  assert.equal(container.querySelectorAll('.decision-history-entry').length, 1);
+  state.versions = [...state.versions, { version: 3, reason: 'Keep the phone signed in', createdAt: '2026-12-14T03:30:00.000Z', questionId: null, answerSeq: null }];
+  state.current = record({ requestVersion: 3 });
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(textOf(container.querySelector('.decision-revised-text')), msg('decision.revise.banner', { version: '3' }));
+  const open = container.querySelector('details.decision-history') as HTMLDetailsElement | null;
+  assert.equal(open?.open, true, 'the fold stays open');
+  const entries = [...(open?.querySelectorAll('.decision-history-entry') ?? [])];
+  assert.equal(JSON.stringify(entries.map((entry) => textOf(entry.querySelector('.decision-history-version')))),
+    JSON.stringify([msg('decision.revise.version', { version: '2' }), msg('decision.revise.version', { version: '3' })]));
+  assert.equal(textOf(entries[1]?.querySelector('.decision-history-reason')), 'Keep the phone signed in');
+});
+
 test('FR-DEC-023 AC-15: a request never revised has no Change history and no marks', async () => {
   const state = fake(record({ requestVersion: 1, changes: [] }));
   const { container } = await openWindow(state);
