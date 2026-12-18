@@ -42,8 +42,10 @@ import {
   DECISION_APPLIED_CLEARED,
   decisionBodyHash,
   getDecisionAppliedMark,
+  countDecisionSearchParts,
   getDecisionRequest,
   getDecisionDeliveredRevision,
+  getDecisionSearchParts,
   getDecisionRequestJson,
   getDecisionSupersededBy,
   getDecisionUiLang,
@@ -52,12 +54,17 @@ import {
   isWellFormedUnicode,
   listDecisionAnswers,
   listDecisionAppliedMarks,
+  listDecisionExplanationTexts,
+  listDecisionRequestIdsWithoutSearchParts,
   listDecisionRequests,
+  listDecisionSearchParts,
+  listDecisionSearchScopeKeys,
   listDecisionVersions,
   listUnappliedDecisionRequests,
   markDecisionVersionSeen,
   NOT_APPLIED,
   reviseDecisionBody,
+  rewriteDecisionSearchParts,
   writeDecisionAnswers,
   type DecisionAppliedMark,
   type DecisionAnswerInput,
@@ -67,6 +74,19 @@ import {
   type DecisionRequestRecord,
   type DecisionStatus,
 } from './decisionDatabase.js';
+import {
+  DECISION_SEARCH_LIMIT_DEFAULT,
+  DECISION_SEARCH_LIMIT_MAX,
+  DECISION_SEARCH_SUMMARY_MAX,
+  decisionSearchParts,
+  firstCodePoints,
+  groupDecisionMatches,
+  substringScore,
+  type DecisionIndexAnswer,
+  type DecisionSearchIndex,
+  type DecisionSearchResult,
+  type RankedDecisionPart,
+} from './decisionSearch.js';
 
 // The boundaries the service owns (AC-2): the feature passes the real ones, tests pass their own. The database,
 // in memory for tests, is also the store of the request bodies (DR-DEC-001 AC-4).
@@ -100,6 +120,8 @@ export interface DecisionServiceDeps {
   terminal?: DecisionTerminal;
   /** IR-DEC-008 AC-4: the waits of a batch between the results of one session; a timer when not given. */
   sleep?: (ms: number) => Promise<void>;
+  /** FR-DEC-024 AC-6 AC-7: the search index; without it search answers by substring. */
+  searchIndex?: DecisionSearchIndex;
 }
 
 /** Who asked: read from the caller's connection, never from the request body. */
@@ -432,6 +454,21 @@ export type DecisionListing =
   | { ok: true; decisions: DecisionListRow[] }
   | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
 
+/** FR-DEC-024 AC-1: the input of buildergate.decision.search. */
+export interface DecisionSearchInput {
+  query?: unknown;
+  status?: unknown;
+  requesterSessionKey?: unknown;
+  workspace?: unknown;
+  since?: unknown;
+  until?: unknown;
+  limit?: unknown;
+}
+
+export type DecisionSearchOutcome =
+  | { ok: true; mode: 'index' | 'substring'; requests: DecisionSearchResult[] }
+  | { ok: false; code: 'DECISION_INVALID'; path: string; reason: string };
+
 export type DecisionRegistration =
   | { ok: true; decision: DecisionRecord; duplicateOf: string | null }
   | Extract<DecisionFailure, { code: 'DECISION_INVALID' | 'DECISION_DOCUMENT_UNAVAILABLE' | 'DECISION_NOT_FOUND' }>;
@@ -562,6 +599,38 @@ function canonicalDateTime(value: unknown): string | null {
 }
 
 const invalid = (reason: string): Extract<DecisionFailure, { code: 'DECISION_INVALID' }> => ({ ok: false, code: 'DECISION_INVALID', reason });
+
+type CheckedSearchInput = {
+  ok: true; query: string; status?: DecisionStatus; requesterSessionKey?: string; workspace?: string; since?: number; until?: number; limit: number;
+};
+
+// @req FR-DEC-024 AC-1 AC-2
+/** The search input checked field by field; a refusal names the field. */
+function searchInputOf(input: DecisionSearchInput): CheckedSearchInput | Extract<DecisionSearchOutcome, { ok: false }> {
+  const refuse = (path: string, reason: string): Extract<DecisionSearchOutcome, { ok: false }> => ({ ok: false, code: 'DECISION_INVALID', path, reason });
+  const { query, status, requesterSessionKey, workspace, since, until, limit } = input;
+  if (!isFilledText(query) || !isWellFormedUnicode(query)) return refuse('query', 'query is required text');
+  if (status !== undefined && !(DECISION_STATUSES as readonly unknown[]).includes(status)) return refuse('status', `status is one of ${DECISION_STATUSES.join(', ')}`);
+  if (requesterSessionKey !== undefined && !isFilledText(requesterSessionKey)) return refuse('requesterSessionKey', 'requesterSessionKey is a session key');
+  if (workspace !== undefined && !isFilledText(workspace)) return refuse('workspace', 'workspace is a workspace id');
+  const sinceAt = since === undefined ? undefined : canonicalDateTime(since);
+  if (sinceAt === null) return refuse('since', 'since is an ISO 8601 date-time with a zone');
+  const untilAt = until === undefined ? undefined : canonicalDateTime(until);
+  if (untilAt === null) return refuse('until', 'until is an ISO 8601 date-time with a zone');
+  if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > DECISION_SEARCH_LIMIT_MAX)) {
+    return refuse('limit', `limit is a whole number from 1 to ${DECISION_SEARCH_LIMIT_MAX}`);
+  }
+  return {
+    ok: true,
+    query: query.trim(),
+    ...(status === undefined ? {} : { status: status as DecisionStatus }),
+    ...(requesterSessionKey === undefined ? {} : { requesterSessionKey: requesterSessionKey as string }),
+    ...(workspace === undefined ? {} : { workspace: workspace as string }),
+    ...(sinceAt === undefined ? {} : { since: Date.parse(sinceAt) }),
+    ...(untilAt === undefined ? {} : { until: Date.parse(untilAt) }),
+    limit: (limit as number | undefined) ?? DECISION_SEARCH_LIMIT_DEFAULT,
+  };
+}
 const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_ANSWER_INVALID', reason });
 const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
 // @req IR-DEC-001 AC-8
@@ -608,6 +677,8 @@ export class DecisionService {
 
   constructor(private readonly deps: DecisionServiceDeps) {
     const { db, clock, paster, notifier, terminal } = deps;
+    // @req FR-DEC-024 AC-3: every change of a request rewrites its search parts before it is announced.
+    this.deps = { ...deps, notifier: { changed: (id, change) => { this.rewriteSearchParts(id); notifier.changed(id, change); } } };
     this.delivery = new DecisionDelivery({
       db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
       ownedByBatch: (id) => this.batches.owns(id),
@@ -628,6 +699,9 @@ export class DecisionService {
       newId: () => randomUUID(),
       notifier: deps.notifier,
     });
+    // @req FR-DEC-024 AC-3
+    // @req DR-DEC-001 AC-16
+    for (const id of listDecisionRequestIdsWithoutSearchParts(db)) this.rewriteSearchParts(id);
   }
 
   // @req FR-DEC-001 AC-1 AC-6
@@ -1779,6 +1853,91 @@ export class DecisionService {
   private refusal(id: string, document?: RequestDocument): DecisionFailure {
     const current = this.outcome(id, document);
     return current.ok ? { ok: false, code: 'DECISION_STATE_CONFLICT', decision: current.decision } : current;
+  }
+
+  // @req FR-DEC-024 AC-1 AC-2 AC-6
+  /**
+   * Finds requests by the text of their parts: through the index when it can answer, else by substring. Parts are
+   * ranked, grouped by request and filtered before the cut to limit. Each request carries its final answer summary.
+   */
+  async search(input: DecisionSearchInput): Promise<DecisionSearchOutcome> {
+    const checked = searchInputOf(input);
+    if (!checked.ok) return checked;
+    const { db, searchIndex } = this.deps;
+    const { query, workspace, limit } = checked;
+    const answer: DecisionIndexAnswer = searchIndex
+      ? await searchIndex.search(query, workspace === undefined ? listDecisionSearchScopeKeys(db) : [workspace], Math.max(1, countDecisionSearchParts(db)))
+      : { mode: 'substring' };
+    const rows = new Map<string, DecisionRequestRecord | undefined>();
+    const rowOf = (id: string): DecisionRequestRecord | undefined => {
+      if (!rows.has(id)) rows.set(id, getDecisionRequest(db, id));
+      return rows.get(id);
+    };
+    const ranked = answer.mode === 'index' ? this.indexRanked(answer) : this.substringRanked(query, workspace, rowOf);
+    const accepts = (id: string): boolean => {
+      const row = rowOf(id);
+      if (!row) return false;
+      const created = Date.parse(row.createdAt);
+      return (checked.status === undefined || row.status === checked.status)
+        && (checked.requesterSessionKey === undefined || row.requesterSessionKey === checked.requesterSessionKey)
+        && (workspace === undefined || row.workspaceId === workspace)
+        && (checked.since === undefined || created >= checked.since)
+        && (checked.until === undefined || created < checked.until);
+    };
+    const requests = groupDecisionMatches(ranked, accepts, limit, query).map(({ requestId, matches }): DecisionSearchResult => {
+      const row = rowOf(requestId) as DecisionRequestRecord;
+      return { id: row.id, title: row.title, status: row.status, summary: this.searchSummary(row), matches };
+    });
+    return { ok: true, mode: answer.mode, requests };
+  }
+
+  private indexRanked(answer: Extract<DecisionIndexAnswer, { mode: 'index' }>): RankedDecisionPart[] {
+    const parts = new Map(getDecisionSearchParts(this.deps.db, answer.hits.map((hit) => hit.id)).map((part) => [part.id, part]));
+    return answer.hits.flatMap((hit) => {
+      const part = parts.get(hit.id);
+      return part ? [{ part, score: hit.score }] : [];
+    });
+  }
+
+  // @req FR-DEC-024 AC-6: ranked by how often the query occurs, the newer request first on a tie.
+  private substringRanked(query: string, workspace: string | undefined, rowOf: (id: string) => DecisionRequestRecord | undefined): RankedDecisionPart[] {
+    const createdOf = (id: string): string => rowOf(id)?.createdAt ?? '';
+    return listDecisionSearchParts(this.deps.db, workspace)
+      .map((part) => ({ part, score: substringScore(part.content, query) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score
+        || createdOf(b.part.requestId).localeCompare(createdOf(a.part.requestId))
+        || b.part.requestId.localeCompare(a.part.requestId)
+        || a.part.id - b.part.id);
+  }
+
+  /** At most DECISION_SEARCH_SUMMARY_MAX code points of the answer result text of a decided request, else empty. */
+  private searchSummary(row: DecisionRequestRecord): string {
+    if (row.status !== 'decided') return '';
+    const result = this.resultText(row.id);
+    return result.ok ? firstCodePoints(result.text, DECISION_SEARCH_SUMMARY_MAX) : '';
+  }
+
+  // @req FR-DEC-024 AC-3
+  /** Rewrites the search parts of one request and hands the changed and removed parts to the index. */
+  private rewriteSearchParts(id: string): void {
+    const { db, clock, searchIndex } = this.deps;
+    try {
+      const row = getDecisionRequest(db, id);
+      if (!row) return;
+      const read = this.readDocument(id);
+      const parts = decisionSearchParts({
+        request: read.ok ? read.request : { title: row.title },
+        answers: listDecisionAnswers(db, id, row.revision),
+        overallNote: row.overallNote,
+        explanations: listDecisionExplanationTexts(db, id),
+      });
+      const { changed, removed } = rewriteDecisionSearchParts(db, id, row.workspaceId, parts, clock.now().toISOString());
+      for (const partId of removed) searchIndex?.removed(partId);
+      for (const partId of changed) searchIndex?.changed(partId);
+    } catch (error) {
+      console.warn(`[decision] the search parts of ${id} could not be rewritten: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // @req FR-DEC-001 AC-1

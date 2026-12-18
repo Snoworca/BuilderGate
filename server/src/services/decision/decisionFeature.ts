@@ -5,6 +5,7 @@ import type { WorkspaceState } from '../../types/workspace.types.js';
 import { decisionDataPaths, openDecisionDatabase } from './decisionDatabase.js';
 import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';
 import { DecisionService, type DecisionPaster } from './DecisionService.js';
+import type { DecisionSearchIndexFactory } from './decisionSearch.js';
 
 /** The WebSocket event every decision change sends: the id and the number of pending requests. */
 export const DECISIONS_CHANGED_EVENT = 'decisions:changed';
@@ -29,6 +30,8 @@ export interface DecisionFeatureDeps {
   terminal?: DecisionTerminal;
   /** Runs the backstop tick; setInterval when not given. */
   scheduler?: DecisionScheduler;
+  /** FR-DEC-024 AC-5 AC-7: the search index over decisions.db; without it search answers by substring. */
+  searchIndex?: DecisionSearchIndexFactory;
 }
 
 export type DecisionFeature =
@@ -51,9 +54,11 @@ const NO_TERMINAL_DELIVERY: DecisionPaster = {
 // @req FR-DEC-001 AC-1 AC-8 AC-9 DR-DEC-001 AC-1 AC-4
 // @req FR-DEC-006 AC-7 AC-8
 export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<DecisionFeature> {
-  const opened = await openDecisionDatabase(decisionDataPaths(deps.cwd).database);
+  const file = decisionDataPaths(deps.cwd).database;
+  const opened = await openDecisionDatabase(file);
   if (!opened.ok) return { ok: false, code: MCP_DECISION_STORE_UNAVAILABLE, reason: opened.reason };
   const { db } = opened;
+  const searchIndex = deps.searchIndex?.(file);
   const now = deps.now ?? (() => new Date());
   const service: DecisionService = new DecisionService({
     db,
@@ -67,6 +72,7 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     },
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
     terminal: deps.terminal,
+    ...(searchIndex ? { searchIndex } : {}),
   });
   deps.workspaces.onTabsRemoved((sessionKeys) => service.requestersGone(sessionKeys));
   // Deliveries left waiting by the last run resume from their stored columns, and a slow tick retries held ones.
@@ -78,6 +84,7 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     close: async () => {
       backstop?.stop();
       await service.stopDeliveries();
+      searchIndex?.close();
       db.close();
     },
   };

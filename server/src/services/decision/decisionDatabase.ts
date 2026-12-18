@@ -8,7 +8,7 @@ import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
 // @req FR-DEC-022 AC-1
-export const DECISION_SCHEMA_VERSION = 6;
+export const DECISION_SCHEMA_VERSION = 7;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -174,6 +174,27 @@ ALTER TABLE decision_requests ADD COLUMN request_version INTEGER NOT NULL DEFAUL
 ALTER TABLE decision_requests ADD COLUMN seen_request_version INTEGER NOT NULL DEFAULT 1;
 `;
 
+// @req FR-DEC-024 AC-3 AC-4
+// @req DR-DEC-001 AC-16
+/**
+ * The searchable parts of every request, one row per locator: the search worker reads content and writes search_terms
+ * and search_analyzer, the rest is rewritten by the service. workspace_id is null for a request with no workspace.
+ */
+const SCHEMA_V7_STEP = `
+CREATE TABLE decision_search_parts (
+  id              INTEGER PRIMARY KEY,
+  request_id      TEXT NOT NULL,
+  locator         TEXT NOT NULL,
+  content         TEXT NOT NULL,
+  content_hash    TEXT NOT NULL,
+  workspace_id    TEXT,
+  updated_at      TEXT NOT NULL,
+  search_terms    TEXT,
+  search_analyzer TEXT
+);
+CREATE INDEX decision_search_parts_by_request ON decision_search_parts (request_id, locator);
+`;
+
 // @req FR-DEC-022 AC-7
 /** WHERE condition of a decided request the agent has not marked applied. */
 const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
@@ -182,7 +203,7 @@ const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
 /** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
 export const DECISION_APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
 
-const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports', 'decision_request_versions'];
+const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports', 'decision_request_versions', 'decision_search_parts'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
 
@@ -253,6 +274,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       if (version < 5) db.exec(SCHEMA_V5_STEP);
       // @req FR-DEC-023 AC-1 AC-2
       if (version < 6) db.exec(SCHEMA_V6_STEP);
+      // @req DR-DEC-001 AC-16
+      if (version < 7) db.exec(SCHEMA_V7_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }
@@ -614,3 +637,102 @@ export function listDecisionAnswers(db: SqliteDatabase, requestId: string, revis
     updatedAt: String(row.updated_at),
   }));
 }
+
+/** One searchable part of a request: where it is (title, item 2, explanation answer Q1.1, ...) and its text. */
+export interface DecisionSearchPartInput {
+  locator: string;
+  content: string;
+}
+
+export interface DecisionSearchPartRow {
+  id: number;
+  requestId: string;
+  locator: string;
+  content: string;
+  workspaceId: string | null;
+}
+
+const toSearchPart = (row: Row): DecisionSearchPartRow => ({
+  id: Number(row.id), requestId: String(row.request_id), locator: String(row.locator), content: String(row.content), workspaceId: textOrNull(row.workspace_id),
+});
+
+// @req FR-DEC-024 AC-3
+/**
+ * Brings the parts of one request to the given list in one transaction: a part whose text or workspace changed is
+ * rewritten with its terms cleared, so the worker analyzes it again; a part no longer in the list is deleted.
+ * Answers the ids to hand to the index.
+ */
+export function rewriteDecisionSearchParts(
+  db: SqliteDatabase, requestId: string, workspaceId: string | null, parts: readonly DecisionSearchPartInput[], at: string,
+): { changed: number[]; removed: number[] } {
+  return inTransaction(db, () => {
+    const existing = new Map((db.prepare('SELECT id, locator, content_hash, workspace_id FROM decision_search_parts WHERE request_id = ?')
+      .all(requestId) as Row[]).map((row) => [String(row.locator), row]));
+    const changed: number[] = [];
+    for (const part of parts) {
+      const hash = decisionBodyHash(part.content);
+      const row = existing.get(part.locator);
+      existing.delete(part.locator);
+      if (row && row.content_hash === hash && textOrNull(row.workspace_id) === workspaceId) continue;
+      if (row) {
+        db.prepare(`UPDATE decision_search_parts SET content = ?, content_hash = ?, workspace_id = ?, updated_at = ?, search_terms = NULL,
+          search_analyzer = NULL WHERE id = ?`).run(part.content, hash, workspaceId, at, Number(row.id));
+        changed.push(Number(row.id));
+        continue;
+      }
+      changed.push(Number(db.prepare(`INSERT INTO decision_search_parts (request_id, locator, content, content_hash, workspace_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(requestId, part.locator, part.content, hash, workspaceId, at).lastInsertRowid));
+    }
+    const removed = [...existing.values()].map((row) => Number(row.id));
+    for (const id of removed) db.prepare('DELETE FROM decision_search_parts WHERE id = ?').run(id);
+    return { changed, removed };
+  });
+}
+
+// @req FR-DEC-024 AC-2
+/** The scope keys of the stored parts: each workspace id, and '' for the requests with no workspace. */
+export function listDecisionSearchScopeKeys(db: SqliteDatabase): string[] {
+  return (db.prepare("SELECT DISTINCT COALESCE(workspace_id, '') AS scope_key FROM decision_search_parts ORDER BY scope_key").all() as Row[])
+    .map((row) => String(row.scope_key));
+}
+
+// @req FR-DEC-024 AC-3
+// @req DR-DEC-001 AC-16
+/** The requests that have no search part yet, as those stored before the version 7 upgrade. */
+export function listDecisionRequestIdsWithoutSearchParts(db: SqliteDatabase): string[] {
+  return (db.prepare('SELECT id FROM decision_requests WHERE id NOT IN (SELECT request_id FROM decision_search_parts) ORDER BY id').all() as Row[])
+    .map((row) => String(row.id));
+}
+
+export function countDecisionSearchParts(db: SqliteDatabase): number {
+  return Number((db.prepare('SELECT count(*) AS n FROM decision_search_parts').get() as Row).n);
+}
+
+/** The parts with the given ids, in no particular order; ids of deleted parts are left out. */
+export function getDecisionSearchParts(db: SqliteDatabase, ids: readonly number[]): DecisionSearchPartRow[] {
+  const rows: DecisionSearchPartRow[] = [];
+  for (let start = 0; start < ids.length; start += 500) {
+    const chunk = ids.slice(start, start + 500);
+    rows.push(...(db.prepare(`SELECT id, request_id, locator, content, workspace_id FROM decision_search_parts WHERE id IN (${chunk.map(() => '?').join(', ')})`)
+      .all(...chunk) as Row[]).map(toSearchPart));
+  }
+  return rows;
+}
+
+/** Every part, or the parts of one workspace: the substring search reads them. */
+export function listDecisionSearchParts(db: SqliteDatabase, workspaceId?: string): DecisionSearchPartRow[] {
+  const rows = workspaceId === undefined
+    ? db.prepare('SELECT id, request_id, locator, content, workspace_id FROM decision_search_parts ORDER BY id').all()
+    : db.prepare('SELECT id, request_id, locator, content, workspace_id FROM decision_search_parts WHERE workspace_id = ? ORDER BY id').all(workspaceId);
+  return (rows as Row[]).map(toSearchPart);
+}
+
+/** The explanation questions and the agent answers of a request, for its search parts. */
+export function listDecisionExplanationTexts(db: SqliteDatabase, requestId: string): { questions: Array<{ id: string; question: string }>; answers: Array<{ questionId: string; seq: number; body: string }> } {
+  const questions = (db.prepare('SELECT id, question FROM decision_explanations WHERE request_id = ? ORDER BY id').all(requestId) as Row[])
+    .map((row) => ({ id: String(row.id), question: String(row.question) }));
+  const answers = (db.prepare('SELECT question_id, seq, body FROM decision_explanation_answers WHERE request_id = ? ORDER BY question_id, seq').all(requestId) as Row[])
+    .map((row) => ({ questionId: String(row.question_id), seq: Number(row.seq), body: String(row.body) }));
+  return { questions, answers };
+}
+

@@ -1,6 +1,7 @@
 // IR-DEC-002: decision requests over MCP. Every call goes through DecisionService, so a request made here passes the
 // same rules as one made anywhere else; a failure is the answer {ok:false, code}, never a throw (design D-017).
-import { isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
+import { DECISION_STATUSES, isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
+import { DECISION_SEARCH_LIMIT_DEFAULT, DECISION_SEARCH_LIMIT_MAX } from './decision/decisionSearch.js';
 import {
   DECISION_ACK_NOTE_MAX_CHARS,
   DECISION_IMPORT_BY_USER,
@@ -35,7 +36,7 @@ const DECISION_EXPORT_LANGS = DECISION_TERMINAL_LANGS;
 type Rec = Record<string, unknown>;
 
 /** The service calls the tools make; undefined while decisions.db cannot be opened. */
-export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult' | 'ack' | 'revise'>;
+export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult' | 'ack' | 'revise' | 'search'>;
 
 export interface McpDecisionControl {
   service(): McpDecisionService | undefined;
@@ -72,6 +73,10 @@ export const DECISION_ACK_TOOL = 'buildergate.decision.ack';
 /** Changes a pending request in place, keeping the user's draft; the user sees what changed. */
 export const DECISION_REVISE_TOOL = 'buildergate.decision.revise';
 
+// @req FR-DEC-024 AC-1
+/** Finds earlier requests and their explanation conversations by content, so an agent need not ask the same again. */
+export const DECISION_SEARCH_TOOL = 'buildergate.decision.search';
+
 export const MCP_DECISION_TOOL_NAMES = [
   DECISION_REQUEST_TOOL,
   'buildergate.decision.get',
@@ -83,6 +88,7 @@ export const MCP_DECISION_TOOL_NAMES = [
   DECISION_IMPORT_TOOL,
   DECISION_ACK_TOOL,
   DECISION_REVISE_TOOL,
+  DECISION_SEARCH_TOOL,
 ] as const;
 
 export type McpDecisionToolName = typeof MCP_DECISION_TOOL_NAMES[number];
@@ -254,6 +260,21 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
     required: ['id', 'reason', 'operations'],
     additionalProperties: false,
   },
+  // @req FR-DEC-024 AC-1 AC-2
+  [DECISION_SEARCH_TOOL]: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'Words to find in titles, backgrounds, items, options, answers, notes and explanation conversations.' },
+      status: { type: 'string', enum: [...DECISION_STATUSES] },
+      requesterSessionKey: { type: 'string', description: 'Only requests registered by this session.' },
+      workspace: { type: 'string', description: 'Only requests of this workspace id; without it every workspace and the requests with none.' },
+      since: { type: 'string', description: 'ISO 8601 date-time with a zone: registered at or after it.' },
+      until: { type: 'string', description: 'ISO 8601 date-time with a zone: registered before it.' },
+      limit: { type: 'integer', minimum: 1, maximum: DECISION_SEARCH_LIMIT_MAX, default: DECISION_SEARCH_LIMIT_DEFAULT },
+    },
+    required: ['query'],
+    additionalProperties: false,
+  },
 };
 
 export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string> = {
@@ -279,6 +300,9 @@ export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string>
   // @req FR-DEC-023 AC-1 AC-10
   [DECISION_REVISE_TOOL]: 'Change your own pending decision request in place instead of replacing it: add or edit options and items, remove an option nobody chose, '
     + 'or edit the background. Keys, order and item types stay; the user keeps the answers given so far and sees what changed and your reason.',
+  // @req FR-DEC-024 AC-1
+  [DECISION_SEARCH_TOOL]: 'Search earlier decision requests and their explanation conversations by content before asking something similar again. '
+    + 'Returns each request\'s id, title, status, a summary of its final answer and where the words matched; read one with buildergate.decision.get.',
 };
 
 // @req IR-DEC-007 AC-4
@@ -313,6 +337,8 @@ const REQUIRED_SCOPE: Record<McpDecisionToolName, string> = {
   [DECISION_ACK_TOOL]: 'mcp:decisions.write',
   // @req FR-DEC-023 AC-1
   [DECISION_REVISE_TOOL]: 'mcp:decisions.write',
+  // @req FR-DEC-024 AC-1
+  [DECISION_SEARCH_TOOL]: 'mcp:decisions.read',
 };
 
 // @req SEC-DEC-001 AC-4
@@ -381,7 +407,17 @@ function dispatch(
       return ack(service, args, requester);
     case DECISION_REVISE_TOOL:
       return revise(service, args, requester);
+    case DECISION_SEARCH_TOOL:
+      return search(service, args);
   }
+}
+
+// @req FR-DEC-024 AC-1
+/** Not audited by id: the audit keeps no query text and no request text (SEC-DEC-001 AC-5). */
+async function search(service: McpDecisionService, args: Rec): Promise<Rec> {
+  const refused = unknownArgument(args, ['query', 'status', 'requesterSessionKey', 'workspace', 'since', 'until', 'limit']);
+  if (refused) return refused;
+  return { ...(await service.search(args)) };
 }
 
 // @req FR-DEC-002 AC-3

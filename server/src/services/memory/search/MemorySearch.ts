@@ -1,11 +1,12 @@
-// The main-thread side of the memory search (#300). It owns the worker's life: started on the first
-// memory tool call (or at boot when items wait for analysis), ended after ten idle minutes, restarted
-// once after a failure (FR-MEM-019 AC-9, FR-MEM-020 AC-7). It decides whether a recall is answered by
-// BM25 or by the substring ranking (FR-MEM-020 AC-5) and reports the index state (FR-MEM-021).
+// The main-thread side of the search worker (#300, FR-DEC-024 AC-5). One process-level SearchHost owns the worker's
+// life: started on the first request of either corpus (or at boot when memory items wait for analysis), ended after
+// ten minutes without a request of either corpus, restarted once after a failure (FR-MEM-019 AC-9, FR-MEM-020 AC-7).
+// One client per corpus: MemorySearch decides whether a recall is answered by BM25 or by the substring ranking
+// (FR-MEM-020 AC-5) and reports the index state (FR-MEM-021); DecisionCorpusSearch answers decision search.
 // Nothing here blocks: Kiwi, analysis and scoring run on the worker (PERF-MEM-002).
 import type { SearchHit } from './bm25Index.js';
 import { BASIC_ANALYZER_ID, KIWI_ANALYZER_ID, type SearchAnalyzerKind } from './searchAnalyzer.js';
-import type { FromSearchWorker, KiwiBytes, SearchIndexState, SearchProgress, ToSearchWorker } from './searchProtocol.js';
+import type { FromSearchWorker, KiwiBytes, SearchCorpus, SearchIndexState, SearchProgress, ToSearchWorker } from './searchProtocol.js';
 
 export interface SearchWorkerPort {
   post(message: ToSearchWorker, transfer?: readonly ArrayBuffer[]): void;
@@ -27,20 +28,27 @@ export interface KiwiModelPort {
 
 export type KiwiModelPhase = ReturnType<KiwiModelPort['status']>['phase'];
 
-export interface MemorySearchDeps {
-  dbPath: string;
+export interface SearchHostDeps {
   startWorker: () => SearchWorkerPort;
   loadKiwiBytes: () => Promise<KiwiBytesResult>;
   /** Whether the Kiwi files are present, so the boot check counts against the analyzer the worker will use. */
   kiwiAvailable: () => boolean;
+  setTimer: (fn: () => void, ms: number) => () => void;
+  /** OPS-MEM-001: while it is not available no worker starts and recall answers by substring. */
+  kiwiModel?: KiwiModelPort;
+}
+
+interface MemorySearchClientDeps {
+  dbPath: string;
   /** Items the given analyzer has not analyzed (NULL included). */
   countStale: (analyzerId: string) => number;
   now: () => Date;
   setTimer: (fn: () => void, ms: number) => () => void;
   publish: (status: SearchStatus) => void;
-  /** OPS-MEM-001: while it is not available no worker starts and recall answers by substring. */
-  kiwiModel?: KiwiModelPort;
 }
+
+/** The shared host of the server (FR-DEC-024 AC-5), or the worker parts to build a host of its own. */
+export type MemorySearchDeps = MemorySearchClientDeps & ({ host: SearchHost } | SearchHostDeps);
 
 // @req FR-MEM-021 AC-1
 export interface SearchStatus {
@@ -68,6 +76,7 @@ export const SEARCH_WORKER_IDLE_MS = 10 * 60_000;
 export const RECALL_READY_WAIT_MS = 5_000;
 export const RECALL_WAIT_REMAINING_MAX = 200;
 // @req FR-MEM-020 AC-7
+// @req FR-DEC-024 AC-5
 const FAILURES_BEFORE_GIVING_UP = 2;
 /** #300 review M-1: starting and loading (Kiwi start-up plus the stored terms) end within this, or fail. */
 export const SEARCH_WORKER_STARTUP_LIMIT_MS = 30_000;
@@ -88,6 +97,263 @@ export function unavailableSearchStatus(reason: string, now: Date): SearchStatus
   return { state: 'unavailable', analyzer: null, progress: null, since: now.toISOString(), busySince: null, busyElapsedMs: null, reason: oneLineReason(reason) };
 }
 
+type StateMessage = Extract<FromSearchWorker, { type: 'state' }>;
+
+/** What the host tells the client of one corpus. */
+export interface SearchCorpusListener {
+  state(message: StateMessage): void;
+  /** The worker failed while this corpus was using it. */
+  failed(reason: string): void;
+  /** The worker was stopped after ten idle minutes. */
+  stopped(): void;
+  /** Starting, loading or indexing: the idle stop waits for it. */
+  busy(): boolean;
+}
+
+/** 'joined': the corpus was added to a worker that runs or starts already. */
+export type SearchHostRequest = 'active' | 'started' | 'joined' | 'failed' | 'model-missing';
+
+/** 'dropped': the worker went away before it answered; 'unavailable': the corpus is not loaded on a worker. */
+export type SearchHostAnswer = { total: number; hits: SearchHit[] } | 'failed' | 'dropped' | 'unavailable';
+
+interface AttachedCorpus {
+  dbPath: string;
+  listener: SearchCorpusListener;
+  /** Asked for the worker since it last stopped or failed. */
+  wanted: boolean;
+  /** Its init has been posted to the current worker. */
+  inited: boolean;
+  cancelStartupLimit: (() => void) | null;
+}
+
+// @req FR-DEC-024 AC-5
+/**
+ * The one search worker of the process: it starts the worker, stops it after ten minutes without a request of either
+ * corpus, gates the Kiwi model (it never asks for a download; the memory client does) and holds the only
+ * consecutive-failure count. Each corpus is initialised on the worker when it first asks for it; Kiwi's bytes go
+ * with the first init of a worker only, so the worker loads Kiwi once.
+ */
+export class SearchHost {
+  private worker: SearchWorkerPort | null = null;
+  private starting = false;
+  /** Bumped whenever the current worker is let go, so its late events are ignored. */
+  private generation = 0;
+  private failures = 0;
+  private lastFailure: string | null = null;
+  private kiwi: KiwiBytesResult | null = null;
+  private kiwiSent = false;
+  private nextRequestId = 0;
+  private readonly corpora = new Map<SearchCorpus, AttachedCorpus>();
+  private readonly pending = new Map<number, { corpus: SearchCorpus; resolve: (answer: SearchHostAnswer) => void }>();
+  private cancelIdle: (() => void) | null = null;
+
+  constructor(private readonly deps: SearchHostDeps) {}
+
+  get kiwiModel(): KiwiModelPort | undefined {
+    return this.deps.kiwiModel;
+  }
+
+  kiwiAvailable(): boolean {
+    return this.deps.kiwiAvailable();
+  }
+
+  running(): boolean {
+    return this.worker !== null || this.starting;
+  }
+
+  lastFailureReason(): string | null {
+    return this.lastFailure;
+  }
+
+  attach(corpus: SearchCorpus, dbPath: string, listener: SearchCorpusListener): void {
+    this.detach(corpus);
+    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, cancelStartupLimit: null });
+  }
+
+  /** The corpus leaves the worker; the worker stops when no other corpus uses it. */
+  detach(corpus: SearchCorpus): void {
+    const attached = this.corpora.get(corpus);
+    if (!attached) return;
+    this.corpora.delete(corpus);
+    attached.cancelStartupLimit?.();
+    if (attached.inited) this.worker?.post({ type: 'detach', corpus });
+    this.settleCorpus(corpus, 'dropped');
+    if (![...this.corpora.values()].some((entry) => entry.wanted)) {
+      this.cancelIdle?.();
+      this.cancelIdle = null;
+      this.letWorkerGo();
+    }
+  }
+
+  /** FR-MEM-020 AC-7: memory turned on again starts over. */
+  resetFailures(): void {
+    this.failures = 0;
+  }
+
+  /** A request of one corpus: keeps the worker alive and starts it (once after a failure) when it is not running. */
+  request(corpus: SearchCorpus): SearchHostRequest {
+    const attached = this.corpora.get(corpus);
+    if (!attached) return 'failed';
+    this.armIdle();
+    if (this.running()) {
+      if (attached.wanted) return 'active';
+      this.want(corpus, attached, false);
+      return 'joined';
+    }
+    if (this.failures >= FAILURES_BEFORE_GIVING_UP) return 'failed';
+    // @req FR-DEC-024 AC-6: no worker without the model; asking for the download is left to the caller.
+    const model = this.deps.kiwiModel;
+    if (model && !model.available()) return 'model-missing';
+    this.start();
+    this.want(corpus, attached, true);
+    return 'started';
+  }
+
+  post(corpus: SearchCorpus, message: ToSearchWorker): void {
+    if (this.corpora.get(corpus)?.inited) this.worker?.post(message);
+  }
+
+  search(corpus: SearchCorpus, query: string, scopeKeys: string[], limit: number): Promise<SearchHostAnswer> {
+    const worker = this.worker;
+    if (!worker || !this.corpora.get(corpus)?.inited) return Promise.resolve('unavailable');
+    this.nextRequestId += 1;
+    const requestId = this.nextRequestId;
+    return new Promise<SearchHostAnswer>((resolve) => {
+      this.pending.set(requestId, { corpus, resolve });
+      worker.post({ type: 'search', corpus, requestId, query, scopeKeys, limit });
+    });
+  }
+
+  /**
+   * The start-up limit belongs to the corpus that started the worker. A corpus that joins a running worker waits behind
+   * whatever the worker is doing for the other corpus, so it gets no limit of its own.
+   */
+  private want(corpus: SearchCorpus, attached: AttachedCorpus, startsWorker: boolean): void {
+    attached.wanted = true;
+    attached.cancelStartupLimit?.();
+    attached.cancelStartupLimit = null;
+    if (this.worker) this.init(corpus, attached);
+    if (!startsWorker) return;
+    const generation = this.generation;
+    attached.cancelStartupLimit = this.deps.setTimer(() => {
+      attached.cancelStartupLimit = null;
+      if (generation === this.generation) this.fail(`the search worker start-up timed out after ${SEARCH_WORKER_STARTUP_LIMIT_MS / 1000} s`);
+    }, SEARCH_WORKER_STARTUP_LIMIT_MS);
+  }
+
+  private start(): void {
+    this.generation += 1;
+    const generation = this.generation;
+    this.starting = true;
+    this.kiwiSent = false;
+    const failStart = (error: unknown) => {
+      if (generation === this.generation) this.fail(`the search worker could not start: ${error instanceof Error ? error.message : String(error)}`);
+    };
+    // #300 review M-1: whatever goes wrong while starting ends in failed, never in a starting that lasts.
+    this.deps.loadKiwiBytes().then((kiwi) => {
+      if (generation !== this.generation) return;
+      this.kiwi = kiwi;
+      const worker = this.deps.startWorker();
+      this.worker = worker;
+      this.starting = false;
+      worker.onMessage((message) => { if (generation === this.generation) this.receive(message); });
+      worker.onExit((reason) => { if (generation === this.generation) this.fail(reason); });
+      for (const [corpus, attached] of this.corpora) if (attached.wanted) this.init(corpus, attached);
+    }).catch(failStart);
+  }
+
+  private init(corpus: SearchCorpus, attached: AttachedCorpus): void {
+    const worker = this.worker;
+    const kiwi = this.kiwi;
+    if (!worker || !kiwi || attached.inited) return;
+    attached.inited = true;
+    if (!kiwi.ok) {
+      worker.post({ type: 'init', corpus, dbPath: attached.dbPath, kiwi: null, kiwiUnavailableReason: oneLineReason(kiwi.reason) });
+      return;
+    }
+    const first = !this.kiwiSent;
+    this.kiwiSent = true;
+    // PERF-MEM-002: the bytes are moved to the worker, never copied on this thread.
+    worker.post({ type: 'init', corpus, dbPath: attached.dbPath, kiwi: first ? kiwi.bytes : null, kiwiUnavailableReason: null },
+      first ? [kiwi.bytes.wasm, ...Object.values(kiwi.bytes.model)] : []);
+  }
+
+  private receive(message: FromSearchWorker): void {
+    switch (message.type) {
+      case 'state': {
+        const attached = this.corpora.get(message.corpus);
+        if (!attached) return;
+        if (message.state === 'ready') this.failures = 0;
+        if (message.state !== 'loading') {
+          attached.cancelStartupLimit?.();
+          attached.cancelStartupLimit = null;
+        }
+        attached.listener.state(message);
+        return;
+      }
+      case 'searched':
+        this.settle(message.requestId, { total: message.total, hits: message.hits });
+        return;
+      case 'searchFailed':
+        this.settle(message.requestId, 'failed');
+        return;
+      case 'fatal':
+        this.fail(message.message);
+    }
+  }
+
+  private settle(requestId: number, answer: SearchHostAnswer): void {
+    const entry = this.pending.get(requestId);
+    this.pending.delete(requestId);
+    entry?.resolve(answer);
+  }
+
+  private settleCorpus(corpus: SearchCorpus | null, answer: SearchHostAnswer): void {
+    for (const [requestId, entry] of [...this.pending]) if (corpus === null || entry.corpus === corpus) this.settle(requestId, answer);
+  }
+
+  // @req FR-MEM-020 AC-7
+  private fail(reason: string): void {
+    const using = [...this.corpora.values()].filter((entry) => entry.wanted);
+    this.letWorkerGo();
+    this.failures += 1;
+    this.lastFailure = reason;
+    for (const entry of using) entry.listener.failed(reason);
+  }
+
+  /** Ends the current worker on purpose; its late exit is not a failure. Waiting searches are dropped. */
+  private letWorkerGo(): void {
+    this.generation += 1;
+    const worker = this.worker;
+    this.worker = null;
+    this.starting = false;
+    for (const entry of this.corpora.values()) {
+      entry.cancelStartupLimit?.();
+      entry.cancelStartupLimit = null;
+      entry.wanted = false;
+      entry.inited = false;
+    }
+    void worker?.terminate().catch(() => undefined);
+    this.settleCorpus(null, 'dropped');
+  }
+
+  // @req FR-MEM-019 AC-9
+  private armIdle(): void {
+    this.cancelIdle?.();
+    this.cancelIdle = this.deps.setTimer(() => {
+      this.cancelIdle = null;
+      if (!this.running()) return;
+      const using = [...this.corpora.values()].filter((entry) => entry.wanted);
+      if (using.some((entry) => entry.listener.busy())) {
+        this.armIdle();
+        return;
+      }
+      this.letWorkerGo();
+      for (const entry of using) entry.listener.stopped();
+    }, SEARCH_WORKER_IDLE_MS);
+  }
+}
+
 export class MemorySearch {
   private state: SearchIndexState = 'idle';
   private analyzer: SearchAnalyzerKind | null = null;
@@ -96,38 +362,37 @@ export class MemorySearch {
   private since: number;
   private busySince: number | null = null;
   private enabled = true;
-  private worker: SearchWorkerPort | null = null;
-  /** Bumped whenever the current worker is let go, so its late events are ignored. */
-  private generation = 0;
-  private failures = 0;
-  private nextRequestId = 0;
-  private readonly pending = new Map<number, (outcome: SearchOutcome) => void>();
+  private readonly host: SearchHost;
   private readonly readyWaiters = new Set<(ready: boolean) => void>();
-  private cancelIdle: (() => void) | null = null;
-  private cancelStartupLimit: (() => void) | null = null;
   private cancelTrailingPublish: (() => void) | null = null;
   private lastPublishAt = Number.NEGATIVE_INFINITY;
+  private readonly listener: SearchCorpusListener = {
+    state: (message) => this.receive(message),
+    failed: (reason) => {
+      this.setState('failed', { reason: oneLineReason(reason), progress: null });
+      this.wakeWaiters(false);
+    },
+    stopped: () => {
+      this.setState('idle', { progress: null });
+      this.wakeWaiters(false);
+    },
+    busy: () => BUSY.has(this.state),
+  };
 
   constructor(private readonly deps: MemorySearchDeps) {
     this.since = deps.now().getTime();
+    this.host = 'host' in deps ? deps.host : new SearchHost(deps);
+    this.host.attach('memory', deps.dbPath, this.listener);
     // @req OPS-MEM-001 AC-2: once the model is there the search starts as it would have at boot.
-    deps.kiwiModel?.onAvailable(() => {
+    this.host.kiwiModel?.onAvailable(() => {
       if (!this.enabled) return;
       this.setState(this.state, { reason: null });
       this.boot();
     });
   }
 
-  /** OPS-MEM-001 AC-3: the model is still being fetched (or could not be); asks for it and says why. */
-  private modelMissing(): boolean {
-    const model = this.deps.kiwiModel;
-    if (!model || model.available()) return false;
-    model.request();
-    return true;
-  }
-
   private modelWaitReason(): string | null {
-    const model = this.deps.kiwiModel;
+    const model = this.host.kiwiModel;
     if (!model || model.available()) return null;
     const { phase, reason } = model.status();
     if (phase === 'failed') return reason ?? 'the Kiwi model could not be downloaded';
@@ -137,7 +402,7 @@ export class MemorySearch {
   // @req FR-MEM-021 AC-1 AC-2 AC-5
   status(): SearchStatus {
     const now = this.deps.now().getTime();
-    const waiting = this.enabled && this.state === 'idle' && !this.worker ? this.modelWaitReason() : null;
+    const waiting = this.enabled && this.state === 'idle' && !this.host.running() ? this.modelWaitReason() : null;
     return {
       state: this.state,
       analyzer: this.analyzer,
@@ -154,32 +419,32 @@ export class MemorySearch {
   boot(): void {
     if (!this.enabled) return;
     // @req OPS-MEM-001 AC-2: items waiting for Kiwi are a need for the model, not a reason to index with basic.
-    if (this.deps.kiwiModel && !this.deps.kiwiModel.available()) {
-      if (this.deps.countStale(KIWI_ANALYZER_ID) > 0) this.deps.kiwiModel.request();
+    const model = this.host.kiwiModel;
+    if (model && !model.available()) {
+      if (this.deps.countStale(KIWI_ANALYZER_ID) > 0) model.request();
       return;
     }
-    const analyzerId = this.deps.kiwiAvailable() ? KIWI_ANALYZER_ID : BASIC_ANALYZER_ID;
-    if (this.deps.countStale(analyzerId) > 0) this.start();
+    const analyzerId = this.host.kiwiAvailable() ? KIWI_ANALYZER_ID : BASIC_ANALYZER_ID;
+    if (this.deps.countStale(analyzerId) > 0) this.touch();
   }
 
   /** A memory tool call: keeps the worker alive and starts it when it is not running (FR-MEM-019 AC-9, FR-MEM-020 AC-7). */
   touch(): void {
     if (!this.enabled) return;
-    this.armIdle();
-    if (this.worker || this.state === 'starting') return;
-    if (this.state === 'failed' && this.failures >= FAILURES_BEFORE_GIVING_UP) return;
-    // @req OPS-MEM-001 AC-3
-    if (this.modelMissing()) return;
-    this.start();
+    const outcome = this.host.request('memory');
+    if (outcome === 'started' || outcome === 'joined') this.setState('starting', { progress: null });
+    // @req OPS-MEM-001 AC-3: the model is still being fetched (or could not be); asks for it.
+    else if (outcome === 'model-missing') this.host.kiwiModel?.request();
+    else if (outcome === 'failed' && this.state !== 'failed') this.setState('failed', { reason: oneLineReason(this.host.lastFailureReason() ?? 'the search worker failed'), progress: null });
   }
 
   // @req FR-MEM-019 AC-2 AC-10
   changed(id: number): void {
-    this.worker?.post({ type: 'changed', id });
+    this.host.post('memory', { type: 'changed', corpus: 'memory', id });
   }
 
   removed(id: number): void {
-    this.worker?.post({ type: 'removed', id });
+    this.host.post('memory', { type: 'removed', corpus: 'memory', id });
   }
 
   // @req FR-MEM-020 AC-5 AC-6
@@ -188,121 +453,46 @@ export class MemorySearch {
     const failedBefore = this.state === 'failed';
     this.touch();
     // @req OPS-MEM-001 AC-3: no wait for a model that is still being fetched; the answer says so.
-    const model = this.deps.kiwiModel;
-    if (model && !model.available() && !this.worker) {
+    const model = this.host.kiwiModel;
+    if (model && !model.available() && !this.host.running()) {
       return { mode: 'substring', analyzer: this.analyzer, indexState: this.state, kiwiModel: model.status().phase };
     }
     if (failedBefore) return { mode: 'substring', analyzer: this.analyzer, indexState: 'failed' };
     if (this.state !== 'ready') {
       if (!this.worthWaiting() || !(await this.waitReady())) return this.substring();
     }
-    const worker = this.worker;
-    if (!worker) return this.substring();
-    this.nextRequestId += 1;
-    const requestId = this.nextRequestId;
-    return new Promise<SearchOutcome>((resolve) => {
-      this.pending.set(requestId, resolve);
-      worker.post({ type: 'search', requestId, query, scopeKeys, limit });
-    });
+    const answer = await this.host.search('memory', query, scopeKeys, limit);
+    if (answer === 'dropped') return { mode: 'substring', analyzer: this.analyzer, indexState: 'failed' };
+    if (answer === 'failed' || answer === 'unavailable') return this.substring();
+    return { mode: 'bm25', total: answer.total, hits: answer.hits, analyzer: this.analyzer, indexState: this.state };
   }
 
   // @req FR-MEM-023 AC-4
+  // @req FR-DEC-024 AC-5: off detaches the memory corpus only; on again resets the host failure count and boots.
   setEnabled(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
     if (!enabled) {
-      this.letWorkerGo();
-      this.cancelIdle?.();
-      this.cancelIdle = null;
-      this.failures = 0;
+      this.host.detach('memory');
+      this.wakeWaiters(false);
       this.setState('disabled', { analyzer: null, reason: null, progress: null });
       return;
     }
+    this.host.resetFailures();
+    this.host.attach('memory', this.deps.dbPath, this.listener);
     this.setState('idle', { analyzer: null, reason: null, progress: null });
     this.boot();
   }
 
   async close(): Promise<void> {
-    this.cancelIdle?.();
     this.cancelTrailingPublish?.();
-    this.letWorkerGo();
-  }
-
-  private start(): void {
-    this.generation += 1;
-    const generation = this.generation;
-    this.setState('starting', { progress: null });
-    this.armIdle();
-    this.cancelStartupLimit?.();
-    this.cancelStartupLimit = this.deps.setTimer(() => {
-      this.cancelStartupLimit = null;
-      if (generation === this.generation) this.fail(`the search worker start-up timed out after ${SEARCH_WORKER_STARTUP_LIMIT_MS / 1000} s`);
-    }, SEARCH_WORKER_STARTUP_LIMIT_MS);
-    const failStart = (error: unknown) => {
-      if (generation === this.generation) this.fail(`the search worker could not start: ${error instanceof Error ? error.message : String(error)}`);
-    };
-    // #300 review M-1: whatever goes wrong while starting ends in failed, never in a starting that lasts.
-    this.deps.loadKiwiBytes().then((kiwi) => {
-      if (generation !== this.generation || !this.enabled) return;
-      const worker = this.deps.startWorker();
-      this.worker = worker;
-      worker.onMessage((message) => { if (generation === this.generation) this.receive(message); });
-      worker.onExit((reason) => { if (generation === this.generation) this.fail(reason); });
-      const init: ToSearchWorker = kiwi.ok
-        ? { type: 'init', dbPath: this.deps.dbPath, kiwi: kiwi.bytes, kiwiUnavailableReason: null }
-        : { type: 'init', dbPath: this.deps.dbPath, kiwi: null, kiwiUnavailableReason: oneLineReason(kiwi.reason) };
-      // PERF-MEM-002: the bytes are moved to the worker, never copied on this thread.
-      worker.post(init, kiwi.ok ? [kiwi.bytes.wasm, ...Object.values(kiwi.bytes.model)] : []);
-    }).catch(failStart);
-  }
-
-  private receive(message: FromSearchWorker): void {
-    switch (message.type) {
-      case 'state':
-        if (message.state === 'ready') this.failures = 0;
-        if (message.state !== 'loading') this.endStartupLimit();
-        this.setState(message.state, { analyzer: message.analyzer, reason: message.reason === null ? null : oneLineReason(message.reason), progress: message.progress });
-        if (message.state === 'ready') this.wakeWaiters(true);
-        return;
-      case 'searched':
-        this.settle(message.requestId, { mode: 'bm25', total: message.total, hits: message.hits, analyzer: this.analyzer, indexState: this.state });
-        return;
-      case 'searchFailed':
-        this.settle(message.requestId, this.substring());
-        return;
-      case 'fatal':
-        this.fail(message.message);
-    }
-  }
-
-  private settle(requestId: number, outcome: SearchOutcome): void {
-    const resolve = this.pending.get(requestId);
-    this.pending.delete(requestId);
-    resolve?.(outcome);
-  }
-
-  // @req FR-MEM-020 AC-7
-  private fail(reason: string): void {
-    this.letWorkerGo();
-    this.failures += 1;
-    this.setState('failed', { reason: oneLineReason(reason), progress: null });
-  }
-
-  /** Ends the current worker on purpose; its late exit is not a failure. Waiting recalls fall back to substring. */
-  private endStartupLimit(): void {
-    this.cancelStartupLimit?.();
-    this.cancelStartupLimit = null;
-  }
-
-  private letWorkerGo(): void {
-    this.endStartupLimit();
-    this.generation += 1;
-    const worker = this.worker;
-    this.worker = null;
-    void worker?.terminate().catch(() => undefined);
-    const waiting = [...this.pending.keys()];
-    for (const requestId of waiting) this.settle(requestId, { mode: 'substring', analyzer: this.analyzer, indexState: 'failed' });
+    this.host.detach('memory');
     this.wakeWaiters(false);
+  }
+
+  private receive(message: StateMessage): void {
+    this.setState(message.state, { analyzer: message.analyzer, reason: message.reason === null ? null : oneLineReason(message.reason), progress: message.progress });
+    if (message.state === 'ready') this.wakeWaiters(true);
   }
 
   private worthWaiting(): boolean {
@@ -329,21 +519,6 @@ export class MemorySearch {
 
   private substring(): SearchOutcome {
     return { mode: 'substring', analyzer: this.analyzer, indexState: this.state };
-  }
-
-  // @req FR-MEM-019 AC-9
-  private armIdle(): void {
-    this.cancelIdle?.();
-    this.cancelIdle = this.deps.setTimer(() => {
-      this.cancelIdle = null;
-      if (!this.worker && this.state !== 'starting') return;
-      if (BUSY.has(this.state)) {
-        this.armIdle();
-        return;
-      }
-      this.letWorkerGo();
-      this.setState('idle', { progress: null });
-    }, SEARCH_WORKER_IDLE_MS);
   }
 
   // @req FR-MEM-021 AC-4
@@ -375,5 +550,49 @@ export class MemorySearch {
     this.cancelTrailingPublish = null;
     this.lastPublishAt = this.deps.now().getTime();
     this.deps.publish(this.status());
+  }
+}
+
+/** How a decision search was answered: by the BM25 index, or not (the caller then matches by substring). */
+export type DecisionCorpusAnswer = { mode: 'index'; total: number; hits: SearchHit[] } | { mode: 'substring' };
+
+// @req FR-DEC-024 AC-5 AC-6
+/**
+ * The decision corpus client. It never waits for the index and never asks for the Kiwi model: until its index is
+ * ready (or while the model is absent) it answers substring and asks the host to start, so the next search can use it.
+ * Its methods match the decision module's DecisionSearchIndex port, which this module does not import.
+ */
+export class DecisionCorpusSearch {
+  private state: SearchIndexState = 'idle';
+  private readonly listener: SearchCorpusListener = {
+    state: (message) => { this.state = message.state; },
+    failed: () => { this.state = 'failed'; },
+    stopped: () => { this.state = 'idle'; },
+    busy: () => BUSY.has(this.state),
+  };
+
+  constructor(private readonly host: SearchHost, dbPath: string) {
+    host.attach('decision', dbPath, this.listener);
+  }
+
+  changed(id: number): void {
+    this.host.post('decision', { type: 'changed', corpus: 'decision', id });
+  }
+
+  removed(id: number): void {
+    this.host.post('decision', { type: 'removed', corpus: 'decision', id });
+  }
+
+  async search(query: string, scopeKeys: readonly string[], limit: number): Promise<DecisionCorpusAnswer> {
+    const outcome = this.host.request('decision');
+    if (outcome === 'started' || outcome === 'joined') this.state = 'starting';
+    if (this.state !== 'ready') return { mode: 'substring' };
+    const answer = await this.host.search('decision', query, [...scopeKeys], limit);
+    if (typeof answer === 'string') return { mode: 'substring' };
+    return { mode: 'index', total: answer.total, hits: answer.hits };
+  }
+
+  close(): void {
+    this.host.detach('decision');
   }
 }

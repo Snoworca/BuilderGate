@@ -1,12 +1,13 @@
-// What the memory search worker does, without the worker: Kiwi, the database and the message port are
-// passed in, so the logic runs in a test thread as it does on the worker (FR-MEM-019, FR-MEM-020).
+// What the search worker does, without the worker: Kiwi, the databases and the message port are passed in, so the
+// logic runs in a test thread as it does on the worker (FR-MEM-019, FR-MEM-020). One worker serves the memory and the
+// decision corpus with one analyzer, each corpus with its own BM25 index and store (FR-DEC-024 AC-4 AC-5).
 import { Bm25Index } from './bm25Index.js';
 import { basicAnalyzer, createKiwiAnalyzer, toQueryTerms, type KoreanTokenizer, type SearchAnalyzer } from './searchAnalyzer.js';
-import type { FromSearchWorker, KiwiBytes, SearchProgress, ToSearchWorker } from './searchProtocol.js';
+import type { FromSearchWorker, KiwiBytes, SearchCorpus, SearchProgress, ToSearchWorker } from './searchProtocol.js';
 import type { ItemToAnalyze, SearchStore } from './searchStore.js';
 
 export interface SearchWorkerCoreDeps {
-  openStore: (dbPath: string) => SearchStore;
+  openStore: (dbPath: string, corpus: SearchCorpus) => SearchStore;
   loadKiwi: (bytes: KiwiBytes) => Promise<KoreanTokenizer>;
   post: (message: FromSearchWorker) => void;
   /** Lets other work run between re-analysis batches. */
@@ -19,22 +20,28 @@ const REFRESH_ATTEMPTS = 3;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+interface CorpusIndex {
+  index: Bm25Index;
+  store: SearchStore;
+}
+
+// @req FR-DEC-024 AC-5
 export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(message: ToSearchWorker): Promise<void> } {
   const yieldNow = deps.yieldNow ?? (() => new Promise<void>((resolve) => setImmediate(resolve)));
-  const index = new Bm25Index();
-  let store: SearchStore | undefined;
+  const corpora = new Map<SearchCorpus, CorpusIndex>();
   let analyzer: SearchAnalyzer = basicAnalyzer;
+  let analyzerSettled = false;
   let reason: string | null = null;
   let queue: Promise<void> = Promise.resolve();
 
-  const state = (name: 'loading' | 'indexing' | 'ready', progress: SearchProgress | null = null) =>
-    deps.post({ type: 'state', state: name, analyzer: analyzer.kind, reason, progress });
+  const state = (corpus: SearchCorpus, name: 'loading' | 'indexing' | 'ready', progress: SearchProgress | null = null) =>
+    deps.post({ type: 'state', corpus, state: name, analyzer: analyzer.kind, reason, progress });
 
-  const put = (item: ItemToAnalyze, terms: string[]) =>
+  const put = (index: Bm25Index, item: ItemToAnalyze, terms: string[]) =>
     index.put({ id: item.id, scopeKey: item.scopeKey, updatedAt: item.updatedAt, terms });
 
   // @req FR-MEM-019 AC-6: a result made from content that has changed since is never written.
-  function refresh(db: SearchStore, id: number): void {
+  function refresh({ index, store: db }: CorpusIndex, id: number): void {
     for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt += 1) {
       const item = db.item(id);
       if (!item) {
@@ -43,7 +50,7 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
       }
       const terms = analyzer.analyze(item.content);
       if (db.writeTerms([{ id, contentHash: item.contentHash, terms, analyzerId: analyzer.id }]).length > 0) {
-        put(item, terms);
+        put(index, item, terms);
         return;
       }
     }
@@ -51,7 +58,10 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
 
   // @req FR-MEM-019 AC-7
   // @req FR-MEM-020 AC-1 AC-3
-  async function init(message: Extract<ToSearchWorker, { type: 'init' }>): Promise<void> {
+  // @req FR-DEC-024 AC-4 AC-5: Kiwi is loaded by the first init only; every corpus uses that one analyzer.
+  async function settleAnalyzer(message: Extract<ToSearchWorker, { type: 'init' }>): Promise<void> {
+    if (analyzerSettled) return;
+    analyzerSettled = true;
     reason = message.kiwiUnavailableReason;
     analyzer = basicAnalyzer;
     if (message.kiwi) {
@@ -62,15 +72,29 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
         reason = `Kiwi could not be loaded: ${errorText(error)}`;
       }
     }
-    const db = deps.openStore(message.dbPath);
-    store = db;
-    state('loading');
+  }
+
+  function detach(corpus: SearchCorpus): void {
+    const attached = corpora.get(corpus);
+    corpora.delete(corpus);
+    attached?.store.close();
+  }
+
+  async function init(message: Extract<ToSearchWorker, { type: 'init' }>): Promise<void> {
+    const { corpus } = message;
+    await settleAnalyzer(message);
+    detach(corpus);
+    const db = deps.openStore(message.dbPath, corpus);
+    const attached: CorpusIndex = { index: new Bm25Index(), store: db };
+    corpora.set(corpus, attached);
+    const { index } = attached;
+    state(corpus, 'loading');
     for (const item of db.storedTerms(analyzer.id)) index.put(item);
     let total = db.countStale(analyzer.id);
     if (total > 0) {
       let done = 0;
       let after = 0;
-      state('indexing', { done, total });
+      state(corpus, 'indexing', { done, total });
       for (;;) {
         const batch = db.staleAfter(analyzer.id, after, REANALYSIS_BATCH);
         if (batch.length === 0) break;
@@ -78,22 +102,24 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
         const analyzed = batch.map((item) => ({ item, terms: analyzer.analyze(item.content) }));
         const written = new Set(db.writeTerms(analyzed.map(({ item, terms }) => ({ id: item.id, contentHash: item.contentHash, terms, analyzerId: analyzer.id }))));
         for (const { item, terms } of analyzed) {
-          if (written.has(item.id)) put(item, terms);
-          else refresh(db, item.id);
+          if (written.has(item.id)) put(index, item, terms);
+          else refresh(attached, item.id);
         }
         done += batch.length;
         total = Math.max(total, done);
-        state('indexing', { done, total });
+        state(corpus, 'indexing', { done, total });
         await yieldNow();
       }
     }
-    state('ready');
+    state(corpus, 'ready');
   }
 
   // @req FR-MEM-018 AC-9
   function search(message: Extract<ToSearchWorker, { type: 'search' }>): void {
-    const result = index.search(toQueryTerms(analyzer.analyze(message.query)), message.scopeKeys, message.limit);
-    deps.post({ type: 'searched', requestId: message.requestId, total: result.total, hits: result.hits });
+    const attached = corpora.get(message.corpus);
+    if (!attached) throw new Error(`the ${message.corpus} corpus is not loaded`);
+    const result = attached.index.search(toQueryTerms(analyzer.analyze(message.query)), message.scopeKeys, message.limit);
+    deps.post({ type: 'searched', corpus: message.corpus, requestId: message.requestId, total: result.total, hits: result.hits });
   }
 
   // @req FR-MEM-019 AC-10: one message at a time, in arrival order.
@@ -103,27 +129,32 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
         try {
           await init(message);
         } catch (error) {
-          deps.post({ type: 'fatal', message: errorText(error) });
+          deps.post({ type: 'fatal', corpus: message.corpus, message: errorText(error) });
         }
         return;
-      case 'changed':
+      case 'changed': {
+        const attached = corpora.get(message.corpus);
         try {
-          if (store) refresh(store, message.id);
+          if (attached) refresh(attached, message.id);
         } catch {
           // #300 review M-2: its search_terms stay NULL, so the next worker start analyzes it again;
           // until then it is left out rather than found by its old words.
-          index.remove(message.id);
+          attached?.index.remove(message.id);
         }
         return;
+      }
       case 'removed':
-        index.remove(message.id);
+        corpora.get(message.corpus)?.index.remove(message.id);
         return;
       case 'search':
         try {
           search(message);
         } catch (error) {
-          deps.post({ type: 'searchFailed', requestId: message.requestId, message: errorText(error) });
+          deps.post({ type: 'searchFailed', corpus: message.corpus, requestId: message.requestId, message: errorText(error) });
         }
+        return;
+      case 'detach':
+        detach(message.corpus);
     }
   }
 
