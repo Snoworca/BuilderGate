@@ -411,20 +411,22 @@ export interface DecisionBodyRevision {
 }
 
 // @req FR-DEC-023 AC-1 AC-3
+// @req DR-DEC-001 AC-4
 /**
  * Rewrites the body, its title, form types and hash and raises request_version in one transaction with the version row,
- * only while the request is pending at fromVersion and nothing staged waits; false when that no longer holds.
+ * only while the request is pending at fromVersion with its body stored and nothing staged waits; false when that no longer holds.
  */
 export function reviseDecisionBody(db: SqliteDatabase, id: string, revision: DecisionBodyRevision): boolean {
   if (!isWellFormedUnicode(revision.body)) throw new Error('the request body is not well-formed Unicode');
   const { title, formTypes } = summarizeBody(revision.body);
   return inTransaction(db, () => {
     const before = getDecisionRequestJson(db, id);
+    if (typeof before !== 'string') return false;
     const changed = db.prepare(`UPDATE decision_requests SET request_json = ?, title = ?, form_types = ?, doc_hash = ?, request_version = request_version + 1
       WHERE id = ? AND status = 'pending' AND request_version = ?
         AND NOT EXISTS (SELECT 1 FROM decision_imports WHERE decision_imports.request_id = decision_requests.id)`)
       .run(revision.body, title, JSON.stringify(formTypes), decisionBodyHash(revision.body), id, revision.fromVersion).changes;
-    if (Number(changed) !== 1 || typeof before !== 'string') return false;
+    if (Number(changed) !== 1) return false;
     db.prepare(`INSERT INTO decision_request_versions (request_id, version, body_before, body_after, reason, question_id, answer_seq, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, revision.fromVersion + 1, before, revision.body, revision.reason, revision.questionId, revision.answerSeq, revision.createdAt);
     return true;
