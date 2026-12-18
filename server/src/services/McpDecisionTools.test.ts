@@ -30,6 +30,8 @@ const START = new Date('2026-12-02T00:00:00.000Z');
 const GUIDE = 'buildergate.decision.guide';
 const WEB_ORIGIN = 'https://bg.example:2002';
 const MCP_LISTENER_ORIGIN = 'http://127.0.0.1:23333';
+/** The arguments that carry a part of the request body (IR-DEC-002 AC-10): items, options, background, operations on them. */
+const BODY_ARGUMENTS = ['items', 'options', 'background', 'backgroundHtml', 'operations'];
 
 const sessionActor = (sessionKey = 'key-a'): Rec => ({ type: 'mcp-session', sessionKey, scopes: getDefaultMcpSessionScopes() });
 
@@ -190,7 +192,8 @@ test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools 
   }
 });
 
-test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, decides for the user or edits a request', async () => {
+// @req IR-DEC-002 AC-10
+test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer or decides for the user, no decision.update, and buildergate.decision.revise is the only tool that edits the body of a request', async () => {
   const { listTools } = await harness();
   const tools = listTools().tools as Rec[];
   const names = tools.map((tool) => String(tool.name)).filter((name) => /decision|decide/i.test(name));
@@ -198,6 +201,29 @@ test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, dec
   assert.deepEqual(names.sort(), [...MCP_DECISION_TOOL_NAMES].sort());
   for (const name of names) {
     assert.doesNotMatch(name, /update|edit|wait|await|answer|submit|decide|choose|select/, name);
+  }
+  assert.equal(names.includes('buildergate.decision.update'), false, 'there is no decision.update');
+  // A tool edits the body of a request when it names an existing request (id) and takes a body part: the items, the
+  // options, the background, or operations on them. decision.request takes body parts but names no existing request.
+  // Every tool of the MCP tool list is looked at, not only the decision tools.
+  for (const tool of tools) assert.doesNotMatch(String(tool.name), /wait|answer|submit|decide|choose|select/i, String(tool.name));
+  const bodyEditors = (listed: Rec[]): string[] => listed
+    .filter((tool) => {
+      const properties = Object.keys(((tool.inputSchema as Rec).properties ?? {}) as Rec);
+      return properties.includes('id') && properties.some((property) => BODY_ARGUMENTS.includes(property));
+    })
+    .map((tool) => String(tool.name))
+    .sort();
+  assert.equal(JSON.stringify(bodyEditors(tools)), JSON.stringify(['buildergate.decision.revise']));
+  for (const name of ['buildergate.decision.amend', 'buildergate.request.amend']) {
+    const secondEditor: Rec = { name, inputSchema: { type: 'object', properties: { id: {}, items: {} } } };
+    assert.equal(bodyEditors([...tools, secondEditor]).length, 2, 'a second tool that takes an id and a body part would be caught: ' + name);
+  }
+  const reviseSchema = (tools.find((tool) => tool.name === 'buildergate.decision.revise') as Rec).inputSchema as Rec;
+  assert.equal(JSON.stringify([...(reviseSchema.required as string[])].sort()), JSON.stringify(['id', 'operations', 'reason']));
+  const operations = String(((reviseSchema.properties as Rec).operations as Rec).description);
+  for (const op of ['addOptions', 'editOption', 'removeOption', 'addItems', 'editItem', 'editBackground']) {
+    assert.equal(operations.includes('"' + op + '"'), true, 'revise describes the body operation ' + op);
   }
   // No argument turns a tool into one that waits or decides. The peer-link argument server is SEC-DEC-001 AC-4's concern.
   const expectedArguments: Record<string, string[]> = {
@@ -2505,4 +2531,59 @@ test('FR-DEC-023 AC-1: the audit of buildergate.decision.revise names the reques
   assert.equal(events.length, 2, JSON.stringify(events));
   for (const event of events) assert.equal(/SECRET-/.test(JSON.stringify(event)), false, JSON.stringify(event));
   assert.equal(JSON.stringify(events[0].targetBinding), JSON.stringify({ id }));
+});
+
+
+// @req IR-DEC-002 AC-10
+test('IR-DEC-002 AC-10: no decision tool but buildergate.decision.revise changes the stored request body, and revise changes it only for the requester session of a pending request', async () => {
+  const h = await harness();
+  const bodyOf = (id: string): string => String((h.db.prepare('SELECT request_json FROM decision_requests WHERE id = ?').get(id) as Rec).request_json);
+  const id = await registerOne(h);
+  const original = bodyOf(id);
+  const stateOf = (requestId: string): string => {
+    const state = h.service.get(requestId);
+    assert.ok(state.ok);
+    return JSON.stringify([state.decision.status, state.decision.revision, state.decision.draft.length, state.decision.answers.length]);
+  };
+  const untouched = JSON.stringify(['pending', 0, 0, 0]);
+  // [tool, arguments, the result it answers, the state it leaves]. ack on a pending request is refused; its success path runs below.
+  const others: Array<[string, Rec, string, string]> = [
+    ['buildergate.decision.request', minimal('Another request'), '[true,null]', untouched],
+    ['buildergate.decision.get', { id }, '[true,null]', untouched],
+    ['buildergate.decision.list', { status: 'all' }, '[true,null]', untouched],
+    [GUIDE, {}, '[true,null]', untouched],
+    [EXPLAIN, { id, item: 1, markdown: 'A note from the agent.' }, '[true,null]', untouched],
+    [EXPORT, { id }, '[true,null]', untouched],
+    [IMPORT, { id, result: bgdr(h.db, id) }, '[true,null]', untouched],
+    [ACK, { id, note: 'Applied it' }, '[false,"DECISION_STATE_CONFLICT"]', untouched],
+    ['buildergate.decision.cancel', { id, reason: 'Not needed' }, '[true,null]', JSON.stringify(['cancelled', 0, 0, 0])],
+  ];
+  assert.equal(JSON.stringify([...others.map(([name]) => name), REVISE].sort()), JSON.stringify([...MCP_DECISION_TOOL_NAMES].sort()), 'every decision tool is covered');
+  for (const [name, args, answer, after] of others) {
+    const result = await h.call(name, args);
+    assert.equal(JSON.stringify([result.ok, result.code ?? null]), answer, name + ': ' + JSON.stringify(result).slice(0, 200));
+    assert.equal(stateOf(id), after, name + ' neither decides nor answers for the user');
+    assert.equal(bodyOf(id) === original, true, name + ' leaves the request body as it was');
+  }
+  const decidedId = await decidedOverMcp(h);
+  const decidedBody = bodyOf(decidedId);
+  const decidedState = stateOf(decidedId);
+  const acked = await h.call(ACK, { id: decidedId, note: 'Applied it' });
+  assert.equal(JSON.stringify([acked.ok, acked.code ?? null]), '[true,null]', JSON.stringify(acked).slice(0, 200));
+  assert.equal(stateOf(decidedId), decidedState, 'ack keeps the decided request as it was');
+  assert.equal(bodyOf(decidedId) === decidedBody, true, 'ack leaves the request body as it was');
+
+  const pendingId = String((await h.call('buildergate.decision.request', minimal('Revised one'))).id);
+  const before = bodyOf(pendingId);
+  const other = await h.call(REVISE, { id: pendingId, reason: 'Mine now', operations: [ADD_SESSION_OPTION] }, sessionActor('key-b'));
+  assert.equal(JSON.stringify([other.ok, other.code]), JSON.stringify([false, 'DECISION_NOT_PERMITTED']));
+  assert.equal(bodyOf(pendingId) === before, true, 'another session cannot change the body');
+  const own = await h.call(REVISE, { id: pendingId, reason: 'A third place came up', operations: [ADD_SESSION_OPTION] });
+  assert.equal(JSON.stringify([own.ok, own.requestVersion]), JSON.stringify([true, 2]), JSON.stringify(own));
+  const revised = bodyOf(pendingId);
+  assert.equal(revised === before, false, 'the requester session changes the body');
+  assert.equal((await h.call('buildergate.decision.cancel', { id: pendingId, reason: 'Not needed' })).ok, true);
+  const late = await h.call(REVISE, { id: pendingId, reason: 'Too late', operations: [{ op: 'editBackground', background: 'Late.' }] });
+  assert.equal(JSON.stringify([late.ok, late.code, late.status]), JSON.stringify([false, 'DECISION_STATE_CONFLICT', 'cancelled']), JSON.stringify(late));
+  assert.equal(bodyOf(pendingId) === revised, true, 'a request that is no longer pending keeps its body');
 });
