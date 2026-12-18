@@ -501,6 +501,7 @@
     "./tests/unit/decisionStyleCoverage.test.ts",
     "./tests/unit/decisionExplanationHold.test.ts",
     "./tests/unit/decisionSummaryPreview.test.ts",
+    "./tests/unit/decisionSummaryOverallNote.test.ts",
     "./tests/unit/decisionMermaidView.test.ts",
     "./tests/unit/decisionMermaidViewer.test.ts",
     "./tests/unit/decisionExportParity.test.ts",

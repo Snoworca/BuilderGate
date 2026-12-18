@@ -645,6 +645,7 @@
 
 .decision-item-text,
 .decision-item-note,
+.decision-overall-input,
 .decision-option-other-text,
 .decision-explain-question {
   box-sizing: border-box;
@@ -658,7 +659,8 @@
 }
 
 .decision-item-text,
-.decision-item-note {
+.decision-item-note,
+.decision-overall-input {
   width: 100%;
 }
 
@@ -891,6 +893,56 @@
 .decision-fill-hint {
   font-size: var(--fs-xs);
   color: var(--fg-muted);
+}
+
+/* FR-DEC-007 AC-29 AC-32: the additional request ends the summary, directly above the fixed row with Decide. */
+.decision-overall {
+  order: 3;
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.decision-overall-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.decision-overall-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+}
+
+.decision-overall-optional {
+  font-size: var(--fs-xs);
+  color: var(--fg-faint);
+}
+
+.decision-overall-input {
+  min-height: 76px;
+}
+
+.decision-overall-input::placeholder {
+  color: var(--fg-faint);
+}
+
+.decision-overall-count {
+  align-self: flex-end;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-overall-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Buttons keep their words on one line and their size in a wrapping row. */
