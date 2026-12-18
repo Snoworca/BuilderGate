@@ -1015,14 +1015,21 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   }, [explainClient, id, takeExplanations, rereadRecord]);
 
   // @req FR-DEC-023 AC-15
-  /** The stored revises, read when the change history is first opened; null until then. */
+  /** The stored revises, read when the change history is opened and again on each new requestVersion while it is open; null until then. */
   const [versions, setVersions] = useState<DecisionVersionEntry[] | null>(null);
-  const readVersions = useCallback((event: { currentTarget: HTMLDetailsElement }) => {
-    if (!event.currentTarget.open) return;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const trackHistoryOpen = useCallback((event: { currentTarget: HTMLDetailsElement }) => {
+    setHistoryOpen(event.currentTarget.open);
+  }, []);
+  const shownRequestVersion = record?.requestVersion;
+  useEffect(() => {
+    if (!historyOpen) return;
+    let current = true;
     clientRef.current.get(id, { includeVersions: true }).then((result) => {
-      if (result.decision?.versions !== undefined) setVersions(result.decision.versions);
+      if (current && result.decision?.versions !== undefined) setVersions(result.decision.versions);
     }, () => undefined);
-  }, [id]);
+    return () => { current = false; };
+  }, [historyOpen, shownRequestVersion, id]);
 
   // @req FR-DEC-010 AC-5
   /** Turning a step on the phone moves the focus to what it shows: the item's card, or Decide on the summary. */
@@ -1217,7 +1224,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         )}
         {/* @req FR-DEC-023 AC-15 */}
         {(record.requestVersion ?? 1) > 1 && (
-          <details className="decision-history" onToggle={readVersions}>
+          <details className="decision-history" onToggle={trackHistoryOpen}>
             <summary>{t('decision.revise.history')}</summary>
             {versions !== null && (
               <ol className="decision-history-list">
