@@ -23,6 +23,7 @@ class FakeGate implements KiwiModelPort {
   requests = 0;
   available(): boolean { return false; }
   request(): void { this.requests += 1; }
+  checkOnDisk(): void {}
   status() { return { phase: 'missing' as const, reason: null }; }
   onAvailable(): void {}
 }
