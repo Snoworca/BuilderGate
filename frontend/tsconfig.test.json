@@ -25,6 +25,7 @@
     "./tests/unit/sessionComposerModel.test.ts",
     "./tests/unit/decisionListModel.test.ts",
     "./tests/unit/decisionApplied.test.ts",
+    "./tests/unit/decisionRevise.test.ts",
     "./tests/unit/decisionListApi.test.ts",
     "./tests/unit/decisionDeepLink.test.ts",
     "./tests/unit/inputLatencyProbe.test.ts",
