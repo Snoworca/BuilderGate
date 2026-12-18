@@ -165,7 +165,7 @@ const DESIGN_EXAMPLE: Rec = {
   replaces: 'DR-0040',
 };
 
-test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools and, after phase 2, buildergate.decision.explain, each input schema closed with additionalProperties false', async () => {
+test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists every decision tool, buildergate.decision.ack, buildergate.decision.revise and buildergate.decision.search included, each input schema closed with additionalProperties false', async () => {
   const { listTools } = await harness();
   const tools = listTools().tools as Rec[];
   const expected = [
@@ -179,6 +179,7 @@ test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools 
     'buildergate.decision.import',
     'buildergate.decision.ack',
     'buildergate.decision.revise',
+    'buildergate.decision.search',
   ];
   assert.deepEqual([...MCP_DECISION_TOOL_NAMES].sort(), [...expected].sort());
   for (const name of expected) {
@@ -237,6 +238,7 @@ test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer or d
     'buildergate.decision.import': ['id', 'result'],
     'buildergate.decision.ack': ['id', 'note'],
     'buildergate.decision.revise': ['explanation', 'id', 'operations', 'reason'],
+    'buildergate.decision.search': ['limit', 'query', 'requesterSessionKey', 'since', 'status', 'until', 'workspace'],
   };
   for (const name of names) {
     const properties = Object.keys(((tools.find((tool) => tool.name === name) as Rec).inputSchema as Rec).properties as Rec)
@@ -1269,7 +1271,7 @@ test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the 
 
 
 // SEC-DEC-001: who may call the decision tools, where they run and what the audit keeps.
-const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE, 'buildergate.decision.export'];
+const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE, 'buildergate.decision.export', 'buildergate.decision.search'];
 const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel', 'buildergate.decision.explain', 'buildergate.decision.import', 'buildergate.decision.ack', 'buildergate.decision.revise'];
 const DECISION_SCOPES = ['mcp:decisions.read', 'mcp:decisions.write'];
 
@@ -1278,6 +1280,7 @@ const argsFor = (name: string, id = 'DR-0001'): Rec => {
   if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel' || name === 'buildergate.decision.export' || name === 'buildergate.decision.ack') return { id };
   if (name === 'buildergate.decision.import') return { id, result: 'no machine line' };
   if (name === 'buildergate.decision.revise') return { id, reason: 'Clearer background', operations: [{ op: 'editBackground', background: 'Why we ask.' }] };
+  if (name === 'buildergate.decision.search') return { query: 'Login' };
   return {};
 };
 
@@ -1666,6 +1669,31 @@ test('FR-DEC-002 AC-8: SKILL.md gives the backgroundHtml rules with a short exam
   assert.ok(example[1].split('\n').length <= 20, 'a short example');
   assert.match(example[1], /<table|<svg/);
   assert.doesNotMatch(example[1], /<script|https?:/, 'the example loads nothing and runs nothing');
+});
+
+// FR-DEC-002 AC-9..AC-11: the guide teaches unapplied first, ack, decision.get over the delivered text, revise and search.
+const sentencesOf = (text: string): string[] => text.split('\n').map((line) => line.replace(/^(description:|[-*>#]+|\d+\.)\s*/, ''))
+  .flatMap((line) => line.split(/(?<=[.!?])\s+/)).map((sentence) => sentence.trim()).filter((sentence) => sentence !== '');
+const hasSentence = (text: string, patterns: readonly RegExp[]): boolean =>
+  sentencesOf(text).some((sentence) => !/\b(?:do not|don't|never)\b/i.test(sentence) && patterns.every((pattern) => pattern.test(sentence)));
+
+test('FR-DEC-002 AC-9: SKILL.md tells agents to list unapplied decisions first after compaction or a restart, to ack after applying and to read the original with decision.get', () => {
+  const after = skillSection('After you send it');
+  assert.equal(hasSentence(after, [/compaction/i, /restart/i, /buildergate\.decision\.list/, /`unapplied`/, /\bfirst\b/i]), true, 'list unapplied first after compaction or a restart');
+  assert.equal(hasSentence(after, [/buildergate\.decision\.ack/, /after (?:you (?:have )?)?(?:appl|act)/i]), true, 'ack after applying a decision');
+  assert.equal(hasSentence(after, [/buildergate\.decision\.get/, /instead of (?:trusting|relying on)/i, /delivered|typed/i]), true, 'read the original with decision.get instead of trusting the delivered text');
+});
+
+test('FR-DEC-002 AC-10: SKILL.md tells agents to revise a pending request with buildergate.decision.revise when an explanation changes direction, instead of replacing it', () => {
+  const after = skillSection('After you send it');
+  assert.equal(hasSentence(after, [/buildergate\.decision\.revise/, /pending/i, /explanation|explain/i, /direction/i, /instead of[^.]*`replaces`/i]), true,
+    'revise a pending request when an explanation conversation changes direction, instead of replaces');
+  assert.equal(hasSentence(after, [/`replaces`/, /send (?:it|a new request|a new one)/i, /(?:does not fit a revise|cannot revise|no longer pending)/i]), true, 'replaces is kept for a change a revise cannot make');
+});
+
+test('FR-DEC-002 AC-11: SKILL.md tells agents to search with buildergate.decision.search before asking a similar decision again', () => {
+  assert.equal(hasSentence(skillSection('When to use it'), [/buildergate\.decision\.search/, /\bbefore\b/i, /similar/i, /again/i]), true,
+    'search before asking a similar decision again');
 });
 
 test('FR-DEC-002 AC-6: the good example request in SKILL.md, and every other request example outside Common mistakes, is accepted by buildergate.decision.request', async () => {
@@ -2174,6 +2202,7 @@ test('SEC-DEC-003 AC-13: every decision tool, import included and in repeated or
     [IMPORT, () => ({ id, result: bgdr(h.db, id) })],
     ['buildergate.decision.ack', () => ({ id, note: 'Applied it' })],
     ['buildergate.decision.revise', () => ({ id, reason: 'Clearer background', operations: [{ op: 'editBackground', background: 'Why we ask.' }] })],
+    ['buildergate.decision.search', () => ({ query: 'Login' })],
   ];
   assert.deepEqual([...calls.map(([name]) => name), 'buildergate.decision.cancel'].sort(), [...MCP_DECISION_TOOL_NAMES].sort(), 'every decision tool is run');
   const pendingUntouched = (label: string): void => {
@@ -2556,6 +2585,7 @@ test('IR-DEC-002 AC-10: no decision tool but buildergate.decision.revise changes
     [EXPORT, { id }, '[true,null]', untouched],
     [IMPORT, { id, result: bgdr(h.db, id) }, '[true,null]', untouched],
     [ACK, { id, note: 'Applied it' }, '[false,"DECISION_STATE_CONFLICT"]', untouched],
+    ['buildergate.decision.search', { query: 'Login' }, '[true,null]', untouched],
     ['buildergate.decision.cancel', { id, reason: 'Not needed' }, '[true,null]', JSON.stringify(['cancelled', 0, 0, 0])],
   ];
   assert.equal(JSON.stringify([...others.map(([name]) => name), REVISE].sort()), JSON.stringify([...MCP_DECISION_TOOL_NAMES].sort()), 'every decision tool is covered');
@@ -2658,4 +2688,113 @@ test('IR-DEC-003 AC-1: decision.get gives a session that did not register the re
   assert.equal(h.service.markExplanationsRead(id, undefined, 2).ok, true);
   const seen = await h.call('buildergate.decision.get', { id }, reader);
   assert.equal(JSON.stringify([seen.requestVersion, JSON.stringify(seen.changes)]), JSON.stringify([2, '[]']), 'once version 2 is seen, no change is after it');
+});
+
+
+// FR-DEC-024: buildergate.decision.search over MCP.
+const SEARCH = 'buildergate.decision.search';
+
+test('FR-DEC-024 AC-1: buildergate.decision.search takes a closed schema, needs mcp:decisions.read and answers requests with id, title, status, summary and matches plus the mode', async () => {
+  const h = await harness();
+  const tool = (h.listTools().tools as Rec[]).find((entry) => entry.name === SEARCH) as Rec;
+  assert.ok(tool, 'the search tool is listed');
+  const schema = tool.inputSchema as Rec;
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(JSON.stringify(schema.required), JSON.stringify(['query']));
+  const limit = (schema.properties as Rec).limit as Rec;
+  assert.equal(JSON.stringify([limit.type, limit.minimum, limit.maximum, limit.default]), JSON.stringify(['integer', 1, 20, 10]));
+  const id = String((await h.call('buildergate.decision.request', minimal('Login persistence'))).id);
+  await h.call('buildergate.decision.request', minimal('Unrelated choice'));
+  const found = await h.call(SEARCH, { query: 'persistence' });
+  assert.equal(found.ok, true, JSON.stringify(found).slice(0, 300));
+  assert.equal(found.mode, 'substring', 'no index in this harness');
+  const requests = found.requests as Rec[];
+  assert.equal(JSON.stringify(requests.map((request) => [request.id, request.title, request.status, request.summary])), JSON.stringify([[id, 'Login persistence', 'pending', '']]));
+  assert.equal(JSON.stringify(requests[0].matches), JSON.stringify([{ locator: 'title', excerpt: 'Login persistence' }]));
+  const unknown = await h.call(SEARCH, { query: 'x', body: 'y' });
+  assert.equal(JSON.stringify([unknown.ok, unknown.code, unknown.path]), JSON.stringify([false, 'DECISION_INVALID', 'body']));
+  const tooMany = await h.call(SEARCH, { query: 'x', limit: 21 });
+  assert.equal(JSON.stringify([tooMany.ok, tooMany.code]), JSON.stringify([false, 'DECISION_INVALID']));
+});
+
+test('FR-DEC-024 AC-1 SEC-DEC-001 AC-5: the search audit keeps no query text, no excerpt and no title', async () => {
+  const h = await harness();
+  const secret = 'SEARCH-TEXT-4d1e';
+  await h.call('buildergate.decision.request', minimal('Title ' + secret));
+  const found = await h.call(SEARCH, { query: secret });
+  assert.equal(found.ok, true);
+  assert.equal((found.requests as Rec[]).length, 1);
+  const event = h.audits.find((entry) => entry.action === SEARCH) as Rec;
+  assert.ok(event, 'the call is audited');
+  assert.doesNotMatch(JSON.stringify(event), new RegExp(secret));
+  assert.equal(event.targetBinding, undefined, 'a search names no request id');
+});
+
+
+// SEC-DEC-001 AC-10 AC-11: the scopes, the local-only tuple and the audit of ack, revise and search.
+test('SEC-DEC-001 AC-10: search needs mcp:decisions.read, ack and revise need mcp:decisions.write, and all three stay local only through the decision tool tuple', async () => {
+  const relayed: Rec[] = [];
+  const h = await harness({}, { peerLinks: peerLinksStub(relayed) });
+  const session = getDefaultMcpSessionScopes();
+  const fixed = getFixedMcpAccessKeyScopes();
+  assert.equal(JSON.stringify(DECISION_SCOPES.map((scope) => [session.includes(scope), fixed.includes(scope)])), JSON.stringify([[true, false], [true, false]]),
+    'a session-bound actor holds both decision scopes, the fixed key neither');
+  const decidedId = await decidedOverMcp(h);
+  const pendingId = String((await h.call('buildergate.decision.request', minimal('Pending one'))).id);
+  const withoutDecisionScopes = session.filter((scope) => !DECISION_SCOPES.includes(scope));
+  const only = (scope?: string): Rec => ({ type: 'mcp-session', sessionKey: 'key-a', scopes: scope ? [...withoutDecisionScopes, scope] : withoutDecisionScopes });
+  const cases: Array<[string, string, Rec]> = [
+    [SEARCH, 'mcp:decisions.read', { query: 'Login' }],
+    [ACK, 'mcp:decisions.write', { id: decidedId, note: 'applied' }],
+    [REVISE, 'mcp:decisions.write', { id: pendingId, reason: 'Clearer', operations: [ADD_SESSION_OPTION] }],
+  ];
+  for (const [name, needed, args] of cases) {
+    const other = needed === 'mcp:decisions.read' ? 'mcp:decisions.write' : 'mcp:decisions.read';
+    assert.equal(String((await h.call(name, args, only())).code), 'INVALID_SCOPE', name + ' without a decision scope');
+    assert.equal(String((await h.call(name, args, only(other))).code), 'INVALID_SCOPE', name + ' with ' + other + ' only');
+    const allowed = await h.call(name, args, only(needed));
+    assert.equal(JSON.stringify([allowed.ok, allowed.code ?? null]), JSON.stringify([true, null]), name + ' with ' + needed);
+  }
+  const tools = h.listTools().tools as Rec[];
+  for (const [name, , args] of cases) {
+    assert.equal((MCP_DECISION_TOOL_NAMES as readonly string[]).includes(name), true, name + ' is in the decision tool tuple');
+    assert.equal(takesServerArgument(name), false, name + ' takes no server argument');
+    const tool = tools.find((entry) => entry.name === name) as Rec | undefined;
+    assert.ok(tool, name + ' is listed');
+    assert.equal(Object.hasOwn((tool.inputSchema as Rec).properties as Rec, 'server'), false, name + ' schema has no server property');
+    const viaPeerCall = await h.call('buildergate.peer.call', { peer: 'other', tool: name, arguments: args });
+    assert.equal(JSON.stringify([viaPeerCall.ok, viaPeerCall.code]), JSON.stringify([false, 'PEER_RELAY_REFUSED']), name + ' through buildergate.peer.call');
+  }
+  assert.equal(relayed.length, 0, 'no ack, revise or search call went over the peer link');
+});
+
+test('SEC-DEC-001 AC-11: the audit of ack, revise and search records request ids and status only, never the ack note, the revise reason or body, or the search query', async () => {
+  const h = await harness();
+  const secret = 'AUDIT-SECRET-5b7e';
+  const decidedId = await decidedOverMcp(h, 'Decided ' + secret);
+  const pendingId = String((await h.call('buildergate.decision.request', minimal('Pending ' + secret))).id);
+  h.audits.length = 0;
+  assert.equal((await h.call(ACK, { id: decidedId, note: 'Note ' + secret })).ok, true);
+  assert.equal(String((await h.call(ACK, { id: pendingId, note: 'Note ' + secret })).code), 'DECISION_STATE_CONFLICT');
+  assert.equal((await h.call(REVISE, { id: pendingId, reason: 'Reason ' + secret, operations: [{ op: 'editBackground', background: 'Body ' + secret }] })).ok, true);
+  assert.equal(String((await h.call(REVISE, { id: pendingId, reason: 'Reason ' + secret, operations: [{ op: 'nope' }] })).code), 'DECISION_INVALID');
+  const hit = await h.call(SEARCH, { query: secret });
+  assert.equal(JSON.stringify([hit.ok, (hit.requests as Rec[]).length]), JSON.stringify([true, 2]), 'the query matched both titles');
+  assert.equal((await h.call(SEARCH, { query: 'Missing ' + secret })).ok, true);
+  const events = [...h.audits];
+  assert.equal(JSON.stringify(events.map((event) => event.action)), JSON.stringify([ACK, ACK, REVISE, REVISE, SEARCH, SEARCH]), 'these six calls write these six audit events and no other');
+  for (const event of events) {
+    const text = JSON.stringify(event);
+    assert.equal(text.includes(secret), false, String(event.action) + ' audit keeps no user text: ' + text);
+    assert.ok(event.targetBinding === undefined || (Object.keys(event.targetBinding as Rec).join() === 'id' && /^DR-\d{4,}$/.test(String((event.targetBinding as Rec).id))),
+      String(event.action) + ' names at most the request id: ' + JSON.stringify(event.targetBinding));
+    for (const field of ['reason', 'code'] as const) {
+      assert.ok(event[field] === undefined || /^[A-Z_]+$/.test(String(event[field])), String(event.action) + ' ' + field + ' is a status code: ' + String(event[field]));
+    }
+  }
+  assert.equal(JSON.stringify(events.map((event) => [event.result, event.reason ?? null, (event.targetBinding as Rec | undefined)?.id ?? null])), JSON.stringify([
+    ['ok', null, decidedId], ['denied', 'DECISION_STATE_CONFLICT', pendingId],
+    ['ok', null, pendingId], ['denied', 'DECISION_INVALID', null],
+    ['ok', null, null], ['ok', null, null],
+  ]), 'ack and revise name the request id with the outcome; search names no request');
 });

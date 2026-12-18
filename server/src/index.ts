@@ -46,7 +46,7 @@ import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js
 import { formatTerminalObsStatus } from './services/terminalObsStatusLine.js';
 import { createStaticCompression, createStaticFileHandler } from './utils/staticAssetDelivery.js';
 import { TodoService } from './services/todo/TodoService.js';
-import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
+import { createSharedSearchHost, decisionSearchIndexOn, startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
 import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
@@ -1846,9 +1846,13 @@ async function startServer(): Promise<void> {
       onChange: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('todos:changed', {}),
     });
     await todoService.initialize();
+    // FR-DEC-024 AC-5 (D-051): one search worker host, made once, for memory search and decision search.
+    const memoryFile = path.resolve('./data/memory.db');
+    const searchHost = createSharedSearchHost(memoryFile);
     // #287 (CON-MEM-001): after the workspaces, so the role check never reads an empty tab list.
     memoryFeature = await startMemoryFeature({
-      file: path.resolve('./data/memory.db'),
+      file: memoryFile,
+      searchHost,
       workspaces: workspaceService,
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
       // FR-MEM-023 AC-4: one source, the runtime settings; a saved change calls syncMemoryEnabled.
@@ -1864,6 +1868,7 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
       paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
       terminal: { read: readDecisionTerminal },
+      searchIndex: decisionSearchIndexOn(searchHost),
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);

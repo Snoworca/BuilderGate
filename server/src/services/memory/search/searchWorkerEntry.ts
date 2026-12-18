@@ -1,11 +1,11 @@
-// The memory search worker (PERF-MEM-002). Bundled into one CommonJS file by
+// The search worker of the memory and decision corpora (PERF-MEM-002, FR-DEC-024 AC-5). Bundled into one CommonJS file by
 // server/tools/memory-search-assets.mjs and started with eval (CON-MEM-004 AC-6).
 import { parentPort } from 'node:worker_threads';
 import initKiwi from 'kiwi-nlp/dist/build/kiwi-wasm.js';
 import { loadSqlite } from '../../../utils/nodeSqlite.js';
 import { kiwiLogLine } from './kiwiLog.js';
 import { createSearchWorkerCore } from './searchWorkerCore.js';
-import { createSqliteSearchStore } from './searchStore.js';
+import { SEARCH_TABLES, createSqliteSearchStore } from './searchStore.js';
 import type { KoreanTokenizer, MorphemeToken } from './searchAnalyzer.js';
 import type { KiwiBytes, ToSearchWorker } from './searchProtocol.js';
 
@@ -52,11 +52,11 @@ async function main(): Promise<void> {
   if (!port) return;
   const sqlite = await loadSqlite();
   const core = createSearchWorkerCore({
-    openStore: (dbPath) => {
+    openStore: (dbPath, corpus) => {
       if (!sqlite) throw new Error('node:sqlite is not available in this Node.js');
       const db = new sqlite.DatabaseSync(dbPath);
       db.exec('PRAGMA busy_timeout = 2000');
-      return createSqliteSearchStore(db);
+      return createSqliteSearchStore(db, SEARCH_TABLES[corpus]);
     },
     loadKiwi,
     post: (message) => port.postMessage(message),

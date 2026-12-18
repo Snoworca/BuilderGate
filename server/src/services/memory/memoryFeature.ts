@@ -7,7 +7,7 @@ import { presentRoleSnapshot, RoleRegistry } from '../roles/RoleRegistry.js';
 import { createWorkspaceTabLookup } from '../roles/workspaceTabLookup.js';
 import { createRoleRecipientFinder, type FindRoleRecipient } from '../roles/roleRecipient.js';
 import type { McpMemoryControl } from '../McpMemoryTools.js';
-import { MemorySearch, type MemorySearchDeps, type SearchStatus } from './search/MemorySearch.js';
+import { DecisionCorpusSearch, MemorySearch, SearchHost, type SearchHostDeps, type SearchStatus } from './search/MemorySearch.js';
 import { dirname } from 'node:path';
 import { kiwiFilesPresent, readKiwiBytes, resolveMemorySearchAssets, type MemorySearchAssets } from './search/searchAssets.js';
 import { createKiwiModelGate, type KiwiModelManifest } from './search/kiwiModelStore.js';
@@ -48,9 +48,11 @@ export interface MemoryFeatureDeps {
   memoryEnabled?: () => boolean;
   /** The search worker and the Kiwi files; the built assets by default (CON-MEM-004). */
   search?: SearchAssetDeps;
+  /** FR-DEC-024 AC-5: the process-level search host shared with decision search; search is not used when given. */
+  searchHost?: SearchHost;
 }
 
-type SearchAssetDeps = Pick<MemorySearchDeps, 'startWorker' | 'loadKiwiBytes' | 'kiwiAvailable' | 'kiwiModel'>;
+type SearchAssetDeps = Omit<SearchHostDeps, 'setTimer'>;
 
 export type MemoryFeature =
   | {
@@ -103,6 +105,21 @@ export function builtSearchAssets(file: string, overrides: { assets?: MemorySear
   };
 }
 
+// @req FR-DEC-024 AC-5 AC-6
+/**
+ * The one search host of the server, made once at start-up and handed to the memory and the decision feature. It
+ * opens no database itself, so decision search works when memory is off or memory.db cannot be opened.
+ */
+export function createSharedSearchHost(memoryFile: string, overrides: { search?: SearchAssetDeps; setTimer?: SearchHostDeps['setTimer'] } = {}): SearchHost {
+  return new SearchHost({ ...(overrides.search ?? builtSearchAssets(memoryFile)), setTimer: overrides.setTimer ?? realTimer });
+}
+
+// @req FR-DEC-024 AC-5 AC-7
+/** The decision corpus client on the shared host, as the decision feature's search index factory. */
+export function decisionSearchIndexOn(host: SearchHost): (dbPath: string) => DecisionCorpusSearch {
+  return (dbPath) => new DecisionCorpusSearch(host, dbPath);
+}
+
 /** Opens the store and links it up. The periodic check skips until the workspaces are loaded (FR-MEM-012 AC-3). */
 export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<MemoryFeature> {
   const opened = await openMemoryDatabase(deps.file);
@@ -114,7 +131,7 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   const memoryEnabled = deps.memoryEnabled ?? (() => true);
   const search = new MemorySearch({
     dbPath: deps.file,
-    ...(deps.search ?? builtSearchAssets(deps.file)),
+    ...(deps.searchHost ? { host: deps.searchHost } : { ...(deps.search ?? builtSearchAssets(deps.file)), setTimer }),
     countStale: (analyzerId) => Number((db.prepare(
       'SELECT count(*) AS n FROM memory_items WHERE search_analyzer IS NOT ? OR search_terms IS NULL',
     ).get(analyzerId) as { n: number }).n),

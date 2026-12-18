@@ -23,6 +23,8 @@ Do not use it for:
 
 Ask once, with everything the user needs to decide. Put several related decisions in one request as separate items instead of sending several requests.
 
+Before you ask a similar decision again, search the earlier requests with `buildergate.decision.search` and read what the user decided there.
+
 ## How the answer comes back (terminal input, not the tool result)
 
 The tool returns at once with the request id (`DR-<n>`, like `DR-0042`), its address and `openClients`, the number of browser screens open right now. It does not wait for the user. Do not poll and do not wait in the terminal.
@@ -41,7 +43,7 @@ The request is one JSON object:
 - `backgroundHtml`: the background as HTML, shown below `background` (see HTML background).
 - `references`: terms the user may want to look up, each `{ key, title, body, source }`.
 - `items` (required): 1 to 20 decisions, shown in order.
-- `replaces`: the id of an earlier request this one replaces, when you need to change a request you already sent.
+- `replaces`: the id of an earlier request this one replaces, when you need to change a request you already sent and a revise cannot make the change.
 
 When you can, write the background as `backgroundHtml` and show the situation and options with tables and diagrams.
 
@@ -113,14 +115,18 @@ flowchart LR
 
 When your text names something the user may not remember, such as `FR-AUTH-012 AC-2`, add a reference with that exact `key`. The window turns every exact, case-sensitive match of the key as a whole word, outside code and link text, into a chip the user can open to read the `title`, `body` and `source` in place. Write the key in the text the same way you wrote it in the reference.
 
-## After you send it (do not wait on the tool; decision.get after compaction; explain; cancel; replaces)
+## After you send it (do not wait on the tool; unapplied first after compaction; decision.get; ack; explain; revise; cancel; replaces)
 
 - Go on with work that does not depend on the answer, or stop and tell the user a decision is waiting in BuilderGate.
 - Keep the request id. After context compaction, or in another session, read the request and its answers again with `buildergate.decision.get` and that id. The original is kept only on the server; no file is written for you to read.
-- `buildergate.decision.list` lists pending requests by default, longest wait first. Pass `status` (`decided`, `cancelled`, `dismissed`, `superseded` or `all`) to see the others.
+- After context compaction or a restart, first call `buildergate.decision.list` with `status` set to `unapplied`: it shows the decided requests of your session that you have not applied yet.
+- Read each of them with `buildergate.decision.get` instead of trusting the delivered text: the server keeps the original request and every answer.
+- When you have acted on a decision, call `buildergate.decision.ack` with its id after applying it, and add a one-line note on what you did. Until then it stays in the unapplied list.
+- `buildergate.decision.list` lists pending requests by default, longest wait first. Pass `status` (`decided`, `cancelled`, `dismissed`, `superseded`, `unapplied` or `all`) to see the others.
 - The user may ask you to explain an item before deciding. That question also arrives as terminal input and is not a decision yet. Answer it, then wait for the decision.
+- When an explanation conversation changes direction, such as an option the user now wants or a markdown `background` that turned out wrong, revise the pending request with `buildergate.decision.revise` instead of sending a new one with `replaces`.
 - When the question no longer applies, withdraw it with `buildergate.decision.cancel`. A decided request cannot be withdrawn.
-- To change a request you sent, send a new one with `replaces` set to the old id. Do not send the same request twice: a request with the same body as one still pending returns that one as `duplicateOf`.
+- When a change does not fit a revise, such as changing the type of an item, rewriting `backgroundHtml` or a request that is no longer pending, send a new request with `replaces` set to the old id. Do not send the same request twice: a request with the same body as one still pending returns that one as `duplicateOf`.
 
 ## When the decider cannot open BuilderGate (export a file, import the result)
 
@@ -227,3 +233,4 @@ Other mistakes to avoid:
 - Pasting whole files into `background` or `backgroundHtml`. Summarise and link instead.
 - Using a reference key in the text that differs from the reference, such as `AC 2` for `FR-AUTH-012 AC-2`.
 - Sending a new request to change an old one without `replaces`, which leaves the old one pending.
+- Replacing a pending request with `replaces` when `buildergate.decision.revise` can make the change.
