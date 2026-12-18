@@ -156,6 +156,14 @@ ALTER TABLE decision_requests ADD COLUMN applied_by_session_key TEXT;
 ALTER TABLE decision_requests ADD COLUMN applied_revision INTEGER;
 `;
 
+// @req FR-DEC-022 AC-7
+/** WHERE condition of a decided request the agent has not marked applied. */
+const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
+
+// @req FR-DEC-022 AC-5
+/** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
+export const DECISION_APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
+
 const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
@@ -372,11 +380,10 @@ export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus
  * asked for or received.
  */
 export function listUnappliedDecisionRequests(db: SqliteDatabase, sessionKey?: string): DecisionRequestRecord[] {
-  const unapplied = "status = 'decided' AND applied_at IS NULL";
   const rows = sessionKey === undefined
-    ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE ${unapplied} ORDER BY created_at, id`).all()
+    ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE ${UNAPPLIED} ORDER BY created_at, id`).all()
     : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests
-        WHERE ${unapplied} AND (requester_session_key = ? OR delivery_target_session_key = ?) ORDER BY created_at, id`).all(sessionKey, sessionKey);
+        WHERE ${UNAPPLIED} AND (requester_session_key = ? OR delivery_target_session_key = ?) ORDER BY created_at, id`).all(sessionKey, sessionKey);
   return (rows as Row[]).map(toDecisionRequestRecord);
 }
 

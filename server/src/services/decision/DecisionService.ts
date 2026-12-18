@@ -30,6 +30,7 @@ import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
   DECISION_STATUSES,
+  DECISION_APPLIED_CLEARED,
   decisionBodyHash,
   getDecisionAppliedMark,
   getDecisionRequest,
@@ -467,10 +468,6 @@ const CORRECTABLE = "status = 'decided' AND revision = ? AND delivery_state IN (
 // @req FR-DEC-022 AC-1 AC-2
 /** A request the agent may mark applied: decided, its delivery in any state. */
 const ACKABLE = "status = 'decided' AND delivery_state IN ('waiting', 'failed', 'delivered', 'recorded')";
-
-// @req FR-DEC-022 AC-5
-/** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
-const APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
 /** CORRECTABLE as a test of a row already read. */
 const isCorrectable = (row: Pick<DecisionRequestRecord, 'status' | 'revision' | 'deliveryState'>, expected: number): boolean =>
   row.status === 'decided' && row.revision === expected && (row.deliveryState === 'delivered' || row.deliveryState === 'recorded');
@@ -1180,7 +1177,7 @@ export class DecisionService {
     const won = inTransaction(db, () => {
       const received = this.receivedBefore(getDecisionRequest(db, id), expected + 1);
       const changes = db.prepare(`UPDATE decision_requests SET ${DECIDE_FIELDS},
-          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED}, ${APPLIED_CLEARED},
+          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED}, ${DECISION_APPLIED_CLEARED},
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
         WHERE id = ? AND ${CORRECTABLE}`).run(...decideParams(at, input), received, id, expected).changes;
       if (Number(changes) === 0) return false;
@@ -1364,7 +1361,7 @@ export class DecisionService {
     if (this.delivery.isTyping(id)) return this.refusal(id);
     const cancelled = this.transition(id, 'pending', {
       set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
-        delivery_target_session_key = NULL, delivery_enter = NULL, ${APPLIED_CLEARED}`,
+        delivery_target_session_key = NULL, delivery_enter = NULL, ${DECISION_APPLIED_CLEARED}`,
       where: `delivery_state = 'waiting' AND revision = ${DECISION_CANCELLABLE_REVISION}`,
     }, () => {
       db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
