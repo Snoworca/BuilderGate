@@ -1,0 +1,52 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-14.BuilderGate.decision-improvements-wave-4": []
+  },
+  "declaration": "docs/research/decision-improvements/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-14.BuilderGate.decision-improvements-wave-4": "7633f27f5c1c5e2e7212eed0ab4a74993574f76f84c424f0ead208eaed627505"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-14.BuilderGate.decision-improvements-wave-4",
+      "stage": 1,
+      "wave": "2026-12-14.BuilderGate.decision-improvements-wave-4",
+      "sds": null,
+      "writeSet": [
+        "server/src/index.ts",
+        "server/src/mcp-skills/decision-request/SKILL.md",
+        "server/src/routes/decisionRoutes.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/decisionDatabase.test.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionFeature.ts",
+        "server/src/services/decision/decisionRequestValidation.ts",
+        "server/src/services/decision/decisionSearch.test.ts",
+        "server/src/services/decision/decisionSearch.ts",
+        "server/src/services/decision/decisionTerminalText.test.ts",
+        "server/src/services/decision/decisionTerminalText.ts",
+        "server/src/services/memory/memoryFeature.ts",
+        "server/src/services/memory/search/MemorySearch.ts",
+        "server/src/services/memory/search/searchProtocol.ts",
+        "server/src/services/memory/search/searchStore.ts",
+        "server/src/services/memory/search/searchWorkerCore.ts",
+        "server/src/services/memory/search/searchWorkerEntry.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-14.BuilderGate.decision-improvements-wave-4"
+      ]
+    }
+  ],
+  "conflicts": []
+}
