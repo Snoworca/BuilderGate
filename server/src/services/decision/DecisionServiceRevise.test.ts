@@ -149,7 +149,7 @@ test('FR-DEC-023 AC-3: only the exact requester session may revise; another sess
 
 test('FR-DEC-023 AC-3: a request that is not pending is refused with DECISION_STATE_CONFLICT carrying its current state, and nothing changes', async () => {
   const h = await harness();
-  const submitted = h.service.submit(h.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['mem'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }] }) as unknown as Rec;
+  const submitted = h.service.submit(h.id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['mem'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }] }) as unknown as Rec;
   assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));
   const before = h.snapshot();
   const refused = h.revise([ADD_REDIS_ALTERNATIVE]);
@@ -561,4 +561,55 @@ test('DR-DEC-001 AC-4: after two revises through DecisionService request_json ho
   const kept = h.versions().map((entry) => [Number(entry.version), entry.body_before === BODY ? 'registered' : entry.body_before === second ? 'second' : 'other',
     entry.body_after === second ? 'second' : entry.body_after === third ? 'third' : 'other', String(entry.reason)].join(':'));
   assert.equal(kept.join(','), '2:registered:second:Redis is not in production,3:second:third:Named the session cache');
+});
+
+
+// ---- AC-14: Decide needs the version on screen ------------------------------------------------
+
+test('FR-DEC-023 AC-14: Decide and Decide again without a requestVersion are refused with DECISION_ANSWER_INVALID, deciding nothing, while a draft save needs none', async () => {
+  const h = await harness();
+  const before = h.snapshot();
+  const missing = h.service.submit(h.id, { answers: FULL_ANSWERS }) as unknown as Rec;
+  assert.equal(codeOf(missing), 'DECISION_ANSWER_INVALID');
+  assert.equal(h.snapshot(), before, 'nothing changes');
+  assert.equal(codeOf(h.service.submit(h.id) as unknown as Rec), 'DECISION_ANSWER_INVALID', 'a submit with no input at all');
+  assert.equal(codeOf(h.service.saveDraft(h.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['mem'] }] }) as unknown as Rec), 'ok');
+  assert.equal(codeOf(h.service.submit(h.id, { answers: FULL_ANSWERS, requestVersion: 1 }) as unknown as Rec), 'ok');
+  h.db.prepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(h.id);
+  const again = h.service.submit(h.id, { answers: FULL_ANSWERS, expectedRevision: 1 }) as unknown as Rec;
+  assert.equal(codeOf(again), 'DECISION_ANSWER_INVALID');
+  assert.equal(Number(h.row().revision), 1, 'Decide again without the version decides nothing');
+});
+
+test('FR-DEC-023 AC-14: POST /api/decisions/:id/submit without a requestVersion answers DECISION_ANSWER_INVALID and the request stays pending', async () => {
+  await withRoutes(async (h, call) => {
+    const missing = await call('POST', '/api/decisions/' + h.id + '/submit', { answers: FULL_ANSWERS });
+    assert.equal(missing.status, 400, JSON.stringify(missing.json).slice(0, 300));
+    assert.equal(missing.json.error.code, 'DECISION_ANSWER_INVALID');
+    assert.equal(String(h.row().status), 'pending');
+    const draft = await call('PUT', '/api/decisions/' + h.id + '/draft', { answers: [{ itemNo: 1, selectedOptionKeys: ['mem'] }] });
+    assert.equal(draft.status, 200, JSON.stringify(draft.json).slice(0, 300));
+  });
+});
+
+// ---- AC-12: the banner names the reason of the latest revise ------------------------------------
+
+test('FR-DEC-023 AC-12: the read carries reviseReason, the reason of the latest revise the user has not seen, and null when there is none', async () => {
+  const h = await harness();
+  assert.equal(h.current().reviseReason, null, 'never revised');
+  okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
+  assert.equal(h.current().reviseReason, 'Redis is not in production');
+  okOf(h.revise([{ op: 'editItem', item: 1, set: { question: 'Where should the session cache live?' } }], 'Clearer question'));
+  assert.equal(h.current().reviseReason, 'Clearer question', 'the latest revise names the reason');
+  h.service.markExplanationsRead(h.id, undefined, 3);
+  assert.equal(h.current().reviseReason, null, 'once the latest version is seen, no banner reason');
+});
+
+test('FR-DEC-023 AC-12: GET /api/decisions/:id carries reviseReason for the banner of the window', async () => {
+  await withRoutes(async (h, call) => {
+    okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
+    const plain = await call('GET', '/api/decisions/' + h.id);
+    assert.equal(plain.status, 200, JSON.stringify(plain.json).slice(0, 300));
+    assert.equal(plain.json.decision.reviseReason, 'Redis is not in production');
+  });
 });

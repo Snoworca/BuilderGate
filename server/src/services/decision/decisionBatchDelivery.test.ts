@@ -266,7 +266,7 @@ async function serviceHarness(options: { terminal?: boolean; db?: SqliteDatabase
     assert.equal(registered.ok, true, JSON.stringify(registered));
     const id = (registered as { ok: true; decision: { id: string } }).decision.id;
     now += 1000;
-    assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+    assert.equal(service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
     await service.deliveriesSettled();
     return id;
   };

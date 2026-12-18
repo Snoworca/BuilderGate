@@ -111,7 +111,7 @@ test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 the same draft, submit and dismiss through
         assert.equal(drafted.status, 200, JSON.stringify(drafted.json));
         assert.equal(drafted.json.decision.status, 'pending');
         assert.equal('docPath' in drafted.json.decision, false, 'no file path in a REST answer');
-        const submitted = await call('POST', '/api/decisions/DR-0001/submit', {});
+        const submitted = await call('POST', '/api/decisions/DR-0001/submit', { requestVersion: 1 });
         assert.equal(submitted.status, 200, JSON.stringify(submitted.json));
         assert.equal(submitted.json.decision.status, 'decided');
         const dismissed = await call('POST', '/api/decisions/DR-0002/dismiss');
@@ -119,7 +119,7 @@ test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 the same draft, submit and dismiss through
         assert.equal(dismissed.json.decision.status, 'dismissed');
       });
       assert.equal(direct.saveDraft('DR-0001', draft).ok, true);
-      assert.equal(direct.submit('DR-0001').ok, true);
+      assert.equal(direct.submit('DR-0001', { requestVersion: 1 }).ok, true);
       assert.equal(direct.dismiss('DR-0002').ok, true);
       assert.deepEqual(storedState(viaRest, 'DR-0001'), storedState(direct, 'DR-0001'));
       assert.deepEqual(storedState(viaRest, 'DR-0002'), storedState(direct, 'DR-0002'));
@@ -159,7 +159,7 @@ test('FR-DEC-001 AC-1 AC-10 the routes answer the service outcome: 404 unknown, 
       assert.equal(invalid.status, 400);
       assert.equal(invalid.json.error.code, 'DECISION_INVALID');
       assert.equal((await call('POST', '/api/decisions/DR-0001/dismiss')).status, 200);
-      const conflict = await call('POST', '/api/decisions/DR-0001/submit', {});
+      const conflict = await call('POST', '/api/decisions/DR-0001/submit', { requestVersion: 1 });
       assert.equal(conflict.status, 409);
       assert.equal(conflict.json.error.code, 'DECISION_STATE_CONFLICT');
       assert.equal(conflict.json.decision.status, 'dismissed');
@@ -185,7 +185,7 @@ test('FR-DEC-001 AC-1 DR-DEC-001 AC-4 AC-7 a request whose request_json is NULL 
       const got = await call('GET', '/api/decisions/DR-0001');
       assert.equal(got.status, 500);
       assert.equal(got.json.error.code, 'DECISION_DOCUMENT_UNAVAILABLE');
-      const submitted = await call('POST', '/api/decisions/DR-0001/submit', draft);
+      const submitted = await call('POST', '/api/decisions/DR-0001/submit', { ...draft, requestVersion: 1 });
       assert.equal(submitted.status, 500);
       assert.equal(submitted.json.error.code, 'DECISION_DOCUMENT_UNAVAILABLE');
     });
@@ -204,7 +204,7 @@ test('FR-DEC-005 AC-2 AC-6 IR-DEC-001 AC-3 PUT draft answers previewText in the 
       const en = await call('PUT', '/api/decisions/DR-0001/draft', { ...draft, uiLang: 'en' });
       assert.equal(en.status, 200, JSON.stringify(en.json));
       assert.ok(String(en.json.previewText).startsWith('[BuilderGate decision request DR-0001 answer] Login persistence'), en.json.previewText);
-      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'en' })).status, 200);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'en', requestVersion: 1 })).status, 200);
       const typed = service.resultText('DR-0001');
       assert.equal(typed.ok, true, JSON.stringify(typed));
       assert.equal((typed as { ok: true; text: string }).text, en.json.previewText, 'the window preview is the text delivery types');
@@ -217,7 +217,7 @@ test('FR-DEC-005 AC-2 the uiLang sent with POST submit frames the result of a re
     service.register({ body, requester });
     await withRoutes(service, async (call) => {
       assert.equal((await call('PUT', '/api/decisions/DR-0001/draft', { ...draft, uiLang: 'en' })).status, 200);
-      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'ko' })).status, 200);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'ko', requestVersion: 1 })).status, 200);
     });
     const typed = service.resultText('DR-0001');
     assert.equal(typed.ok, true, JSON.stringify(typed));
@@ -245,7 +245,7 @@ test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery an
     assert.equal(ready.service.register({ body: body.replace('Login', 'Logout'), requester }).ok, true);
     await withRoutes(ready.service, async (call) => {
       for (const id of ['DR-0001', 'DR-0002']) {
-        const submitted = await call('POST', '/api/decisions/' + id + '/submit', { ...draft, pressEnter: false });
+        const submitted = await call('POST', '/api/decisions/' + id + '/submit', { ...draft, pressEnter: false, requestVersion: 1 });
         assert.equal(submitted.status, 200, JSON.stringify(submitted.json));
       }
       await ready.service.deliveriesSettled();
@@ -275,7 +275,7 @@ test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery an
       assert.equal((await call('POST', '/api/decisions/DR-0001/delivery', { action: 'explode' })).status, 400);
     });
     assert.equal(ready.service.register({ body: body.replace('Login', 'Relogin'), requester }).ok, true);
-    assert.equal(ready.service.submit('DR-0003', draft).ok, true);
+    assert.equal(ready.service.submit('DR-0003', { ...draft, requestVersion: 1 }).ok, true);
     await ready.service.deliveriesSettled();
     await withRoutes(ready.service, async (call) => {
       const cancelled = await call('DELETE', '/api/decisions/DR-0003/delivery');
@@ -302,7 +302,7 @@ test('IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes an
       ['GET', '/api/decisions', undefined],
       ['GET', '/api/decisions/DR-0001', undefined],
       ['PUT', '/api/decisions/DR-0001/draft', draft],
-      ['POST', '/api/decisions/DR-0001/submit', {}],
+      ['POST', '/api/decisions/DR-0001/submit', { requestVersion: 1 }],
       ['POST', '/api/decisions/DR-0002/dismiss', undefined],
     ];
     await withLocalHttpServer(app, async (fixture) => {
@@ -330,7 +330,7 @@ test('IR-DEC-001 AC-1 behind the real authMiddleware the five decision routes an
 test('IR-DEC-001 AC-6 behind the real authMiddleware POST correction-preview answers {previewText} of the correction from the delivery formatter and writes nothing', async () => {
   await withFeature(async (service, cwd) => {
     service.register({ body, requester });
-    assert.equal(service.submit('DR-0001', draft).ok, true);
+    assert.equal(service.submit('DR-0001', { ...draft, requestVersion: 1 }).ok, true);
     await service.deliveriesSettled();
     await markDelivered(cwd, 'DR-0001');
     const authService = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'decision-routes-auth-jwt-secret' }, new CryptoService('decision-routes-auth-test'));
@@ -356,7 +356,7 @@ test('IR-DEC-001 AC-6 behind the real authMiddleware POST correction-preview ans
       assert.ok(String(previewed.json.previewText).startsWith('[BuilderGate decision request DR-0001 correction]'), previewed.json.previewText);
       assert.equal(JSON.stringify(storedState(service, 'DR-0001')), before, 'the preview wrote nothing');
     });
-    assert.equal(service.submit('DR-0001', correction).ok, true);
+    assert.equal(service.submit('DR-0001', { ...correction, requestVersion: 1 }).ok, true);
     const typed = service.resultText('DR-0001');
     assert.equal(typed.ok, true, JSON.stringify(typed));
     assert.ok((typed as { ok: true; text: string }).text.startsWith('[BuilderGate decision request DR-0001 correction]'));
@@ -391,7 +391,7 @@ test('IR-DEC-001 AC-2 every error code a decision route answers has an apiError 
         answered.add(failed.json.error.code);
       }
       assert.equal((await call('POST', '/api/decisions/DR-0002/dismiss')).status, 200);
-      answered.add((await call('POST', '/api/decisions/DR-0002/submit', {})).json.error.code);
+      answered.add((await call('POST', '/api/decisions/DR-0002/submit', { requestVersion: 1 })).json.error.code);
     });
     await loseBody(cwd, 'DR-0001');
     await withRoutes(service, async (call) => { answered.add((await call('GET', '/api/decisions/DR-0001')).json.error.code); });
@@ -406,9 +406,9 @@ test('IR-DEC-001 AC-4 PUT draft and POST submit refuse a note longer than 2,000 
     await withRoutes(service, async (call) => {
       for (const [p, data, code] of [
         ['/api/decisions/DR-0001/draft', { ...draft, overallNote: 'n'.repeat(2001) }, 'DECISION_NOTE_TOO_LONG'],
-        ['/api/decisions/DR-0001/submit', { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: 'n'.repeat(2001) }] }, 'DECISION_NOTE_TOO_LONG'],
+        ['/api/decisions/DR-0001/submit', { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: 'n'.repeat(2001) }] }, 'DECISION_NOTE_TOO_LONG'],
         ['/api/decisions/DR-0001/draft', { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie', 'local'] }] }, 'DECISION_ANSWER_INVALID'],
-        ['/api/decisions/DR-0001/submit', { answers: [{ itemNo: 2, selectedOptionKeys: ['cookie'] }] }, 'DECISION_ANSWER_INVALID'],
+        ['/api/decisions/DR-0001/submit', { requestVersion: 1, answers: [{ itemNo: 2, selectedOptionKeys: ['cookie'] }] }, 'DECISION_ANSWER_INVALID'],
       ] as const) {
         const refused = await call(p.endsWith('draft') ? 'PUT' : 'POST', p, data);
         assert.equal(refused.status, 400, `${p} ${JSON.stringify(refused.json)}`);
@@ -433,7 +433,7 @@ test('IR-DEC-001 AC-8 PUT draft, POST submit and POST correction-preview answer 
       const pending = JSON.stringify(storedState(service, 'DR-0001'));
       for (const over of ['abcdef', astral.repeat(6)]) {
         for (const [method, p] of [['PUT', '/api/decisions/DR-0001/draft'], ['POST', '/api/decisions/DR-0001/submit']] as const) {
-          const refused = await call(method, p, answers(over));
+          const refused = await call(method, p, { ...answers(over), requestVersion: 1 });
           assert.equal(refused.status, 400, p + ' ' + JSON.stringify(refused.json));
           assert.equal(refused.json.error.code, 'DECISION_TEXT_TOO_LONG', p);
           assert.equal(JSON.stringify(storedState(service, 'DR-0001')), pending, p + ' stores nothing');
@@ -441,11 +441,11 @@ test('IR-DEC-001 AC-8 PUT draft, POST submit and POST correction-preview answer 
       }
       const kept = await call('PUT', '/api/decisions/DR-0001/draft', answers(astral.repeat(5)));
       assert.equal(kept.status, 200, 'five astral characters fit maxLength 5: ' + JSON.stringify(kept.json).slice(0, 300));
-      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', answers('abcde'))).status, 200);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { ...answers('abcde'), requestVersion: 1 })).status, 200);
       await markDelivered(cwd, 'DR-0001');
       const decided = JSON.stringify(storedState(service, 'DR-0001'));
       for (const p of ['/api/decisions/DR-0001/correction-preview', '/api/decisions/DR-0001/submit']) {
-        const refused = await call('POST', p, { expectedRevision: 1, uiLang: 'en', ...answers(astral.repeat(6)) });
+        const refused = await call('POST', p, { expectedRevision: 1, uiLang: 'en', requestVersion: 1, ...answers(astral.repeat(6)) });
         assert.equal(refused.status, 400, p + ' ' + JSON.stringify(refused.json));
         assert.equal(refused.json.error.code, 'DECISION_TEXT_TOO_LONG', p);
         assert.equal(JSON.stringify(storedState(service, 'DR-0001')), decided, p + ' stores nothing');
@@ -515,7 +515,7 @@ test('IR-DEC-006 AC-1 AC-2: POST export answers the file of the one builder as a
 test('IR-DEC-006 AC-3 AC-9: POST export answers the file for a pending, decided, cancelled, dismissed and superseded request, 413 above 5 MiB and DECISION_DOCUMENT_UNAVAILABLE only for a lost body', async () => {
   await withFeature(async (service, cwd) => {
     for (const title of ['Pending', 'Decided', 'Cancelled', 'Dismissed', 'Superseded', 'Lost']) assert.equal(service.register({ body: body.replace('Login persistence', title), requester }).ok, true, title);
-    assert.equal(service.submit('DR-0002', draft).ok, true);
+    assert.equal(service.submit('DR-0002', { ...draft, requestVersion: 1 }).ok, true);
     assert.equal(service.cancel('DR-0003').ok, true);
     assert.equal(service.dismiss('DR-0004').ok, true);
     assert.equal(service.register({ body: body.replace('Login persistence', 'Replacing'), requester, replacesId: 'DR-0005' }).ok, true);
@@ -702,7 +702,7 @@ test('IR-DEC-008 AC-1 AC-2 AC-3 AC-6 AC-7 the batch routes: the plan, a start th
   await withFeature(async (service) => {
     assert.equal(service.register({ body, requester }).ok, true);
     await withRoutes(service, async (call) => {
-      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', draft)).status, 200);
+      assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { ...draft, requestVersion: 1 })).status, 200);
       // With no terminal connected nothing is attempted, so the waiting delivery is typing soon and the batch excludes it.
       const listed = await call('GET', '/api/decisions?status=all');
       assert.equal(listed.json.decisions[0].batchExclusion, 'TYPING_SOON');

@@ -85,7 +85,7 @@ async function harness(db?: SqliteDatabase) {
       const registered = service.register({ body: body.replace('Login', 'Login ' + Math.random()), requester: requester(from) });
       assert.equal(registered.ok, true, JSON.stringify(registered));
       const id = (registered as { ok: true; decision: { id: string } }).decision.id;
-      const submitted = service.submit(id, { answers, ...input });
+      const submitted = service.submit(id, { requestVersion: 1, answers, ...input });
       assert.equal(submitted.ok, true, JSON.stringify(submitted));
       return id;
     },
@@ -182,7 +182,7 @@ test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 Enter by default, a submit that omits pre
   const h2 = await harness();
   const registered = h2.service.register({ body, requester: requester('key-a') });
   const id = (registered as { ok: true; decision: { id: string } }).decision.id;
-  const refused = h2.service.submit(id, { answers, pressEnter: 'yes' });
+  const refused = h2.service.submit(id, { requestVersion: 1, answers, pressEnter: 'yes' });
   assert.equal(refused.ok, false);
   assert.equal(!refused.ok && refused.code, 'DECISION_INVALID');
 });
@@ -478,7 +478,7 @@ test('FR-DEC-006 AC-12 a waiting delivery that is not held offers only Cancel an
   const registered = service.register({ body, requester: requester('key-a') });
   assert.equal(registered.ok, true, JSON.stringify(registered));
   const id = (registered as { ok: true; decision: { id: string } }).decision.id;
-  assert.equal(service.submit(id, { answers }).ok, true);
+  assert.equal(service.submit(id, { requestVersion: 1, answers }).ok, true);
   await service.deliveriesSettled();
   const view = service.deliveryView(id);
   assert.equal(view.ok && view.delivery.state, 'waiting');

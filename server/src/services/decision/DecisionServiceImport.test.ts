@@ -190,7 +190,7 @@ test('SEC-DEC-003 AC-12 FR-DEC-001 AC-14: an MCP staging never replaces a result
 test('FR-DEC-018 AC-9: check, stage and fill answer DECISION_STATE_CONFLICT with the current state for a request that is not pending, and change nothing', async () => {
   const h = await importHarness();
   const decided = h.register();
-  assert.equal(h.service.submit(decided.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  assert.equal(h.service.submit(decided.id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
   const dismissed = h.register(body('To dismiss'));
   assert.equal(h.service.dismiss(dismissed.id).ok, true);
   const first = h.register(body('First take'));
@@ -258,7 +258,7 @@ test('FR-DEC-018 AC-10: filling replaces the draft: an item the user answered an
   assert.deepEqual([emptied.draft.length, emptied.overallNote, emptied.stagedImport?.decidedBy, emptied.stagedImport?.filled], [0, null, 'Kim Two', true]);
   assert.equal(h.rows('decision_answers'), 0);
 
-  const decided = h.service.submit(decision.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux', 'win'] }, { itemNo: 3, selectedOptionKeys: [], text: 'ok' }] });
+  const decided = h.service.submit(decision.id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux', 'win'] }, { itemNo: 3, selectedOptionKeys: [], text: 'ok' }] });
   assert.equal(decided.ok, true, JSON.stringify(decided));
 });
 
@@ -279,27 +279,27 @@ test('FR-DEC-018 AC-12 FR-DEC-005 AC-7 AC-8: submitting a filled staged result r
   const same = h.register();
   assert.equal(h.service.stageImportedResult(same.id, resultText(same), 'user').ok, true);
   assert.equal(h.service.fillFromImport(same.id).ok, true);
-  assert.equal(h.service.submit(same.id, {}).ok, true);
+  assert.equal(h.service.submit(same.id, { requestVersion: 1 }).ok, true);
   assert.deepEqual({ ...decidedBy(h, same.id) }, { decided_by_name: 'Kim Lee', decided_by_changed: 0 });
   assert.equal(importRow(h, same.id), undefined, 'the staged row went with the decision');
   const typed = h.service.resultText(same.id);
   assert.ok(typed.ok && typed.text.split('\n').includes('Decided by Kim Lee (name written in the file, not verified; result received as a file, imported by the user of this BuilderGate).'), JSON.stringify(typed));
 
   h.db.prepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(same.id);
-  assert.equal(h.service.submit(same.id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  assert.equal(h.service.submit(same.id, { requestVersion: 1, expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
   assert.deepEqual({ ...decidedBy(h, same.id) }, { decided_by_name: 'Kim Lee', decided_by_changed: 1 }, 'a later correction');
 
   const edited = h.register(body('Edited after the fill'));
   assert.equal(h.service.stageImportedResult(edited.id, resultText(edited), 'user').ok, true);
   assert.equal(h.service.fillFromImport(edited.id).ok, true);
-  assert.equal(h.service.submit(edited.id, { overallNote: 'thanks, with one change' }).ok, true);
+  assert.equal(h.service.submit(edited.id, { requestVersion: 1, overallNote: 'thanks, with one change' }).ok, true);
   assert.deepEqual({ ...decidedBy(h, edited.id) }, { decided_by_name: 'Kim Lee', decided_by_changed: 1 });
   const changedText = h.service.resultText(edited.id);
   assert.ok(changedText.ok && changedText.text.split('\n').includes('Based on a result from Kim Lee (name written in the file, not verified), changed by the user of this BuilderGate.'), JSON.stringify(changedText));
 
   const manual = h.register(body('Staged but never filled'));
   assert.equal(h.service.stageImportedResult(manual.id, resultText(manual), 'user').ok, true);
-  assert.equal(h.service.submit(manual.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  assert.equal(h.service.submit(manual.id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
   assert.deepEqual({ ...decidedBy(h, manual.id) }, { decided_by_name: null, decided_by_changed: null }, 'a manual decision names no decider');
   const manualText = h.service.resultText(manual.id);
   assert.equal(manualText.ok && manualText.text.includes('Kim Lee'), false);
@@ -312,7 +312,7 @@ test('FR-DEC-005 AC-7 FR-DEC-007 AC-9: a result staged by an agent session throu
   const line = 'Decided by Kim Lee (name written in the file, not verified; result received as a file, handed in through MCP by agent session Agent A).';
   assert.ok(stagedOf(h, decision.id)?.previewText.split('\n').includes(line), stagedOf(h, decision.id)?.previewText);
   assert.equal(h.service.fillFromImport(decision.id).ok, true);
-  assert.equal(h.service.submit(decision.id, {}).ok, true);
+  assert.equal(h.service.submit(decision.id, { requestVersion: 1 }).ok, true);
   const typed = h.service.resultText(decision.id);
   assert.ok(typed.ok && typed.text.split('\n').includes(line), JSON.stringify(typed));
   assert.equal(typed.ok && typed.text.includes('the user of this BuilderGate'), false);
@@ -333,7 +333,7 @@ test('FR-DEC-018 AC-13: dismiss, cancel, supersede and a manual submit delete th
     ['dismissed', (id) => { assert.equal(h.service.dismiss(id).ok, true); }],
     ['cancelled', (id) => { assert.equal(h.service.cancel(id).ok, true); }],
     ['superseded', (id) => { h.register(body('Replaces ' + id), id); }],
-    ['decided', (id) => { assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true); }],
+    ['decided', (id) => { assert.equal(h.service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true); }],
   ];
   for (const [status, act] of leave) {
     const decision = h.register(body('Request to be ' + status));
@@ -373,7 +373,7 @@ test('SEC-DEC-003 AC-9: the item key written in a result is ignored: the staged,
   const filled = h.service.fillFromImport(decision.id);
   assert.equal(filled.ok, true, JSON.stringify(filled));
   assert.deepEqual((filled as { ok: true; decision: DecisionRecord }).decision.draft.map((entry) => [entry.itemNo, entry.itemKey]), [[1, 'store'], [3, null]]);
-  const decided = h.service.submit(decision.id, {});
+  const decided = h.service.submit(decision.id, { requestVersion: 1 });
   assert.equal(decided.ok, true, JSON.stringify(decided));
   assert.deepEqual((decided as { ok: true; decision: DecisionRecord }).decision.answers.map((entry) => [entry.itemNo, entry.itemKey]), [[1, 'store'], [3, null]]);
 });

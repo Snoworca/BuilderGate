@@ -1068,7 +1068,7 @@ test('IR-DEC-003 AC-1: decision.get returns the original request, status, revisi
   askQuestion(db, id, { id: 'Q1', itemNo: 2, text: 'What do we lose without AC-5?', delivered: true });
   answerQuestion(db, id, 'Q1', 1, 'Two tests leave the scope:\n\n| test | effect |\n|---|---|\n| a | b |');
   answerQuestion(db, id, 'Q1', 2, 'A further **note**.');
-  const submitted = service.submit(id, {
+  const submitted = service.submit(id, { requestVersion: 1,
     answers: [
       { itemNo: 1, itemKey: 'token-store', selectedOptionKeys: ['가'], note: 'SameSite=Strict, please.', via: 'user' },
       { itemNo: 2, itemKey: 'ac-scope', selectedOptionKeys: ['AC-2'], via: 'recommended-fill' },
@@ -1142,7 +1142,7 @@ test('IR-DEC-003 AC-2: decision.list filters by pending (default), decided, canc
   const dismissed = await register('dismissed', 4);
   const superseded = await register('superseded', 6);
   setNow(at(7));
-  assert.equal(service.submit(decided).ok, true);
+  assert.equal(service.submit(decided, { requestVersion: 1 }).ok, true);
   assert.equal(service.cancel(cancelled).ok, true);
   assert.equal(service.dismiss(dismissed).ok, true);
   db.prepare("UPDATE decision_requests SET status = 'superseded' WHERE id = ?").run(superseded);
@@ -1249,7 +1249,7 @@ test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the 
   const { call, service, db, audits } = await harness();
   const registered = await call('buildergate.decision.request', minimal());
   const id = String(registered.id);
-  assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  assert.equal(service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
   audits.length = 0;
 
   const refused = await call('buildergate.decision.cancel', { id }, sessionActor('key-b'));
@@ -1774,7 +1774,7 @@ test('IR-DEC-004 AC-5: a late answer to a decided, cancelled, dismissed or super
   for (const status of ['decided', 'cancelled', 'dismissed', 'superseded'] as const) {
     const { call, service, db } = await harness();
     const id = String((await call('buildergate.decision.request', minimal())).id);
-    if (status === 'decided') assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+    if (status === 'decided') assert.equal(service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
     if (status === 'cancelled') assert.equal(service.cancel(id).ok, true);
     if (status === 'dismissed') assert.equal(service.dismiss(id).ok, true);
     if (status === 'superseded') assert.equal((await call('buildergate.decision.request', { ...minimal('Newer'), replaces: id })).ok, true);
@@ -2263,7 +2263,7 @@ async function decidedOverMcp(h: Harness, title = 'Applied one', state = 'delive
   const made = await h.call('buildergate.decision.request', minimal(title));
   assert.equal(made.ok, true, JSON.stringify(made));
   const id = String(made.id);
-  const decided = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });
+  const decided = h.service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });
   assert.equal(decided.ok, true, JSON.stringify(decided).slice(0, 300));
   h.db.prepare('UPDATE decision_requests SET delivery_state = ? WHERE id = ?').run(state, id);
   return id;
@@ -2323,7 +2323,7 @@ test('FR-DEC-022 AC-7 decision.list with status unapplied lists the calling sess
   const applied = await decidedOverMcp(h, 'Applied one');
   assert.equal((await h.call(ACK, { id: applied })).ok, true);
   const fromB = await h.call('buildergate.decision.request', minimal('From B'), sessionActor('key-b'));
-  assert.equal(h.service.submit(String(fromB.id), { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  assert.equal(h.service.submit(String(fromB.id), { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
   const listed = await h.call('buildergate.decision.list', { status: 'unapplied' });
   assert.equal(listed.ok, true, JSON.stringify(listed));
   assert.equal((listed.decisions as Rec[]).map((row) => row.id).join(','), open);
@@ -2408,7 +2408,7 @@ test('IR-DEC-003 AC-2: decision.list unapplied returns only the caller\'s decide
   const decideOrder = [toA, acked, newer, onlyB, older];
   for (const [index, id] of decideOrder.entries()) {
     h.setNow(at(5 + index));
-    assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true, id);
+    assert.equal(h.service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true, id);
   }
   h.db.prepare('UPDATE decision_requests SET delivery_target_session_key = ? WHERE id = ?').run('key-a', toA);
   h.setNow(at(10));
@@ -2429,7 +2429,7 @@ test('IR-DEC-003 AC-2: unapplied rows carry appliedAt and appliedNote as null an
   const made = await h.call('buildergate.decision.request', { ...minimal('With a body'), background: marker, references: [{ key: 'R', body: marker }] });
   assert.equal(made.ok, true, JSON.stringify(made));
   const id = String(made.id);
-  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+  assert.equal(h.service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
 
   const unapplied = await h.call('buildergate.decision.list', { status: 'unapplied' });
   const row = (unapplied.decisions as Rec[]).find((entry) => entry.id === id) as Rec;

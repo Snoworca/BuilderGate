@@ -449,3 +449,68 @@ test('FR-DEC-023 AC-16: the explanation answer card is tinted and bordered like 
   assert.equal(answer.some((rule) => /background:\s*color-mix\(in srgb, var\(--bg-surface\), var\(--accent\) \d+%\)/.test(rule.body)), true, 'tinted');
   assert.equal(answer.some((rule) => /border:\s*1px solid var\(--line\)/.test(rule.body)), true, 'one 1px border all round');
 });
+
+
+// ---- banner reason (variant 1 of the mockup) ------------------------------------------------------
+
+test('FR-DEC-023 AC-12: the revise banner follows variant 1: a dot, the bold notice and the reason of the latest revise', async () => {
+  const state = fake(record({ reviseReason: 'Redis is not in production' } as Partial<DecisionRecord>));
+  const { container } = await openWindow(state);
+  const text = container.querySelector('.decision-revised .decision-revised-text');
+  assert.equal(text?.querySelectorAll('.decision-revised-dot').length, 1, 'one dot');
+  assert.equal(textOf(text?.querySelector('b')), msg('decision.revise.banner', { version: '2' }));
+  assert.equal(textOf(text?.querySelector('.decision-revised-reason')), msg('decision.revise.reason', { reason: 'Redis is not in production' }));
+});
+
+test('FR-DEC-023 AC-12: without a reason the banner shows no reason part, and the reason prefix is a key of both catalogs ending in its placeholder', async () => {
+  const state = fake(record({ reviseReason: null } as Partial<DecisionRecord>));
+  const { container } = await openWindow(state);
+  assert.equal(container.querySelectorAll('.decision-revised-reason').length, 0);
+  for (const catalog of [en, ko]) {
+    const value = catalog['decision.revise.reason'];
+    assert.equal(typeof value === 'string' && value.endsWith('{reason}'), true, String(value));
+  }
+  assert.equal(ko['decision.revise.reason'], '— 이유: {reason}');
+});
+
+test('FR-DEC-023 AC-12: the dot and the reason of the banner have rules in DecisionWindow.css, with no left colour strip', () => {
+  for (const name of ['decision-revised-dot', 'decision-revised-reason']) {
+    const rules = cssRules.filter((rule) => new RegExp('\\.' + name + '(?![\\w-])').test(rule.selector));
+    assert.equal(rules.length > 0, true, name + ' has a rule');
+    assert.equal(rules.some((rule) => /border-left|inset/.test(rule.body)), false, name);
+  }
+});
+
+// ---- AC-16: the explanation answer card -----------------------------------------------------------
+
+type DecisionExplanationView = import('../../src/components/decision/decisionModel.ts').DecisionExplanationView;
+
+function explanation(id: string, readAt: string | null, body: string): DecisionExplanationView {
+  return {
+    id, itemNo: 2, question: 'Why two devices?', state: 'answered', askedAt: '2026-12-14T03:05:00.000Z', deliveryState: 'delivered',
+    targetSessionKey: 'k-api', deliveredAt: '2026-12-14T03:05:00.000Z', readAt, reasons: [], actions: [], text: 'prompt',
+    answers: [{ seq: 1, body, answeredAt: '2026-12-14T03:06:00.000Z', answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' }],
+  } as DecisionExplanationView;
+}
+
+test('FR-DEC-023 AC-16: an explanation answer card has a head with its author and, while unread, the badge of AC-12 beside it; a read answer has no badge', async () => {
+  const state = fake(record({ changes: [], requestVersion: 1 }));
+  const list = [explanation('Q1', null, 'Unread answer.'), explanation('Q2', '2026-12-14T03:07:00.000Z', 'Read answer.')];
+  state.client.explanation!.list = async () => ({ ok: true, explanations: structuredClone(list) });
+  state.client.explanation!.markRead = async () => ({ ok: true, explanations: structuredClone(list) });
+  const { container } = await openWindow(state);
+  const unread = container.querySelector('[data-explain-question="Q1"] .decision-explain-answer');
+  const read = container.querySelector('[data-explain-question="Q2"] .decision-explain-answer');
+  assert.equal(unread?.getAttribute('data-unread'), 'true');
+  assert.equal(textOf(unread?.querySelector('.decision-explain-answer-head .decision-explain-who')), 'api-server');
+  assert.equal(JSON.stringify([...(unread?.querySelectorAll('.decision-explain-answer-head .decision-change-mark') ?? [])].map((mark) => textOf(mark))),
+    JSON.stringify([msg('decision.explain.unreadMark')]));
+  assert.equal(textOf(read?.querySelector('.decision-explain-answer-head .decision-explain-who')), 'api-server');
+  assert.equal(read?.querySelectorAll('.decision-change-mark').length, 0, 'a read answer has no badge');
+});
+
+test('FR-DEC-023 AC-16: the head of the explanation answer card has a rule in DecisionWindow.css and no left colour strip', () => {
+  const head = cssRules.filter((rule) => /\.decision-explain-answer-head(?![\w-])/.test(rule.selector));
+  assert.equal(head.some((rule) => /display:\s*flex/.test(rule.body)), true, 'the head lines up the author and the badge');
+  assert.equal(head.some((rule) => /border-left|inset/.test(rule.body)), false);
+});
