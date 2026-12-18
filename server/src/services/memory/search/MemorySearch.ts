@@ -1,5 +1,5 @@
 // The main-thread side of the search worker (#300, FR-DEC-024 AC-5). One process-level SearchHost owns the worker's
-// life: started on the first request of either corpus (or at boot when memory items wait for analysis), ended after
+// life: started on the first request of either corpus (or at boot when items of either corpus wait for analysis), ended after
 // ten minutes without a request of either corpus, restarted once after a failure (FR-MEM-019 AC-9, FR-MEM-020 AC-7).
 // One client per corpus: MemorySearch decides whether a recall is answered by BM25 or by the substring ranking
 // (FR-MEM-020 AC-5) and reports the index state (FR-MEM-021); DecisionCorpusSearch answers decision search.
@@ -583,9 +583,18 @@ export class DecisionCorpusSearch {
     this.host.post('decision', { type: 'removed', corpus: 'decision', id });
   }
 
+  // @req FR-MEM-019 AC-9
+  // @req FR-DEC-024 AC-6: while the Kiwi model is absent nothing starts and no download is asked for.
+  /** At boot: starts the shared worker only when decision parts wait for analysis by the analyzer it will use. */
+  boot(countStale: (analyzerId: string) => number): void {
+    const model = this.host.kiwiModel;
+    if (model && !model.available()) return;
+    const analyzerId = this.host.kiwiAvailable() ? KIWI_ANALYZER_ID : BASIC_ANALYZER_ID;
+    if (countStale(analyzerId) > 0) this.request();
+  }
+
   async search(query: string, scopeKeys: readonly string[], limit: number): Promise<DecisionCorpusAnswer> {
-    const outcome = this.host.request('decision');
-    if (outcome === 'started' || outcome === 'joined') this.state = 'starting';
+    this.request();
     if (this.state !== 'ready') return { mode: 'substring' };
     const answer = await this.host.search('decision', query, [...scopeKeys], limit);
     if (typeof answer === 'string') return { mode: 'substring' };
@@ -594,5 +603,10 @@ export class DecisionCorpusSearch {
 
   close(): void {
     this.host.detach('decision');
+  }
+
+  private request(): void {
+    const outcome = this.host.request('decision');
+    if (outcome === 'started' || outcome === 'joined') this.state = 'starting';
   }
 }

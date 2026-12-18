@@ -704,6 +704,12 @@ export function listDecisionRequestIdsWithoutSearchParts(db: SqliteDatabase): st
     .map((row) => String(row.id));
 }
 
+// @req FR-MEM-019 AC-9
+/** The parts the given analyzer has not analyzed (NULL terms included), counted at boot. */
+export function countStaleDecisionSearchParts(db: SqliteDatabase, analyzerId: string): number {
+  return Number((db.prepare('SELECT count(*) AS n FROM decision_search_parts WHERE search_analyzer IS NOT ? OR search_terms IS NULL').get(analyzerId) as Row).n);
+}
+
 export function countDecisionSearchParts(db: SqliteDatabase): number {
   return Number((db.prepare('SELECT count(*) AS n FROM decision_search_parts').get() as Row).n);
 }

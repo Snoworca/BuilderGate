@@ -23,6 +23,9 @@ export interface DecisionSearchIndex {
   removed(partId: number): void;
   /** scopeKeys: the workspace ids to search, '' for the requests with no workspace. */
   search(query: string, scopeKeys: readonly string[], limit: number): Promise<DecisionIndexAnswer>;
+  // @req FR-MEM-019 AC-9
+  /** At start: countStale tells how many parts an analyzer id has not analyzed, so the index starts only when needed. */
+  boot(countStale: (analyzerId: string) => number): void;
   close(): void;
 }
 
