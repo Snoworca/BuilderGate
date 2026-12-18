@@ -200,7 +200,7 @@ test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, dec
   }
   // No argument turns a tool into one that waits or decides. The peer-link argument server is SEC-DEC-001 AC-4's concern.
   const expectedArguments: Record<string, string[]> = {
-    'buildergate.decision.request': ['background', 'backgroundHtml', 'items', 'lang', 'references', 'replaces', 'title'],
+    'buildergate.decision.request': ['background', 'backgroundHtml', 'followUp', 'items', 'lang', 'references', 'replaces', 'title'],
     'buildergate.decision.get': ['id'],
     'buildergate.decision.list': ['status'],
     'buildergate.decision.cancel': ['id', 'reason'],
@@ -317,6 +317,79 @@ test('IR-DEC-002 AC-15: backgroundHtml over 131,072 UTF-8 bytes answers DECISION
   });
   assert.equal(total.code, 'DECISION_TOO_LARGE');
   assert.equal(total.field, 'request');
+  assert.equal(storedCount(service), before);
+});
+
+// @req IR-DEC-002 AC-3
+test('IR-DEC-002 AC-3: the request schema describes an optional followUp string of at most 500 characters', async () => {
+  const { listTools } = await harness();
+  const tool = (listTools().tools as Rec[]).find((entry) => entry.name === 'buildergate.decision.request') as Rec;
+  const schema = tool.inputSchema as Rec;
+  assert.equal(schema.additionalProperties, false);
+  const property = (schema.properties as Rec).followUp as Rec;
+  assert.equal(property?.type, 'string');
+  assert.equal(property.maxLength, 500);
+  assert.equal(typeof property.description, 'string');
+  assert.equal((schema.required as string[]).includes('followUp'), false, 'optional');
+});
+
+// @req IR-DEC-002 AC-3
+test('IR-DEC-002 AC-3: an accepted followUp is stored inside the request and decision.get returns it as sent', async () => {
+  const { call, service } = await harness();
+  const followUp = 'Once decided, I will switch the token store and rerun the login tests.';
+  const answer = await call('buildergate.decision.request', { ...minimal(), followUp });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  const stored = service.get(String(answer.id));
+  assert.equal(stored.ok, true);
+  assert.equal((stored as { decision: { request: Rec } }).decision.request.followUp, followUp);
+  const read = await call('buildergate.decision.get', { id: answer.id });
+  assert.equal(read.ok, true);
+  assert.equal((read.request as Rec).followUp, followUp);
+
+  const without = await call('buildergate.decision.request', minimal('no follow-up'));
+  assert.equal(without.ok, true, JSON.stringify(without));
+  const readWithout = await call('buildergate.decision.get', { id: without.id });
+  assert.equal(Object.hasOwn(readWithout.request as Rec, 'followUp'), false, 'followUp stays optional and is not invented');
+});
+
+// @req IR-DEC-002 AC-3
+test('IR-DEC-002 AC-3: a followUp of 500 code points is accepted, astral characters counting as one', async () => {
+  const { call, service } = await harness();
+  const astral = '\u{1F600}'.repeat(500);
+  assert.equal(astral.length, 1_000, 'two UTF-16 units each, so a unit count would refuse it');
+  const answer = await call('buildergate.decision.request', { ...minimal(), followUp: astral });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+  const stored = service.get(String(answer.id));
+  assert.equal((stored as { decision: { request: Rec } }).decision.request.followUp, astral);
+  const plain = await call('buildergate.decision.request', { ...minimal('plain'), followUp: 'a'.repeat(500) });
+  assert.equal(plain.ok, true, JSON.stringify(plain).slice(0, 300));
+});
+
+// @req IR-DEC-002 AC-3
+test('IR-DEC-002 AC-3: a followUp over 500 code points answers DECISION_TOO_LARGE with field followUp and limit 500 and stores nothing', async () => {
+  const { call, service } = await harness();
+  const before = storedCount(service);
+  for (const followUp of ['a'.repeat(501), '\u{1F600}'.repeat(501)]) {
+    const over = await call('buildergate.decision.request', { ...minimal(), followUp });
+    assert.equal(over.ok, false, String(followUp.length));
+    assert.equal(over.code, 'DECISION_TOO_LARGE', String(followUp.length));
+    assert.equal(over.field, 'followUp', String(followUp.length));
+    assert.equal(over.limit, 500, String(followUp.length));
+  }
+  assert.equal(storedCount(service), before);
+});
+
+// @req IR-DEC-002 AC-3
+test('IR-DEC-002 AC-3: a followUp that is not a string answers DECISION_INVALID at path followUp and stores nothing', async () => {
+  const { call, service } = await harness();
+  const before = storedCount(service);
+  for (const value of [42, null, true, ['later'], { text: 'later' }]) {
+    const refused = await call('buildergate.decision.request', { ...minimal(), followUp: value });
+    assert.equal(refused.ok, false, JSON.stringify(value));
+    assert.equal(refused.code, 'DECISION_INVALID', JSON.stringify(value));
+    assert.equal(refused.path, 'followUp', JSON.stringify(value));
+    assert.equal(refused.guide, GUIDE, JSON.stringify(value));
+  }
   assert.equal(storedCount(service), before);
 });
 
