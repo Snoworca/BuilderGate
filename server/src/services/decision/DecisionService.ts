@@ -902,11 +902,8 @@ export class DecisionService {
     }
     if (requestVersion !== undefined) {
       const seen = markDecisionVersionSeen(db, id, requestVersion);
-      if (answeredThrough === undefined) {
-        if (seen) notifier.changed(id);
-        return { ok: true, explanations: this.explanationViewsOf(id) };
-      }
       if (seen) notifier.changed(id);
+      if (answeredThrough === undefined) return { ok: true, explanations: this.explanationViewsOf(id) };
     }
     const answeredAfter = through === undefined ? '' : `
       AND NOT EXISTS (SELECT 1 FROM decision_explanation_answers a WHERE a.request_id = decision_explanations.request_id
