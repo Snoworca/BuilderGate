@@ -23,6 +23,9 @@ export interface DecisionListSource extends DecisionListRow {
   batchAction?: 'insert-now' | 'retry' | null;
   /** IR-DEC-008 AC-1: why Send all leaves this waiting or failed delivery out. */
   batchExclusion?: string | null;
+  /** FR-DEC-022 AC-8: when the agent marked the decision applied, and its note; null while it has not. */
+  appliedAt?: string | null;
+  appliedNote?: string | null;
 }
 
 /** The list window's own calls; services/api.ts provides the real one. */
@@ -31,9 +34,19 @@ export interface DecisionListClient {
   listAll(): Promise<DecisionListRow[] | null>;
   /** Close without deciding. */
   dismiss(id: string): Promise<DecisionCallResult>;
+  /** FR-DEC-022 AC-9: GET /api/decisions?status=unapplied, the decided requests of every session not marked applied; without it the list offers no unapplied filter. */
+  listUnapplied?(): Promise<DecisionListRow[] | null>;
 }
 
 export type DecisionRowAction = 'open' | 'dismiss';
+
+// @req FR-DEC-022 AC-9
+/** The applied mark of a decided row, taken from the row fields. */
+export interface DecisionAppliedView {
+  applied: boolean;
+  at: string | null;
+  note: string | null;
+}
 
 /** One row as the list draws it. */
 export interface DecisionListEntry {
@@ -48,6 +61,8 @@ export interface DecisionListEntry {
   noSession: boolean;
   stale: boolean;
   actions: DecisionRowAction[];
+  /** FR-DEC-022 AC-9: set on a decided row only. */
+  applied: DecisionAppliedView | null;
 }
 
 export interface DecisionListView {
@@ -86,6 +101,10 @@ function entryOf(row: DecisionListSource, nowMs: number): DecisionListEntry {
     noSession: row.requesterAlive === false,
     stale: pending && (row.stale === true || waitMs > DECISION_LIST_STALE_AFTER_MS),
     actions: pending ? ['open', 'dismiss'] : ['open'],
+    // @req FR-DEC-022 AC-9
+    applied: row.status === 'decided'
+      ? { applied: typeof row.appliedAt === 'string', at: row.appliedAt ?? null, note: row.appliedNote ?? null }
+      : null,
   };
 }
 
@@ -116,6 +135,13 @@ export function decisionWaitText(waitMs: number, lang: string): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return format.format(-hours, 'hour');
   return format.format(-Math.floor(hours / 24), 'day');
+}
+
+// @req FR-DEC-022 AC-9
+/** When a decision was marked applied, as a date and time in the given language. */
+export function decisionAppliedTimeText(iso: string, lang: string): string {
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? iso : new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(ms);
 }
 
 export interface DecisionHeaderState {

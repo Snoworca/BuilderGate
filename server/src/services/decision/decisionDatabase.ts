@@ -7,7 +7,8 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
-export const DECISION_SCHEMA_VERSION = 4;
+// @req FR-DEC-022 AC-1
+export const DECISION_SCHEMA_VERSION = 5;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -145,6 +146,24 @@ const SCHEMA_V4_STEP = `
 ALTER TABLE decision_requests ADD COLUMN decided_by_agent TEXT;
 `;
 
+// @req FR-DEC-022 AC-1
+// Version 5 adds the applied mark of a decided request: when and by which session the agent said it applied the decision,
+// its optional one-line note and the answer revision it applied. All four stay NULL until then; there is no new status.
+const SCHEMA_V5_STEP = `
+ALTER TABLE decision_requests ADD COLUMN applied_at TEXT;
+ALTER TABLE decision_requests ADD COLUMN applied_note TEXT;
+ALTER TABLE decision_requests ADD COLUMN applied_by_session_key TEXT;
+ALTER TABLE decision_requests ADD COLUMN applied_revision INTEGER;
+`;
+
+// @req FR-DEC-022 AC-7
+/** WHERE condition of a decided request the agent has not marked applied. */
+const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
+
+// @req FR-DEC-022 AC-5
+/** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
+export const DECISION_APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
+
 const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
@@ -210,7 +229,10 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       // @req DR-DEC-001 AC-12
       if (version < 3) db.exec(SCHEMA_V3_STEP);
       // @req FR-DEC-005 AC-7 AC-8
-      db.exec(SCHEMA_V4_STEP);
+      // @req DR-DEC-001 AC-14
+      if (version < 4) db.exec(SCHEMA_V4_STEP);
+      // @req FR-DEC-022 AC-1
+      if (version < 5) db.exec(SCHEMA_V5_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }
@@ -350,6 +372,42 @@ export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus
     ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests ORDER BY created_at, id`).all()
     : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE status = ? ORDER BY created_at, id`).all(status);
   return (rows as Row[]).map(toDecisionRequestRecord);
+}
+
+// @req FR-DEC-022 AC-7
+/**
+ * The decided requests without an applied mark, oldest first, without their bodies; with a session key, only those it
+ * asked for or received.
+ */
+export function listUnappliedDecisionRequests(db: SqliteDatabase, sessionKey?: string): DecisionRequestRecord[] {
+  const rows = sessionKey === undefined
+    ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE ${UNAPPLIED} ORDER BY created_at, id`).all()
+    : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests
+        WHERE ${UNAPPLIED} AND (requester_session_key = ? OR delivery_target_session_key = ?) ORDER BY created_at, id`).all(sessionKey, sessionKey);
+  return (rows as Row[]).map(toDecisionRequestRecord);
+}
+
+/** When the agent said it applied a decided request and its note; both null while it has not. */
+export interface DecisionAppliedMark {
+  appliedAt: string | null;
+  appliedNote: string | null;
+}
+
+export const NOT_APPLIED: DecisionAppliedMark = Object.freeze({ appliedAt: null, appliedNote: null });
+
+const appliedMarkOf = (row: Row): DecisionAppliedMark => ({ appliedAt: textOrNull(row.applied_at), appliedNote: textOrNull(row.applied_note) });
+
+// @req FR-DEC-022 AC-8
+export function getDecisionAppliedMark(db: SqliteDatabase, id: string): DecisionAppliedMark {
+  const row = db.prepare('SELECT applied_at, applied_note FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? appliedMarkOf(row) : NOT_APPLIED;
+}
+
+// @req FR-DEC-022 AC-8
+/** The applied mark of every request that has one, by id; a request missing from the map is not applied. */
+export function listDecisionAppliedMarks(db: SqliteDatabase): Map<string, DecisionAppliedMark> {
+  const rows = db.prepare('SELECT id, applied_at, applied_note FROM decision_requests WHERE applied_at IS NOT NULL').all() as Row[];
+  return new Map(rows.map((row) => [String(row.id), appliedMarkOf(row)]));
 }
 
 function toDecisionRequestRecord(row: Row): DecisionRequestRecord {

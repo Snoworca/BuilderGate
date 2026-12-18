@@ -1115,6 +1115,14 @@
   min-width: 0;
 }
 
+/* FR-DEC-022 AC-9: This workspace only and Not applied only side by side at the right. */
+.decision-list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2) var(--sp-4);
+}
+
 .decision-list-filter-label {
   display: inline-flex;
   align-items: center;
@@ -1283,6 +1291,70 @@
 .decision-list-menu > button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* FR-DEC-022 AC-9: the applied chip of a decided row (mockup 2026-12-14 A): applied in the ok colours with its time and
+   note on hover or focus, not applied as a quiet dashed outline. No left colour strip. */
+.decision-applied {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.decision-applied.is-applied {
+  border: 1px solid var(--ok-line);
+  background: var(--ok-tint);
+  color: var(--ok-text);
+}
+
+.decision-applied.is-not-applied {
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--fg-muted);
+}
+
+.decision-applied-label {
+  min-width: 0;
+}
+
+.decision-applied-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: 260px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-chrome);
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  white-space: normal;
+  box-shadow: var(--shadow-popover);
+}
+
+.decision-applied:hover .decision-applied-tip,
+.decision-applied:focus-visible .decision-applied-tip {
+  display: block;
+}
+
+.decision-applied-tip time {
+  display: block;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-applied-note {
+  overflow-wrap: anywhere;
 }
 
 /* FR-DEC-012 AC-8: a question waiting for its answer, and an answer not read, beside a title or an item. */

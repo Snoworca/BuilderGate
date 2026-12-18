@@ -3,6 +3,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { readFileSync } from 'node:fs';
+import { DECISION_FAILURE_STATUS } from '../../routes/decisionRoutes.js';
 import { listDecisionAnswers, openDecisionDatabase } from './decisionDatabase.js';
 import { DECISION_TERMINAL_FRAME, formatDecisionResult } from './decisionTerminalText.js';
 import type { DecisionTerminalSignals } from './decisionDelivery.js';
@@ -1362,4 +1364,222 @@ test('IR-DEC-001 AC-8 while the stored request cannot be read the per-item text 
   assert.equal(codeOf(h.service.saveDraft(id, textAnswer('abcdef'))), 'DECISION_DOCUMENT_UNAVAILABLE', 'the over-long text is not judged without the stored item');
   assert.equal(codeOf(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: [], text: 'abcdef', note: 'n'.repeat(2001) }] })), 'DECISION_NOTE_TOO_LONG');
   assert.equal(codeOf(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], text: 'abcdef' }] })), 'DECISION_ANSWER_INVALID');
+});
+
+
+// ---- FR-DEC-022: the applied mark of a decided request -------------------------------------------------------------
+
+const APPLIED_SQL = 'SELECT status, delivery_state, applied_at, applied_note, applied_by_session_key, applied_revision FROM decision_requests WHERE id = ?';
+const appliedRow = (h: Harness, id: string): string => JSON.stringify({ ...(h.realPrepare(APPLIED_SQL).get(id) as Record<string, unknown>) });
+type Acked = { ok: boolean; code?: string; reason?: string; decision?: { status: string; deliveryState: string; appliedAt: string | null; appliedNote: string | null } };
+
+/** A request decided by key-a with an answer on every item, its delivery then put in the given state. */
+function decidedIn(h: Harness, state: 'waiting' | 'failed' | 'delivered' | 'recorded', requester = requesterA): string {
+  const id = h.register(requester);
+  const decided = h.service.submit(id, { answers: [
+    { itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'No' },
+  ] });
+  assert.equal(decided.ok, true, JSON.stringify(decided).slice(0, 300));
+  h.realPrepare('UPDATE decision_requests SET delivery_state = ? WHERE id = ?').run(state, id);
+  return id;
+}
+
+test('FR-DEC-022 AC-1 ack on a decided request in every delivery state stores the applied mark with the answer revision and keeps status and delivery state', async () => {
+  for (const state of ['waiting', 'failed', 'delivered', 'recorded'] as const) {
+    const h = await harness();
+    const id = decidedIn(h, state);
+    h.advance(60_000);
+    const acked = h.service.ack(id, { note: 'Applied in two steps' }, { sessionKey: 'key-a' }) as Acked;
+    assert.equal(acked.ok, true, state + ': ' + JSON.stringify(acked).slice(0, 300));
+    const at = new Date(START.getTime() + 60_000).toISOString();
+    assert.equal(appliedRow(h, id), JSON.stringify({ status: 'decided', delivery_state: state, applied_at: at, applied_note: 'Applied in two steps', applied_by_session_key: 'key-a', applied_revision: 1 }), state);
+    assert.equal(acked.decision?.status, 'decided', state);
+    assert.equal(acked.decision?.deliveryState, state, state);
+  }
+});
+
+test('FR-DEC-022 AC-1 the applied revision is the answer revision at the moment of the ack', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  assert.equal(h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  h.realPrepare('UPDATE decision_requests SET delivery_state = ? WHERE id = ?').run('delivered', id);
+  assert.equal(h.service.ack(id, {}, { sessionKey: 'key-a' }).ok, true);
+  const row = h.realPrepare(APPLIED_SQL).get(id) as { applied_revision: number };
+  assert.equal(row.applied_revision, 2);
+});
+
+test('FR-DEC-022 AC-2 ack on a pending, cancelled, dismissed or superseded request is refused with DECISION_STATE_CONFLICT carrying the current state, and nothing changes', async () => {
+  const h = await harness();
+  const pending = h.register(requesterA, body('Pending one'));
+  const cancelled = h.register(requesterA, body('Cancelled one'));
+  assert.equal(h.service.cancel(cancelled).ok, true);
+  const dismissed = h.register(requesterA, body('Dismissed one'));
+  assert.equal(h.service.dismiss(dismissed).ok, true);
+  const superseded = h.register(requesterA, body('Superseded one'));
+  const replacing = h.service.register({ body: body('Replacing one'), requester: requesterA, replacesId: superseded });
+  assert.equal(replacing.ok, true);
+  for (const [status, id] of [['pending', pending], ['cancelled', cancelled], ['dismissed', dismissed], ['superseded', superseded]] as const) {
+    const before = appliedRow(h, id);
+    h.changed.length = 0;
+    const refused = h.service.ack(id, { note: 'done' }, { sessionKey: 'key-a' }) as Acked;
+    assert.equal(refused.ok, false, status);
+    assert.equal(refused.code, 'DECISION_STATE_CONFLICT', status);
+    assert.equal(refused.decision?.status, status, status + ': the refusal carries the current state');
+    assert.equal(appliedRow(h, id), before, status + ': nothing changed');
+    assert.equal(h.changed.length, 0, status + ': no change was told');
+  }
+});
+
+test('FR-DEC-022 AC-3 ack from a session that is neither the requester nor the delivery target is refused with DECISION_NOT_PERMITTED, mapped to HTTP 403 and in both catalogs', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const before = appliedRow(h, id);
+  for (const sessionKey of ['key-b', 'key-a ', 'KEY-A', '']) {
+    const refused = h.service.ack(id, { note: 'done' }, { sessionKey }) as Acked;
+    assert.equal(refused.ok, false, JSON.stringify(sessionKey));
+    assert.equal(refused.code, 'DECISION_NOT_PERMITTED', JSON.stringify(sessionKey));
+    assert.equal(appliedRow(h, id), before, JSON.stringify(sessionKey) + ': nothing changed');
+  }
+  assert.equal(DECISION_FAILURE_STATUS.DECISION_NOT_PERMITTED, 403);
+  for (const lang of ['en', 'ko']) {
+    const messages = JSON.parse(readFileSync(new URL('../../../../frontend/public/locales/messages.' + lang + '.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    assert.equal(typeof messages['apiError.DECISION_NOT_PERMITTED'], 'string', lang);
+  }
+});
+
+test('FR-DEC-022 AC-3 the delivery target session, which is not the requester, may ack', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  h.realPrepare('UPDATE decision_requests SET delivery_target_session_key = ? WHERE id = ?').run('key-b', id);
+  const acked = h.service.ack(id, {}, { sessionKey: 'key-b' });
+  assert.equal(acked.ok, true, JSON.stringify(acked).slice(0, 300));
+  assert.equal((h.realPrepare(APPLIED_SQL).get(id) as { applied_by_session_key: string }).applied_by_session_key, 'key-b');
+  assert.equal(h.service.ack(id, {}, { sessionKey: 'key-a' }).ok, true, 'the requester may still ack');
+});
+
+test('FR-DEC-022 AC-4 a note longer than 200 code points or with a line break is refused with DECISION_INVALID naming note; an omitted note is stored as null', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const before = appliedRow(h, id);
+  const ASTRAL_CHAR = '\u{1F600}';
+  for (const note of ['x'.repeat(201), ASTRAL_CHAR.repeat(201), 'first line\nsecond line', 'first line\r\nsecond', 'carriage\rreturn', 7]) {
+    const refused = h.service.ack(id, { note }, { sessionKey: 'key-a' }) as Acked;
+    assert.equal(refused.ok, false, JSON.stringify(note).slice(0, 40));
+    assert.equal(refused.code, 'DECISION_INVALID', JSON.stringify(note).slice(0, 40));
+    assert.match(String(refused.reason), /\bnote\b/, 'the reason names the note field');
+    assert.equal(appliedRow(h, id), before, 'nothing changed');
+  }
+  assert.equal(h.service.ack(id, { note: ASTRAL_CHAR.repeat(200) }, { sessionKey: 'key-a' }).ok, true, '200 astral code points fit');
+  assert.equal((h.realPrepare(APPLIED_SQL).get(id) as { applied_note: string }).applied_note, ASTRAL_CHAR.repeat(200));
+  assert.equal(h.service.ack(id, {}, { sessionKey: 'key-a' }).ok, true);
+  assert.equal((h.realPrepare(APPLIED_SQL).get(id) as { applied_note: string | null }).applied_note, null, 'an omitted note is null');
+});
+
+test('FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const before = appliedRow(h, id);
+  for (const note of ['x'.repeat(201), 'first line\nsecond line', 7]) {
+    const refused = h.service.ack(id, { note }, { sessionKey: 'key-b' }) as Acked;
+    assert.equal(refused.ok, false, JSON.stringify(note).slice(0, 40));
+    assert.equal(refused.code, 'DECISION_NOT_PERMITTED', JSON.stringify(note).slice(0, 40));
+    assert.equal(appliedRow(h, id), before, JSON.stringify(note).slice(0, 40) + ': nothing changed');
+  }
+});
+
+test('FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused with DECISION_INVALID naming note', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const before = appliedRow(h, id);
+  for (const ch of ['\u0085', '\u000B', '\u000C', '\u2028', '\u2029']) {
+    const refused = h.service.ack(id, { note: 'first' + ch + 'second' }, { sessionKey: 'key-a' }) as Acked;
+    const label = 'U+' + ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0');
+    assert.equal(refused.ok, false, label);
+    assert.equal(refused.code, 'DECISION_INVALID', label);
+    assert.match(String(refused.reason), /\bnote\b/, label + ': the reason names the note field');
+    assert.equal(appliedRow(h, id), before, label + ': nothing changed');
+  }
+});
+
+test('FR-DEC-022 AC-5 Decide again clears the applied mark, and a correction that loses keeps it', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  assert.equal(h.service.ack(id, { note: 'done' }, { sessionKey: 'key-a' }).ok, true);
+  const acked = appliedRow(h, id);
+  assert.equal(h.service.submit(id, { expectedRevision: 5, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, false);
+  assert.equal(appliedRow(h, id), acked, 'a refused correction keeps the mark');
+  assert.equal(h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
+  assert.equal(appliedRow(h, id), JSON.stringify({ status: 'decided', delivery_state: 'waiting', applied_at: null, applied_note: null, applied_by_session_key: null, applied_revision: null }));
+});
+
+test('FR-DEC-022 AC-5 cancelling a waiting delivery clears the applied mark with the move back to pending', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'waiting');
+  assert.equal(h.service.ack(id, { note: 'done' }, { sessionKey: 'key-a' }).ok, true);
+  assert.equal(h.service.cancelDelivery(id).ok, true);
+  assert.equal(appliedRow(h, id), JSON.stringify({ status: 'pending', delivery_state: 'none', applied_at: null, applied_note: null, applied_by_session_key: null, applied_revision: null }));
+});
+
+test('FR-DEC-022 AC-5 the applied columns are cleared by the same conditional UPDATE that records the correction or the cancel', async () => {
+  for (const kind of ['correct', 'cancel'] as const) {
+    const h = await harness();
+    const id = decidedIn(h, kind === 'correct' ? 'delivered' : 'waiting');
+    assert.equal(h.service.ack(id, {}, { sessionKey: 'key-a' }).ok, true);
+    const seen: string[] = [];
+    const realPrepare = h.db.prepare.bind(h.db);
+    (h.db as { prepare: SqliteDatabase['prepare'] }).prepare = (sql: string) => {
+      if (/^\s*UPDATE decision_requests/i.test(sql)) seen.push(sql.replace(/\s+/g, ' '));
+      return realPrepare(sql);
+    };
+    const result = kind === 'correct'
+      ? h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })
+      : h.service.cancelDelivery(id);
+    assert.equal(result.ok, true, kind);
+    const clearing = seen.filter((sql) => /applied_at = NULL/.test(sql));
+    assert.equal(clearing.length, 1, kind + ': one UPDATE clears the mark');
+    const transition = kind === 'correct' ? /delivered_revision = \?.*WHERE id = \? AND status = 'decided' AND revision = \?/ : /revision = revision - 1/;
+    assert.equal(transition.test(clearing[0]), true, kind + ': the clearing UPDATE is the one that moves the request');
+  }
+});
+
+test('FR-DEC-022 AC-6 a successful ack tells the notifier; a refused ack does not', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  h.changed.length = 0;
+  assert.equal(h.service.ack(id, {}, { sessionKey: 'key-b' }).ok, false);
+  assert.equal(h.changed.length, 0);
+  assert.equal(h.service.ack(id, {}, { sessionKey: 'key-a' }).ok, true);
+  assert.equal(h.changed.join(','), id);
+});
+
+test('FR-DEC-022 AC-7 list unapplied with a caller session returns that session\'s decided requests without an applied mark; without one, every session\'s', async () => {
+  const h = await harness();
+  const mineOpen = decidedIn(h, 'delivered');
+  const mineApplied = decidedIn(h, 'recorded');
+  assert.equal(h.service.ack(mineApplied, {}, { sessionKey: 'key-a' }).ok, true);
+  const mineWaiting = decidedIn(h, 'waiting');
+  const theirs = decidedIn(h, 'delivered', requesterB);
+  const targetedToMe = decidedIn(h, 'failed', requesterB);
+  h.realPrepare('UPDATE decision_requests SET delivery_target_session_key = ? WHERE id = ?').run('key-a', targetedToMe);
+  h.register(requesterA, body('Still pending'));
+  const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id).sort().join(',');
+  const listed = h.service.list('unapplied', 'key-a');
+  assert.equal(listed.ok, true, JSON.stringify(listed).slice(0, 300));
+  assert.equal(ids((listed as { decisions: Array<{ id: string }> }).decisions), [mineOpen, mineWaiting, targetedToMe].sort().join(','));
+  const forB = h.service.list('unapplied', 'key-b') as { decisions: Array<{ id: string }> };
+  assert.equal(ids(forB.decisions), [theirs, targetedToMe].sort().join(','), 'key-b asked for the one delivered to key-a, so it lists it too');
+  assert.equal(ids(listRows(h.service, 'unapplied')), [mineOpen, mineWaiting, theirs, targetedToMe].sort().join(','), 'the REST list has no session: every session');
+});
+
+test('FR-DEC-022 AC-8 list rows and get carry appliedAt and appliedNote, null while unapplied', async () => {
+  const h = await harness();
+  const id = decidedIn(h, 'delivered');
+  const rowOf = () => listRows(h.service, 'all').find((row) => row.id === id) as unknown as { appliedAt: unknown; appliedNote: unknown };
+  const gotOf = () => (h.service.get(id) as unknown as { decision: { appliedAt: unknown; appliedNote: unknown } }).decision;
+  assert.equal(JSON.stringify([rowOf().appliedAt, rowOf().appliedNote, gotOf().appliedAt, gotOf().appliedNote]), JSON.stringify([null, null, null, null]));
+  assert.equal('appliedAt' in rowOf() && 'appliedNote' in gotOf(), true, 'the fields are present while null');
+  h.advance(5_000);
+  assert.equal(h.service.ack(id, { note: 'shipped' }, { sessionKey: 'key-a' }).ok, true);
+  const at = new Date(START.getTime() + 5_000).toISOString();
+  assert.equal(JSON.stringify([rowOf().appliedAt, rowOf().appliedNote, gotOf().appliedAt, gotOf().appliedNote]), JSON.stringify([at, 'shipped', at, 'shipped']));
 });

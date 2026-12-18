@@ -30,7 +30,9 @@ import {
   DECISION_ANSWER_VIAS,
   DECISION_FORM_TYPES,
   DECISION_STATUSES,
+  DECISION_APPLIED_CLEARED,
   decisionBodyHash,
+  getDecisionAppliedMark,
   getDecisionRequest,
   getDecisionDeliveredRevision,
   getDecisionRequestJson,
@@ -39,8 +41,12 @@ import {
   insertDecisionRequest,
   isWellFormedUnicode,
   listDecisionAnswers,
+  listDecisionAppliedMarks,
   listDecisionRequests,
+  listUnappliedDecisionRequests,
+  NOT_APPLIED,
   writeDecisionAnswers,
+  type DecisionAppliedMark,
   type DecisionAnswerInput,
   type DecisionAnswerRecord,
   type DecisionAnswerVia,
@@ -123,6 +129,16 @@ export interface DecisionDeliveryActionInput {
 
 export type DecisionDeliveryOutcome = { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView } | DecisionFailure;
 
+// @req FR-DEC-022 AC-1 AC-4
+/** What the agent says when it marks a decision applied: an optional one-line note. */
+export interface DecisionAckInput {
+  note?: unknown;
+}
+
+// @req FR-DEC-022 AC-4
+/** The longest ack note, in characters (code points). */
+export const DECISION_ACK_NOTE_MAX_CHARS = 200;
+
 // @req IR-DEC-001 AC-4
 /** Design D-117: the longest item note or overall note, in characters. */
 export const DECISION_NOTE_MAX_CHARS = 2000;
@@ -144,11 +160,13 @@ export const DECISION_STATUS_TRANSITIONS: Readonly<Record<DecisionStatus, readon
   superseded: [],
 };
 
-export const DECISION_LIST_FILTERS = [...DECISION_STATUSES, 'all'] as const;
+// @req FR-DEC-022 AC-7
+/** unapplied: the decided requests without an applied mark, of the calling session when there is one. */
+export const DECISION_LIST_FILTERS = [...DECISION_STATUSES, 'all', 'unapplied'] as const;
 export type DecisionListFilter = (typeof DECISION_LIST_FILTERS)[number];
 
 /** A list row: no request body, no answers, no typed text. */
-export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredText'> {
+export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredText'>, DecisionAppliedMark {
   itemCount: number;
   stale: boolean;
   requesterAlive: boolean;
@@ -184,7 +202,7 @@ export interface DecisionBatchPlanItem {
 
 export type DecisionBatchOutcome = { ok: true; batch: DecisionBatchView } | DecisionFailure;
 
-export interface DecisionRecord extends DecisionRequestRecord {
+export interface DecisionRecord extends DecisionRequestRecord, DecisionAppliedMark {
   stale: boolean;
   /** The request that superseded this one; null unless this one is superseded (FR-DEC-013 AC-4). */
   replacedBy: string | null;
@@ -253,7 +271,9 @@ export type DecisionFailure =
   /** The caller has no session folder the exported file could be written into. */
   | { ok: false; code: 'DECISION_EXPORT_NO_FOLDER'; reason: string }
   /** No batch of Send all has this id, or it was dropped after it ended (IR-DEC-008 AC-6). */
-  | { ok: false; code: 'DECISION_BATCH_NOT_FOUND'; id: string };
+  | { ok: false; code: 'DECISION_BATCH_NOT_FOUND'; id: string }
+  /** The ack caller is neither the session that asked nor the one the result went to; nothing changed (FR-DEC-022 AC-3). */
+  | { ok: false; code: 'DECISION_NOT_PERMITTED'; id: string };
 
 /** One thing checked on an imported result; the answers entry also counts the items it answers. */
 export interface DecisionImportCheck {
@@ -444,6 +464,10 @@ const PENDING_ONLY = "status = 'pending'";
 // @req FR-DEC-013 AC-2
 /** WHERE condition of Decide again: a decided request at the expected revision (the one parameter) whose delivery ended. */
 const CORRECTABLE = "status = 'decided' AND revision = ? AND delivery_state IN ('delivered', 'recorded')";
+
+// @req FR-DEC-022 AC-1 AC-2
+/** A request the agent may mark applied: decided, its delivery in any state. */
+const ACKABLE = "status = 'decided' AND delivery_state IN ('waiting', 'failed', 'delivered', 'recorded')";
 /** CORRECTABLE as a test of a row already read. */
 const isCorrectable = (row: Pick<DecisionRequestRecord, 'status' | 'revision' | 'deliveryState'>, expected: number): boolean =>
   row.status === 'decided' && row.revision === expected && (row.deliveryState === 'delivered' || row.deliveryState === 'recorded');
@@ -498,6 +522,21 @@ const answerInvalid = (reason: string): DecisionFailure => ({ ok: false, code: '
 const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_NOTE_TOO_LONG', reason });
 // @req IR-DEC-001 AC-8
 const textTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_TEXT_TOO_LONG', reason });
+
+// @req FR-DEC-022 AC-4
+/** Why an ack note is refused: not text, more than one line, or over DECISION_ACK_NOTE_MAX_CHARS; null is no note. */
+function ackNoteProblem(note: unknown): string | undefined {
+  if (note === null) return undefined;
+  if (typeof note !== 'string') return 'note must be text';
+  if (/[\n\v\f\r\u0085\u2028\u2029]/.test(note)) return 'note must be one line';
+  if (isLongerThan(note, DECISION_ACK_NOTE_MAX_CHARS)) return `note is longer than ${DECISION_ACK_NOTE_MAX_CHARS} characters`;
+  return undefined;
+}
+
+// @req FR-DEC-022 AC-3
+/** Exactly the stored requester or delivery-target session key. */
+const mayAck = (row: Pick<DecisionRequestRecord, 'requesterSessionKey' | 'deliveryTargetSessionKey'>, sessionKey: string): boolean =>
+  sessionKey !== '' && (row.requesterSessionKey === sessionKey || row.deliveryTargetSessionKey === sessionKey);
 
 const timerSleep = (ms: number): Promise<void> => new Promise((resolve) => {
   const timer = setTimeout(resolve, ms);
@@ -579,7 +618,9 @@ export class DecisionService {
   // @req FR-DEC-008 AC-2
   // @req FR-DEC-009 AC-1
   /** Longest wait first. Nothing is ever removed: a pending request older than a day is only marked stale. */
-  list(filter: unknown = 'pending'): DecisionListing {
+  // @req FR-DEC-022 AC-7 AC-8
+  /** unapplied keeps to the requests callerSessionKey asked for or received; without a caller (the REST list) every session's. */
+  list(filter: unknown = 'pending', callerSessionKey?: string): DecisionListing {
     if (!DECISION_LIST_FILTERS.includes(filter as DecisionListFilter)) {
       return invalid(`status must be one of ${DECISION_LIST_FILTERS.join(', ')}`);
     }
@@ -590,9 +631,14 @@ export class DecisionService {
     // @req FR-DEC-012 AC-8
     const unread = countByRequest(db, `SELECT request_id, count(*) AS n FROM decision_explanations WHERE ${UNREAD_ANSWER} GROUP BY request_id`);
     const nowMs = this.deps.clock.now().getTime();
-    const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)
+    const applied = listDecisionAppliedMarks(db);
+    const rows = filter === 'unapplied'
+      ? listUnappliedDecisionRequests(db, callerSessionKey)
+      : listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus);
+    const decisions = rows
       .map(({ deliveredText: _typed, ...row }) => ({
         ...row,
+        ...(applied.get(row.id) ?? NOT_APPLIED),
         itemCount: row.formTypes.length,
         stale: this.isStale(row, nowMs),
         requesterAlive: this.requesterAlive(row),
@@ -1131,7 +1177,7 @@ export class DecisionService {
     const won = inTransaction(db, () => {
       const received = this.receivedBefore(getDecisionRequest(db, id), expected + 1);
       const changes = db.prepare(`UPDATE decision_requests SET ${DECIDE_FIELDS},
-          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED},
+          delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED}, ${DECISION_APPLIED_CLEARED},
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
         WHERE id = ? AND ${CORRECTABLE}`).run(...decideParams(at, input), received, id, expected).changes;
       if (Number(changes) === 0) return false;
@@ -1315,7 +1361,7 @@ export class DecisionService {
     if (this.delivery.isTyping(id)) return this.refusal(id);
     const cancelled = this.transition(id, 'pending', {
       set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
-        delivery_target_session_key = NULL, delivery_enter = NULL`,
+        delivery_target_session_key = NULL, delivery_enter = NULL, ${DECISION_APPLIED_CLEARED}`,
       where: `delivery_state = 'waiting' AND revision = ${DECISION_CANCELLABLE_REVISION}`,
     }, () => {
       db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
@@ -1323,6 +1369,30 @@ export class DecisionService {
     });
     if (cancelled.ok) this.delivery.forget(id);
     return cancelled;
+  }
+
+  // @req FR-DEC-022 AC-1 AC-2 AC-3 AC-4 AC-6
+  /**
+   * The agent applied the decision: stores when, by which session, the note and the answer revision, through one
+   * conditional update that leaves the status and the delivery as they are. Only the session that asked or the one the
+   * result went to may ack, and only a decided request; anything refused changes nothing.
+   */
+  ack(id: string, input: DecisionAckInput, caller: { sessionKey: string }): DecisionOutcome {
+    const { db, clock } = this.deps;
+    const row = getDecisionRequest(db, id);
+    if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (!mayAck(row, caller.sessionKey)) return { ok: false, code: 'DECISION_NOT_PERMITTED', id };
+    const note = input.note === undefined || input.note === null || input.note === '' ? null : input.note;
+    const problem = ackNoteProblem(note);
+    if (problem) return invalid(problem);
+    const changes = db.prepare(`UPDATE decision_requests SET applied_at = ?, applied_note = ?, applied_by_session_key = ?, applied_revision = revision
+      WHERE id = ? AND ${ACKABLE} AND (requester_session_key = ? OR delivery_target_session_key = ?)`)
+      .run(clock.now().toISOString(), note as string | null, caller.sessionKey, id, caller.sessionKey, caller.sessionKey).changes;
+    const document = this.documentOrUnavailable(id);
+    if (Number(changes) > 0) return this.changed(id, document);
+    const current = getDecisionRequest(db, id);
+    if (current && !mayAck(current, caller.sessionKey)) return { ok: false, code: 'DECISION_NOT_PERMITTED', id };
+    return this.refusal(id, document);
   }
 
   // @req FR-DEC-006 AC-3 AC-4 AC-5 AC-9
@@ -1586,6 +1656,7 @@ export class DecisionService {
     const { db, clock } = this.deps;
     return {
       ...row,
+      ...getDecisionAppliedMark(db, row.id),
       stale: this.isStale(row, clock.now().getTime()),
       requesterAlive: this.requesterAlive(row),
       replacedBy: this.replacedBy(row),

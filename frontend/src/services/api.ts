@@ -1383,6 +1383,7 @@ export const decisionApi: DecisionClient = {
 /** The list window's reads: requests in every state, and Close without deciding. */
 export const decisionListApi: DecisionListClient = {
   listAll: () => listDecisionRows('?status=all'),
+  listUnapplied: () => listDecisionRows('?status=unapplied'),
   dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
 };
 
