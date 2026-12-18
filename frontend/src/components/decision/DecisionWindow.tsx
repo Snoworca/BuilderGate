@@ -474,7 +474,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   }, [openImport]);
 
   // @req FR-DEC-003 AC-9
-  /** Made on the first change: one draft request at a time for this window. */
+  /** The one draft saver of this window, so one draft request goes at a time; draftSaver makes it. */
   const saverRef = useRef<DraftSaver | null>(null);
 
   // @req FR-DEC-003 AC-10 AC-12: read on open and again whenever the server announces a change of this request.
