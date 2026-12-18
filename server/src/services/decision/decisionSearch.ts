@@ -120,8 +120,55 @@ const shortestPrefix = (word: readonly string[]): number => (/\p{Script=Hangul}/
 /** Only the first words of the query, and the first code points of each, are located, so the cost stays linear in the part. */
 const LOCATED_WORDS_MAX = 8;
 const LOCATED_WORD_CODE_POINTS_MAX = 32;
-const wordCharacter = /[\p{L}\p{M}\p{N}_]/u;
-const queryWords = /[\p{L}\p{M}\p{N}_]+/gu;
+/** Letters, marks and digits; every other code point, _ included, ends a word. The one source of both patterns below. */
+const WORD_CHARACTER_CLASS = '\\p{L}\\p{M}\\p{N}';
+const wordCharacter = new RegExp(`[${WORD_CHARACTER_CLASS}]`, 'u');
+const queryWords = new RegExp(`[${WORD_CHARACTER_CLASS}]+`, 'gu');
+const markCharacter = /\p{M}/u;
+const upperCase = /\p{Lu}/u;
+const lowerCase = /\p{Ll}/u;
+
+type WordClass = 'korean' | 'hiragana' | 'katakana' | 'latin' | 'digit' | 'other';
+
+/** The classes the analyzer splits a word between: Hangul with Han, each kana, Latin letters, digits, other letters. */
+function wordClass(character: string): WordClass {
+  if (/[\p{Script=Hangul}\p{Script=Han}]/u.test(character)) return 'korean';
+  if (/\p{Script=Hiragana}/u.test(character)) return 'hiragana';
+  if (character === '\u30FC' || /\p{Script=Katakana}/u.test(character)) return 'katakana';
+  if (/\p{Script=Latin}/u.test(character)) return 'latin';
+  if (/\p{N}/u.test(character)) return 'digit';
+  return 'other';
+}
+
+/**
+ * The words of the code points as [start, end) ranges, split as the search analyzer splits words: at every code point
+ * that is not a letter, mark or digit (so at _ too), where the class changes (API호출 is API and 호출), where lower case
+ * turns upper (backupStore is backup and Store) and before the last capital of a run followed by lower case (HTMLParser
+ * is HTML and Parser). A mark stays with the code point before it. One pass, so the cost is linear.
+ */
+function wordRanges(characters: readonly string[]): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let previous: string | undefined;
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index];
+    if (!wordCharacter.test(character)) {
+      if (previous !== undefined) ranges[ranges.length - 1][1] = index;
+      previous = undefined;
+      continue;
+    }
+    if (previous !== undefined && markCharacter.test(character)) continue;
+    const next = characters[index + 1] ?? '';
+    const starts = previous === undefined
+      || wordClass(character) !== wordClass(previous)
+      || (upperCase.test(character) && (lowerCase.test(previous) || (upperCase.test(previous) && lowerCase.test(next))));
+    if (starts) {
+      if (previous !== undefined) ranges[ranges.length - 1][1] = index;
+      ranges.push([index, characters.length]);
+    }
+    previous = character;
+  }
+  return ranges;
+}
 
 const occursAt = (haystack: readonly string[], needle: readonly string[], start: number): boolean => {
   for (let offset = 0; offset < needle.length; offset += 1) if (haystack[start + offset] !== needle[offset]) return false;
@@ -129,23 +176,28 @@ const occursAt = (haystack: readonly string[], needle: readonly string[], start:
 };
 
 /**
- * Where the query first occurs in the folded code points, always at the start of a word of the text. A word is a run of
- * letters, marks, digits and _, as the analyzer reads it, so punctuation around a query word is not part of it. The
- * needles are tried by how many code points were dropped from the end of a query word, fewest first and in query order
- * on a tie: the whole query and each whole word, then each word cut by one, two, ... code points down to its shortest
- * prefix. So a word the index matched in another form (결정을 for 결정은, stores for store) is found before a longer cut
- * of another word (rele of release in relevant), and store is not found inside restore. -1 when none occurs.
+ * Where the query first occurs in the code points, always at the start of a word of the text, a word being what
+ * wordRanges splits, as the analyzer reads the text; so punctuation around a query word is not part of it and store is
+ * found in backup_store and backupStore but not inside restore. Code points are compared without case. The query is
+ * split into words the same way. The needles are tried by how many code points were dropped from the end of a query
+ * word, fewest first and in query order on a tie: the whole query and each whole word, then each word cut by one, two,
+ * ... code points down to its shortest prefix. So a word the index matched in another form (결정을 for 결정은, stores for
+ * store) is found before a longer cut of another word (rele of release in relevant). -1 when none occurs.
  */
-function locateQuery(haystack: readonly string[], query: string): number {
+function locateQuery(characters: readonly string[], query: string): number {
   const cap = (word: string[]): string[] => word.slice(0, LOCATED_WORD_CODE_POINTS_MAX);
   const words: string[][] = [];
   for (const match of query.normalize('NFC').matchAll(queryWords)) {
+    const matched = Array.from(match[0]);
+    for (const [start, end] of wordRanges(matched)) {
+      if (words.length === LOCATED_WORDS_MAX) break;
+      words.push(cap(matched.slice(start, end).map((character) => character.toLowerCase())));
+    }
     if (words.length === LOCATED_WORDS_MAX) break;
-    words.push(cap(foldedCodePoints(match[0])));
   }
   if (words.length === 0) return -1;
-  const wordStarts = haystack.flatMap((character, index) => (
-    wordCharacter.test(character) && (index === 0 || !wordCharacter.test(haystack[index - 1])) ? [index] : []));
+  const haystack = characters.map((character) => character.toLowerCase());
+  const wordStarts = wordRanges(characters).map(([start]) => start);
   const atWordStart = (needle: readonly string[]): number => wordStarts.find((start) => occursAt(haystack, needle, start)) ?? -1;
   const folding = foldedCodePoints(query);
   const first = folding.findIndex((character) => wordCharacter.test(character));
@@ -189,7 +241,7 @@ export function substringScore(content: string, query: string): number {
 export function decisionSearchExcerpt(content: string, query: string): string {
   const text = content.normalize('NFC').replace(/\s+/g, ' ').trim();
   const characters = Array.from(text);
-  const at = locateQuery(foldedCodePoints(text), query);
+  const at = locateQuery(characters, query);
   const lead = Math.floor(DECISION_SEARCH_EXCERPT_MAX / 3);
   const start = at === -1 ? 0 : Math.max(0, Math.min(at - lead, characters.length - DECISION_SEARCH_EXCERPT_MAX));
   return characters.slice(start, start + DECISION_SEARCH_EXCERPT_MAX).join('');
