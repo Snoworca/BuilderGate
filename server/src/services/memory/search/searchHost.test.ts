@@ -4,6 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DecisionCorpusSearch, MemorySearch, SearchHost, type KiwiModelPort, type SearchWorkerPort } from './MemorySearch.js';
 import { SEARCH_CORPORA, type FromSearchWorker, type SearchCorpus, type ToSearchWorker } from './searchProtocol.js';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createKiwiModelGate, dataModelDir, type KiwiModelManifest } from './kiwiModelStore.js';
 
 class FakeWorker implements SearchWorkerPort {
   posted: Array<{ message: ToSearchWorker; transfer?: readonly ArrayBuffer[] }> = [];
@@ -30,6 +35,7 @@ class FakeGate implements KiwiModelPort {
   private listeners: Array<() => void> = [];
   available(): boolean { return this.present; }
   request(): void { this.requests += 1; }
+  checkOnDisk(): void {}
   status() { return this.present ? { phase: 'present' as const, reason: null } : { phase: 'missing' as const, reason: null }; }
   onAvailable(listener: () => void): void { this.listeners.push(listener); }
 }
@@ -254,3 +260,67 @@ test('FR-DEC-024 AC-5: a corpus that joins a worker busy indexing the other corp
   assert.equal(JSON.stringify(observed), JSON.stringify({ terminated: false, memory: 'indexing', workers: 1 }));
 });
 
+/** A real model gate over a data folder holding one model file, with or without the content its pinned hash expects. */
+function diskModel(onDisk: 'good' | 'bad' | 'none') {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'bg-decision-kiwi-'));
+  const manifest: KiwiModelManifest = {
+    version: 'test', url: 'http://127.0.0.1:9/never', archiveDir: 'm',
+    files: [{ name: 'a.bin', bytes: 1, sha256: createHash('sha256').update('x').digest('hex') }],
+  };
+  if (onDisk !== 'none') {
+    mkdirSync(dataModelDir(dataDir, manifest), { recursive: true });
+    writeFileSync(path.join(dataModelDir(dataDir, manifest), 'a.bin'), onDisk === 'good' ? 'x' : 'y');
+  }
+  let fetches = 0;
+  const gate = createKiwiModelGate({
+    manifest, builtInDirs: [], dataDir, log: () => undefined,
+    fetchImpl: (async () => { fetches += 1; throw new Error('no network in this test'); }) as unknown as typeof fetch,
+  });
+  const workers: FakeWorker[] = [];
+  const host = new SearchHost({
+    startWorker: () => { const worker = new FakeWorker(); workers.push(worker); return worker; },
+    loadKiwiBytes: async () => ({ ok: true, bytes: { wasm: new ArrayBuffer(8), model: {} } }),
+    kiwiAvailable: () => true,
+    setTimer: () => () => undefined,
+    kiwiModel: gate,
+  });
+  const decision = new DecisionCorpusSearch(host, path.join(dataDir, 'decisions.db'));
+  return { gate, host, decision, workers, fetches: () => fetches, cleanup: () => { decision.close(); rmSync(dataDir, { recursive: true, force: true }); } };
+}
+
+async function settle(check: () => boolean, ms = 5_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
+test('FR-DEC-024 AC-6: with memory off, a Kiwi model an earlier run left in the data folder is checked at decision boot and the decision index starts, with no download', async () => {
+  const r = diskModel('good');
+  try {
+    r.decision.boot(() => 3);
+    await settle(() => r.workers.length > 0);
+    assert.equal(r.gate.available(), true, 'the model on disk passed its hash check');
+    assert.equal(r.workers.length, 1, 'the decision boot started the shared worker');
+    assert.equal(JSON.stringify(r.workers[0].inits()), JSON.stringify(['decision']));
+    assert.equal(r.fetches(), 0, 'decision search never starts a model download');
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('FR-DEC-024 AC-6: with memory off, a Kiwi model file on disk that fails its hash check leaves decision search on substring, with no worker and no download', async () => {
+  for (const onDisk of ['bad', 'none'] as const) {
+    const r = diskModel(onDisk);
+    try {
+      r.decision.boot(() => 3);
+      await settle(() => r.gate.status().phase !== 'checking');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(r.gate.available(), false, onDisk);
+      assert.equal((await r.decision.search('q', [''], 10)).mode, 'substring', onDisk);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(r.workers.length, 0, onDisk + ': no worker without the model');
+      assert.equal(r.fetches(), 0, onDisk + ': decision search never starts a model download');
+    } finally {
+      r.cleanup();
+    }
+  }
+});

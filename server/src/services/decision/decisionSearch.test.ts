@@ -396,6 +396,28 @@ test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits at an underscore is locat
   assert.equal(excerpt.includes('backup_store keeps'), true, 'the excerpt shows backup_store for the query store: ' + excerpt.slice(0, 40));
 });
 
+test('FR-DEC-024 AC-1: a query found only inside a word (캐시 in 로컬캐시를) gives an excerpt that shows the place it matched', () => {
+  const content = '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시를 쓰기로 했습니다.';
+  const excerpt = decisionSearchExcerpt(content, '캐시');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('로컬캐시를'), true, 'the excerpt shows 로컬캐시를 for the query 캐시: ' + excerpt.slice(0, 40));
+  const later = decisionSearchExcerpt('We restore backups nightly. ' + 'filler words '.repeat(30) + 'the cache store keeps the sessions.', 'store');
+  assert.equal(later.includes('cache store'), true, 'a match at a word start still comes first: ' + later.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1 AC-6: a substring search for a part of a Korean compound word returns an excerpt holding the match', async () => {
+  const h = await harness();
+  const id = h.register({ ...REQUEST, background: '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시를 쓰기로 했습니다.' });
+  const answer = await h.search({ query: '캐시' });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+  assert.equal(answer.mode, 'substring');
+  const match = ((answer.requests as Rec[]).find((request) => request.id === id)?.matches as Rec[] | undefined)?.find((entry) => entry.locator === 'background');
+  assert.equal(match === undefined, false, 'the background part is matched by substring');
+  const excerpt = String(match?.excerpt);
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('캐시'), true, 'the excerpt shows the place the query matched: ' + excerpt.slice(0, 40));
+});
+
 test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits where lower case turns upper is located, so store finds backupStore', () => {
   const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the backupStore keeps the sessions.', 'store');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));

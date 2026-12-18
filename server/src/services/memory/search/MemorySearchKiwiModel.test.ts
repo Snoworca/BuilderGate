@@ -31,6 +31,7 @@ class FakeGate implements KiwiModelPort {
     this.requests += 1;
     if (!this.present && this.phase === 'missing') this.phase = 'downloading';
   }
+  checkOnDisk(): void {}
   status() { return this.present ? { phase: 'present' as const, reason: null } : { phase: this.phase, reason: this.reason }; }
   onAvailable(listener: () => void): void { this.listeners.push(listener); }
   arrive(): void {
