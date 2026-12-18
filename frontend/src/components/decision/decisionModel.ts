@@ -58,6 +58,33 @@ export interface DecisionRecord {
   answers: DecisionAnswerRecord[];
   /** FR-DEC-018: the imported result that waits for the user, or was filled into the draft; null or absent when there is none. */
   stagedImport?: DecisionStagedImport | null;
+  /** FR-DEC-023: the version of the request body, 1 until the agent revises it; absent from a server without revise. */
+  requestVersion?: number;
+  /** FR-DEC-023: what the agent changed after the version the user has seen. */
+  changes?: DecisionBodyChange[];
+  /** FR-DEC-023: every stored revise, when the read asked for them. */
+  versions?: DecisionVersionEntry[];
+}
+
+// @req FR-DEC-023 AC-11
+/** One change an agent's revise made; an edit carries only the fields that differ, absent ones as null. */
+export interface DecisionBodyChange {
+  target: 'background' | 'item' | 'option';
+  kind: 'added' | 'edited' | 'removed';
+  itemNo?: number;
+  optionKey?: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+}
+
+// @req FR-DEC-023 AC-15
+/** One stored revise of the request, as the change history lists it. */
+export interface DecisionVersionEntry {
+  version: number;
+  reason: string;
+  createdAt: string;
+  questionId: string | null;
+  answerSeq: number | null;
 }
 
 // @req SEC-DEC-004 AC-1 AC-7
@@ -132,6 +159,8 @@ export interface DecisionDraftBody {
   expectedRevision?: number;
   /** The additional request for the whole decision; absent keeps the one the server has (FR-DEC-007 AC-30). */
   overallNote?: string;
+  /** Submit only: the version of the request the screen showed; the server refuses a stale one (FR-DEC-023 AC-14). */
+  requestVersion?: number;
 }
 
 /** The server's answer to a read or a change; a refusal is an answer, and a refused change carries the current state. */
@@ -217,7 +246,8 @@ export interface DecisionTargetCandidate {
 export interface DecisionClient {
   /** Null when the server has no decision store. */
   list(): Promise<DecisionListRow[] | null>;
-  get(id: string): Promise<DecisionCallResult>;
+  /** includeVersions adds every stored revise of the request (FR-DEC-023 AC-15). */
+  get(id: string, options?: { includeVersions?: boolean }): Promise<DecisionCallResult>;
   saveDraft(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
   submit(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
   /** The delivery of the request, with the draft preview while it is pending. */
@@ -301,8 +331,11 @@ export interface DecisionExplanationClient {
   ask(id: string, itemNo: number, body: DecisionAskBody): Promise<DecisionExplanationsResult>;
   withdraw(id: string, questionId: string): Promise<DecisionExplanationsResult>;
   act(id: string, questionId: string, action: DecisionExplanationPost, sessionKey?: string): Promise<DecisionExplanationsResult>;
-  /** answeredThrough: the answeredAt of the latest answer shown; an answer stored after it stays unread. */
-  markRead(id: string, answeredThrough?: string): Promise<DecisionExplanationsResult>;
+  /**
+   * answeredThrough: the answeredAt of the latest answer shown; an answer stored after it stays unread. requestVersion: the
+   * version of the request the user has seen the changes of (FR-DEC-023 AC-13).
+   */
+  markRead(id: string, answeredThrough?: string, requestVersion?: number): Promise<DecisionExplanationsResult>;
 }
 
 export interface DecisionDocOption {
@@ -552,6 +585,8 @@ export interface DraftSaver {
   saveOverallNote(note: string): Promise<void>;
   /** Sends the answers a failed request kept, unless a request is in flight or nothing waits. */
   retry(): void;
+  /** FR-DEC-023 AC-10: options the agent removed leave the answers waiting or kept from a failed request, until the item is answered again. */
+  forgetOptions(itemNo: number, keys: readonly string[]): void;
 }
 
 // @req FR-DEC-003 AC-9
@@ -568,6 +603,12 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[], overallN
   let waitingNote: string | undefined;
   let waiters: Array<() => void> = [];
   let inFlight = false;
+  /** FR-DEC-023 AC-10: per item, the option keys an answer kept for a later request must no longer name. */
+  const forgotten = new Map<number, Set<string>>();
+  const withoutForgotten = (answer: DecisionAnswerInput): DecisionAnswerInput => {
+    const keys = forgotten.get(answer.itemNo);
+    return keys === undefined ? answer : { ...answer, selectedOptionKeys: answer.selectedOptionKeys.filter((key) => !keys.has(key)) };
+  };
 
   const flush = (): void => {
     if (inFlight || (waiting.size === 0 && waitingNote === undefined)) return;
@@ -582,7 +623,7 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[], overallN
       .then((saved) => saved !== false, (error: unknown) => { onError?.(error); return false; })
       .then((saved) => {
         if (!saved) {
-          for (const answer of answers) if (!waiting.has(answer.itemNo)) waiting.set(answer.itemNo, answer);
+          for (const answer of answers) if (!waiting.has(answer.itemNo)) waiting.set(answer.itemNo, withoutForgotten(answer));
           if (waitingNote === undefined) waitingNote = note;
         }
         inFlight = false;
@@ -593,6 +634,7 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[], overallN
 
   return {
     save(answer) {
+      forgotten.delete(answer.itemNo);
       waiting.set(answer.itemNo, answer);
       const done = new Promise<void>((resolve) => { waiters.push(resolve); });
       flush();
@@ -605,7 +647,30 @@ export function createDraftSaver(send: (answers: DecisionAnswerInput[], overallN
       return done;
     },
     retry: flush,
+    // @req FR-DEC-023 AC-10
+    forgetOptions(itemNo, keys) {
+      const set = forgotten.get(itemNo) ?? new Set<string>();
+      for (const key of keys) set.add(key);
+      forgotten.set(itemNo, set);
+      const kept = waiting.get(itemNo);
+      if (kept !== undefined) waiting.set(itemNo, withoutForgotten(kept));
+    },
   };
+}
+
+// @req FR-DEC-023 AC-10
+/** The choices without the options the document no longer has, and per item the keys taken away; other choices stay as they are. */
+export function pruneRemovedOptions(doc: DecisionDocument, choices: readonly DecisionChoice[]): { choices: DecisionChoice[]; removed: Array<{ itemNo: number; keys: string[] }> } {
+  const removed: Array<{ itemNo: number; keys: string[] }> = [];
+  const pruned = choices.map((choice, index) => {
+    const item = doc.items[index];
+    if (item === undefined || item.type === 'text') return choice;
+    const gone = choice.selected.filter((key) => !item.options.some((option) => option.key === key));
+    if (gone.length === 0) return choice;
+    removed.push({ itemNo: item.no, keys: gone });
+    return { ...choice, selected: choice.selected.filter((key) => !gone.includes(key)) };
+  });
+  return { choices: pruned, removed };
 }
 
 /** What this screen knows of its own part in a request's decision. */

@@ -35,7 +35,7 @@ import { DecisionExportButton, DecisionExportLine, useDecisionExport } from './D
 import { DECISION_RESULT_TOO_LARGE, collectMermaidSources, isResultFileTooLarge } from './decisionExportModel.ts';
 import { DecisionImportPanel, readFileText } from './DecisionImportPanel.tsx';
 import type { DecisionExplainActions } from './DecisionExplanationThread.tsx';
-import { DecisionItemCard } from './DecisionItemCard.tsx';
+import { DecisionChangeLines, DecisionChangeMark, DecisionItemCard } from './DecisionItemCard.tsx';
 import { DecisionList, useDecisionListOpen, type DecisionListBatch } from './DecisionList.tsx';
 import { closeDecisionList, showAllDecisions, type DecisionListClient, type DecisionListSource } from './decisionListModel.ts';
 import { readDecisionLastSurface, rememberDecisionSurface } from './decisionSurfaceMemory.ts';
@@ -58,6 +58,7 @@ import {
   explanationAnswerKey,
   fillWithRecommendations,
   pickOption,
+  pruneRemovedOptions,
   EMPTY_CHOICE,
   firstUnanswered,
   DECISION_IMPORT_BY_USER,
@@ -72,6 +73,7 @@ import {
   waitingExplanationItems,
   type DecisionAnswerInput,
   type DecisionBackgroundFrame,
+  type DecisionBodyChange,
   type DecisionCallResult,
   type DecisionChoice,
   type DecisionClient,
@@ -84,6 +86,7 @@ import {
   type DecisionRecord,
   type DecisionStatus,
   type DecisionTargetCandidate,
+  type DecisionVersionEntry,
   type DraftSaver,
 } from './decisionModel.ts';
 import { isDeliveryTargetGone, rankDecisionTargets } from './decisionTargetModel.ts';
@@ -396,6 +399,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     } else if (next.status !== 'pending' && next.answers.length > 0 && correctingRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.answers));
     }
+    // @req FR-DEC-023 AC-10: an option the agent removed leaves the choices on screen and the draft waiting to be saved.
+    if (next.status === 'pending' && choicesRef.current !== null) {
+      const pruned = pruneRemovedOptions(nextDoc, choicesRef.current);
+      if (pruned.removed.length > 0) {
+        putChoices(pruned.choices);
+        for (const { itemNo, keys } of pruned.removed) saverRef.current?.forgetOptions(itemNo, keys);
+      }
+    }
   }, [putChoices, putOverallNote]);
 
   // @req FR-DEC-003 AC-9 AC-11
@@ -686,10 +697,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
     lastSubmittedRef.current = answers;
+    // @req FR-DEC-023 AC-13 AC-14: the version on screen goes with the decision, and once taken its changes count as seen.
+    const shownVersion = recordRef.current?.requestVersion;
+    const changesShown = (recordRef.current?.changes?.length ?? 0) > 0;
     // @req FR-DEC-007 AC-2
     // @req FR-DEC-013 AC-8
     const result = await clientRef.current.submit(id, {
       answers, uiLang: activeLanguage(), pressEnter: true, overallNote: overallNoteRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),
+      ...(shownVersion === undefined ? {} : { requestVersion: shownVersion }),
     })
       .catch((failure: unknown): DecisionCallResult => ({ ok: false, code: 'NETWORK', message: messageOf(failure) }));
     submittingRef.current = false;
@@ -698,6 +713,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       lastSubmittedRef.current = null;
       setFocusDeliveryBar(true);
       readDelivery();
+      if (changesShown && shownVersion !== undefined) explainClient?.markRead(id, undefined, shownVersion).then(() => undefined, () => undefined);
     }
     setBusy(false);
     takeAnswer(result);
@@ -708,7 +724,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     // A reread that came while the submit was on its way could not tell whose decision it showed;
     // with the submit over and its reply lost, the record it read is judged again (AC-11).
     if (!result.ok && !result.decision && recordRef.current !== null) applyRecord(recordRef.current);
-  }, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged]);
+  }, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged, explainClient]);
 
   // @req FR-DEC-013 AC-1 AC-2
   /** Decide again: the choices open from the decision on screen until Decide or Keep. */
@@ -974,6 +990,40 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     return byItem;
   }, [explanations]);
 
+  // @req FR-DEC-023 AC-12
+  /** Each item's changes from the agent's revise, the same arrays while the changes do not, so a memoized card is not drawn again. */
+  const changesKey = JSON.stringify(record?.changes ?? []);
+  const changesByItem = useMemo(() => {
+    const byItem = new Map<number, DecisionBodyChange[]>();
+    for (const change of JSON.parse(changesKey) as DecisionBodyChange[]) {
+      if (change.itemNo !== undefined) byItem.set(change.itemNo, [...(byItem.get(change.itemNo) ?? []), change]);
+    }
+    return byItem;
+  }, [changesKey]);
+  const backgroundChange = useMemo(() => (JSON.parse(changesKey) as DecisionBodyChange[]).find((change) => change.target === 'background'), [changesKey]);
+
+  // @req FR-DEC-023 AC-13
+  /** Mark changes seen: the version on screen is stored as seen, then the request is read again without the marks. */
+  const confirmChanges = useCallback(() => {
+    const version = recordRef.current?.requestVersion;
+    if (explainClient === undefined || version === undefined) return;
+    explainClient.markRead(id, undefined, version).then((result) => {
+      if (!result.ok) return;
+      takeExplanations(result.explanations);
+      rereadRecord();
+    }, () => undefined);
+  }, [explainClient, id, takeExplanations, rereadRecord]);
+
+  // @req FR-DEC-023 AC-15
+  /** The stored revises, read when the change history is first opened; null until then. */
+  const [versions, setVersions] = useState<DecisionVersionEntry[] | null>(null);
+  const readVersions = useCallback((event: { currentTarget: HTMLDetailsElement }) => {
+    if (!event.currentTarget.open) return;
+    clientRef.current.get(id, { includeVersions: true }).then((result) => {
+      if (result.decision?.versions !== undefined) setVersions(result.decision.versions);
+    }, () => undefined);
+  }, [id]);
+
   // @req FR-DEC-010 AC-5
   /** Turning a step on the phone moves the focus to what it shows: the item's card, or Decide on the summary. */
   const loaded = record !== null;
@@ -1100,7 +1150,10 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
           </div>
         )}
         <header className="decision-header">
-          <div className="decision-title">{record.title || doc.title}</div>
+          <div className="decision-title">
+            {record.title || doc.title}
+            {(record.changes?.length ?? 0) > 0 && <span className="decision-change-mark" data-kind="edited">{t('decision.revise.changed')}</span>}
+          </div>
           <div className="decision-meta">
             <span className="decision-requester">
               <span className="decision-meta-label">{t('decision.header.requestedBy')}</span>
@@ -1155,9 +1208,37 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
             </Button>
           </p>
         ) : null}
-        {(doc.background !== null || backgroundFrame !== null) && (
-          <section className="decision-background" hidden={paged && currentStep !== 0}>
-            <h3 className="decision-section-title">{t('decision.background.title')}</h3>
+        {/* @req FR-DEC-023 AC-12 AC-13: the agent changed the request; the marks stay until the user confirms them. */}
+        {(record.changes?.length ?? 0) > 0 && (
+          <p className="decision-revised" role="status">
+            <span className="decision-revised-text">{t('decision.revise.banner', { version: String(record.requestVersion ?? 1) })}</span>
+            <Button size="md" className="decision-revised-confirm" onClick={confirmChanges}>{t('decision.revise.confirm')}</Button>
+          </p>
+        )}
+        {/* @req FR-DEC-023 AC-15 */}
+        {(record.requestVersion ?? 1) > 1 && (
+          <details className="decision-history" onToggle={readVersions}>
+            <summary>{t('decision.revise.history')}</summary>
+            {versions !== null && (
+              <ol className="decision-history-list">
+                {versions.map((entry) => (
+                  <li key={entry.version} className="decision-history-entry">
+                    <span className="decision-history-version">{t('decision.revise.version', { version: String(entry.version) })}</span>
+                    <time className="decision-history-time" dateTime={entry.createdAt}>{formatRequestTime(entry.createdAt)}</time>
+                    <span className="decision-history-reason">{entry.reason}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </details>
+        )}
+        {(doc.background !== null || backgroundFrame !== null || backgroundChange !== undefined) && (
+          <section className="decision-background" hidden={paged && currentStep !== 0} data-changed={backgroundChange === undefined ? undefined : 'true'}>
+            <h3 className="decision-section-title">
+              {t('decision.background.title')}
+              {backgroundChange !== undefined && <DecisionChangeMark change={backgroundChange} />}
+            </h3>
+            {backgroundChange !== undefined && <DecisionChangeLines change={backgroundChange} />}
             {doc.background !== null && <div className="decision-background-text"><DecisionMarkdown text={doc.background} references={doc.references} /></div>}
             {backgroundFrame !== null && <DecisionHtmlBackground frame={backgroundFrame} scriptsOn={scriptsOn} onReissue={reissueFrame} />}
           </section>
@@ -1198,10 +1279,13 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
                 explain={explainActions}
                 explanations={explanationsByItem.get(item.no)}
                 canExplain={offersExplainMore(record.status)}
+                changes={changesByItem.get(item.no)}
               />
             );
             // @req FR-DEC-010 AC-5: the phone view hides every item but the current one.
-            return paged ? <div key={item.no} className="decision-step" hidden={currentStep !== index}>{itemCard}</div> : itemCard;
+            if (paged) return <div key={item.no} className="decision-step" hidden={currentStep !== index}>{itemCard}</div>;
+            // @req FR-DEC-023 AC-16: one 1px line between two cards.
+            return index === 0 ? itemCard : [<hr key={'divider-' + item.no} className="decision-item-divider" />, itemCard];
           })}
         </div>
         {paged

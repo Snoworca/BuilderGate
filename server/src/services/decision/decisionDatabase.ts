@@ -8,7 +8,7 @@ import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
 // @req FR-DEC-022 AC-1
-export const DECISION_SCHEMA_VERSION = 5;
+export const DECISION_SCHEMA_VERSION = 6;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -156,6 +156,24 @@ ALTER TABLE decision_requests ADD COLUMN applied_by_session_key TEXT;
 ALTER TABLE decision_requests ADD COLUMN applied_revision INTEGER;
 `;
 
+// @req FR-DEC-023 AC-1 AC-2 AC-13 AC-15
+/** The bodies a revise replaced, with its reason; the version an agent revised to and the one the user has seen. */
+const SCHEMA_V6_STEP = `
+CREATE TABLE decision_request_versions (
+  request_id  TEXT NOT NULL,
+  version     INTEGER NOT NULL CHECK (version >= 2),
+  body_before TEXT NOT NULL,
+  body_after  TEXT NOT NULL,
+  reason      TEXT NOT NULL,
+  question_id TEXT,
+  answer_seq  INTEGER,
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (request_id, version)
+);
+ALTER TABLE decision_requests ADD COLUMN request_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE decision_requests ADD COLUMN seen_request_version INTEGER NOT NULL DEFAULT 1;
+`;
+
 // @req FR-DEC-022 AC-7
 /** WHERE condition of a decided request the agent has not marked applied. */
 const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
@@ -164,7 +182,7 @@ const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
 /** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
 export const DECISION_APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
 
-const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];
+const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports', 'decision_request_versions'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
 
@@ -233,6 +251,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       if (version < 4) db.exec(SCHEMA_V4_STEP);
       // @req FR-DEC-022 AC-1
       if (version < 5) db.exec(SCHEMA_V5_STEP);
+      // @req FR-DEC-023 AC-1 AC-2
+      if (version < 6) db.exec(SCHEMA_V6_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }
@@ -345,6 +365,77 @@ export function insertDecisionRequest(db: SqliteDatabase, request: NewDecisionRe
     return next;
   });
   return getDecisionRequest(db, id) as DecisionRequestRecord;
+}
+
+// @req FR-DEC-023 AC-2 AC-13
+/** The version of a request's body and the version the user has seen; undefined when there is no such request. */
+export function getDecisionVersionState(db: SqliteDatabase, id: string): { requestVersion: number; seenRequestVersion: number } | undefined {
+  const row = db.prepare('SELECT request_version, seen_request_version FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? { requestVersion: Number(row.request_version), seenRequestVersion: Number(row.seen_request_version) } : undefined;
+}
+
+// @req FR-DEC-023 AC-11 AC-15
+/** One stored revise of a request body. */
+export interface DecisionVersionRow {
+  version: number;
+  bodyBefore: string;
+  reason: string;
+  questionId: string | null;
+  answerSeq: number | null;
+  createdAt: string;
+}
+
+// @req FR-DEC-023 AC-11 AC-15
+/** The stored revises of a request, oldest first. */
+export function listDecisionVersions(db: SqliteDatabase, id: string): DecisionVersionRow[] {
+  return (db.prepare(`SELECT version, body_before, reason, question_id, answer_seq, created_at FROM decision_request_versions
+    WHERE request_id = ? ORDER BY version`).all(id) as Row[]).map((row) => ({
+    version: Number(row.version),
+    bodyBefore: String(row.body_before),
+    reason: String(row.reason),
+    questionId: textOrNull(row.question_id),
+    answerSeq: row.answer_seq === null || row.answer_seq === undefined ? null : Number(row.answer_seq),
+    createdAt: String(row.created_at),
+  }));
+}
+
+// @req FR-DEC-023 AC-1
+/** What a revise writes: the new body, the version it was made from and why. */
+export interface DecisionBodyRevision {
+  body: string;
+  fromVersion: number;
+  reason: string;
+  questionId: string | null;
+  answerSeq: number | null;
+  createdAt: string;
+}
+
+// @req FR-DEC-023 AC-1 AC-3
+/**
+ * Rewrites the body, its title, form types and hash and raises request_version in one transaction with the version row,
+ * only while the request is pending at fromVersion and nothing staged waits; false when that no longer holds.
+ */
+export function reviseDecisionBody(db: SqliteDatabase, id: string, revision: DecisionBodyRevision): boolean {
+  if (!isWellFormedUnicode(revision.body)) throw new Error('the request body is not well-formed Unicode');
+  const { title, formTypes } = summarizeBody(revision.body);
+  return inTransaction(db, () => {
+    const before = getDecisionRequestJson(db, id);
+    const changed = db.prepare(`UPDATE decision_requests SET request_json = ?, title = ?, form_types = ?, doc_hash = ?, request_version = request_version + 1
+      WHERE id = ? AND status = 'pending' AND request_version = ?
+        AND NOT EXISTS (SELECT 1 FROM decision_imports WHERE decision_imports.request_id = decision_requests.id)`)
+      .run(revision.body, title, JSON.stringify(formTypes), decisionBodyHash(revision.body), id, revision.fromVersion).changes;
+    if (Number(changed) !== 1 || typeof before !== 'string') return false;
+    db.prepare(`INSERT INTO decision_request_versions (request_id, version, body_before, body_after, reason, question_id, answer_seq, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, revision.fromVersion + 1, before, revision.body, revision.reason, revision.questionId, revision.answerSeq, revision.createdAt);
+    return true;
+  });
+}
+
+// @req FR-DEC-023 AC-13
+/** Raises the version the user has seen to at most the current one; never lowers it. True when it changed. */
+export function markDecisionVersionSeen(db: SqliteDatabase, id: string, version: number): boolean {
+  return Number(db.prepare(`UPDATE decision_requests SET seen_request_version = ?
+    WHERE id = ? AND seen_request_version < ? AND request_version >= ?`).run(version, id, version, version).changes) > 0;
 }
 
 // @req DR-DEC-001 AC-4 AC-7
