@@ -430,3 +430,10 @@ test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits where lower case turns up
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('backupStore keeps'), true, 'the excerpt shows backupStore for the query store: ' + excerpt.slice(0, 40));
 });
+
+test('FR-DEC-024 AC-1: a query word found inside a compound (프로젝트를 in 신규프로젝트가) wins over a shorter cut of it at the start of an unrelated word (프로 of 프로그램은)', () => {
+  const content = '프로그램은 아직 정하지 않았습니다. ' + '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 신규프로젝트가 필요했습니다.';
+  const excerpt = decisionSearchExcerpt(content, '프로젝트를');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('신규프로젝트가'), true, 'the excerpt shows 신규프로젝트가 for the query 프로젝트를: ' + excerpt.slice(0, 40));
+});
