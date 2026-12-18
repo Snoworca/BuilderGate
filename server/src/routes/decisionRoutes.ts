@@ -27,6 +27,8 @@ const FAILURE_STATUS = {
   DECISION_EXPORT_TOO_LARGE: 413,
   DECISION_EXPORT_NO_FOLDER: 409,
   DECISION_BATCH_NOT_FOUND: 404,
+  // @req FR-DEC-022 AC-3
+  DECISION_NOT_PERMITTED: 403,
 } satisfies Record<DecisionFailure['code'], number>;
 
 const failureMessage = (failure: DecisionFailure): string => {
@@ -48,6 +50,7 @@ const failureMessage = (failure: DecisionFailure): string => {
     case 'DECISION_STATE_CONFLICT': return `decision request ${failure.decision.id} is ${failure.decision.status}`;
     case 'DECISION_TARGET_GONE': return `the target session of decision request ${failure.id} is closed`;
     case 'DECISION_BATCH_NOT_FOUND': return `no Send all batch has the id ${failure.id}`;
+    case 'DECISION_NOT_PERMITTED': return `only the session that asked for decision request ${failure.id} or received its result may mark it applied`;
   }
 };
 
