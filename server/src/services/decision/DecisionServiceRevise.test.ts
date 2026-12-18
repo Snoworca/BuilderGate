@@ -289,6 +289,53 @@ test('FR-DEC-023 AC-7: a removal that leaves a single or multiple item with fewe
   assert.equal(JSON.stringify(storedRequest(h).items[0].options.map((option: Rec) => option.key)), '["mem","file"]');
 });
 
+test('FR-DEC-023 AC-7: the 2-option minimum is checked on what the whole revise leaves, so removing first and adding after is applied', async () => {
+  const h = await harness();
+  okOf(h.revise([
+    { op: 'removeOption', item: 2, option: 'win' },
+    { op: 'addOptions', item: 2, options: [{ key: 'mac', label: 'macOS' }] },
+    { op: 'removeOption', item: 1, option: 'redis' },
+    { op: 'removeOption', item: 1, option: 'file' },
+    { op: 'addOptions', item: 1, options: [{ key: 'disk', label: 'Disk' }] },
+  ]));
+  assert.equal(JSON.stringify(storedRequest(h).items[0].options.map((option: Rec) => option.key)), '["mem","disk"]');
+  assert.equal(JSON.stringify(storedRequest(h).items[1].options.map((option: Rec) => option.key)), '["linux","mac"]');
+  assert.equal(Number(h.current().requestVersion), 2);
+});
+
+test('FR-DEC-023 AC-7: the same revise with the additions first gives the same result, so the order of operations does not change it', async () => {
+  const h = await harness();
+  okOf(h.revise([
+    { op: 'addOptions', item: 2, options: [{ key: 'mac', label: 'macOS' }] },
+    { op: 'removeOption', item: 2, option: 'win' },
+    { op: 'addOptions', item: 1, options: [{ key: 'disk', label: 'Disk' }] },
+    { op: 'removeOption', item: 1, option: 'redis' },
+    { op: 'removeOption', item: 1, option: 'file' },
+  ]));
+  assert.equal(JSON.stringify(storedRequest(h).items[0].options.map((option: Rec) => option.key)), '["mem","disk"]');
+  assert.equal(JSON.stringify(storedRequest(h).items[1].options.map((option: Rec) => option.key)), '["linux","mac"]');
+});
+
+test('FR-DEC-023 AC-7: a revise that ends with 1 option on an item is still refused naming the removed option, whatever comes after it, and nothing changes', async () => {
+  const h = await harness();
+  const before = h.snapshot();
+  const multiple = h.revise([{ op: 'removeOption', item: 2, option: 'win' }, { op: 'editItem', item: 2, set: { question: 'Which platforms?' } }]);
+  assert.equal(codeOf(multiple), 'DECISION_INVALID');
+  assert.equal(String(multiple.path), 'operations[0].option');
+  assert.match(String(multiple.reason), /win/);
+  const single = h.revise([
+    { op: 'removeOption', item: 1, option: 'redis' },
+    { op: 'addOptions', item: 1, options: [{ key: 'disk', label: 'Disk' }] },
+    { op: 'removeOption', item: 1, option: 'file' },
+    { op: 'removeOption', item: 1, option: 'disk' },
+  ]);
+  assert.equal(codeOf(single), 'DECISION_INVALID');
+  assert.equal(String(single.path), 'operations[3].option');
+  assert.match(String(single.reason), /disk/);
+  assert.equal(h.snapshot(), before);
+  assert.equal(h.changed.length, 0);
+});
+
 // ---- AC-8 ---------------------------------------------------------------------------------------
 
 test('FR-DEC-023 AC-8: the merged request is checked by checkDecisionRequest, the validator of registration, and a refusal stores nothing', async () => {
