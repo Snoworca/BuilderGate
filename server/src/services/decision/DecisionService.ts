@@ -531,7 +531,7 @@ const textTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DE
 function ackNoteProblem(note: unknown): string | undefined {
   if (note === null) return undefined;
   if (typeof note !== 'string') return 'note must be text';
-  if (/[\r\n\u2028\u2029]/.test(note)) return 'note must be one line';
+  if (/[\n\v\f\r\u0085\u2028\u2029]/.test(note)) return 'note must be one line';
   if (isLongerThan(note, DECISION_ACK_NOTE_MAX_CHARS)) return `note is longer than ${DECISION_ACK_NOTE_MAX_CHARS} characters`;
   return undefined;
 }
@@ -1384,10 +1384,10 @@ export class DecisionService {
     const { db, clock } = this.deps;
     const row = getDecisionRequest(db, id);
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
+    if (!mayAck(row, caller.sessionKey)) return { ok: false, code: 'DECISION_NOT_PERMITTED', id };
     const note = input.note === undefined || input.note === null || input.note === '' ? null : input.note;
     const problem = ackNoteProblem(note);
     if (problem) return invalid(problem);
-    if (!mayAck(row, caller.sessionKey)) return { ok: false, code: 'DECISION_NOT_PERMITTED', id };
     const changes = db.prepare(`UPDATE decision_requests SET applied_at = ?, applied_note = ?, applied_by_session_key = ?, applied_revision = revision
       WHERE id = ? AND ${ACKABLE} AND (requester_session_key = ? OR delivery_target_session_key = ?)`)
       .run(clock.now().toISOString(), note as string | null, caller.sessionKey, id, caller.sessionKey, caller.sessionKey).changes;

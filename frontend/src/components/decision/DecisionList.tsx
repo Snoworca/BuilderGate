@@ -163,6 +163,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
   // @req FR-DEC-022 AC-9: the rows GET /api/decisions?status=unapplied answered, read again whenever the feed changes.
   const [unappliedOnly, setUnappliedOnly] = useState(false);
   const [unappliedRows, setUnappliedRows] = useState<readonly DecisionListSource[] | null>(null);
+  const [unappliedError, setUnappliedError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,21 +185,22 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
     const listUnapplied = client.listUnapplied?.bind(client);
     if (!unappliedOnly || listUnapplied === undefined) {
       setUnappliedRows(null);
-      setError(null);
+      setUnappliedError(null);
       return undefined;
     }
     let current = true;
     listUnapplied().then((listed) => {
       if (!current) return;
       setUnappliedRows(listed ?? []);
-      setError(null);
+      setUnappliedError(null);
     }, (failure: unknown) => {
-      if (current) setError(failure instanceof Error ? failure.message : String(failure));
+      if (current) setUnappliedError(failure instanceof Error ? failure.message : String(failure));
     });
     return () => { current = false; };
   }, [unappliedOnly, rows, client]);
 
   const shown = unappliedOnly ? unappliedRows ?? [] : rows;
+  const shownError = error ?? (unappliedOnly ? unappliedError : null);
   const view = decisionListView(shown, {
     nowMs: nowMs ?? tick,
     workspaceId: onlyHere ? workspaceId : null,
@@ -312,7 +314,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
           </label>
         )}
       </div>
-      {error !== null && <p className="decision-list-error" role="alert">{error}</p>}
+      {shownError !== null && <p className="decision-list-error" role="alert">{shownError}</p>}
       {empty && <p className="decision-list-empty">{t('decision.list.empty')}</p>}
       {view.needsDecision.length > 0 && (
         <section className="decision-list-group">
