@@ -32,7 +32,8 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
   let analyzer: SearchAnalyzer = basicAnalyzer;
   let analyzerSettled = false;
   let reason: string | null = null;
-  let queue: Promise<void> = Promise.resolve();
+  /** The last message of each lane: one lane per corpus, and one more that every init joins. */
+  const lanes = new Map<SearchCorpus | 'init', Promise<void>>();
 
   const state = (corpus: SearchCorpus, name: 'loading' | 'indexing' | 'ready', progress: SearchProgress | null = null) =>
     deps.post({ type: 'state', corpus, state: name, analyzer: analyzer.kind, reason, progress });
@@ -130,7 +131,6 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
     deps.post({ type: 'located', corpus: message.corpus, requestId: message.requestId, offsets });
   }
 
-  // @req FR-MEM-019 AC-10: one message at a time, in arrival order.
   async function handle(message: ToSearchWorker): Promise<void> {
     switch (message.type) {
       case 'init':
@@ -168,11 +168,16 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
     }
   }
 
+  // @req FR-MEM-019 AC-10: the messages of a corpus run one at a time in arrival order; a ready corpus is answered
+  // while the other corpus indexes (FR-MEM-020 AC-5, FR-DEC-024 AC-5), and the inits run one after the other, so Kiwi
+  // is settled by the first and the host's start-up limit sees them in order (FR-MEM-020 AC-8).
   return {
     receive(message) {
+      const joined: Array<SearchCorpus | 'init'> = message.type === 'init' ? [message.corpus, 'init'] : [message.corpus];
       // #300 review M-2: one failed message never stops the ones after it.
-      queue = queue.then(() => handle(message)).catch(() => undefined);
-      return queue;
+      const done = Promise.all(joined.map((lane) => lanes.get(lane))).then(() => handle(message)).catch(() => undefined);
+      for (const lane of joined) lanes.set(lane, done);
+      return done;
     },
   };
 }
