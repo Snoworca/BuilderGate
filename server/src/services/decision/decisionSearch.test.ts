@@ -405,6 +405,13 @@ test('FR-DEC-024 AC-1: a query found only inside a word (캐시 in 로컬캐시�
   assert.equal(later.includes('cache store'), true, 'a match at a word start still comes first: ' + later.slice(0, 40));
 });
 
+test('FR-DEC-024 AC-1: a query word with another particle found only inside a word (캐시를 in 로컬캐시가) gives an excerpt that shows the place it matched', () => {
+  const content = '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시가 필요했습니다.';
+  const excerpt = decisionSearchExcerpt(content, '캐시를');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('로컬캐시가'), true, 'the excerpt shows 로컬캐시가 for the query 캐시를: ' + excerpt.slice(0, 40));
+});
+
 test('FR-DEC-024 AC-1 AC-6: a substring search for a part of a Korean compound word returns an excerpt holding the match', async () => {
   const h = await harness();
   const id = h.register({ ...REQUEST, background: '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시를 쓰기로 했습니다.' });
