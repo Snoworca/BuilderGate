@@ -83,9 +83,9 @@ function rig(options: { stale?: number; kiwi?: 'ok' | string; startFails?: boole
   };
 }
 
-const ready = (analyzer: 'kiwi' | 'basic' = 'kiwi', reason: string | null = null): FromSearchWorker => ({ type: 'state', state: 'ready', analyzer, reason, progress: null });
-const indexing = (done: number, total: number): FromSearchWorker => ({ type: 'state', state: 'indexing', analyzer: 'kiwi', reason: null, progress: { done, total } });
-const loading: FromSearchWorker = { type: 'state', state: 'loading', analyzer: 'kiwi', reason: null, progress: null };
+const ready = (analyzer: 'kiwi' | 'basic' = 'kiwi', reason: string | null = null): FromSearchWorker => ({ type: 'state', corpus: 'memory', state: 'ready', analyzer, reason, progress: null });
+const indexing = (done: number, total: number): FromSearchWorker => ({ type: 'state', corpus: 'memory', state: 'indexing', analyzer: 'kiwi', reason: null, progress: { done, total } });
+const loading: FromSearchWorker = { type: 'state', corpus: 'memory', state: 'loading', analyzer: 'kiwi', reason: null, progress: null };
 
 async function readyRig(options: Parameters<typeof rig>[0] = {}): Promise<Rig> {
   const r = rig(options);
@@ -98,7 +98,7 @@ async function readyRig(options: Parameters<typeof rig>[0] = {}): Promise<Rig> {
 
 function answerSearch(worker: FakeWorker, hits: Array<{ id: number; score: number }>): void {
   const request = worker.posted.map((entry) => entry.message).filter((m) => m.type === 'search').at(-1) as Extract<ToSearchWorker, { type: 'search' }>;
-  worker.emit({ type: 'searched', requestId: request.requestId, total: hits.length, hits });
+  worker.emit({ type: 'searched', corpus: 'memory', requestId: request.requestId, total: hits.length, hits });
 }
 
 test('FR-MEM-019 AC-9: at boot with nothing to re-analyze no worker starts and the state is idle', () => {
@@ -197,7 +197,7 @@ test('FR-MEM-021 AC-4: a state change is published at once; progress alone at mo
 
 test('FR-MEM-021 AC-5 / FR-MEM-023 AC-7: a reason is one line of at most 300 characters', async () => {
   const r = await readyRig();
-  r.worker().emit({ type: 'fatal', message: `line one\nline two ${'x'.repeat(400)}` });
+  r.worker().emit({ type: 'fatal', corpus: 'memory', message: `line one\nline two ${'x'.repeat(400)}` });
   const { reason } = r.search.status();
   assert.ok(reason && !/[\r\n]/.test(reason) && reason.length <= 300, String(reason));
   assert.match(reason, /^line one line two/);

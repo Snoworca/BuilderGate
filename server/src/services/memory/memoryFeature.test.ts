@@ -274,7 +274,7 @@ test('FR-MEM-021 AC-4: each search state change is broadcast as memory:search-st
     await flush();
     const [worker] = workers.started;
     assert.equal(worker.posted[0].type, 'init');
-    worker.emit({ type: 'state', state: 'ready', analyzer: 'basic', reason: 'no Kiwi in this test', progress: null });
+    worker.emit({ type: 'state', corpus: 'memory', state: 'ready', analyzer: 'basic', reason: 'no Kiwi in this test', progress: null });
     const sent = broadcasts.filter((entry) => entry.type === 'memory:search-status').map((entry) => entry.data);
     assert.deepEqual(sent.map((status) => status.state), ['starting', 'ready']);
     assert.deepEqual(sent.at(-1), feature.searchStatus());

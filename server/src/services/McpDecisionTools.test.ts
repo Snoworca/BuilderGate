@@ -179,6 +179,7 @@ test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools 
     'buildergate.decision.import',
     'buildergate.decision.ack',
     'buildergate.decision.revise',
+    'buildergate.decision.search',
   ];
   assert.deepEqual([...MCP_DECISION_TOOL_NAMES].sort(), [...expected].sort());
   for (const name of expected) {
@@ -237,6 +238,7 @@ test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer or d
     'buildergate.decision.import': ['id', 'result'],
     'buildergate.decision.ack': ['id', 'note'],
     'buildergate.decision.revise': ['explanation', 'id', 'operations', 'reason'],
+    'buildergate.decision.search': ['limit', 'query', 'requesterSessionKey', 'since', 'status', 'until', 'workspace'],
   };
   for (const name of names) {
     const properties = Object.keys(((tools.find((tool) => tool.name === name) as Rec).inputSchema as Rec).properties as Rec)
@@ -1269,7 +1271,7 @@ test('IR-DEC-003 AC-4: decision.cancel of a decided request is refused with the 
 
 
 // SEC-DEC-001: who may call the decision tools, where they run and what the audit keeps.
-const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE, 'buildergate.decision.export'];
+const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE, 'buildergate.decision.export', 'buildergate.decision.search'];
 const WRITE_TOOLS = ['buildergate.decision.request', 'buildergate.decision.cancel', 'buildergate.decision.explain', 'buildergate.decision.import', 'buildergate.decision.ack', 'buildergate.decision.revise'];
 const DECISION_SCOPES = ['mcp:decisions.read', 'mcp:decisions.write'];
 
@@ -1278,6 +1280,7 @@ const argsFor = (name: string, id = 'DR-0001'): Rec => {
   if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel' || name === 'buildergate.decision.export' || name === 'buildergate.decision.ack') return { id };
   if (name === 'buildergate.decision.import') return { id, result: 'no machine line' };
   if (name === 'buildergate.decision.revise') return { id, reason: 'Clearer background', operations: [{ op: 'editBackground', background: 'Why we ask.' }] };
+  if (name === 'buildergate.decision.search') return { query: 'Login' };
   return {};
 };
 
@@ -2174,6 +2177,7 @@ test('SEC-DEC-003 AC-13: every decision tool, import included and in repeated or
     [IMPORT, () => ({ id, result: bgdr(h.db, id) })],
     ['buildergate.decision.ack', () => ({ id, note: 'Applied it' })],
     ['buildergate.decision.revise', () => ({ id, reason: 'Clearer background', operations: [{ op: 'editBackground', background: 'Why we ask.' }] })],
+    ['buildergate.decision.search', () => ({ query: 'Login' })],
   ];
   assert.deepEqual([...calls.map(([name]) => name), 'buildergate.decision.cancel'].sort(), [...MCP_DECISION_TOOL_NAMES].sort(), 'every decision tool is run');
   const pendingUntouched = (label: string): void => {
@@ -2556,6 +2560,7 @@ test('IR-DEC-002 AC-10: no decision tool but buildergate.decision.revise changes
     [EXPORT, { id }, '[true,null]', untouched],
     [IMPORT, { id, result: bgdr(h.db, id) }, '[true,null]', untouched],
     [ACK, { id, note: 'Applied it' }, '[false,"DECISION_STATE_CONFLICT"]', untouched],
+    ['buildergate.decision.search', { query: 'Login' }, '[true,null]', untouched],
     ['buildergate.decision.cancel', { id, reason: 'Not needed' }, '[true,null]', JSON.stringify(['cancelled', 0, 0, 0])],
   ];
   assert.equal(JSON.stringify([...others.map(([name]) => name), REVISE].sort()), JSON.stringify([...MCP_DECISION_TOOL_NAMES].sort()), 'every decision tool is covered');
@@ -2659,3 +2664,44 @@ test('IR-DEC-003 AC-1: decision.get gives a session that did not register the re
   const seen = await h.call('buildergate.decision.get', { id }, reader);
   assert.equal(JSON.stringify([seen.requestVersion, JSON.stringify(seen.changes)]), JSON.stringify([2, '[]']), 'once version 2 is seen, no change is after it');
 });
+
+
+// FR-DEC-024: buildergate.decision.search over MCP.
+const SEARCH = 'buildergate.decision.search';
+
+test('FR-DEC-024 AC-1: buildergate.decision.search takes a closed schema, needs mcp:decisions.read and answers requests with id, title, status, summary and matches plus the mode', async () => {
+  const h = await harness();
+  const tool = (h.listTools().tools as Rec[]).find((entry) => entry.name === SEARCH) as Rec;
+  assert.ok(tool, 'the search tool is listed');
+  const schema = tool.inputSchema as Rec;
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(JSON.stringify(schema.required), JSON.stringify(['query']));
+  const limit = (schema.properties as Rec).limit as Rec;
+  assert.equal(JSON.stringify([limit.type, limit.minimum, limit.maximum, limit.default]), JSON.stringify(['integer', 1, 20, 10]));
+  const id = String((await h.call('buildergate.decision.request', minimal('Login persistence'))).id);
+  await h.call('buildergate.decision.request', minimal('Unrelated choice'));
+  const found = await h.call(SEARCH, { query: 'persistence' });
+  assert.equal(found.ok, true, JSON.stringify(found).slice(0, 300));
+  assert.equal(found.mode, 'substring', 'no index in this harness');
+  const requests = found.requests as Rec[];
+  assert.equal(JSON.stringify(requests.map((request) => [request.id, request.title, request.status, request.summary])), JSON.stringify([[id, 'Login persistence', 'pending', '']]));
+  assert.equal(JSON.stringify(requests[0].matches), JSON.stringify([{ locator: 'title', excerpt: 'Login persistence' }]));
+  const unknown = await h.call(SEARCH, { query: 'x', body: 'y' });
+  assert.equal(JSON.stringify([unknown.ok, unknown.code, unknown.path]), JSON.stringify([false, 'DECISION_INVALID', 'body']));
+  const tooMany = await h.call(SEARCH, { query: 'x', limit: 21 });
+  assert.equal(JSON.stringify([tooMany.ok, tooMany.code]), JSON.stringify([false, 'DECISION_INVALID']));
+});
+
+test('FR-DEC-024 AC-1 SEC-DEC-001 AC-5: the search audit keeps no query text, no excerpt and no title', async () => {
+  const h = await harness();
+  const secret = 'SEARCH-TEXT-4d1e';
+  await h.call('buildergate.decision.request', minimal('Title ' + secret));
+  const found = await h.call(SEARCH, { query: secret });
+  assert.equal(found.ok, true);
+  assert.equal((found.requests as Rec[]).length, 1);
+  const event = h.audits.find((entry) => entry.action === SEARCH) as Rec;
+  assert.ok(event, 'the call is audited');
+  assert.doesNotMatch(JSON.stringify(event), new RegExp(secret));
+  assert.equal(event.targetBinding, undefined, 'a search names no request id');
+});
+

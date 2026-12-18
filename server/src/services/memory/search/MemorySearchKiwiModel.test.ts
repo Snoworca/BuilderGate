@@ -104,10 +104,10 @@ test('OPS-MEM-001 AC-2: when the model arrives the worker starts with Kiwi and r
   assert.equal(workers.length, 1);
   const init = workers[0].posted[0] as Extract<ToSearchWorker, { type: 'init' }>;
   assert.ok(init.kiwi, 'the worker gets the Kiwi bytes');
-  workers[0].emit({ type: 'state', state: 'ready', analyzer: 'kiwi', reason: null, progress: null });
+  workers[0].emit({ type: 'state', corpus: 'memory', state: 'ready', analyzer: 'kiwi', reason: null, progress: null });
   const pending = search.search('q', [''], 10);
   const request = workers[0].posted.at(-1) as Extract<ToSearchWorker, { type: 'search' }>;
-  workers[0].emit({ type: 'searched', requestId: request.requestId, total: 0, hits: [] });
+  workers[0].emit({ type: 'searched', corpus: 'memory', requestId: request.requestId, total: 0, hits: [] });
   const outcome = await pending;
   assert.equal(outcome.mode, 'bm25');
   assert.equal(outcome.kiwiModel, undefined);
