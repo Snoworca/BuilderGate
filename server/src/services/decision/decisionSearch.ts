@@ -176,15 +176,16 @@ const occursAt = (haystack: readonly string[], needle: readonly string[], start:
 };
 
 /**
- * Where the query first occurs in the code points, always at the start of a word of the text, a word being what
- * wordRanges splits, as the analyzer reads the text; so punctuation around a query word is not part of it and store is
- * found in backup_store and backupStore but not inside restore. Code points are compared without case. The query is
- * split into words the same way. The needles are tried by how many code points were dropped from the end of a query
- * word, fewest first and in query order on a tie: the whole query and each whole word, then each word cut by one, two,
- * ... code points down to its shortest prefix. So a word the index matched in another form (결정을 for 결정은, stores for
- * store) is found before a longer cut of another word (rele of release in relevant). When none of these occurs at a word
- * start, the same needles in the same order are tried anywhere, as a substring search matches them (캐시 in 로컬캐시를,
- * and 캐시 of 캐시를 in 로컬캐시가). -1 when none occurs.
+ * Where the query first occurs in the code points. Code points are compared without case. The query is split into
+ * words as wordRanges splits the text, as the analyzer reads it, so punctuation around a query word is not part of it.
+ * The needles go from most to least specific, by how many code points were dropped from the end of a query word, fewest
+ * first and in query order on a tie: the whole query and each whole word, then each word cut by one, two, ... code
+ * points down to its shortest prefix. So a word the index matched in another form (결정을 for 결정은, stores for store)
+ * is found before a longer cut of another word (rele of release in relevant). Each needle is looked for first at the
+ * start of a word of the text (store in cache store, backup_store and backupStore before the store inside restore), then
+ * anywhere, as a substring search matches it (캐시 in 로컬캐시를). The first needle found at all decides, so a longer
+ * form inside a compound wins over a shorter cut at a word start (프로젝트 in 신규프로젝트가 over 프로 of 프로그램은).
+ * -1 when none occurs.
  */
 function locateQuery(characters: readonly string[], query: string): number {
   const cap = (word: string[]): string[] => word.slice(0, LOCATED_WORD_CODE_POINTS_MAX);
@@ -212,8 +213,6 @@ function locateQuery(characters: readonly string[], query: string): number {
   for (const needle of needles) {
     const at = atWordStart(needle);
     if (at !== -1) return at;
-  }
-  for (const needle of needles) {
     for (let start = 0; start + needle.length <= haystack.length; start += 1) if (occursAt(haystack, needle, start)) return start;
   }
   return -1;
