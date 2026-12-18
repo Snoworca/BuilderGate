@@ -923,8 +923,9 @@ export type DecisionRevised =
 /**
  * Applies the revise operations to a copy of the request: options and items are added at the end only, an option is
  * named by its key and an item by its number from 1, and only the offered fields can be set (null removes one). Keys,
- * order, types, min and max cannot change. Removing an option that leaves an item below the minimum is refused at
- * that operation; everything else about the merged request is for checkDecisionRequest.
+ * order, types, min and max cannot change. An item the revise leaves below the minimum of options is refused naming the
+ * last option the revise removed from it, whatever the order of the operations; everything else about the merged request
+ * is for checkDecisionRequest.
  */
 export function applyDecisionRevise(request: unknown, operations: unknown): DecisionRevised {
   if (!Array.isArray(operations) || operations.length === 0) return invalid('operations', 'operations must be a list of at least one revise operation');
@@ -943,6 +944,10 @@ export function applyDecisionRevise(request: unknown, operations: unknown): Deci
     if (extra !== undefined) return invalid(join(at, extra), extra + ' is not an argument of ' + operation.op);
     const refused = applyOperation(revised, items, operation, at, removed);
     if (refused) return refused;
+  }
+  const short = [...removed].reverse().find((entry) => optionsOf(items[entry.itemNo - 1]).length < DECISION_REQUEST_LIMITS.minOptions);
+  if (short !== undefined) {
+    return invalid(short.path, 'removing option ' + short.optionKey + ' leaves item ' + String(short.itemNo) + ' with fewer than ' + DECISION_REQUEST_LIMITS.minOptions + ' options');
   }
   return { ok: true, request: revised, removed };
 }
@@ -981,9 +986,6 @@ function applyOperation(revised: Rec, items: Rec[], operation: Rec, at: string, 
   if (position < 0) return invalid(join(at, 'option'), 'option must be the key of an option of item ' + String(itemNo));
   if (operation.op === 'editOption') return setFields(options[position], operation.set, OPTION_EDIT_FIELDS, join(at, 'set'));
   options.splice(position, 1);
-  if (options.length < DECISION_REQUEST_LIMITS.minOptions) {
-    return invalid(join(at, 'option'), 'removing option ' + String(operation.option) + ' leaves item ' + String(itemNo) + ' with fewer than ' + DECISION_REQUEST_LIMITS.minOptions + ' options');
-  }
   removed.push({ itemNo: itemNo as number, optionKey: String(operation.option), path: join(at, 'option') });
   return undefined;
 }
