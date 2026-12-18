@@ -221,7 +221,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       // @req DR-DEC-001 AC-12
       if (version < 3) db.exec(SCHEMA_V3_STEP);
       // @req FR-DEC-005 AC-7 AC-8
-      db.exec(SCHEMA_V4_STEP);
+      // @req DR-DEC-001 AC-14
+      if (version < 4) db.exec(SCHEMA_V4_STEP);
       // @req FR-DEC-022 AC-1
       if (version < 5) db.exec(SCHEMA_V5_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
