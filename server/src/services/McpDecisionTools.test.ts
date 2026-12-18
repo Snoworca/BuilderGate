@@ -2587,3 +2587,75 @@ test('IR-DEC-002 AC-10: no decision tool but buildergate.decision.revise changes
   assert.equal(JSON.stringify([late.ok, late.code, late.status]), JSON.stringify([false, 'DECISION_STATE_CONFLICT', 'cancelled']), JSON.stringify(late));
   assert.equal(bodyOf(pendingId) === revised, true, 'a request that is no longer pending keeps its body');
 });
+
+
+test('IR-DEC-003 AC-1: decision.get gives a session that did not register the request its original with followUp, status, revision, requestVersion with the changes after the seen version, answers with via, the overall note, explanations with their answer bodies, the delivery, the delivered text, appliedAt, appliedNote and urlPath', async () => {
+  const h = await harness();
+  const sent: Rec = { ...minimal(), followUp: 'Report back which store you chose.' };
+  const made = await h.call('buildergate.decision.request', sent);
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const id = String(made.id);
+  const reader = sessionActor('key-b');
+
+  const first = await h.call('buildergate.decision.get', { id }, reader);
+  assert.equal(JSON.stringify([first.ok, first.status, first.revision, first.requestVersion]), JSON.stringify([true, 'pending', 0, 1]));
+  assert.equal(JSON.stringify(first.changes), '[]', 'nothing changed after registration');
+  assert.equal(JSON.stringify(first.request), JSON.stringify(sent), 'the original, as sent');
+
+  const revised = await h.call(REVISE, {
+    id,
+    reason: 'Clearer option names',
+    operations: [{ op: 'editOption', item: 1, option: 'local', set: { label: 'Browser storage' } }, ADD_SESSION_OPTION],
+  });
+  assert.equal(JSON.stringify([revised.ok, revised.requestVersion]), JSON.stringify([true, 2]), JSON.stringify(revised));
+
+  const second = await h.call('buildergate.decision.get', { id }, reader);
+  assert.equal(JSON.stringify([second.ok, second.status, second.revision, second.requestVersion]), JSON.stringify([true, 'pending', 0, 2]));
+  assert.equal(JSON.stringify(second.changes), JSON.stringify([
+    { target: 'option', kind: 'edited', itemNo: 1, optionKey: 'local', before: { label: 'Local storage' }, after: { label: 'Browser storage' } },
+    { target: 'option', kind: 'added', itemNo: 1, optionKey: 'session', before: null, after: { key: 'session', label: 'Session storage' } },
+  ]));
+
+  askQuestion(h.db, id, { id: 'Q1', itemNo: 1, text: 'Why not a cookie?', delivered: true });
+  answerQuestion(h.db, id, 'Q1', 1, 'A cookie needs **CSRF** checks.');
+  const submitted = h.service.submit(id, {
+    answers: [{ itemNo: 1, selectedOptionKeys: ['session'], note: 'Per tab is fine.', via: 'user' }],
+    overallNote: 'Ship it this week.',
+    requestVersion: 2,
+  });
+  assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));
+  h.db.prepare("UPDATE decision_requests SET delivery_state = 'delivered', delivered_at = ?, delivered_text = ?, delivery_target_session_key = 'key-a' WHERE id = ?")
+    .run('2026-12-02T05:03:10.000Z', 'DELIVERED-TEXT', id);
+  const appliedAt = new Date('2026-12-02T06:00:00.000Z');
+  h.setNow(appliedAt);
+  const acked = await h.call(ACK, { id, note: 'Moved the token to session storage.' });
+  assert.equal(acked.ok, true, JSON.stringify(acked).slice(0, 300));
+
+  const read = await h.call('buildergate.decision.get', { id }, reader);
+  assert.equal(read.ok, true, JSON.stringify(read).slice(0, 300));
+  const stored = String((h.db.prepare('SELECT request_json FROM decision_requests WHERE id = ?').get(id) as Rec).request_json);
+  assert.equal(JSON.stringify(read.request), JSON.stringify(JSON.parse(stored)), 'the request parsed from request_json');
+  const request = read.request as Rec;
+  assert.equal(request.followUp, 'Report back which store you chose.');
+  assert.equal(JSON.stringify(((request.items as Rec[])[0].options as Rec[]).map((entry) => entry.label)), JSON.stringify(['Cookie', 'Browser storage', 'Session storage']));
+  assert.equal(JSON.stringify([read.id, read.status, read.revision, read.requestVersion]), JSON.stringify([id, 'decided', 1, 2]));
+  assert.equal(JSON.stringify((read.changes as Rec[]).map((change) => [change.kind, change.optionKey])), JSON.stringify([['edited', 'local'], ['added', 'session']]),
+    'the user has not seen version 2, so its changes stay');
+  const answers = read.answers as Rec[];
+  assert.equal(JSON.stringify(answers.map((answer) => [answer.item, JSON.stringify(answer.selected), answer.note, answer.via])),
+    JSON.stringify([[1, '["session"]', 'Per tab is fine.', 'user']]));
+  assert.equal(read.overallNote, 'Ship it this week.');
+  const explanations = read.explanations as Rec[];
+  assert.equal(JSON.stringify(explanations.map((entry) => [entry.question, entry.item, entry.text, entry.state])), JSON.stringify([['Q1', 1, 'Why not a cookie?', 'answered']]));
+  assert.equal(JSON.stringify((explanations[0].answers as Rec[]).map((answer) => answer.body)), JSON.stringify(['A cookie needs **CSRF** checks.']));
+  const delivery = read.delivery as Rec;
+  assert.equal(JSON.stringify([delivery.state, delivery.at, delivery.session]), JSON.stringify(['delivered', '2026-12-02T05:03:10.000Z', 'key-a']));
+  assert.equal(read.deliveredText, 'DELIVERED-TEXT');
+  assert.equal(JSON.stringify([read.appliedAt, read.appliedNote]), JSON.stringify([appliedAt.toISOString(), 'Moved the token to session storage.']));
+  assert.equal(read.urlPath, '/?decision=' + id);
+  assert.equal('docPath' in read, false, 'no file path: decision.get is the only route back to the original');
+
+  assert.equal(h.service.markExplanationsRead(id, undefined, 2).ok, true);
+  const seen = await h.call('buildergate.decision.get', { id }, reader);
+  assert.equal(JSON.stringify([seen.requestVersion, JSON.stringify(seen.changes)]), JSON.stringify([2, '[]']), 'once version 2 is seen, no change is after it');
+});
