@@ -371,3 +371,15 @@ test('FR-DEC-024 AC-1: building an excerpt stays fast for a 20,000-code-point qu
   assert.equal(elapsed < 200, true, 'decisionSearchExcerpt took ' + Math.round(elapsed) + ' ms');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
 });
+
+test('FR-DEC-024 AC-1: a query word is matched only at the start of a word, so store finds cache store, not the store inside restore', () => {
+  const excerpt = decisionSearchExcerpt('We restore backups nightly. ' + 'filler words '.repeat(30) + 'the cache store keeps the sessions.', 'store');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('cache store'), true, 'the excerpt shows cache store for the query store: ' + excerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1: punctuation around a query word is not part of the word, so "store" in quotes finds cache store', () => {
+  const excerpt = decisionSearchExcerpt('We back up nightly. ' + 'filler words '.repeat(30) + 'the cache store keeps the sessions.', '"store"');
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('cache store'), true, 'the excerpt shows cache store for the query "store": ' + excerpt.slice(0, 40));
+});
