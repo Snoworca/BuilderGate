@@ -122,6 +122,14 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
     deps.post({ type: 'searched', corpus: message.corpus, requestId: message.requestId, total: result.total, hits: result.hits });
   }
 
+  // @req FR-DEC-024 AC-1: the same analyzer and query terms as search, so the offset is where the index matched.
+  function locate(message: Extract<ToSearchWorker, { type: 'locate' }>): void {
+    if (!corpora.has(message.corpus)) throw new Error(`the ${message.corpus} corpus is not loaded`);
+    const terms = new Set(toQueryTerms(analyzer.analyze(message.query)));
+    const offsets = message.texts.map((text) => analyzer.firstTermAt(text, terms));
+    deps.post({ type: 'located', corpus: message.corpus, requestId: message.requestId, offsets });
+  }
+
   // @req FR-MEM-019 AC-10: one message at a time, in arrival order.
   async function handle(message: ToSearchWorker): Promise<void> {
     switch (message.type) {
@@ -147,8 +155,10 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
         corpora.get(message.corpus)?.index.remove(message.id);
         return;
       case 'search':
+      case 'locate':
         try {
-          search(message);
+          if (message.type === 'search') search(message);
+          else locate(message);
         } catch (error) {
           deps.post({ type: 'searchFailed', corpus: message.corpus, requestId: message.requestId, message: errorText(error) });
         }

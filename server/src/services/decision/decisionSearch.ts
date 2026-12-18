@@ -23,6 +23,12 @@ export interface DecisionSearchIndex {
   removed(partId: number): void;
   /** scopeKeys: the workspace ids to search, '' for the requests with no workspace. */
   search(query: string, scopeKeys: readonly string[], limit: number): Promise<DecisionIndexAnswer>;
+  // @req FR-DEC-024 AC-1
+  /**
+   * Where the analyzer the index uses finds the first term of the query in each text, as a UTF-16 offset into the text
+   * in NFC; null for a text with none of them. Null overall while the index cannot answer.
+   */
+  locate(query: string, texts: readonly string[]): Promise<ReadonlyArray<number | null> | null>;
   // @req FR-MEM-019 AC-9
   /** At start: countStale tells how many parts an analyzer id has not analyzed, so the index starts only when needed. */
   boot(countStale: (analyzerId: string) => number): void;
@@ -237,12 +243,17 @@ export function substringScore(content: string, query: string): number {
 // @req FR-DEC-024 AC-1
 /**
  * At most DECISION_SEARCH_EXCERPT_MAX code points of the part, whitespace folded to single spaces, starting a little
- * before the first place the query (or else one of its words, or the least-cut prefix of a word) occurs.
+ * before the place the index matched: matchedAt, a UTF-16 offset into the part in NFC (DecisionSearchIndex.locate).
+ * Without it (substring mode, or no offset), a little before the first place the query (or else one of its words, or
+ * the least-cut prefix of a word) occurs.
  */
-export function decisionSearchExcerpt(content: string, query: string): string {
-  const text = content.normalize('NFC').replace(/\s+/g, ' ').trim();
+export function decisionSearchExcerpt(content: string, query: string, matchedAt: number | null = null): string {
+  const normalized = content.normalize('NFC');
+  const text = normalized.replace(/\s+/g, ' ').trim();
   const characters = Array.from(text);
-  const at = locateQuery(characters, query);
+  const at = matchedAt === null
+    ? locateQuery(characters, query)
+    : Array.from(normalized.slice(0, matchedAt).replace(/\s+/g, ' ').trimStart()).length;
   const lead = Math.floor(DECISION_SEARCH_EXCERPT_MAX / 3);
   const start = at === -1 ? 0 : Math.max(0, Math.min(at - lead, characters.length - DECISION_SEARCH_EXCERPT_MAX));
   return characters.slice(start, start + DECISION_SEARCH_EXCERPT_MAX).join('');
@@ -257,25 +268,26 @@ export interface RankedDecisionPart {
 // @req FR-DEC-024 AC-1 AC-2
 /**
  * Groups ranked parts by request in the order of each request's best part, keeps the requests the filter accepts and
- * only then cuts to limit, so a filter never shrinks the answer while more matching requests exist.
+ * only then cuts to limit, so a filter never shrinks the answer while more matching requests exist. At most
+ * DECISION_SEARCH_MATCHES_PER_REQUEST parts are kept per request: the parts shown as matches.
  */
-export function groupDecisionMatches(
-  ranked: readonly RankedDecisionPart[], accepts: (requestId: string) => boolean, limit: number, query: string,
-): Array<{ requestId: string; matches: DecisionSearchMatch[] }> {
-  const groups = new Map<string, DecisionSearchMatch[]>();
+export function groupDecisionParts(
+  ranked: readonly RankedDecisionPart[], accepts: (requestId: string) => boolean, limit: number,
+): Array<{ requestId: string; parts: DecisionSearchPartRow[] }> {
+  const groups = new Map<string, DecisionSearchPartRow[]>();
   const refused = new Set<string>();
   for (const { part } of ranked) {
-    let matches = groups.get(part.requestId);
-    if (!matches) {
+    let parts = groups.get(part.requestId);
+    if (!parts) {
       if (groups.size >= limit || refused.has(part.requestId)) continue;
       if (!accepts(part.requestId)) {
         refused.add(part.requestId);
         continue;
       }
-      matches = [];
-      groups.set(part.requestId, matches);
+      parts = [];
+      groups.set(part.requestId, parts);
     }
-    if (matches.length < DECISION_SEARCH_MATCHES_PER_REQUEST) matches.push({ locator: part.locator, excerpt: decisionSearchExcerpt(part.content, query) });
+    if (parts.length < DECISION_SEARCH_MATCHES_PER_REQUEST) parts.push(part);
   }
-  return [...groups].map(([requestId, matches]) => ({ requestId, matches }));
+  return [...groups].map(([requestId, parts]) => ({ requestId, parts }));
 }

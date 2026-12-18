@@ -27,10 +27,15 @@ export type ToSearchWorker =
   | { type: 'changed'; corpus: SearchCorpus; id: number }
   | { type: 'removed'; corpus: SearchCorpus; id: number }
   | { type: 'search'; corpus: SearchCorpus; requestId: number; query: string; scopeKeys: string[]; limit: number }
+  // @req FR-DEC-024 AC-1: where the analyzer finds the first term of the query in each text (the shown parts of a search).
+  | { type: 'locate'; corpus: SearchCorpus; requestId: number; query: string; texts: string[] }
   | { type: 'detach'; corpus: SearchCorpus };
 
 export type FromSearchWorker =
   | { type: 'state'; corpus: SearchCorpus; state: 'loading' | 'indexing' | 'ready'; analyzer: SearchAnalyzerKind; reason: string | null; progress: SearchProgress | null }
   | { type: 'searched'; corpus: SearchCorpus; requestId: number; total: number; hits: SearchHit[] }
+  /** offsets[i]: SearchAnalyzer.firstTermAt of texts[i] for the terms of the query, or null. */
+  | { type: 'located'; corpus: SearchCorpus; requestId: number; offsets: Array<number | null> }
+  /** A search or a locate that failed. */
   | { type: 'searchFailed'; corpus: SearchCorpus; requestId: number; message: string }
   | { type: 'fatal'; corpus: SearchCorpus | null; message: string };

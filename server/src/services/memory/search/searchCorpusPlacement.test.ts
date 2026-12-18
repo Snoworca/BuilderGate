@@ -15,7 +15,7 @@ import { KIWI_ANALYZER_ID, type KoreanTokenizer } from './searchAnalyzer.js';
 import type { FromSearchWorker, KiwiBytes } from './searchProtocol.js';
 
 const KIWI: KiwiBytes = { wasm: new ArrayBuffer(1), model: {} };
-const tokenizer: KoreanTokenizer = (text) => [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG' }));
+const tokenizer: KoreanTokenizer = (text) => [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG', position: m.index ?? 0 }));
 const AT = '2026-12-18T00:00:00.000Z';
 
 function tableNames(db: SqliteDatabase): string[] {
