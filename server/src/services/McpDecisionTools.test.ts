@@ -2328,3 +2328,96 @@ test('FR-DEC-022 AC-1 the ack audit names the request id only, never the note', 
   for (const event of events) assert.equal(JSON.stringify(event).includes(secret), false, JSON.stringify(event));
   assert.equal(JSON.stringify(events[0].targetBinding), JSON.stringify({ id }));
 });
+
+
+// IR-DEC-003 AC-2 after #413: the decision.list contract end to end through the MCP tool, unapplied included.
+const TWO_SESSIONS = {
+  workspaceControl: { listWorkspaces: () => [{ id: 'ws-1', name: 'Main' }] },
+  listSessions: () => [
+    { sessionKey: 'key-a', alias: 'Agent A', tabId: 'tab-a', agentKind: 'claude', workspaceId: 'ws-1', cwd: '/work/a' },
+    { sessionKey: 'key-b', alias: 'Agent B', tabId: 'tab-b', agentKind: 'codex', workspaceId: 'ws-1', cwd: '/work/b' },
+  ],
+};
+
+test('IR-DEC-003 AC-2: the decision.list schema offers pending, decided, cancelled, dismissed, superseded, all and unapplied, and no status lists pending', async () => {
+  const h = await harness();
+  const schema = ((h.listTools().tools as Rec[]).find((tool) => tool.name === 'buildergate.decision.list') as Rec).inputSchema as Rec;
+  const status = (schema.properties as Rec).status as { type: string; enum: string[] };
+  assert.equal(status.type, 'string');
+  assert.equal([...status.enum].sort().join(','), ['all', 'cancelled', 'decided', 'dismissed', 'pending', 'superseded', 'unapplied'].sort().join(','));
+  assert.equal(schema.additionalProperties, false);
+  const pendingId = String((await h.call('buildergate.decision.request', minimal('still pending'))).id);
+  const decidedId = await decidedOverMcp(h, 'decided one');
+  const byDefault = await h.call('buildergate.decision.list', {});
+  assert.equal(byDefault.ok, true, JSON.stringify(byDefault));
+  assert.equal((byDefault.decisions as Rec[]).map((row) => String(row.id) + ':' + String(row.status)).join(','), pendingId + ':pending');
+  assert.notEqual(pendingId, decidedId);
+});
+
+test('IR-DEC-003 AC-2: decision.list unapplied returns only the caller\'s decided requests without an applied mark, longest wait first', async () => {
+  const h = await harness({}, TWO_SESSIONS);
+  const at = (hours: number) => new Date(START.getTime() + hours * 3_600_000);
+  const register = async (title: string, hours: number, sessionKey = 'key-a'): Promise<string> => {
+    h.setNow(at(hours));
+    const made = await h.call('buildergate.decision.request', minimal(title), sessionActor(sessionKey));
+    assert.equal(made.ok, true, JSON.stringify(made));
+    return String(made.id);
+  };
+  const newer = await register('newer decided', 4);
+  const older = await register('older decided', 1);
+  const pending = await register('still pending', 0);
+  const acked = await register('acked', 2);
+  const toA = await register('asked by B, delivered to A', 3, 'key-b');
+  const onlyB = await register('B only', 0.5, 'key-b');
+  const cancelled = await register('cancelled', 0.2);
+  const dismissed = await register('dismissed', 0.3);
+  const superseded = await register('superseded', 0.4);
+  assert.equal(h.service.cancel(cancelled).ok, true);
+  assert.equal(h.service.dismiss(dismissed).ok, true);
+  h.db.prepare("UPDATE decision_requests SET status = 'superseded' WHERE id = ?").run(superseded);
+  const decideOrder = [toA, acked, newer, onlyB, older];
+  for (const [index, id] of decideOrder.entries()) {
+    h.setNow(at(5 + index));
+    assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true, id);
+  }
+  h.db.prepare('UPDATE decision_requests SET delivery_target_session_key = ? WHERE id = ?').run('key-a', toA);
+  h.setNow(at(10));
+  assert.equal((await h.call(ACK, { id: acked })).ok, true);
+
+  const forA = await h.call('buildergate.decision.list', { status: 'unapplied' });
+  assert.equal(forA.ok, true, JSON.stringify(forA));
+  assert.equal((forA.decisions as Rec[]).map((row) => row.id).join(','), [older, toA, newer].join(','), 'created first comes first, not decided first');
+  assert.equal((forA.decisions as Rec[]).every((row) => row.status === 'decided'), true);
+  const forB = await h.call('buildergate.decision.list', { status: 'unapplied' }, sessionActor('key-b'));
+  assert.equal((forB.decisions as Rec[]).map((row) => row.id).join(','), [onlyB, toA].join(','), 'B asked both; the one delivered to A stays B\'s too');
+  assert.equal([pending, acked, cancelled, dismissed, superseded].some((id) => (forA.decisions as Rec[]).some((row) => row.id === id)), false);
+});
+
+test('IR-DEC-003 AC-2: unapplied rows carry appliedAt and appliedNote as null and no request body; after ack the decided row carries them set', async () => {
+  const h = await harness();
+  const marker = 'BODY-MARKER-unapplied-row';
+  const made = await h.call('buildergate.decision.request', { ...minimal('With a body'), background: marker, references: [{ key: 'R', body: marker }] });
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const id = String(made.id);
+  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
+
+  const unapplied = await h.call('buildergate.decision.list', { status: 'unapplied' });
+  const row = (unapplied.decisions as Rec[]).find((entry) => entry.id === id) as Rec;
+  assert.ok(row, JSON.stringify(unapplied).slice(0, 300));
+  assert.equal(JSON.stringify(['appliedAt' in row, row.appliedAt, 'appliedNote' in row, row.appliedNote]), JSON.stringify([true, null, true, null]));
+  assert.equal(JSON.stringify([row.requesterAlive, row.pendingQuestions, row.urlPath]), JSON.stringify([true, 0, '/?decision=' + id]));
+  for (const field of ['request', 'answers', 'draft', 'deliveredText', 'background', 'items', 'references']) {
+    assert.equal(field in row, false, field + ' is not part of a list row');
+  }
+  assert.equal(JSON.stringify(unapplied).includes(marker), false, 'no request body in the unapplied list');
+
+  const ackedAt = new Date(START.getTime() + 3_600_000);
+  h.setNow(ackedAt);
+  assert.equal((await h.call(ACK, { id, note: 'applied it' })).ok, true);
+  const after = await h.call('buildergate.decision.list', { status: 'unapplied' });
+  assert.equal((after.decisions as Rec[]).length, 0, 'an acked request is no longer unapplied');
+  const decided = await h.call('buildergate.decision.list', { status: 'decided' });
+  const ackedRow = (decided.decisions as Rec[]).find((entry) => entry.id === id) as Rec;
+  assert.equal(JSON.stringify([ackedRow.appliedAt, ackedRow.appliedNote]), JSON.stringify([ackedAt.toISOString(), 'applied it']));
+  assert.equal(JSON.stringify(decided).includes(marker), false, 'no request body in the decided list');
+});
