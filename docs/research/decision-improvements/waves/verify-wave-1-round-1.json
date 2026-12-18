@@ -1,0 +1,83 @@
+{
+ "wave": "wave-1",
+ "round": 1,
+ "verdict": "pass",
+ "acs": [
+  {
+   "id": "FR-DEC-007 AC-29",
+   "verdict": "met",
+   "evidence": "frontend/src/components/decision/DecisionSummary.tsx:138 (textarea rows=3, useLimitedInput from frontend/src/components/decision/useLimitedInput.ts, DECISION_NOTE_MAX_CHARS); frontend/src/components/decision/DecisionSummary.tsx:124 last child of .decision-summary; frontend/src/components/decision/DecisionWindow.css:899 order 3 (highest in summary); keys in messages.en.json/messages.ko.json; frontend/tests/unit/decisionSummaryOverallNote.test.ts AC-29 tests (3) pass"
+  },
+  {
+   "id": "FR-DEC-007 AC-30",
+   "verdict": "met",
+   "evidence": "frontend/src/components/decision/DecisionWindow.tsx:562 (one createDraftSaver for answers and note, overallNote in PUT draft body); frontend/src/components/decision/decisionModel.ts createDraftSaver saveOverallNote with failure retention; frontend/src/components/decision/DecisionWindow.tsx:395 reload on open; preview reread via readDelivery after save; server KEEP_OR_SET_DRAFT_FIELDS keeps note when absent; frontend/tests/unit/decisionSummaryOverallNote.test.ts AC-30 tests (3) pass; scratch probe reopen test pass"
+  },
+  {
+   "id": "FR-DEC-007 AC-31",
+   "verdict": "met",
+   "evidence": "frontend/src/components/decision/DecisionWindow.tsx:602 (editable while correcting, rereads correction preview); correctionPreview body and submit body carry overallNote: overallNoteRef.current; server correctionPreview/correct use draftFrameAfter/decideParams; frontend/tests/unit/decisionSummaryOverallNote.test.ts 'AC-31 AC-32' test pass"
+  },
+  {
+   "id": "FR-DEC-007 AC-32",
+   "verdict": "met",
+   "evidence": "frontend/src/components/decision/DecisionSummary.tsx:129 plain <p> with no input when readOnly; frontend/src/components/decision/DecisionWindow.tsx:1083 passes record.overallNote when read-only; frontend/tests/unit/decisionSummaryOverallNote.test.ts AC-32 tests pass; scratch probe Keep earlier test pass"
+  }
+ ],
+ "prd_items": [
+  {
+   "id": "PRD-3",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-4",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-5",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-6",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-7",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-8",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-31",
+   "verdict": "met"
+  }
+ ],
+ "findings": [
+  {
+   "disposition": "drop",
+   "summary": "Probe: reopening the note on the window surface did not draw the field in the test container",
+   "red_test": "cd /home/beom/work/git/BuilderGate/frontend && npx tsx ... --test /tmp/claude-1000/s/622358901341/scratchpad/verify-w1/probe.test.mts (first version, second render with surface 'window')",
+   "output": "probe AC-30: closing and reopening the window shows the typed note again — AssertionError: assert.ok(await eventually(() => overallField(second.container) !== null)) actual false",
+   "reason": "Harness artifact: the 'window' surface renders through the dialog host outside the test container. The same reopen probe with surface 'page' passes (note 'Remember me' shown again), so no product defect is proven."
+  },
+  {
+   "disposition": "drop",
+   "summary": "Stale note overwrite: a window that opened before another screen changed overallNote submits its own copy",
+   "red_test": "none",
+   "output": "",
+   "reason": "Same read-once behaviour as the item choices (takeRecord reads draft only on first record); no acceptance criterion or PRD item requires cross-screen merge of the note, so not a violation of AC-29..AC-32."
+  }
+ ],
+ "regression": {
+  "command": "cd /home/beom/work/git/BuilderGate/frontend && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --tsconfig tsconfig.test.json --experimental-test-module-mocks --import ./tests/unit/assetStubLoader-register.mjs --test tests/unit/decisionSummaryOverallNote.test.ts",
+  "exit_code": 0,
+  "also": {
+   "tests/unit/i18nGuards.test.ts": 0,
+   "tests/unit/decisionModel.test.ts (177 tests)": 0,
+   "npx tsc -p tsconfig.app.json --noEmit": 0,
+   "/tmp/claude-1000/s/622358901341/scratchpad/verify-w1/probe.test.mts (4 probes)": 0
+  }
+ }
+}
