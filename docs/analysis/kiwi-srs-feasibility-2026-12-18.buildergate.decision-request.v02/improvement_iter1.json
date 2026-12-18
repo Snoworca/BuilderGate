@@ -1,0 +1,31 @@
+{
+ "run": "2026-12-18.buildergate.decision-request.v02",
+ "iteration": 1,
+ "applied": [
+  {
+   "finding": "F-003",
+   "change": "implementability 19→18, evidence_strength 16→15; score 73→71, label unchanged (medium)"
+  },
+  {
+   "finding": "F-002",
+   "change": "ac_verifiability rationale names the AC-1 summary/excerpt and AC-2 bound gaps; condition added for kiwi-srs"
+  },
+  {
+   "finding": "F-001",
+   "change": "status warning recorded in synthesis.status_warnings and status_conflict.log (policy warn)"
+  },
+  {
+   "finding": "F-004",
+   "change": "54.agent-memory.srs.md evidence given line numbers 2086, 2430, 2007-2008, 2223"
+  },
+  {
+   "finding": "F-005",
+   "change": "product_fit evidence 3531 → 3533"
+  },
+  {
+   "finding": "F-006",
+   "change": "recorded as a condition (missing FR-MEM-019/021 trace links); SRS edit is outside this skill"
+  }
+ ],
+ "gate": "Normal: CRITICAL 0, HIGH 0 → pass after iteration 1 (--mini cap 3 not reached)"
+}

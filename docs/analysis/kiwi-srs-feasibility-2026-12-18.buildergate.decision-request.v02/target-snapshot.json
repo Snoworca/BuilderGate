@@ -1,0 +1,41 @@
+{
+ "run_id": "2026-12-18.buildergate.decision-request.v02",
+ "target": "decision-request",
+ "taken_at": "2026-12-18T09:58:39.993Z",
+ "target_total": 39,
+ "countsByStatus": {
+  "implemented": 11,
+  "verified": 26,
+  "planned": 2
+ },
+ "countsByStability": {
+  "evolving": 38,
+  "draft": 1
+ },
+ "filter": {
+  "req_filter": [
+   "FR-DEC-024"
+  ],
+  "include_stable": false
+ },
+ "evaluated": [
+  {
+   "id": "FR-DEC-024",
+   "status": "planned",
+   "stability": "draft",
+   "priority": "high",
+   "risk": "medium",
+   "ac_count": 7,
+   "ac_checked": 0,
+   "trace_count": 12
+  }
+ ],
+ "dependencies_now": {
+  "FR-DEC-022": "implemented / evolving, AC-1..AC-9 checked (wave 2 merged, dc3ca434)",
+  "FR-DEC-023": "planned / evolving, AC 0/16 checked in the SRS; code in the wave-3 lane eb844d24 (revise, schema v6), not merged into the integration branch yet",
+  "DR-DEC-001": "implemented / evolving, AC-14 checked, AC-15 open (built in the wave-3 lane, DECISION_SCHEMA_VERSION = 6 there), AC-16 open (this requirement)",
+  "FR-MEM-019/020/021/023": "implemented / evolving, AC texts already amended for the shared host (FR-MEM-019 AC-8/AC-9, FR-MEM-020 AC-7, FR-MEM-021 AC-2, FR-MEM-023 AC-4), all unchecked"
+ },
+ "integration_head": "91dfa7be",
+ "integration_schema_version": 5
+}

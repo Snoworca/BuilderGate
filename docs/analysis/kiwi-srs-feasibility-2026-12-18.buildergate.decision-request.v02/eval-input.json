@@ -1,0 +1,83 @@
+{
+ "run": "2026-12-18.buildergate.decision-request.v02",
+ "previous_run": "2026-12-14.buildergate.decision-request.v01 (FR-DEC-024 72 medium)",
+ "judgements": [
+  {
+   "req_id": "FR-DEC-024",
+   "feasibility": "medium",
+   "score": 73,
+   "current_stability": "draft",
+   "current_status": "planned",
+   "has_verification": false,
+   "axes": {
+    "implementability": {
+     "score": 19,
+     "evidence": [
+      "server/src/services/memory/search/searchProtocol.ts:19-23",
+      "server/src/services/memory/search/searchWorkerCore.ts:24-25",
+      "server/src/services/memory/search/searchWorkerCore.ts:65",
+      "server/src/services/memory/search/searchStore.ts:53-85",
+      "server/src/services/memory/search/MemorySearch.ts:91-102",
+      "server/src/services/memory/search/MemorySearch.ts:210-219",
+      "server/src/services/memory/memoryFeature.ts:88-95",
+      "server/src/services/memory/memoryFeature.ts:108-109",
+      "server/src/services/memory/search/bm25Index.ts:85-118",
+      "server/src/services/memory/search/bm25Index.ts:9-16",
+      "server/src/index.ts:1850-1858"
+     ]
+    },
+    "evidence_strength": {
+     "score": 16,
+     "evidence": [
+      "docs/research/decision-improvements/design/00.design.md:66-76",
+      "docs/research/decision-improvements/design/00.design.md:85",
+      "docs/research/decision-improvements/design/00.design.md:90"
+     ]
+    },
+    "dependency_health": {
+     "score": 11,
+     "evidence": [
+      "docs/spec/55.decision-request.srs.md:120-122",
+      "server/src/services/decision/decisionDatabase.ts:11",
+      "server/src/services/decision/decisionDatabase.ts:233",
+      ".claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-3/server/src/services/decision/decisionDatabase.ts:11",
+      "docs/spec/54.agent-memory.srs.md (FR-MEM-020 AC-7, FR-MEM-023 AC-4)"
+     ]
+    },
+    "ac_verifiability": {
+     "score": 12,
+     "evidence": [
+      "docs/spec/55.decision-request.srs.md:3551-3557",
+      "server/src/services/memory/search/bm25Index.ts:118",
+      "server/src/services/memory/search/MemorySearch.test.ts"
+     ]
+    },
+    "scope_fit": {
+     "score": 7,
+     "evidence": [
+      "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json:45",
+      "docs/research/decision-improvements/design/00.design.md:76"
+     ]
+    },
+    "product_fit": {
+     "score": 8,
+     "evidence": [
+      "docs/research/decision-improvements/design/00.design.md:75",
+      "docs/spec/55.decision-request.srs.md:3531"
+     ]
+    }
+   },
+   "blockers": [],
+   "conditions": [
+    "Start wave 4 only after the wave-3 lane (FR-DEC-023, DR-DEC-001 AC-15, schema v6) is merged into the integration branch; the v7 step must sit on v6 under the per-step version guard.",
+    "Refactor MemorySearch into one process-level host and per-corpus clients with the memory search tests (MemorySearch, MemorySearchKiwiModel, searchWorkerCore, searchWorkerHost, memorySearchKiwi) green before and after; setEnabled(false) must detach only the memory corpus.",
+    "Close FR-MEM-019 AC-8/AC-9, FR-MEM-020 AC-7, FR-MEM-021 AC-2 and FR-MEM-023 AC-4 in the same wave; they already describe the shared host.",
+    "Move the Kiwi model gate to the host, built from the server data folder, not from an opened memory.db; the decision client may call available() but never request() (AC-6).",
+    "Decide before coding how a part-level BM25 search becomes at most limit requests under status, requester, workspace, since and until (over-fetch or filter inside the worker), and how a search without a workspace filter covers every workspace scope and the no-workspace key.",
+    "Change server/src/index.ts in one place and reseal the consumer manifest last, then run npm run check:consumer-manifest (D-051, I-006).",
+    "Split AC-5 into separately named tests."
+   ],
+   "external_module_impact": null
+  }
+ ]
+}
