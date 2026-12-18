@@ -1666,6 +1666,17 @@
   background: var(--accent-tint);
 }
 
+.decision-explain-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.decision-explain-answer-head .decision-change-mark {
+  margin-inline-start: 0;
+}
+
 .decision-explain-answer-text {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2602,6 +2613,24 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.decision-revised-text b {
+  color: var(--fg-strong);
+}
+
+.decision-revised-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  vertical-align: 1px;
+}
+
+.decision-revised-reason {
+  color: var(--fg-muted);
 }
 
 .decision-revised-confirm {

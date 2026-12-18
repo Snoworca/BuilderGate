@@ -62,6 +62,8 @@ export interface DecisionRecord {
   requestVersion?: number;
   /** FR-DEC-023: what the agent changed after the version the user has seen. */
   changes?: DecisionBodyChange[];
+  /** FR-DEC-023: the reason of the latest revise while its changes are unseen; null or absent otherwise. */
+  reviseReason?: string | null;
   /** FR-DEC-023: every stored revise, when the read asked for them. */
   versions?: DecisionVersionEntry[];
 }

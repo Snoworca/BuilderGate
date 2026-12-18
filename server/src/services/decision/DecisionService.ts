@@ -236,6 +236,8 @@ export interface DecisionRecord extends DecisionRequestRecord, DecisionAppliedMa
   requestVersion: number;
   /** What the revises changed after the version the user has seen; empty when there is nothing new (FR-DEC-023 AC-11). */
   changes: DecisionBodyChange[];
+  /** The reason of the latest revise while its changes are unseen, for the banner of the window; null otherwise (FR-DEC-023 AC-12). */
+  reviseReason: string | null;
   /** Every stored revise, read only when asked for (FR-DEC-023 AC-15). */
   versions?: DecisionVersionEntry[];
 }
@@ -1208,7 +1210,7 @@ export class DecisionService {
   // @req FR-DEC-023 AC-14
   submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
     const version = this.checkRequestVersion(id, input);
-    if (version !== undefined && !version.ok) return version;
+    if (!version.ok) return version;
     if (input.expectedRevision !== undefined) return this.correct(id, input);
     const checked = this.checkDecision(id, input, 'pending');
     if (!checked.ok) return checked;
@@ -1219,7 +1221,7 @@ export class DecisionService {
     const submitted = this.transition(id, 'decided', {
       set: `${DECIDE_FIELDS}, delivery_target_session_key = requester_session_key`,
       setParams: decideParams(at, input),
-      ...(version === undefined ? {} : { where: 'request_version = ?', whereParams: [version.requestVersion] }),
+      where: 'request_version = ?', whereParams: [version.requestVersion],
     }, () => {
       this.writeRevision(id, checked.answers, at);
       this.settleImport(id);
@@ -1255,8 +1257,8 @@ export class DecisionService {
       const changes = db.prepare(`UPDATE decision_requests SET ${DECIDE_FIELDS},
           delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED}, ${DECISION_APPLIED_CLEARED},
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
-        WHERE id = ? AND ${CORRECTABLE}${input.requestVersion === undefined ? '' : ' AND request_version = ?'}`)
-        .run(...decideParams(at, input), received, id, expected, ...(input.requestVersion === undefined ? [] : [input.requestVersion as number])).changes;
+        WHERE id = ? AND ${CORRECTABLE} AND request_version = ?`)
+        .run(...decideParams(at, input), received, id, expected, input.requestVersion as number).changes;
       if (Number(changes) === 0) return false;
       this.writeRevision(id, checked.answers, at);
       return true;
@@ -1450,12 +1452,12 @@ export class DecisionService {
 
   // @req FR-DEC-023 AC-14
   /**
-   * The requestVersion a submit carries: undefined when it carries none; a value that is not a whole number from 1 is
+   * The requestVersion a submit carries: a missing one or a value that is not a whole number from 1 is
    * DECISION_ANSWER_INVALID, and one other than the current version is refused with the current record, whose changes
    * the window shows first.
    */
-  private checkRequestVersion(id: string, input: DecisionDraftInput): { ok: true; requestVersion: number } | DecisionFailure | undefined {
-    if (input.requestVersion === undefined) return undefined;
+  private checkRequestVersion(id: string, input: DecisionDraftInput): { ok: true; requestVersion: number } | DecisionFailure {
+    if (input.requestVersion === undefined) return answerInvalid('requestVersion is required: send the version of the request the screen showed');
     if (!isRequestVersion(input.requestVersion)) return answerInvalid('requestVersion must be the version of the request the screen showed, a whole number from 1');
     const state = getDecisionVersionState(this.deps.db, id);
     if (!state) return { ok: false, code: 'DECISION_NOT_FOUND', id };
@@ -1810,14 +1812,20 @@ export class DecisionService {
     };
   }
 
-  // @req FR-DEC-023 AC-2 AC-11
-  /** The version of the body and what changed after the version the user has seen, from the body that version had. */
-  private versionView(id: string, request: unknown): { requestVersion: number; changes: DecisionBodyChange[] } {
+  // @req FR-DEC-023 AC-2 AC-11 AC-12
+  /** The version of the body, what changed after the version the user has seen, and the reason of the latest unseen revise. */
+  private versionView(id: string, request: unknown): { requestVersion: number; changes: DecisionBodyChange[]; reviseReason: string | null } {
     const state = getDecisionVersionState(this.deps.db, id) ?? { requestVersion: 1, seenRequestVersion: 1 };
-    if (state.requestVersion <= state.seenRequestVersion) return { requestVersion: state.requestVersion, changes: [] };
-    const seen = listDecisionVersions(this.deps.db, id).find((entry) => entry.version === state.seenRequestVersion + 1);
+    if (state.requestVersion <= state.seenRequestVersion) return { requestVersion: state.requestVersion, changes: [], reviseReason: null };
+    const versions = listDecisionVersions(this.deps.db, id);
+    const seen = versions.find((entry) => entry.version === state.seenRequestVersion + 1);
+    const latest = versions.find((entry) => entry.version === state.requestVersion);
     const earlier = seen === undefined ? undefined : parseJson(seen.bodyBefore);
-    return { requestVersion: state.requestVersion, changes: earlier === undefined ? [] : decisionChanges(earlier, request) };
+    return {
+      requestVersion: state.requestVersion,
+      changes: earlier === undefined ? [] : decisionChanges(earlier, request),
+      reviseReason: latest?.reason ?? null,
+    };
   }
 
   // @req DR-DEC-001 AC-4 AC-7

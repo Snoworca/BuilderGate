@@ -1218,7 +1218,16 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         {/* @req FR-DEC-023 AC-12 AC-13: the agent changed the request; the marks stay until the user confirms them. */}
         {(record.changes?.length ?? 0) > 0 && (
           <p className="decision-revised" role="status">
-            <span className="decision-revised-text">{t('decision.revise.banner', { version: String(record.requestVersion ?? 1) })}</span>
+            <span className="decision-revised-text">
+              <span className="decision-revised-dot" aria-hidden="true" />
+              <b>{t('decision.revise.banner', { version: String(record.requestVersion ?? 1) })}</b>
+              {typeof record.reviseReason === 'string' && record.reviseReason !== '' && (
+                <>
+                  {' '}
+                  <span className="decision-revised-reason">{t('decision.revise.reason', { reason: record.reviseReason })}</span>
+                </>
+              )}
+            </span>
             <Button size="md" className="decision-revised-confirm" onClick={confirmChanges}>{t('decision.revise.confirm')}</Button>
           </p>
         )}

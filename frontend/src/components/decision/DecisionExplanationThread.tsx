@@ -183,8 +183,12 @@ export const DecisionExplanationThread = memo(function DecisionExplanationThread
                 </p>
               )}
               {entry.answers.map((answer) => (
+                // @req FR-DEC-023 AC-16
                 <div key={answer.seq} className="decision-explain-answer" data-unread={entry.readAt === null ? 'true' : undefined}>
-                  <span className="decision-explain-who">{answer.answeredByAlias ?? t('decision.explain.agent')}</span>
+                  <div className="decision-explain-answer-head">
+                    <span className="decision-explain-who">{answer.answeredByAlias ?? t('decision.explain.agent')}</span>
+                    {entry.readAt === null && <span className="decision-change-mark" data-kind="unread">{t('decision.explain.unreadMark')}</span>}
+                  </div>
                   <div className="decision-explain-answer-text"><DecisionMarkdown text={answer.body} references={references} /></div>
                 </div>
               ))}

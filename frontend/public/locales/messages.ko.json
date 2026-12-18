@@ -394,6 +394,7 @@
   "decision.replaced.notice": "이 요청은 새 요청으로 바뀌었습니다.",
   "decision.replaced.open": "{id} 열기",
   "decision.revise.banner": "에이전트가 요청을 고쳤습니다(버전 {version}). 바뀐 곳은 아래에 표시했습니다.",
+  "decision.revise.reason": "— 이유: {reason}",
   "decision.revise.confirm": "변경 확인",
   "decision.revise.history": "변경 기록",
   "decision.revise.version": "버전 {version}",
