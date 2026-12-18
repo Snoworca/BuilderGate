@@ -44,6 +44,7 @@ class RecordingIndex implements DecisionSearchIndex {
     this.searches.push({ query, scopeKeys: [...scopeKeys], limit });
     return this.answer(query);
   }
+  boot(): void {}
   close(): void { this.closed = true; }
 }
 
