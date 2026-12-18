@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { openDecisionDatabase } from './decisionDatabase.js';
 import { DecisionService, type DecisionRequester } from './DecisionService.js';
-import type { DecisionIndexAnswer, DecisionSearchIndex } from './decisionSearch.js';
+import { decisionSearchExcerpt, type DecisionIndexAnswer, type DecisionSearchIndex } from './decisionSearch.js';
 
 type Rec = Record<string, any>;
 
@@ -315,3 +315,40 @@ test('FR-DEC-024 AC-1 AC-3 DR-DEC-001 AC-16: a request stored before the version
   assert.equal(JSON.stringify([answer.ok, answer.requests.map((request: Rec) => request.id)]), JSON.stringify([true, [id]]));
 });
 
+
+// ---- AC-1 excerpt position ----------------------------------------------------------------------
+
+test('FR-DEC-024 AC-1: an excerpt of a part stored in NFD holds the match, not the first 160 code points of the part', async () => {
+  const h = await harness();
+  const background = 'x'.repeat(300) + ' 결정'.normalize('NFD');
+  const id = h.register({ ...REQUEST, background });
+  const answer = await h.search({ query: '결정' });
+  assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 300));
+  const match = ((answer.requests as Rec[]).find((request) => request.id === id)?.matches as Rec[] | undefined)?.find((entry) => entry.locator === 'background');
+  assert.equal(match === undefined, false, 'the NFD background part is matched');
+  const excerpt = String(match?.excerpt);
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.normalize('NFC').includes('결정'), true, 'the excerpt holds the match');
+  assert.equal(decisionSearchExcerpt(background, '결정').normalize('NFC').includes('결정'), true, 'decisionSearchExcerpt finds the NFD match');
+});
+
+test('FR-DEC-024 AC-1 AC-4: with the index, an excerpt is centered on a word the analyzer matched in another form (Korean particle, English inflection)', async () => {
+  const index = new RecordingIndex();
+  const h = await harness({ index });
+  const korean = h.register({ ...REQUEST, title: 'Korean', background: '배경 설명 '.repeat(60) + '캐시 저장소 결정은 다음 주에 한다.' });
+  const english = h.register({ ...REQUEST, title: 'English', background: 'filler words '.repeat(30) + 'the cache store keeps the sessions.' });
+  const backgroundOf = (id: string): number => Number(h.parts(id).find((part) => part.locator === 'background')?.id);
+  const excerptOf = async (id: string, query: string): Promise<string> => {
+    index.answer = () => ({ mode: 'index', total: 1, hits: [{ id: backgroundOf(id), score: 1 }] });
+    const answer = await h.search({ query });
+    assert.equal(answer.mode, 'index', JSON.stringify(answer).slice(0, 300));
+    return String(((answer.requests as Rec[])[0]?.matches as Rec[])[0]?.excerpt);
+  };
+  const koreanExcerpt = await excerptOf(korean, '결정을');
+  assert.equal(codePoints(koreanExcerpt) <= 160, true, String(codePoints(koreanExcerpt)));
+  assert.equal(koreanExcerpt.includes('결정은'), true, 'the excerpt shows 결정은 for the query 결정을: ' + koreanExcerpt.slice(0, 40));
+  const englishExcerpt = await excerptOf(english, 'stores');
+  assert.equal(codePoints(englishExcerpt) <= 160, true, String(codePoints(englishExcerpt)));
+  assert.equal(englishExcerpt.includes('store keeps'), true, 'the excerpt shows store for the query stores: ' + englishExcerpt.slice(0, 40));
+  assert.equal(decisionSearchExcerpt('a'.repeat(300) + ' zzz', 'qqqq').startsWith('aaa'), true, 'no word of the query matches: the excerpt starts at the part start');
+});
