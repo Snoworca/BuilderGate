@@ -120,7 +120,8 @@ const shortestPrefix = (word: readonly string[]): number => (/\p{Script=Hangul}/
 /** Only the first words of the query, and the first code points of each, are located, so the cost stays linear in the part. */
 const LOCATED_WORDS_MAX = 8;
 const LOCATED_WORD_CODE_POINTS_MAX = 32;
-const wordCharacter = /[\p{L}\p{M}\p{N}]/u;
+const wordCharacter = /[\p{L}\p{M}\p{N}_]/u;
+const queryWords = /[\p{L}\p{M}\p{N}_]+/gu;
 
 const occursAt = (haystack: readonly string[], needle: readonly string[], start: number): boolean => {
   for (let offset = 0; offset < needle.length; offset += 1) if (haystack[start + offset] !== needle[offset]) return false;
@@ -128,32 +129,37 @@ const occursAt = (haystack: readonly string[], needle: readonly string[], start:
 };
 
 /**
- * Where the query first occurs in the folded code points. The needles are tried by how many code points were dropped
- * from the end of a query word, fewest first and in query order on a tie: the whole query and each whole word anywhere,
- * then each word cut by one, two, ... code points down to its shortest prefix, a cut word only at the start of a word of
- * the text. So a word the index matched in another form (결정을 for 결정은, stores for store) is found before a longer
- * cut of another word (rele of release in relevant). -1 when none occurs.
+ * Where the query first occurs in the folded code points, always at the start of a word of the text. A word is a run of
+ * letters, marks, digits and _, as the analyzer reads it, so punctuation around a query word is not part of it. The
+ * needles are tried by how many code points were dropped from the end of a query word, fewest first and in query order
+ * on a tie: the whole query and each whole word, then each word cut by one, two, ... code points down to its shortest
+ * prefix. So a word the index matched in another form (결정을 for 결정은, stores for store) is found before a longer cut
+ * of another word (rele of release in relevant), and store is not found inside restore. -1 when none occurs.
  */
 function locateQuery(haystack: readonly string[], query: string): number {
   const cap = (word: string[]): string[] => word.slice(0, LOCATED_WORD_CODE_POINTS_MAX);
-  const words = query.trim().split(/\s+/).slice(0, LOCATED_WORDS_MAX).map((word) => cap(foldedCodePoints(word))).filter((word) => word.length > 0);
-  const anywhere = (needle: readonly string[]): number => {
-    if (needle.length === 0) return -1;
-    for (let start = 0; start + needle.length <= haystack.length; start += 1) if (occursAt(haystack, needle, start)) return start;
-    return -1;
-  };
-  for (const needle of [cap(foldedCodePoints(query.trim())), ...words]) {
-    const at = anywhere(needle);
-    if (at !== -1) return at;
+  const words: string[][] = [];
+  for (const match of query.normalize('NFC').matchAll(queryWords)) {
+    if (words.length === LOCATED_WORDS_MAX) break;
+    words.push(cap(foldedCodePoints(match[0])));
   }
+  if (words.length === 0) return -1;
   const wordStarts = haystack.flatMap((character, index) => (
     wordCharacter.test(character) && (index === 0 || !wordCharacter.test(haystack[index - 1])) ? [index] : []));
+  const atWordStart = (needle: readonly string[]): number => wordStarts.find((start) => occursAt(haystack, needle, start)) ?? -1;
+  const folding = foldedCodePoints(query);
+  const first = folding.findIndex((character) => wordCharacter.test(character));
+  let last = folding.length - 1;
+  while (!wordCharacter.test(folding[last])) last -= 1;
+  for (const needle of [cap(folding.slice(first, last + 1)), ...words]) {
+    const at = atWordStart(needle);
+    if (at !== -1) return at;
+  }
   for (let drop = 1; drop < LOCATED_WORD_CODE_POINTS_MAX; drop += 1) {
     for (const word of words) {
       if (word.length - drop < shortestPrefix(word)) continue;
-      const needle = word.slice(0, word.length - drop);
-      const at = wordStarts.find((start) => occursAt(haystack, needle, start));
-      if (at !== undefined) return at;
+      const at = atWordStart(word.slice(0, word.length - drop));
+      if (at !== -1) return at;
     }
   }
   return -1;
