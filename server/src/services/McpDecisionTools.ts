@@ -145,6 +145,11 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
       references: referencesSchema,
       items: { type: 'array', minItems: 1, maxItems: DECISION_REQUEST_LIMITS.items, items: itemSchema },
       replaces: { ...idProperty, description: 'The id of an earlier request this one replaces.' },
+      followUp: {
+        type: 'string',
+        maxLength: DECISION_REQUEST_LIMITS.followUpCharacters,
+        description: `Optional: what you will do once the decision arrives, in one plain sentence; at most ${DECISION_REQUEST_LIMITS.followUpCharacters} characters.`,
+      },
     },
     required: ['title', 'items'],
     additionalProperties: false,

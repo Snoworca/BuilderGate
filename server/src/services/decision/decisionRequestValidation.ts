@@ -17,6 +17,8 @@ export const DECISION_REQUEST_LIMITS = {
   mermaidBlocks: 10,
   /** IR-DEC-002 AC-15: the HTML background, counted in UTF-8 bytes and not as a markdown field. */
   backgroundHtmlBytes: 131_072,
+  /** IR-DEC-002 AC-3: what the agent will do once the decision arrives, counted in code points. */
+  followUpCharacters: 500,
 } as const;
 
 export { DECISION_ITEM_TYPES };
@@ -30,7 +32,7 @@ export type DecisionRequestCheck =
 
 type Rec = Record<string, unknown>;
 
-const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces'];
+const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces', 'followUp'];
 /** The fields of a reference, in a request and in an explanation answer alike. */
 export const DECISION_REFERENCE_FIELDS = ['key', 'title', 'body', 'source'] as const;
 const ITEM_FIELDS = ['key', 'type', 'title', 'question', 'detail', 'min', 'max', 'placeholder', 'maxLength', 'allowOther', 'options'];
@@ -719,6 +721,17 @@ function backgroundHtmlRefusal(html: unknown): Refusal | undefined {
     : undefined;
 }
 
+// @req IR-DEC-002 AC-3
+/** The follow-up is one plain string, at most followUpCharacters code points. */
+function followUpRefusal(followUp: unknown): Refusal | undefined {
+  if (followUp === undefined) return undefined;
+  if (!isText(followUp)) return invalid('followUp', 'followUp must be text');
+  const { followUpCharacters } = DECISION_REQUEST_LIMITS;
+  return isLongerThan(followUp, followUpCharacters)
+    ? tooLarge('followUp', followUpCharacters, `followUp is longer than ${followUpCharacters} characters`)
+    : undefined;
+}
+
 /** The size refusal of a whole request or answer, by the bytes of its JSON text. */
 function oversize(json: string, whole: CheckedWhole): DecisionRequestTooLarge | undefined {
   const { totalBytes } = DECISION_REQUEST_LIMITS;
@@ -744,6 +757,7 @@ class RequestWalk {
       ?? this.optionalText(request, 'lang', '')
       ?? this.markdownAndReferences(request, 'background')
       ?? backgroundHtmlRefusal(request.backgroundHtml)
+      ?? followUpRefusal(request.followUp)
       ?? this.items(request.items)
       ?? (request.replaces === undefined || isFilledText(request.replaces) ? undefined : invalid('replaces', 'replaces must be the id of an earlier request, like DR-0040'));
   }
