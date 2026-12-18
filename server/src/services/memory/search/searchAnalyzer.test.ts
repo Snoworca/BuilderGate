@@ -10,6 +10,7 @@ import {
   createKiwiAnalyzer,
   toQueryTerms,
   type KoreanTokenizer,
+  type SearchAnalyzer,
 } from './searchAnalyzer.js';
 
 /** A tokenizer that records what it was given and answers the morphemes of a fixed table. */
@@ -159,5 +160,38 @@ test('FR-MEM-020 AC-2: the basic analyzer finds 회의 and 회의를 with either
   const query = new Set(basicAnalyzer.analyze('회의'));
   for (const content of ['회의', '회의를 했다']) {
     assert.ok(basicAnalyzer.analyze(content).some((term) => query.has(term)), content);
+  }
+});
+
+/** A tokenizer that answers each Hangul run as one noun at its UTF-16 position in the text it was given, as Kiwi does. */
+function positionedKiwi(): KoreanTokenizer {
+  return ((text: string) => [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG', position: m.index ?? 0 }))) as unknown as KoreanTokenizer;
+}
+const queryTermsOf = (analyzer: SearchAnalyzer, query: string): Set<string> => new Set(toQueryTerms(analyzer.analyze(query)));
+
+test('FR-DEC-024 AC-1 FR-MEM-017: firstTermAt is the UTF-16 offset, in the text in NFC, of the earliest term of the text that is a query term', () => {
+  for (const analyzer of [createKiwiAnalyzer(positionedKiwi()), basicAnalyzer]) {
+    const at = (text: string, query: string): number | null => analyzer.firstTermAt(text, queryTermsOf(analyzer, query));
+    const english = 'Many students joined. \u{1F600} Later we study the cache.';
+    assert.equal(at(english, 'studies'), english.indexOf('study'), analyzer.kind + ': an English stem (studies is study, not students)');
+    const identifier = 'We restore things; the backupStore keeps them.';
+    assert.equal(at(identifier, 'store'), identifier.indexOf('Store'), analyzer.kind + ': an identifier part');
+    const foreign = 'один привет мир';
+    assert.equal(at(foreign, 'Привет'), foreign.indexOf('привет'), analyzer.kind + ': a word in another script');
+    const korean = '\u{1F600} 회의 다음에 결정 회의';
+    assert.equal(at(korean, '결정'), korean.indexOf('결정'), analyzer.kind + ': a Korean word after an astral code point');
+    assert.equal(at('store then cache', 'cache store'), 0, analyzer.kind + ': the earliest query term wins');
+    assert.equal(at('nothing to see', 'store'), null, analyzer.kind + ': no term of the text is a query term');
+    assert.equal(at('x 결정'.normalize('NFD'), '결정'), 2, analyzer.kind + ': a text in NFD is counted in NFC');
+  }
+});
+
+test('FR-DEC-024 AC-1 FR-MEM-017: firstTermAt reads the same terms analyze gives, so the terms it offers are those of analyze', () => {
+  const kiwi = createKiwiAnalyzer(positionedKiwi());
+  const text = 'один API호출 backup_store 회의를 studies';
+  for (const analyzer of [kiwi, basicAnalyzer]) {
+    for (const term of analyzer.analyze(text)) {
+      assert.equal(analyzer.firstTermAt(text, new Set([term])) !== null, true, analyzer.kind + ': ' + term + ' has an offset');
+    }
   }
 });

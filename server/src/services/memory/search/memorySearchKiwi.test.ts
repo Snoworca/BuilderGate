@@ -16,6 +16,9 @@ import { readKiwiBytes, type MemorySearchAssets } from './searchAssets.js';
 import { prepareRealAssets, waitForState } from './memorySearchTestSupport.js';
 import { KIWI_ANALYZER_ID } from './searchAnalyzer.js';
 import { startSearchWorker } from './searchWorkerHost.js';
+import { DecisionCorpusSearch, SearchHost } from './MemorySearch.js';
+import { countStaleDecisionSearchParts, openDecisionDatabase } from '../../decision/decisionDatabase.js';
+import { DecisionService } from '../../decision/DecisionService.js';
 
 type Rec = Record<string, any>;
 
@@ -200,4 +203,89 @@ test('FR-MEM-020 AC-1: with the model folder pointing nowhere the worker uses th
     await basic.close();
     basicDb.close();
   }
+});
+
+// FR-DEC-024 AC-1: decision search on the same real worker. The index matches a part through the analyzer (갔습니다 and
+// 가기로 share the verb 가, studies and study share the stem studi); the excerpt must show the place it matched.
+const KO_FILLER = '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8);
+const EN_FILLER = 'This paragraph only pads the background with plain words about nothing in particular. '.repeat(3);
+const DECISION_BACKGROUNDS = {
+  ko: KO_FILLER + '결국 회의에 가기로 했습니다.',
+  koControl: KO_FILLER + '결국 회의를 미뤘습니다.',
+  en: 'Many students joined the team. ' + EN_FILLER + 'Later we study the cache.',
+  enControl: 'Many students joined the team. ' + EN_FILLER + 'Later we cached it.',
+};
+type DecisionRig = { ids: Record<keyof typeof DECISION_BACKGROUNDS, string>; service: DecisionService; close: () => void };
+let decisionRig: Promise<DecisionRig> | undefined;
+
+async function startDecisionRig(): Promise<DecisionRig> {
+  const file = path.join(dir, 'decisions.db');
+  const opened = await openDecisionDatabase(file);
+  assert.equal(opened.ok, true);
+  const decisionDb = (opened as { db: SqliteDatabase }).db;
+  const host = new SearchHost({
+    startWorker: () => startSearchWorker(realAssets.workerFile),
+    loadKiwiBytes: () => readKiwiBytes(realAssets),
+    kiwiAvailable: () => true,
+    setTimer: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref(); return () => clearTimeout(timer); },
+  });
+  const index = new DecisionCorpusSearch(host, file);
+  const service = new DecisionService({
+    db: decisionDb, clock: { now: () => new Date('2026-12-14T09:00:00.000Z') },
+    paster: { paste: async () => ({ ok: false, reason: 'no terminal in this test' }) },
+    notifier: { changed: () => undefined }, sessions: { isOpen: () => true }, searchIndex: index,
+  });
+  const ids = {} as DecisionRig['ids'];
+  for (const key of Object.keys(DECISION_BACKGROUNDS) as Array<keyof typeof DECISION_BACKGROUNDS>) {
+    const body = { title: 'Choice', lang: 'ko', background: DECISION_BACKGROUNDS[key], items: [{ key: 'q', type: 'text', title: 'Anything?', maxLength: 40 }] };
+    const made = service.register({ body: JSON.stringify(body), requester: { sessionKey: 'k', alias: 'A', tabId: 't', workspaceId: 'ws', workspaceName: 'W' } }) as Rec;
+    assert.equal(made.ok, true, JSON.stringify(made).slice(0, 300));
+    ids[key] = made.decision.id;
+  }
+  index.boot((analyzerId) => countStaleDecisionSearchParts(decisionDb, analyzerId));
+  return { ids, service, close: () => { index.close(); decisionDb.close(); } };
+}
+
+after(async () => { if (decisionRig) (await decisionRig).close(); });
+
+async function backgroundMatch(key: keyof typeof DECISION_BACKGROUNDS, query: string): Promise<{ mode: string; matched: boolean; excerpt: string }> {
+  decisionRig ??= startDecisionRig();
+  const rig = await decisionRig;
+  let answer: Rec;
+  const end = Date.now() + 90_000;
+  do {
+    answer = await rig.service.search({ query }) as unknown as Rec;
+    if (answer.mode === 'index') break;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  } while (Date.now() < end);
+  const match = ((answer.requests ?? []) as Rec[]).find((request) => request.id === rig.ids[key])?.matches.find((entry: Rec) => entry.locator === 'background');
+  return { mode: String(answer.mode), matched: match !== undefined, excerpt: String(match?.excerpt ?? '') };
+}
+
+test('FR-DEC-024 AC-1: an index match of 갔습니다 through 가기로 (the same verb 가) gives an excerpt that shows 가기로', async () => {
+  const r = await backgroundMatch('ko', '갔습니다');
+  assert.equal(r.mode, 'index');
+  assert.equal(r.matched, true, 'the index matched the background part');
+  assert.equal(Array.from(r.excerpt).length <= 160, true, String(Array.from(r.excerpt).length));
+  assert.equal(r.excerpt.includes('가기로'), true, 'the excerpt shows the place the index matched: ' + r.excerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1 (control): without 가기로 the index does not match the background part for 갔습니다', async () => {
+  const r = await backgroundMatch('koControl', '갔습니다');
+  assert.equal(r.mode, 'index');
+  assert.equal(r.matched, false);
+});
+
+test('FR-DEC-024 AC-1: an index match of studies through study gives an excerpt that shows study, not students', async () => {
+  const r = await backgroundMatch('en', 'studies');
+  assert.equal(r.mode, 'index');
+  assert.equal(r.matched, true, 'the index matched the background part');
+  assert.equal(Array.from(r.excerpt).length <= 160, true, String(Array.from(r.excerpt).length));
+  assert.equal(r.excerpt.includes('study the cache'), true, 'the excerpt shows the place the index matched: ' + r.excerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1 (control): without study the index does not match the background part for studies', async () => {
+  const r = await backgroundMatch('enControl', 'studies');
+  assert.equal(r.mode, 'index');
+  assert.equal(r.matched, false);
 });
