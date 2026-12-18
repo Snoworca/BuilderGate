@@ -194,3 +194,28 @@ test('FR-MEM-020 AC-8 FR-MEM-023 AC-4: memory turned off after the worker answer
   const observed = { before, at31s: at31s.decision, terminated31s: at31s.terminated, after30min: decisionState(), workers: r.workers.length };
   assert.equal(JSON.stringify(observed), JSON.stringify({ before: 'starting', at31s: 'failed', terminated31s: true, after30min: 'failed', workers: 1 }));
 });
+
+test('FR-MEM-020 AC-8: the corpus\'s own loading message does not restart the start-up limit; starting plus loading over 30 s from the start of that init fails the start', async () => {
+  const r = rig();
+  r.memory.touch();
+  await r.advance(0);
+  await r.advance(20_000);
+  r.worker().emit(loading('memory'));
+  await r.advance(20_000);
+  const observed = { memory: r.memory.status().state, terminated: r.worker().terminated, workers: r.workers.length };
+  assert.equal(JSON.stringify(observed), JSON.stringify({ memory: 'failed', terminated: true, workers: 1 }));
+});
+
+test('FR-MEM-020 AC-8 FR-DEC-024 AC-5: indexing has no time limit, and a corpus that joins while the worker indexes does not make the start time out', async () => {
+  const r = rig({ stale: 1 });
+  r.memory.touch();
+  await r.advance(0);
+  r.worker().emit(loading('memory'));
+  r.worker().emit(indexing('memory', 0));
+  assert.equal((await r.decision.search('q', [''], 10)).mode, 'substring', 'decision joins the busy worker');
+  await r.advance(0);
+  r.worker().emit(indexing('memory', 50));
+  await r.advance(31_000);
+  const observed = { inits: r.worker().inits().join(','), memory: r.memory.status().state, terminated: r.worker().terminated, workers: r.workers.length };
+  assert.equal(JSON.stringify(observed), JSON.stringify({ inits: 'memory,decision', memory: 'indexing', terminated: false, workers: 1 }));
+});
