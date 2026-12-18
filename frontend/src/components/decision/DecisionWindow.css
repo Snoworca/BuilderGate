@@ -1656,13 +1656,25 @@
   flex-direction: column;
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  /* FR-DEC-023 AC-16: the tint and border of a changed card (AC-12), no left strip. */
+  background: color-mix(in srgb, var(--bg-surface), var(--accent) 6%);
 }
 
 .decision-explain-answer[data-unread="true"] {
   background: var(--accent-tint);
+}
+
+.decision-explain-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.decision-explain-answer-head .decision-change-mark {
+  margin-inline-start: 0;
 }
 
 .decision-explain-answer-text {
@@ -2581,4 +2593,155 @@
 
 .decision-dock-list[hidden] {
   display: none;
+}
+
+/* FR-DEC-023 AC-12 AC-13: an agent's revise. The changed card is tinted, a badge names the change, and an edit shows one
+   before → after line. No left colour strip: the state shows in the tint, the border and the badge. */
+.decision-revised {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+}
+
+.decision-revised-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-revised-text b {
+  color: var(--fg-strong);
+}
+
+.decision-revised-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  vertical-align: 1px;
+}
+
+.decision-revised-reason {
+  color: var(--fg-muted);
+}
+
+.decision-revised-confirm {
+  flex: none;
+}
+
+.decision-item[data-changed="true"],
+.decision-background[data-changed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--bg-raised), var(--accent) 6%);
+}
+
+.decision-change-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+  background: var(--accent-tint);
+  white-space: nowrap;
+}
+
+.decision-change-mark[data-kind="removed"] {
+  border-color: var(--danger);
+  color: var(--danger-text);
+  background: var(--danger-tint);
+}
+
+.decision-diffline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-diffline-field {
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+}
+
+.decision-diffline-label {
+  font-size: var(--fs-xs);
+}
+
+.decision-diffline-arrow {
+  color: var(--fg-faint);
+}
+
+.decision-diffline-before {
+  color: var(--fg-faint);
+  overflow-wrap: anywhere;
+}
+
+.decision-diffline-after {
+  text-decoration: none;
+  color: var(--fg-strong);
+  overflow-wrap: anywhere;
+}
+
+.decision-option[data-change="removed"] .decision-option-label {
+  text-decoration: line-through;
+}
+
+/* FR-DEC-023 AC-15: the folded change history. */
+.decision-history {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+
+.decision-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-history-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.decision-history-version {
+  font-weight: var(--fw-semibold);
+}
+
+.decision-history-time {
+  color: var(--fg-muted);
+}
+
+.decision-history-reason {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-023 AC-16: one 1px line between two item cards. */
+.decision-item-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
 }

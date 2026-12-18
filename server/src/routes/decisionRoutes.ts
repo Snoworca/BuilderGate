@@ -64,9 +64,10 @@ export const DECISION_ROUTE_ERROR_CODES: readonly string[] = [...Object.keys(FAI
 
 // @req FR-DEC-013 AC-2
 /** The draft fields of a draft or submit request body, with the client's UI language for the result text; expectedRevision makes a submit Decide again. */
+// @req FR-DEC-023 AC-14
 const draftOf = (req: Request): DecisionDraftInput => ({
   answers: req.body?.answers, overallNote: req.body?.overallNote, uiLang: req.body?.uiLang, pressEnter: req.body?.pressEnter,
-  expectedRevision: req.body?.expectedRevision,
+  expectedRevision: req.body?.expectedRevision, requestVersion: req.body?.requestVersion,
 });
 
 // @req FR-DEC-001 AC-1 AC-10
@@ -177,7 +178,8 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
     else answer(res, listed);
   }));
 
-  router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));
+  // @req FR-DEC-023 AC-11 AC-15
+  router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id, { includeVersions: req.query.includeVersions === '1' }))));
 
   // @req SEC-DEC-004 AC-1 AC-5 AC-7
   // @req FR-DEC-003 AC-23
@@ -261,7 +263,8 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
 
   // @req FR-DEC-012 AC-8
   /** Declared before /:id/explanations/:q, which would otherwise take read as a question id; answeredThrough bounds the answers shown. */
-  router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id, req.body?.answeredThrough))));
+  // @req FR-DEC-023 AC-13
+  router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id, req.body?.answeredThrough, req.body?.requestVersion))));
 
   // @req FR-DEC-012 AC-5 AC-6 AC-9 AC-12
   /** Insert now, Ask again or Choose another session (sessionKey) for one question; answered once its typing is done. */

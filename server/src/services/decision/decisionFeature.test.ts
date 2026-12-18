@@ -167,7 +167,7 @@ test('FR-DEC-006 AC-7 AC-8 the feature resumes the deliveries left waiting when 
     const ready = opened(await startWithTerminal());
     const first = ready.service.register({ body, requester });
     const firstId = first.ok ? first.decision.id : '';
-    assert.equal(ready.service.submit(firstId, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
+    assert.equal(ready.service.submit(firstId, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
     await ready.service.deliveriesSettled();
     assert.deepEqual(pasted, [], 'held while the session is busy');
     assert.equal(ticks.length, 1, 'one backstop tick');
@@ -180,7 +180,7 @@ test('FR-DEC-006 AC-7 AC-8 the feature resumes the deliveries left waiting when 
     signals.busy = true;
     const second = ready.service.register({ body: body.replace('Pick', 'Choose'), requester });
     const secondId = second.ok ? second.decision.id : '';
-    assert.equal(ready.service.submit(secondId, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
+    assert.equal(ready.service.submit(secondId, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
     await ready.service.deliveriesSettled();
     await ready.close();
     assert.equal(ticks[0].stopped, true, 'closing the feature stops its tick');
@@ -220,7 +220,7 @@ test('FR-DEC-006 AC-7 closing the feature while a result is being typed waits fo
     const first = opened(await startWithTerminal(true));
     const registered = first.service.register({ body, requester });
     const id = registered.ok ? registered.decision.id : '';
-    assert.equal(first.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
+    assert.equal(first.service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(pasted, ['A'], 'typing has started');
     const closing = first.close();
@@ -261,7 +261,7 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       assert.equal(ready.service.saveDraft(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
       assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'drafted');
       mark = broadcasts.length;
-      assert.equal(ready.service.submit(first).ok, true);
+      assert.equal(ready.service.submit(first, { requestVersion: 1 }).ok, true);
       await ready.service.deliveriesSettled();
       assert.deepEqual(seen(mark), [
         { type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 0 } },
@@ -270,7 +270,7 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       mark = broadcasts.length;
       assert.equal(ready.service.cancelDelivery(first).ok, true);
       assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'cancel and edit');
-      assert.equal(ready.service.submit(first).ok, true);
+      assert.equal(ready.service.submit(first, { requestVersion: 1 }).ok, true);
       await ready.service.deliveriesSettled();
       mark = broadcasts.length;
       assert.equal((await ready.service.deliveryAction(first, { action: 'record-only' })).ok, true);
@@ -284,7 +284,7 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       assert.equal(ready.service.dismiss(third).ok, true);
       assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: third, pending: 0 } }], 'dismissed');
       const fourth = idOf(ready.service.register({ body: body.replace('Pick', 'Type'), requester }));
-      assert.equal(ready.service.submit(fourth, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
+      assert.equal(ready.service.submit(fourth, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
       await ready.service.deliveriesSettled();
       signals.busy = false;
       mark = broadcasts.length;
