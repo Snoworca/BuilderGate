@@ -324,3 +324,20 @@ test('FR-DEC-024 AC-6: with memory off, a Kiwi model file on disk that fails its
     }
   }
 });
+
+test('FR-DEC-024 AC-1: the decision corpus asks the worker where the query terms start in the shown parts; it answers null when its index is not ready or the worker goes away', async () => {
+  const idle = rig();
+  assert.equal(await idle.decision.locate('배포', ['배포 절차']), null, 'no ready index: no offsets');
+  const r = await bothReady();
+  const pending = r.decision.locate('배포', ['배포 절차', '없음']);
+  await r.advance(0);
+  const locates = r.worker().posted.map((entry) => entry.message).filter((m): m is Extract<ToSearchWorker, { type: 'locate' }> => m.type === 'locate');
+  assert.equal(locates.length, 1);
+  assert.equal(JSON.stringify({ ...locates[0], requestId: 0 }), JSON.stringify({ type: 'locate', corpus: 'decision', requestId: 0, query: '배포', texts: ['배포 절차', '없음'] }));
+  r.worker().emit({ type: 'located', corpus: 'decision', requestId: locates[0].requestId, offsets: [0, null] });
+  assert.equal(JSON.stringify(await pending), JSON.stringify([0, null]));
+  const dropped = r.decision.locate('배포', ['배포']);
+  await r.advance(0);
+  r.worker().crash();
+  assert.equal(await dropped, null, 'a worker that went away gives no offsets');
+});

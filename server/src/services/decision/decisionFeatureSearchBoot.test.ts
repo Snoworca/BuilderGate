@@ -19,6 +19,7 @@ class BootRecordingIndex implements DecisionSearchIndex {
   changed(): void {}
   removed(): void {}
   async search(): Promise<DecisionIndexAnswer> { return { mode: 'substring' }; }
+  async locate(): Promise<null> { return null; }
   boot(countStale: (analyzerId: string) => number): void { this.boots.push(countStale); }
   close(): void {}
 }

@@ -78,9 +78,10 @@ import {
   DECISION_SEARCH_LIMIT_DEFAULT,
   DECISION_SEARCH_LIMIT_MAX,
   DECISION_SEARCH_SUMMARY_MAX,
+  decisionSearchExcerpt,
   decisionSearchParts,
   firstCodePoints,
-  groupDecisionMatches,
+  groupDecisionParts,
   substringScore,
   type DecisionIndexAnswer,
   type DecisionSearchIndex,
@@ -1896,8 +1897,16 @@ export class DecisionService {
         && (checked.since === undefined || created >= checked.since)
         && (checked.until === undefined || created < checked.until);
     };
-    const requests = groupDecisionMatches(ranked, accepts, limit, query).map(({ requestId, matches }): DecisionSearchResult => {
+    const groups = groupDecisionParts(ranked, accepts, limit);
+    const shown = groups.flatMap((group) => group.parts);
+    // @req FR-DEC-024 AC-1: with the index, each excerpt is centred where the index's analyzer matched the part.
+    const offsets = answer.mode === 'index' && searchIndex && shown.length > 0
+      ? await searchIndex.locate(query, shown.map((part) => part.content))
+      : null;
+    const matchedAt = new Map(shown.map((part, index) => [part.id, offsets?.[index] ?? null]));
+    const requests = groups.map(({ requestId, parts }): DecisionSearchResult => {
       const row = rowOf(requestId) as DecisionRequestRecord;
+      const matches = parts.map((part) => ({ locator: part.locator, excerpt: decisionSearchExcerpt(part.content, query, matchedAt.get(part.id) ?? null) }));
       return { id: row.id, title: row.title, status: row.status, summary: this.searchSummary(row), matches };
     });
     return { ok: true, mode: answer.mode, requests };

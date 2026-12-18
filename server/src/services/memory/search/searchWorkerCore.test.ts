@@ -42,7 +42,7 @@ function fakeTokenizer(onCall?: (text: string) => void): KoreanTokenizer & { cal
   const tokenize = ((text: string) => {
     calls.push(text);
     onCall?.(text);
-    return [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG' }));
+    return [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG', position: m.index ?? 0 }));
   }) as unknown as KoreanTokenizer & { calls: string[] };
   tokenize.calls = calls;
   return tokenize;
@@ -253,4 +253,15 @@ test('FR-MEM-017 AC-7: items analyzed by the previous rules version are analyzed
   await h.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: KIWI, kiwiUnavailableReason: null });
   assert.deepEqual(terms(db, id), { search_terms: 'привет 서버', search_analyzer: KIWI_ANALYZER_ID });
   assert.deepEqual((await h.search('Привет')).hits.map((hit) => hit.id), [id]);
+});
+
+test('FR-DEC-024 AC-1: a locate message answers, for each text, the offset of its first term that is a term of the analyzed query', async () => {
+  const db = await memoryDb();
+  const h = harness(db);
+  await h.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: KIWI, kiwiUnavailableReason: null });
+  await h.send({ type: 'locate', corpus: 'memory', requestId: 7, query: '결정', texts: ['회의 결정', 'nothing here', '결정'] });
+  const reply = h.messages.find((m) => m.type === 'located');
+  assert.equal(JSON.stringify(reply), JSON.stringify({ type: 'located', corpus: 'memory', requestId: 7, offsets: [3, null, 0] }));
+  await h.send({ type: 'locate', corpus: 'decision', requestId: 8, query: '결정', texts: ['결정'] });
+  assert.equal(h.messages.some((m) => m.type === 'searchFailed' && m.requestId === 8), true, 'a corpus that is not loaded fails the request');
 });

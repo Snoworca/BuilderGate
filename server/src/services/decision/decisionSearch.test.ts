@@ -44,6 +44,12 @@ class RecordingIndex implements DecisionSearchIndex {
     this.searches.push({ query, scopeKeys: [...scopeKeys], limit });
     return this.answer(query);
   }
+  locates: Array<{ query: string; texts: string[] }> = [];
+  located: (query: string, texts: readonly string[]) => ReadonlyArray<number | null> | null = () => null;
+  async locate(query: string, texts: readonly string[]): Promise<ReadonlyArray<number | null> | null> {
+    this.locates.push({ query, texts: [...texts] });
+    return this.located(query, texts);
+  }
   boot(): void {}
   close(): void { this.closed = true; }
 }
@@ -436,4 +442,44 @@ test('FR-DEC-024 AC-1: a query word found inside a compound (프로젝트를 in 
   const excerpt = decisionSearchExcerpt(content, '프로젝트를');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('신규프로젝트가'), true, 'the excerpt shows 신규프로젝트가 for the query 프로젝트를: ' + excerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1: given the offset the analyzer matched at, the excerpt is centered there, counted in UTF-16 units of the part in NFC', () => {
+  const filler = 'This paragraph only pads the background with plain words about nothing in particular. '.repeat(3);
+  const english = 'Many students joined the team. ' + filler + 'Later we  study\n the cache.';
+  const excerpt = decisionSearchExcerpt(english, 'studies', english.normalize('NFC').indexOf('study'));
+  assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
+  assert.equal(excerpt.includes('we study the cache'), true, 'the excerpt shows study for the query studies: ' + excerpt.slice(0, 40));
+  const korean = ('이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 회의에 가기로 했습니다.').normalize('NFD');
+  const koreanExcerpt = decisionSearchExcerpt(korean, '갔습니다', korean.normalize('NFC').indexOf('가기로'));
+  assert.equal(codePoints(koreanExcerpt) <= 160, true, String(codePoints(koreanExcerpt)));
+  assert.equal(koreanExcerpt.normalize('NFC').includes('가기로'), true, 'the excerpt of an NFD part shows 가기로 for the query 갔습니다: ' + koreanExcerpt.slice(0, 40));
+  const astral = '\u{1F600}'.repeat(200) + ' target ' + 'x '.repeat(200);
+  const astralExcerpt = decisionSearchExcerpt(astral, 'zzz', astral.indexOf('target'));
+  assert.equal(codePoints(astralExcerpt) <= 160, true, String(codePoints(astralExcerpt)));
+  assert.equal(astralExcerpt.includes('target'), true, 'an offset after astral code points is counted in UTF-16 units: ' + astralExcerpt.slice(0, 40));
+});
+
+test('FR-DEC-024 AC-1: with the index, each shown part is centered on the offset the index reports for it; a part it reports none for falls back to the text needle', async () => {
+  const index = new RecordingIndex();
+  const h = await harness({ index });
+  const background = 'Many students joined the team. ' + 'filler words '.repeat(30) + 'Later we study the cache.';
+  const id = h.register({ ...REQUEST, title: 'Study plan', background });
+  const partOf = (locator: string): Rec | undefined => h.parts(id).find((part) => part.locator === locator);
+  index.answer = () => ({ mode: 'index', total: 2, hits: [{ id: Number(partOf('background')?.id), score: 2 }, { id: Number(partOf('title')?.id), score: 1 }] });
+  index.located = (_query, texts) => texts.map((text) => (text === background ? background.indexOf('study') : null));
+  const answer = await h.search({ query: 'studies' });
+  assert.equal(answer.mode, 'index', JSON.stringify(answer).slice(0, 300));
+  const matches = (answer.requests as Rec[])[0]?.matches as Rec[];
+  assert.equal(matches.map((match) => match.locator).join(','), 'background,title');
+  assert.equal(String(matches[0].excerpt).includes('we study the cache'), true, 'centered on the reported offset: ' + String(matches[0].excerpt).slice(0, 40));
+  assert.equal(String(matches[1].excerpt), 'Study plan', 'a part with no reported offset keeps the text-needle excerpt');
+  assert.equal(JSON.stringify(index.locates), JSON.stringify([{ query: 'studies', texts: [background, 'Study plan'] }]), 'the index is asked once, about the text of the shown parts');
+  index.located = () => null;
+  const fallback = String((((await h.search({ query: 'studies' })).requests as Rec[])[0]?.matches as Rec[])[0]?.excerpt);
+  assert.equal(fallback.startsWith('Many students'), true, 'with no offsets from the index the text-needle rule applies: ' + fallback.slice(0, 40));
+  index.answer = () => ({ mode: 'substring' });
+  index.locates = [];
+  await h.search({ query: 'study' });
+  assert.equal(index.locates.length, 0, 'a substring answer never asks the index for offsets');
 });

@@ -12,7 +12,7 @@ import type { FromSearchWorker, KiwiBytes, SearchCorpus } from './searchProtocol
 
 type Row = Record<string, unknown>;
 const KIWI: KiwiBytes = { wasm: new ArrayBuffer(1), model: {} };
-const tokenizer: KoreanTokenizer = (text) => [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG' }));
+const tokenizer: KoreanTokenizer = (text) => [...text.matchAll(/[가-힣]+/g)].map((m) => ({ str: m[0], tag: 'NNG', position: m.index ?? 0 }));
 
 async function memoryDb(): Promise<SqliteDatabase> {
   const opened = await openMemoryDatabase(':memory:');

@@ -116,7 +116,13 @@ export interface SearchCorpusListener {
 export type SearchHostRequest = 'active' | 'started' | 'joined' | 'failed' | 'model-missing';
 
 /** 'dropped': the worker went away before it answered; 'unavailable': the corpus is not loaded on a worker. */
-export type SearchHostAnswer = { total: number; hits: SearchHit[] } | 'failed' | 'dropped' | 'unavailable';
+export type SearchHostAnswer = { total: number; hits: SearchHit[] } | SearchHostRefusal;
+type SearchHostRefusal = 'failed' | 'dropped' | 'unavailable';
+// @req FR-DEC-024 AC-1
+/** offsets[i]: where the analyzer found the first term of the query in texts[i] (SearchAnalyzer.firstTermAt), or null. */
+export type SearchHostLocated = { offsets: Array<number | null> } | SearchHostRefusal;
+/** What the worker answers a search or a locate with. */
+type WorkerReply = Exclude<SearchHostAnswer, SearchHostRefusal> | Exclude<SearchHostLocated, SearchHostRefusal>;
 
 interface AttachedCorpus {
   dbPath: string;
@@ -158,7 +164,7 @@ export class SearchHost {
   private kiwiSent = false;
   private nextRequestId = 0;
   private readonly corpora = new Map<SearchCorpus, AttachedCorpus>();
-  private readonly pending = new Map<number, { corpus: SearchCorpus; resolve: (answer: SearchHostAnswer) => void }>();
+  private readonly pending = new Map<number, { corpus: SearchCorpus; resolve: (answer: WorkerReply | SearchHostRefusal) => void }>();
   private cancelIdle: (() => void) | null = null;
 
   constructor(private readonly deps: SearchHostDeps) {}
@@ -238,13 +244,23 @@ export class SearchHost {
   }
 
   search(corpus: SearchCorpus, query: string, scopeKeys: string[], limit: number): Promise<SearchHostAnswer> {
+    return this.ask(corpus, (requestId) => ({ type: 'search', corpus, requestId, query, scopeKeys, limit }));
+  }
+
+  // @req FR-DEC-024 AC-1
+  locate(corpus: SearchCorpus, query: string, texts: string[]): Promise<SearchHostLocated> {
+    return this.ask(corpus, (requestId) => ({ type: 'locate', corpus, requestId, query, texts }));
+  }
+
+  /** Posts one request of a corpus; its reply (matched by requestId) is of the kind the message asks for. */
+  private ask<T extends WorkerReply>(corpus: SearchCorpus, message: (requestId: number) => ToSearchWorker): Promise<T | SearchHostRefusal> {
     const worker = this.worker;
     if (!worker || !this.corpora.get(corpus)?.inited) return Promise.resolve('unavailable');
     this.nextRequestId += 1;
     const requestId = this.nextRequestId;
-    return new Promise<SearchHostAnswer>((resolve) => {
-      this.pending.set(requestId, { corpus, resolve });
-      worker.post({ type: 'search', corpus, requestId, query, scopeKeys, limit });
+    return new Promise<T | SearchHostRefusal>((resolve) => {
+      this.pending.set(requestId, { corpus, resolve: resolve as (answer: WorkerReply | SearchHostRefusal) => void });
+      worker.post(message(requestId));
     });
   }
 
@@ -352,6 +368,9 @@ export class SearchHost {
       case 'searched':
         this.settle(message.requestId, { total: message.total, hits: message.hits });
         return;
+      case 'located':
+        this.settle(message.requestId, { offsets: message.offsets });
+        return;
       case 'searchFailed':
         this.settle(message.requestId, 'failed');
         return;
@@ -377,13 +396,13 @@ export class SearchHost {
     attached.listener.failed(reason);
   }
 
-  private settle(requestId: number, answer: SearchHostAnswer): void {
+  private settle(requestId: number, answer: WorkerReply | SearchHostRefusal): void {
     const entry = this.pending.get(requestId);
     this.pending.delete(requestId);
     entry?.resolve(answer);
   }
 
-  private settleCorpus(corpus: SearchCorpus | null, answer: SearchHostAnswer): void {
+  private settleCorpus(corpus: SearchCorpus | null, answer: SearchHostRefusal): void {
     for (const [requestId, entry] of [...this.pending]) if (corpus === null || entry.corpus === corpus) this.settle(requestId, answer);
   }
 
@@ -695,6 +714,14 @@ export class DecisionCorpusSearch {
     const answer = await this.host.search('decision', query, [...scopeKeys], limit);
     if (typeof answer === 'string') return { mode: 'substring' };
     return { mode: 'index', total: answer.total, hits: answer.hits };
+  }
+
+  // @req FR-DEC-024 AC-1
+  /** Where the analyzer finds the first term of the query in each text; null while the index cannot answer. */
+  async locate(query: string, texts: readonly string[]): Promise<Array<number | null> | null> {
+    if (this.state !== 'ready') return null;
+    const answer = await this.host.locate('decision', query, [...texts]);
+    return typeof answer === 'string' ? null : answer.offsets;
   }
 
   close(): void {
