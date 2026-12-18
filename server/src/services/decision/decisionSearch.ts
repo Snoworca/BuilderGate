@@ -107,8 +107,35 @@ export function decisionSearchParts(sources: DecisionSearchSources): DecisionSea
   return parts.filter((part) => part.content !== '');
 }
 
-/** Compared without case and in one Unicode form, as an agent types a query. */
-const folded = (text: string): string => text.normalize('NFC').toLowerCase();
+/**
+ * The code points of the text in NFC, each without case, as an agent types a query. The text is put in NFC once, before
+ * it is split, so index i is the i-th code point of text.normalize('NFC') for both the excerpt and the match.
+ */
+const foldedCodePoints = (text: string): string[] => Array.from(text.normalize('NFC'), (character) => character.toLowerCase());
+const folded = (text: string): string => foldedCodePoints(text).join('');
+
+/** A Hangul word keeps at least 2 code points when its ending is cut, any other word at least 3. */
+const shortestPrefix = (word: readonly string[]): number => (/\p{Script=Hangul}/u.test(word[0] ?? '') ? 2 : 3);
+
+/**
+ * Where the query first occurs in the folded code points: the whole query, else one of its words, else the longest
+ * prefix of a word, so a word the index matched in another form (결정을 for 결정은, stores for store) is still found.
+ * -1 when none occurs.
+ */
+function locateQuery(haystack: readonly string[], query: string): number {
+  const words = query.trim().split(/\s+/).map(foldedCodePoints).filter((word) => word.length > 0);
+  const needles = [foldedCodePoints(query.trim()), ...words];
+  const longest = Math.max(0, ...words.map((word) => word.length));
+  for (let length = longest - 1; length >= 2; length -= 1) {
+    for (const word of words) if (length < word.length && length >= shortestPrefix(word)) needles.push(word.slice(0, length));
+  }
+  for (const needle of needles) {
+    if (needle.length === 0) continue;
+    const at = haystack.findIndex((_, start) => needle.every((character, offset) => haystack[start + offset] === character));
+    if (at !== -1) return at;
+  }
+  return -1;
+}
 
 /** The first n code points. */
 export function firstCodePoints(text: string, n: number): string {
@@ -129,17 +156,12 @@ export function substringScore(content: string, query: string): number {
 // @req FR-DEC-024 AC-1
 /**
  * At most DECISION_SEARCH_EXCERPT_MAX code points of the part, whitespace folded to single spaces, starting a little
- * before the first place the query (or else one of its words) occurs.
+ * before the first place the query (or else one of its words, or the longest prefix of a word) occurs.
  */
 export function decisionSearchExcerpt(content: string, query: string): string {
-  const characters = Array.from(content.replace(/\s+/g, ' ').trim());
-  const haystack = characters.map(folded);
-  const needles = [query.trim(), ...query.trim().split(/\s+/)].map((needle) => Array.from(folded(needle))).filter((needle) => needle.length > 0);
-  let at = -1;
-  for (const needle of needles) {
-    at = haystack.findIndex((_, start) => needle.every((character, offset) => haystack[start + offset] === character));
-    if (at !== -1) break;
-  }
+  const text = content.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const characters = Array.from(text);
+  const at = locateQuery(foldedCodePoints(text), query);
   const lead = Math.floor(DECISION_SEARCH_EXCERPT_MAX / 3);
   const start = at === -1 ? 0 : Math.max(0, Math.min(at - lead, characters.length - DECISION_SEARCH_EXCERPT_MAX));
   return characters.slice(start, start + DECISION_SEARCH_EXCERPT_MAX).join('');

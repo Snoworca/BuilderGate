@@ -126,13 +126,15 @@ interface AttachedCorpus {
   /** The worker has sent it a state past loading since its init, so it is out of the start-up limit. */
   answered: boolean;
   cancelStartupLimit: (() => void) | null;
+  /** Init errors of this corpus in a row (a fatal that names it); its own ready resets it. */
+  failures: number;
 }
 
 // @req FR-DEC-024 AC-5
 /**
  * The one search worker of the process: it starts the worker, stops it after ten minutes without a request of either
- * corpus, gates the Kiwi model (it never asks for a download; the memory client does) and holds the only
- * consecutive-failure count. Each corpus is initialised on the worker when it first asks for it; Kiwi's bytes go
+ * corpus, gates the Kiwi model (it never asks for a download; the memory client does) and holds the worker's
+ * consecutive-failure count; each corpus also counts the init errors of its own store. Each corpus is initialised on the worker when it first asks for it; Kiwi's bytes go
  * with the first init of a worker only, so the worker loads Kiwi once.
  */
 export class SearchHost {
@@ -169,7 +171,7 @@ export class SearchHost {
 
   attach(corpus: SearchCorpus, dbPath: string, listener: SearchCorpusListener): void {
     this.detach(corpus);
-    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, cancelStartupLimit: null });
+    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, cancelStartupLimit: null, failures: 0 });
   }
 
   // @req FR-MEM-023 AC-4
@@ -181,6 +183,11 @@ export class SearchHost {
     const attached = this.corpora.get(corpus);
     if (!attached) return;
     this.corpora.delete(corpus);
+    this.release(corpus, attached);
+  }
+
+  /** The corpus no longer uses the worker: it has left the corpora or is no longer wanted. */
+  private release(corpus: SearchCorpus, attached: AttachedCorpus): void {
     const startupLimit = attached.cancelStartupLimit;
     attached.cancelStartupLimit = null;
     const heir = startupLimit ? [...this.corpora.values()].find((entry) => entry.wanted && !entry.answered && !entry.cancelStartupLimit) : undefined;
@@ -204,6 +211,8 @@ export class SearchHost {
   request(corpus: SearchCorpus): SearchHostRequest {
     const attached = this.corpora.get(corpus);
     if (!attached) return 'failed';
+    // @req FR-DEC-024 AC-5: a corpus whose own store failed twice in a row stays failed; the worker goes on for the other.
+    if (attached.failures >= FAILURES_BEFORE_GIVING_UP) return 'failed';
     this.armIdle();
     if (this.running()) {
       if (attached.wanted) return 'active';
@@ -268,7 +277,11 @@ export class SearchHost {
       this.starting = false;
       worker.onMessage((message) => { if (generation === this.generation) this.receive(message); });
       worker.onExit((reason) => { if (generation === this.generation) this.fail(reason); });
-      for (const [corpus, attached] of this.corpora) if (attached.wanted) this.init(corpus, attached);
+      // @req FR-MEM-020 AC-8: the worker handles inits in order, so the corpus under the start-up limit goes first and
+      // never waits for the other corpus's indexing, which has no limit.
+      const wanted = [...this.corpora].filter(([, attached]) => attached.wanted);
+      wanted.sort(([, a], [, b]) => Number(b.cancelStartupLimit !== null) - Number(a.cancelStartupLimit !== null));
+      for (const [corpus, attached] of wanted) this.init(corpus, attached);
     }).catch(failStart);
   }
 
@@ -294,7 +307,10 @@ export class SearchHost {
       case 'state': {
         const attached = this.corpora.get(message.corpus);
         if (!attached) return;
-        if (message.state === 'ready') this.failures = 0;
+        if (message.state === 'ready') {
+          this.failures = 0;
+          attached.failures = 0;
+        }
         if (message.state !== 'loading') {
           attached.answered = true;
           attached.cancelStartupLimit?.();
@@ -309,9 +325,26 @@ export class SearchHost {
       case 'searchFailed':
         this.settle(message.requestId, 'failed');
         return;
-      case 'fatal':
-        this.fail(message.message);
+      case 'fatal': {
+        if (message.corpus === null) {
+          this.fail(message.message);
+          return;
+        }
+        const attached = this.corpora.get(message.corpus);
+        if (attached?.inited) this.failCorpus(message.corpus, attached, message.message);
+      }
     }
+  }
+
+  // @req FR-MEM-021 AC-2
+  // @req FR-DEC-024 AC-5: the init of one corpus failed; the worker stays for the other corpus.
+  private failCorpus(corpus: SearchCorpus, attached: AttachedCorpus, reason: string): void {
+    attached.wanted = false;
+    this.release(corpus, attached);
+    attached.inited = false;
+    attached.answered = false;
+    attached.failures += 1;
+    attached.listener.failed(reason);
   }
 
   private settle(requestId: number, answer: SearchHostAnswer): void {
