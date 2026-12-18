@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-18T10:39:40.279Z",
+  "generatedAt": "2026-12-18T10:39:53.273Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "d8e35cc12b3d1521a18d34cb31f424812b3b97a480ba55166d700dd06b7ace7c",
+    "value": "79e01b9c71456021dd5b0a328ff268282a4e207c92e76d1f3e7c67337358d675",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "42d7d5743ef9c44e08237c0c1f114b23122fe274d3f2be86c28a657705b8cbc8",
+        "sha256": "4b9440ddca4de11386768ade45ba2299b6d203e424f1123293d47879cf88b915",
         "size": 433042,
-        "mtimeMs": 1797590377845.475
+        "mtimeMs": 1797590392667.925
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
