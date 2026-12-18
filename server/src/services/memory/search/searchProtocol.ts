@@ -1,5 +1,5 @@
 // The messages between the main thread and the search worker (FR-MEM-019, PERF-MEM-002, FR-DEC-024 AC-5).
-// The worker handles them one at a time in the order they arrive (FR-MEM-019 AC-10).
+// The worker handles the messages of each corpus one at a time in the order they arrive, and the inits one after the other (FR-MEM-019 AC-10).
 import type { SearchAnalyzerKind } from './searchAnalyzer.js';
 import type { SearchHit } from './bm25Index.js';
 
