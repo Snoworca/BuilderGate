@@ -362,6 +362,12 @@ export class MemorySearch {
   private since: number;
   private busySince: number | null = null;
   private enabled = true;
+  /**
+   * Set while the synchronous turn of a touch that restarted the worker from failed lasts. MemoryService.recall touches
+   * and then searches in that same turn, so its search still counts as failed; a restart made by another memory tool
+   * is cleared before any later recall and leaves an ordinary starting index.
+   */
+  private restartedFromFailed = false;
   private readonly host: SearchHost;
   private readonly readyWaiters = new Set<(ready: boolean) => void>();
   private cancelTrailingPublish: (() => void) | null = null;
@@ -431,8 +437,15 @@ export class MemorySearch {
   /** A memory tool call: keeps the worker alive and starts it when it is not running (FR-MEM-019 AC-9, FR-MEM-020 AC-7). */
   touch(): void {
     if (!this.enabled) return;
+    const wasFailed = this.state === 'failed';
     const outcome = this.host.request('memory');
-    if (outcome === 'started' || outcome === 'joined') this.setState('starting', { progress: null });
+    if (outcome === 'started' || outcome === 'joined') {
+      this.setState('starting', { progress: null });
+      if (wasFailed) {
+        this.restartedFromFailed = true;
+        queueMicrotask(() => { this.restartedFromFailed = false; });
+      }
+    }
     // @req OPS-MEM-001 AC-3: the model is still being fetched (or could not be); asks for it.
     else if (outcome === 'model-missing') this.host.kiwiModel?.request();
     else if (outcome === 'failed' && this.state !== 'failed') this.setState('failed', { reason: oneLineReason(this.host.lastFailureReason() ?? 'the search worker failed'), progress: null });
@@ -450,8 +463,11 @@ export class MemorySearch {
   // @req FR-MEM-020 AC-5 AC-6
   async search(query: string, scopeKeys: string[], limit: number): Promise<SearchOutcome> {
     if (!this.enabled) return this.substring();
-    const failedBefore = this.state === 'failed';
+    // @req FR-MEM-020 AC-5 AC-7
+    // MemoryService touches before it searches, so the restart from failed may already be under way.
+    const failedBefore = this.state === 'failed' || this.restartedFromFailed;
     this.touch();
+    this.restartedFromFailed = false;
     // @req OPS-MEM-001 AC-3: no wait for a model that is still being fetched; the answer says so.
     const model = this.host.kiwiModel;
     if (model && !model.available() && !this.host.running()) {
