@@ -183,8 +183,8 @@ const occursAt = (haystack: readonly string[], needle: readonly string[], start:
  * word, fewest first and in query order on a tie: the whole query and each whole word, then each word cut by one, two,
  * ... code points down to its shortest prefix. So a word the index matched in another form (결정을 for 결정은, stores for
  * store) is found before a longer cut of another word (rele of release in relevant). When none of these occurs at a word
- * start, the first place the whole query or one of its words occurs anywhere, as a substring search matches it (캐시 in
- * 로컬캐시를). -1 when none occurs.
+ * start, the same needles in the same order are tried anywhere, as a substring search matches them (캐시 in 로컬캐시를,
+ * and 캐시 of 캐시를 in 로컬캐시가). -1 when none occurs.
  */
 function locateQuery(characters: readonly string[], query: string): number {
   const cap = (word: string[]): string[] => word.slice(0, LOCATED_WORD_CODE_POINTS_MAX);
@@ -206,16 +206,12 @@ function locateQuery(characters: readonly string[], query: string): number {
   let last = folding.length - 1;
   while (!wordCharacter.test(folding[last])) last -= 1;
   const needles = [cap(folding.slice(first, last + 1)), ...words];
+  for (let drop = 1; drop < LOCATED_WORD_CODE_POINTS_MAX; drop += 1) {
+    for (const word of words) if (word.length - drop >= shortestPrefix(word)) needles.push(word.slice(0, word.length - drop));
+  }
   for (const needle of needles) {
     const at = atWordStart(needle);
     if (at !== -1) return at;
-  }
-  for (let drop = 1; drop < LOCATED_WORD_CODE_POINTS_MAX; drop += 1) {
-    for (const word of words) {
-      if (word.length - drop < shortestPrefix(word)) continue;
-      const at = atWordStart(word.slice(0, word.length - drop));
-      if (at !== -1) return at;
-    }
   }
   for (const needle of needles) {
     for (let start = 0; start + needle.length <= haystack.length; start += 1) if (occursAt(haystack, needle, start)) return start;
