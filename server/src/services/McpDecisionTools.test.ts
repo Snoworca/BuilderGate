@@ -2705,3 +2705,71 @@ test('FR-DEC-024 AC-1 SEC-DEC-001 AC-5: the search audit keeps no query text, no
   assert.equal(event.targetBinding, undefined, 'a search names no request id');
 });
 
+
+// SEC-DEC-001 AC-10 AC-11: the scopes, the local-only tuple and the audit of ack, revise and search.
+test('SEC-DEC-001 AC-10: search needs mcp:decisions.read, ack and revise need mcp:decisions.write, and all three stay local only through the decision tool tuple', async () => {
+  const relayed: Rec[] = [];
+  const h = await harness({}, { peerLinks: peerLinksStub(relayed) });
+  const session = getDefaultMcpSessionScopes();
+  const fixed = getFixedMcpAccessKeyScopes();
+  assert.equal(JSON.stringify(DECISION_SCOPES.map((scope) => [session.includes(scope), fixed.includes(scope)])), JSON.stringify([[true, false], [true, false]]),
+    'a session-bound actor holds both decision scopes, the fixed key neither');
+  const decidedId = await decidedOverMcp(h);
+  const pendingId = String((await h.call('buildergate.decision.request', minimal('Pending one'))).id);
+  const withoutDecisionScopes = session.filter((scope) => !DECISION_SCOPES.includes(scope));
+  const only = (scope?: string): Rec => ({ type: 'mcp-session', sessionKey: 'key-a', scopes: scope ? [...withoutDecisionScopes, scope] : withoutDecisionScopes });
+  const cases: Array<[string, string, Rec]> = [
+    [SEARCH, 'mcp:decisions.read', { query: 'Login' }],
+    [ACK, 'mcp:decisions.write', { id: decidedId, note: 'applied' }],
+    [REVISE, 'mcp:decisions.write', { id: pendingId, reason: 'Clearer', operations: [ADD_SESSION_OPTION] }],
+  ];
+  for (const [name, needed, args] of cases) {
+    const other = needed === 'mcp:decisions.read' ? 'mcp:decisions.write' : 'mcp:decisions.read';
+    assert.equal(String((await h.call(name, args, only())).code), 'INVALID_SCOPE', name + ' without a decision scope');
+    assert.equal(String((await h.call(name, args, only(other))).code), 'INVALID_SCOPE', name + ' with ' + other + ' only');
+    const allowed = await h.call(name, args, only(needed));
+    assert.equal(JSON.stringify([allowed.ok, allowed.code ?? null]), JSON.stringify([true, null]), name + ' with ' + needed);
+  }
+  const tools = h.listTools().tools as Rec[];
+  for (const [name, , args] of cases) {
+    assert.equal((MCP_DECISION_TOOL_NAMES as readonly string[]).includes(name), true, name + ' is in the decision tool tuple');
+    assert.equal(takesServerArgument(name), false, name + ' takes no server argument');
+    const tool = tools.find((entry) => entry.name === name) as Rec | undefined;
+    assert.ok(tool, name + ' is listed');
+    assert.equal(Object.hasOwn((tool.inputSchema as Rec).properties as Rec, 'server'), false, name + ' schema has no server property');
+    const viaPeerCall = await h.call('buildergate.peer.call', { peer: 'other', tool: name, arguments: args });
+    assert.equal(JSON.stringify([viaPeerCall.ok, viaPeerCall.code]), JSON.stringify([false, 'PEER_RELAY_REFUSED']), name + ' through buildergate.peer.call');
+  }
+  assert.equal(relayed.length, 0, 'no ack, revise or search call went over the peer link');
+});
+
+test('SEC-DEC-001 AC-11: the audit of ack, revise and search records request ids and status only, never the ack note, the revise reason or body, or the search query', async () => {
+  const h = await harness();
+  const secret = 'AUDIT-SECRET-5b7e';
+  const decidedId = await decidedOverMcp(h, 'Decided ' + secret);
+  const pendingId = String((await h.call('buildergate.decision.request', minimal('Pending ' + secret))).id);
+  h.audits.length = 0;
+  assert.equal((await h.call(ACK, { id: decidedId, note: 'Note ' + secret })).ok, true);
+  assert.equal(String((await h.call(ACK, { id: pendingId, note: 'Note ' + secret })).code), 'DECISION_STATE_CONFLICT');
+  assert.equal((await h.call(REVISE, { id: pendingId, reason: 'Reason ' + secret, operations: [{ op: 'editBackground', background: 'Body ' + secret }] })).ok, true);
+  assert.equal(String((await h.call(REVISE, { id: pendingId, reason: 'Reason ' + secret, operations: [{ op: 'nope' }] })).code), 'DECISION_INVALID');
+  const hit = await h.call(SEARCH, { query: secret });
+  assert.equal(JSON.stringify([hit.ok, (hit.requests as Rec[]).length]), JSON.stringify([true, 2]), 'the query matched both titles');
+  assert.equal((await h.call(SEARCH, { query: 'Missing ' + secret })).ok, true);
+  const events = [...h.audits];
+  assert.equal(JSON.stringify(events.map((event) => event.action)), JSON.stringify([ACK, ACK, REVISE, REVISE, SEARCH, SEARCH]), 'these six calls write these six audit events and no other');
+  for (const event of events) {
+    const text = JSON.stringify(event);
+    assert.equal(text.includes(secret), false, String(event.action) + ' audit keeps no user text: ' + text);
+    assert.ok(event.targetBinding === undefined || (Object.keys(event.targetBinding as Rec).join() === 'id' && /^DR-\d{4,}$/.test(String((event.targetBinding as Rec).id))),
+      String(event.action) + ' names at most the request id: ' + JSON.stringify(event.targetBinding));
+    for (const field of ['reason', 'code'] as const) {
+      assert.ok(event[field] === undefined || /^[A-Z_]+$/.test(String(event[field])), String(event.action) + ' ' + field + ' is a status code: ' + String(event[field]));
+    }
+  }
+  assert.equal(JSON.stringify(events.map((event) => [event.result, event.reason ?? null, (event.targetBinding as Rec | undefined)?.id ?? null])), JSON.stringify([
+    ['ok', null, decidedId], ['denied', 'DECISION_STATE_CONFLICT', pendingId],
+    ['ok', null, pendingId], ['denied', 'DECISION_INVALID', null],
+    ['ok', null, null], ['ok', null, null],
+  ]), 'ack and revise name the request id with the outcome; search names no request');
+});
