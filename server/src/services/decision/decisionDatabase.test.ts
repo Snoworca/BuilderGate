@@ -19,7 +19,7 @@ import {
   insertDecisionRequest,
   listDecisionAnswers,
   openDecisionDatabase,
-  reviseDecisionBody,
+  reviseDecisionBody, rewriteDecisionSearchParts,
   saveDecisionAnswers,
   SCHEMA_V1,
   type NewDecisionRequest,
@@ -1050,7 +1050,7 @@ test('DR-DEC-001 AC-15: an upgrade from version 5 that fails at the version 6 st
 });
 
 for (const newer of [8, 9] as const) {
-  test(`DR-DEC-001 AC-15: a decisions.db of schema version ${newer} is still refused and left unchanged`, async () => {
+  test(`DR-DEC-001 AC-15 AC-16: a decisions.db of schema version ${newer} is still refused and left unchanged`, async () => {
     await withDir(async (dir) => {
       const file = path.join(dir, 'decisions.db');
       const sqlite = await loadSqlite();
@@ -1121,6 +1121,56 @@ test('DR-DEC-001 AC-16: an upgrade from version 6 that fails at the version 7 st
       assert.equal(String((check.prepare('SELECT status FROM decision_requests WHERE id = ?').get(id) as Row).status), 'decided');
     } finally {
       check.close();
+    }
+  });
+});
+
+// DR-DEC-001 AC-16: every older version from 2 to 5 also reaches version 7 through the version 7 step (version 6 is above).
+for (const version of [2, 3, 4, 5] as const) {
+  test(`DR-DEC-001 AC-16: a version ${version} decisions.db opens at version 7 in place, its rows kept, with exactly the decision_search_parts columns`, async () => {
+    await withDir(async (dir) => {
+      const file = path.join(dir, 'decisions.db');
+      const id = await writeOldVersionFile(file, version);
+      const db = await openOrFail(file);
+      try {
+        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+        assert.equal(columns(db, 'decision_search_parts').join(','), SEARCH_PART_COLUMNS.join(','));
+        const fresh = await openOrFail(path.join(dir, 'fresh.db'));
+        const freshTables = ['decision_requests', 'decision_answers', 'decision_imports', 'decision_request_versions'].map((table) => table + ':' + columns(fresh, table).join(','));
+        fresh.close();
+        assert.equal(['decision_requests', 'decision_answers', 'decision_imports', 'decision_request_versions'].map((table) => table + ':' + columns(db, table).join(',')).join('\n'), freshTables.join('\n'), 'every earlier step ran, so the tables match a new file');
+        assert.equal(getDecisionRequestJson(db, id) === requestBody(), true, 'the body is kept verbatim');
+        const kept = db.prepare('SELECT status, revision, decided_at FROM decision_requests WHERE id = ?').get(id) as Row;
+        assert.equal(JSON.stringify({ ...kept }), JSON.stringify({ status: 'decided', revision: 1, decided_at: NOW }));
+        assert.equal(JSON.stringify(listDecisionAnswers(db, id, 1).map((answer) => answer.selectedOptionKeys)), JSON.stringify([['wal']]));
+        assert.equal(Number((db.prepare('SELECT count(*) AS n FROM decision_search_parts').get() as Row).n), 0, 'an upgraded file starts with no parts');
+      } finally {
+        db.close();
+      }
+      const again = await openDecisionDatabase(file);
+      assert.equal(again.ok, true, again.ok ? 'reopened' : again.reason);
+      if (again.ok) again.db.close();
+    });
+  });
+}
+
+test('DR-DEC-001 AC-16: a new decisions.db holds exactly the decision_search_parts columns, workspace_id null for the parts of a request with no workspace', async () => {
+  await withDir(async (dir) => {
+    const db = await openOrFail(path.join(dir, 'decisions.db'));
+    try {
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(columns(db, 'decision_search_parts').join(','), SEARCH_PART_COLUMNS.join(','));
+      const placed = insertDecisionRequest(db, newRequest()).id;
+      const loose = insertDecisionRequest(db, { ...newRequest(), workspaceId: null, workspaceName: null }).id;
+      const parts = [{ locator: 'title', content: 'Cache store' }, { locator: 'item 1', content: QUESTION }];
+      rewriteDecisionSearchParts(db, placed, 'ws-1', parts, NOW);
+      rewriteDecisionSearchParts(db, loose, null, parts, NOW);
+      const stored = (id: string): string => (db.prepare('SELECT typeof(id) AS rowid_type, workspace_id FROM decision_search_parts WHERE request_id = ? ORDER BY id').all(id) as Row[])
+        .map((row) => String(row.rowid_type) + ':' + (row.workspace_id === null ? 'null' : String(row.workspace_id))).join(',');
+      assert.equal(stored(placed), 'integer:ws-1,integer:ws-1');
+      assert.equal(stored(loose), 'integer:null,integer:null', 'a request with no workspace keeps workspace_id null');
+    } finally {
+      db.close();
     }
   });
 });

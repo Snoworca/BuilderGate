@@ -79,7 +79,7 @@ const codePoints = (text: string): number => Array.from(text).length;
 
 // ---- AC-3 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-024 AC-3: registering a request writes one search part for its title, background, every item and every option', async () => {
+test('FR-DEC-024 AC-3 DR-DEC-001 AC-16: registering a request writes one search part for its title, background, every item and every option', async () => {
   const h = await harness();
   const id = h.register();
   assert.equal(h.parts(id).map((part) => part.locator).join(','),
