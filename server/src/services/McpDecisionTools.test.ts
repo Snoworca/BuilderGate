@@ -1671,6 +1671,31 @@ test('FR-DEC-002 AC-8: SKILL.md gives the backgroundHtml rules with a short exam
   assert.doesNotMatch(example[1], /<script|https?:/, 'the example loads nothing and runs nothing');
 });
 
+// FR-DEC-002 AC-9..AC-11: the guide teaches unapplied first, ack, decision.get over the delivered text, revise and search.
+const sentencesOf = (text: string): string[] => text.split('\n').map((line) => line.replace(/^(description:|[-*>#]+|\d+\.)\s*/, ''))
+  .flatMap((line) => line.split(/(?<=[.!?])\s+/)).map((sentence) => sentence.trim()).filter((sentence) => sentence !== '');
+const hasSentence = (text: string, patterns: readonly RegExp[]): boolean =>
+  sentencesOf(text).some((sentence) => !/\b(?:do not|don't|never)\b/i.test(sentence) && patterns.every((pattern) => pattern.test(sentence)));
+
+test('FR-DEC-002 AC-9: SKILL.md tells agents to list unapplied decisions first after compaction or a restart, to ack after applying and to read the original with decision.get', () => {
+  const after = skillSection('After you send it');
+  assert.equal(hasSentence(after, [/compaction/i, /restart/i, /buildergate\.decision\.list/, /`unapplied`/, /\bfirst\b/i]), true, 'list unapplied first after compaction or a restart');
+  assert.equal(hasSentence(after, [/buildergate\.decision\.ack/, /after (?:you (?:have )?)?(?:appl|act)/i]), true, 'ack after applying a decision');
+  assert.equal(hasSentence(after, [/buildergate\.decision\.get/, /instead of (?:trusting|relying on)/i, /delivered|typed/i]), true, 'read the original with decision.get instead of trusting the delivered text');
+});
+
+test('FR-DEC-002 AC-10: SKILL.md tells agents to revise a pending request with buildergate.decision.revise when an explanation changes direction, instead of replacing it', () => {
+  const after = skillSection('After you send it');
+  assert.equal(hasSentence(after, [/buildergate\.decision\.revise/, /pending/i, /explanation|explain/i, /direction/i, /instead of[^.]*`replaces`/i]), true,
+    'revise a pending request when an explanation conversation changes direction, instead of replaces');
+  assert.equal(hasSentence(after, [/`replaces`/, /send (?:it|a new request|a new one)/i, /(?:does not fit a revise|cannot revise|no longer pending)/i]), true, 'replaces is kept for a change a revise cannot make');
+});
+
+test('FR-DEC-002 AC-11: SKILL.md tells agents to search with buildergate.decision.search before asking a similar decision again', () => {
+  assert.equal(hasSentence(skillSection('When to use it'), [/buildergate\.decision\.search/, /\bbefore\b/i, /similar/i, /again/i]), true,
+    'search before asking a similar decision again');
+});
+
 test('FR-DEC-002 AC-6: the good example request in SKILL.md, and every other request example outside Common mistakes, is accepted by buildergate.decision.request', async () => {
   const { call } = await harness();
   const answer = await call('buildergate.decision.request', jsonBlockOf(skillSection('Good example')));
