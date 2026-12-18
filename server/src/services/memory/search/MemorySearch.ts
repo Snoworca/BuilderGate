@@ -125,6 +125,10 @@ interface AttachedCorpus {
   inited: boolean;
   /** The worker has sent it a state past loading since its init, so it is out of the start-up limit. */
   answered: boolean;
+  /** The worker has sent it a state since its init. */
+  heard: boolean;
+  /** It inherited the start-up limit while its init waited behind another corpus's init; its own first state restarts it. */
+  limitAwaitsFirstState: boolean;
   cancelStartupLimit: (() => void) | null;
   /** Init errors of this corpus in a row (a fatal that names it); its own ready resets it. */
   failures: number;
@@ -140,6 +144,8 @@ interface AttachedCorpus {
 export class SearchHost {
   private worker: SearchWorkerPort | null = null;
   private starting = false;
+  /** The current worker has sent a message: it is alive, so only a corpus's own start-up is under the limit. */
+  private workerAnswered = false;
   /** Bumped whenever the current worker is let go, so its late events are ignored. */
   private generation = 0;
   private failures = 0;
@@ -171,7 +177,7 @@ export class SearchHost {
 
   attach(corpus: SearchCorpus, dbPath: string, listener: SearchCorpusListener): void {
     this.detach(corpus);
-    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, cancelStartupLimit: null, failures: 0 });
+    this.corpora.set(corpus, { dbPath, listener, wanted: false, inited: false, answered: false, heard: false, limitAwaitsFirstState: false, cancelStartupLimit: null, failures: 0 });
   }
 
   // @req FR-MEM-023 AC-4
@@ -190,9 +196,16 @@ export class SearchHost {
   private release(corpus: SearchCorpus, attached: AttachedCorpus): void {
     const startupLimit = attached.cancelStartupLimit;
     attached.cancelStartupLimit = null;
+    attached.limitAwaitsFirstState = false;
     const heir = startupLimit ? [...this.corpora.values()].find((entry) => entry.wanted && !entry.answered && !entry.cancelStartupLimit) : undefined;
-    if (heir) heir.cancelStartupLimit = startupLimit;
-    else startupLimit?.();
+    if (!heir) startupLimit?.();
+    else if (attached.inited && !attached.answered && heir.inited && !heir.heard) {
+      // The worker cannot abort this corpus's init, so the heir's init waits behind it, indexing included. The limit
+      // goes on only while the worker has said nothing at all; the heir's own first state starts it again.
+      heir.limitAwaitsFirstState = true;
+      if (this.workerAnswered) startupLimit?.();
+      else heir.cancelStartupLimit = startupLimit;
+    } else heir.cancelStartupLimit = startupLimit;
     if (attached.inited) this.worker?.post({ type: 'detach', corpus });
     this.settleCorpus(corpus, 'dropped');
     if (![...this.corpora.values()].some((entry) => entry.wanted)) {
@@ -252,7 +265,11 @@ export class SearchHost {
     attached.cancelStartupLimit?.();
     attached.cancelStartupLimit = null;
     if (this.worker) this.init(corpus, attached);
-    if (!startsWorker) return;
+    if (startsWorker) this.armStartupLimit(attached);
+  }
+
+  private armStartupLimit(attached: AttachedCorpus): void {
+    attached.cancelStartupLimit?.();
     const generation = this.generation;
     attached.cancelStartupLimit = this.deps.setTimer(() => {
       attached.cancelStartupLimit = null;
@@ -260,10 +277,22 @@ export class SearchHost {
     }, SEARCH_WORKER_STARTUP_LIMIT_MS);
   }
 
+  /** The first message of the current worker: a limit handed to a corpus queued behind another init stops here. */
+  private heardFromWorker(): void {
+    if (this.workerAnswered) return;
+    this.workerAnswered = true;
+    for (const entry of this.corpora.values()) {
+      if (!entry.limitAwaitsFirstState) continue;
+      entry.cancelStartupLimit?.();
+      entry.cancelStartupLimit = null;
+    }
+  }
+
   private start(): void {
     this.generation += 1;
     const generation = this.generation;
     this.starting = true;
+    this.workerAnswered = false;
     this.kiwiSent = false;
     const failStart = (error: unknown) => {
       if (generation === this.generation) this.fail(`the search worker could not start: ${error instanceof Error ? error.message : String(error)}`);
@@ -275,10 +304,16 @@ export class SearchHost {
       const worker = this.deps.startWorker();
       this.worker = worker;
       this.starting = false;
-      worker.onMessage((message) => { if (generation === this.generation) this.receive(message); });
+      worker.onMessage((message) => {
+        if (generation !== this.generation) return;
+        this.heardFromWorker();
+        this.receive(message);
+      });
       worker.onExit((reason) => { if (generation === this.generation) this.fail(reason); });
-      // @req FR-MEM-020 AC-8: the worker handles inits in order, so the corpus under the start-up limit goes first and
-      // never waits for the other corpus's indexing, which has no limit.
+      // @req FR-MEM-020 AC-8: the worker handles inits one at a time in order, so the corpus under the start-up limit
+      // goes first and does not wait at start for the other corpus's indexing, which has no limit. When that corpus is
+      // released before it answers, its init still runs ahead of the heir's, so release() restarts the heir's limit from
+      // the heir's own first state.
       const wanted = [...this.corpora].filter(([, attached]) => attached.wanted);
       wanted.sort(([, a], [, b]) => Number(b.cancelStartupLimit !== null) - Number(a.cancelStartupLimit !== null));
       for (const [corpus, attached] of wanted) this.init(corpus, attached);
@@ -291,6 +326,8 @@ export class SearchHost {
     if (!worker || !kiwi || attached.inited) return;
     attached.inited = true;
     attached.answered = false;
+    attached.heard = false;
+    attached.limitAwaitsFirstState = false;
     if (!kiwi.ok) {
       worker.post({ type: 'init', corpus, dbPath: attached.dbPath, kiwi: null, kiwiUnavailableReason: oneLineReason(kiwi.reason) });
       return;
@@ -307,6 +344,11 @@ export class SearchHost {
       case 'state': {
         const attached = this.corpora.get(message.corpus);
         if (!attached) return;
+        attached.heard = true;
+        if (attached.limitAwaitsFirstState) {
+          attached.limitAwaitsFirstState = false;
+          if (message.state === 'loading') this.armStartupLimit(attached);
+        }
         if (message.state === 'ready') {
           this.failures = 0;
           attached.failures = 0;
@@ -378,6 +420,8 @@ export class SearchHost {
       entry.wanted = false;
       entry.inited = false;
       entry.answered = false;
+      entry.heard = false;
+      entry.limitAwaitsFirstState = false;
     }
     void worker?.terminate().catch(() => undefined);
     this.settleCorpus(null, 'dropped');

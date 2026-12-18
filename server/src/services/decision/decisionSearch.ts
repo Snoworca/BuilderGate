@@ -117,22 +117,44 @@ const folded = (text: string): string => foldedCodePoints(text).join('');
 /** A Hangul word keeps at least 2 code points when its ending is cut, any other word at least 3. */
 const shortestPrefix = (word: readonly string[]): number => (/\p{Script=Hangul}/u.test(word[0] ?? '') ? 2 : 3);
 
+/** Only the first words of the query, and the first code points of each, are located, so the cost stays linear in the part. */
+const LOCATED_WORDS_MAX = 8;
+const LOCATED_WORD_CODE_POINTS_MAX = 32;
+const wordCharacter = /[\p{L}\p{M}\p{N}]/u;
+
+const occursAt = (haystack: readonly string[], needle: readonly string[], start: number): boolean => {
+  for (let offset = 0; offset < needle.length; offset += 1) if (haystack[start + offset] !== needle[offset]) return false;
+  return true;
+};
+
 /**
- * Where the query first occurs in the folded code points: the whole query, else one of its words, else the longest
- * prefix of a word, so a word the index matched in another form (결정을 for 결정은, stores for store) is still found.
- * -1 when none occurs.
+ * Where the query first occurs in the folded code points. The needles are tried by how many code points were dropped
+ * from the end of a query word, fewest first and in query order on a tie: the whole query and each whole word anywhere,
+ * then each word cut by one, two, ... code points down to its shortest prefix, a cut word only at the start of a word of
+ * the text. So a word the index matched in another form (결정을 for 결정은, stores for store) is found before a longer
+ * cut of another word (rele of release in relevant). -1 when none occurs.
  */
 function locateQuery(haystack: readonly string[], query: string): number {
-  const words = query.trim().split(/\s+/).map(foldedCodePoints).filter((word) => word.length > 0);
-  const needles = [foldedCodePoints(query.trim()), ...words];
-  const longest = Math.max(0, ...words.map((word) => word.length));
-  for (let length = longest - 1; length >= 2; length -= 1) {
-    for (const word of words) if (length < word.length && length >= shortestPrefix(word)) needles.push(word.slice(0, length));
-  }
-  for (const needle of needles) {
-    if (needle.length === 0) continue;
-    const at = haystack.findIndex((_, start) => needle.every((character, offset) => haystack[start + offset] === character));
+  const cap = (word: string[]): string[] => word.slice(0, LOCATED_WORD_CODE_POINTS_MAX);
+  const words = query.trim().split(/\s+/).slice(0, LOCATED_WORDS_MAX).map((word) => cap(foldedCodePoints(word))).filter((word) => word.length > 0);
+  const anywhere = (needle: readonly string[]): number => {
+    if (needle.length === 0) return -1;
+    for (let start = 0; start + needle.length <= haystack.length; start += 1) if (occursAt(haystack, needle, start)) return start;
+    return -1;
+  };
+  for (const needle of [cap(foldedCodePoints(query.trim())), ...words]) {
+    const at = anywhere(needle);
     if (at !== -1) return at;
+  }
+  const wordStarts = haystack.flatMap((character, index) => (
+    wordCharacter.test(character) && (index === 0 || !wordCharacter.test(haystack[index - 1])) ? [index] : []));
+  for (let drop = 1; drop < LOCATED_WORD_CODE_POINTS_MAX; drop += 1) {
+    for (const word of words) {
+      if (word.length - drop < shortestPrefix(word)) continue;
+      const needle = word.slice(0, word.length - drop);
+      const at = wordStarts.find((start) => occursAt(haystack, needle, start));
+      if (at !== undefined) return at;
+    }
   }
   return -1;
 }
@@ -156,7 +178,7 @@ export function substringScore(content: string, query: string): number {
 // @req FR-DEC-024 AC-1
 /**
  * At most DECISION_SEARCH_EXCERPT_MAX code points of the part, whitespace folded to single spaces, starting a little
- * before the first place the query (or else one of its words, or the longest prefix of a word) occurs.
+ * before the first place the query (or else one of its words, or the least-cut prefix of a word) occurs.
  */
 export function decisionSearchExcerpt(content: string, query: string): string {
   const text = content.normalize('NFC').replace(/\s+/g, ' ').trim();
