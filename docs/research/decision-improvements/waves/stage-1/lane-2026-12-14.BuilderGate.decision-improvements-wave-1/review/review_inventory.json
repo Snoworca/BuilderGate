@@ -1,0 +1,211 @@
+{
+  "findings": [
+    {
+      "id": "FND-001",
+      "axis": "P3",
+      "verdict": "drop",
+      "evidence": {
+        "command": "Read DecisionWindow.tsx lines 361-399 (applyRecord) and 673-693 (decide) at HEAD 4db1533e",
+        "output": "applyRecord calls putOverallNote(next.overallNote) only while choicesRef.current === null. decide() always sends overallNote: overallNoteRef.current. Before this change submit sent no overallNote, so the server kept its own value.",
+        "intent_output": "Not proven a defect. Answers follow the same rule: choices are read from the record once, and submit sends every local answer. A note written in another surface after this window opened is overwritten in the same way as answers."
+      },
+      "drop_reason": "This matches the existing stale-overwrite design for answers. AC-30 and AC-31 require the window's value to go with Decide and Decide again. No AC requires merging a note from another window, and no repro shows a broken requirement.",
+      "title": "Pending Decide now always sends the window's local overallNote, so a note changed elsewhere after the window opened is overwritten",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionWindow.tsx",
+        "line_range": "392-396, 691-693"
+      },
+      "description": "The submit body changed from leaving overallNote out to always sending overallNoteRef.current. Another surface may change the server note while this window stays open. This window does not read the note again, so its Decide writes the old local value back.",
+      "suggested_fix": "None needed for this AC set. If cross-surface edits ever matter, refresh notes and choices together on reread.",
+      "is_behavioral": true,
+      "tags": [
+        "design-consistent"
+      ]
+    },
+    {
+      "id": "FND-002",
+      "axis": "P5",
+      "verdict": "drop",
+      "evidence": {
+        "command": "grep previewText server/src/routes/decisionRoutes.ts; read DecisionWindow.tsx draftSaver 562-576; run tests/unit/decisionSummaryOverallNote.test.ts",
+        "output": "The PUT draft route answers { decision, previewText }. The client ignores previewText and calls readDelivery(), a second GET. The AC-30 window test passes: the preview shows 'Overall note: Also update the docs'.",
+        "intent_output": "The preview shows the server-built overall-note line after each save, which is the intent of AC-30."
+      },
+      "drop_reason": "The behavior is correct and the test proves it. The extra GET reuses the item-note path that already existed (FR-DEC-007 AC-1). This is efficiency, not a defect.",
+      "title": "The overall-note save does not use the previewText that PUT /draft returns and reads the delivery again instead",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionWindow.tsx",
+        "line_range": "566-574"
+      },
+      "description": "Each saved keystroke costs one PUT plus one GET /delivery, even though the PUT reply already carries previewText.",
+      "suggested_fix": "Optional: use previewText from the save reply for the pending preview.",
+      "is_behavioral": false,
+      "tags": [
+        "perf"
+      ]
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-001",
+      "principle": "Efficiency / avoid chatty I/O (no debounce)",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionWindow.tsx",
+        "line_range": "602-611"
+      },
+      "description": "changeOverallNote saves on every keystroke, including intermediate IME composition updates, because useLimitedInput.onChange applies the raw value while composing. Each successful save also triggers readDelivery(). During Decide again, each keystroke posts a correction preview. For a 2,000-character free-text field this makes about 2 requests per character. Item notes already behave this way, so this is not a regression, but the free-text field makes it more visible."
+    },
+    {
+      "id": "CC-002",
+      "principle": "DRY (markup duplicated between the editable and read-only views)",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionSummary.tsx",
+        "line_range": "124-131, 142-146"
+      },
+      "description": "The read-only block repeats the .decision-overall wrapper and label (a span there, a label in DecisionOverallNoteField) inline in DecisionSummary instead of keeping one component with a read-only branch. Two places now own the block's structure."
+    },
+    {
+      "id": "CC-003",
+      "principle": "Comment duplication / one source of truth",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionWindow.tsx",
+        "line_range": "476-478, 559-561"
+      },
+      "description": "saverRef and draftSaver both carry the doc comment 'Made on the first change' with the tag @req FR-DEC-003 AC-9. After the extraction, the saverRef comment describes the draftSaver callback, not the ref."
+    },
+    {
+      "id": "CC-004",
+      "principle": "Accessibility / name-is-the-description",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionSummary.tsx",
+        "line_range": "147-156"
+      },
+      "description": "The 0 / 2000 counter is not linked to the textarea (no aria-describedby), so screen readers do not announce the limit. Item notes have the same gap."
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"decision.summary.overallNote\": \"Additional request\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"decision.summary.overallNote\": \"추가 요청사항\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionItemCard.tsx",
+      "hunks_total": 4,
+      "anchors": [
+        "import type { Ref } from 'react';",
+        "import { useLimitedInput } from './useLimitedInput.ts';",
+        "limitInsertedCodePoints,",
+        "function useLimitedInput(value: string, max: number | null, apply: (value: string) => void) {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionSummary.tsx",
+      "hunks_total": 7,
+      "anchors": [
+        "import { useId } from 'react';",
+        "import { codePointLength, DECISION_NOTE_MAX_CHARS, type DecisionChosenAnswer } from './decisionModel.ts';",
+        "onOverallNoteChange?: (next: string) => void;",
+        "// @req FR-DEC-007 AC-29 AC-32",
+        "overallNote = null, onOverallNoteChange,",
+        "<p className=\"decision-overall-text\">{overallNote}</p>",
+        "const input = useLimitedInput(note, DECISION_NOTE_MAX_CHARS, onChange);"
+      ],
+      "findings": [
+        "FND-002"
+      ]
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionWindow.css",
+      "hunks_total": 3,
+      "anchors": [
+        ".decision-overall-input,",
+        ".decision-item-note {",
+        ".decision-overall-count {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionWindow.tsx",
+      "hunks_total": 14,
+      "anchors": [
+        "const [overallNote, setOverallNote] = useState('');",
+        "const putOverallNote = useCallback((next: string) => {",
+        "putOverallNote(next.overallNote ?? '');",
+        "}, [putChoices, putOverallNote]);",
+        "putOverallNote(result.decision.overallNote ?? '');",
+        "}, [id, takeAnswer, putChoices, putOverallNote]);",
+        "clientRef.current.correctionPreview(id, { answers, uiLang: activeLanguage(), expectedRevision, overallNote: overallNoteRef.current }).then((result) => {",
+        "const draftSaver = useCallback((): DraftSaver => {",
+        "const saver = draftSaver();",
+        "const changeOverallNote = useCallback((next: string) => {",
+        "answers, uiLang: activeLanguage(), pressEnter: true, overallNote: overallNoteRef.current, ...(expectedRevision === null ? {} : { expectedRevision }),",
+        "putOverallNote(current.overallNote ?? '');",
+        "}, [readCorrectionPreview, putOverallNote]);",
+        "overallNote={readOnly ? record.overallNote : overallNote}"
+      ],
+      "findings": [
+        "FND-001",
+        "FND-002"
+      ]
+    },
+    {
+      "file": "frontend/src/components/decision/decisionModel.ts",
+      "hunks_total": 12,
+      "anchors": [
+        "overallNote?: string;",
+        "saveOverallNote(note: string): Promise<void>;",
+        "// @req FR-DEC-007 AC-30",
+        "* the same way, the latest note going with the next request; undefined when no note waits.",
+        "export function createDraftSaver(send: (answers: DecisionAnswerInput[], overallNote: string | undefined) => Promise<void | boolean>, onError?: (error: unknown) => void): DraftSaver {",
+        "let waitingNote: string | undefined;",
+        "if (inFlight || (waiting.size === 0 && waitingNote === undefined)) return;",
+        "const note = waitingNote;",
+        "waitingNote = undefined;",
+        "send(answers, note)",
+        "if (waitingNote === undefined) waitingNote = note;",
+        "saveOverallNote(note) {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/useLimitedInput.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "export function useLimitedInput(value: string, max: number | null, apply: (value: string) => void) {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "const overallField = (root: ParentNode) => root.querySelector<HTMLTextAreaElement>('.decision-summary textarea.decision-overall-input');"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tsconfig.test.json",
+      "hunks_total": 1,
+      "anchors": [
+        "\"./tests/unit/decisionSummaryOverallNote.test.ts\","
+      ],
+      "findings": []
+    }
+  ],
+  "summary": {
+    "total": 2
+  }
+}
