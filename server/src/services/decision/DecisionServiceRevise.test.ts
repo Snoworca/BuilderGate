@@ -545,3 +545,20 @@ test('FR-DEC-023 AC-6 AC-7: an option key removed by a revise cannot come back i
   assert.equal(String(unchosen.path), 'operations[1].options[0].key');
   assert.equal(h.snapshot(), before);
 });
+
+// ---- DR-DEC-001 AC-4 ----------------------------------------------------------------------------
+
+test('DR-DEC-001 AC-4: after two revises through DecisionService request_json holds the current body with its sha256 in doc_hash, and each earlier body is kept verbatim in its version row', async () => {
+  const h = await harness();
+  assert.equal(String(h.row().request_json) === BODY, true, 'the registered body is stored as uploaded');
+  okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
+  const second = String(h.row().request_json);
+  okOf(h.revise([{ op: 'editItem', item: 1, set: { question: 'Where should the session cache live?' } }], 'Named the session cache'));
+  const third = String(h.row().request_json);
+  assert.equal(third === second, false);
+  assert.equal(String(h.row().doc_hash), sha256(third));
+  assert.equal(Number(h.row().request_version), 3);
+  const kept = h.versions().map((entry) => [Number(entry.version), entry.body_before === BODY ? 'registered' : entry.body_before === second ? 'second' : 'other',
+    entry.body_after === second ? 'second' : entry.body_after === third ? 'third' : 'other', String(entry.reason)].join(':'));
+  assert.equal(kept.join(','), '2:registered:second:Redis is not in production,3:second:third:Named the session cache');
+});

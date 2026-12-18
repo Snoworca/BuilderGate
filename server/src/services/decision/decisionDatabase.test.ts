@@ -19,6 +19,7 @@ import {
   insertDecisionRequest,
   listDecisionAnswers,
   openDecisionDatabase,
+  reviseDecisionBody,
   saveDecisionAnswers,
   SCHEMA_V1,
   type NewDecisionRequest,
@@ -908,3 +909,156 @@ test('FR-DEC-023 AC-2 DR-DEC-001 AC-15: a version 5 decisions.db opens at versio
     if (again.ok) again.db.close();
   });
 });
+
+// DR-DEC-001 AC-4: a revise keeps the current body verbatim in request_json and every earlier body in decision_request_versions.
+const revisionTo = (body: string, fromVersion: number) => ({ body, fromVersion, reason: 'Clarified the question', questionId: null, answerSeq: null, createdAt: NOW });
+
+test('DR-DEC-001 AC-4: each revise stores the new body verbatim with its sha256 in doc_hash and keeps every earlier body verbatim in decision_request_versions, writing no data/decisions/<id>/ file', async () => {
+  await withDir(async (dir) => {
+    const file = decisionDataPaths(dir).database;
+    const db = await openOrFail(file);
+    try {
+      const first = requestBody();
+      const second = requestBody('두 번째 본문');
+      const third = requestBody('세 번째 본문');
+      const { id } = insertDecisionRequest(db, newRequest(first));
+      assert.equal(reviseDecisionBody(db, id, revisionTo(second, 1)), true);
+      assert.equal(reviseDecisionBody(db, id, revisionTo(third, 2)), true);
+      const raw = db.prepare('SELECT request_json, doc_hash, request_version FROM decision_requests WHERE id = ?').get(id) as Row;
+      assert.equal(raw.request_json, third, 'the current body byte for byte as revised');
+      assert.equal(raw.doc_hash, sha256(third));
+      assert.equal(Number(raw.request_version), 3);
+      const kept = (db.prepare('SELECT version, body_before, body_after FROM decision_request_versions WHERE request_id = ? ORDER BY version').all(id) as Row[])
+        .map((row) => [Number(row.version), row.body_before === first ? 'first' : row.body_before === second ? 'second' : 'other',
+          row.body_after === second ? 'second' : row.body_after === third ? 'third' : 'other'].join(':'));
+      assert.equal(kept.join(','), '2:first:second,3:second:third');
+      const data = readdirSync(path.dirname(file));
+      assert.equal(data.filter((name) => !DATABASE_FILES.test(name)).join(', '), '');
+      assert.equal(existsSync(path.join(dir, 'data', 'decisions')), false);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('DR-DEC-001 AC-4: a revise whose version row cannot be written rolls the new body, its hash and the version back together', async () => {
+  const db = await openOrFail(':memory:');
+  try {
+    const first = requestBody();
+    const { id } = insertDecisionRequest(db, newRequest(first));
+    const realPrepare = db.prepare.bind(db);
+    (db as { prepare: SqliteDatabase['prepare'] }).prepare = (sql: string) => {
+      const statement = realPrepare(sql);
+      return {
+        get: statement.get.bind(statement),
+        all: statement.all.bind(statement),
+        run: (...params: unknown[]) => {
+          if (/^\s*INSERT\s+INTO\s+decision_request_versions\b/i.test(sql)) throw new Error('disk full at the version row');
+          return statement.run(...params);
+        },
+      };
+    };
+    assert.throws(() => reviseDecisionBody(db, id, revisionTo(requestBody('두 번째 본문'), 1)), /disk full/);
+    const raw = realPrepare('SELECT request_json, doc_hash, request_version FROM decision_requests WHERE id = ?').get(id) as Row;
+    assert.equal(raw.request_json === first, true, 'the registered body is kept');
+    assert.equal(raw.doc_hash, sha256(first));
+    assert.equal(Number(raw.request_version), 1);
+    assert.equal(Number((realPrepare('SELECT count(*) AS n FROM decision_request_versions').get() as Row).n), 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('DR-DEC-001 AC-4: a revise of a request whose body is lost changes nothing, so no version is raised without its earlier body', async () => {
+  const db = await openOrFail(':memory:');
+  try {
+    const { id } = insertDecisionRequest(db, newRequest());
+    const hash = String((db.prepare('SELECT doc_hash FROM decision_requests WHERE id = ?').get(id) as Row).doc_hash);
+    db.prepare('UPDATE decision_requests SET request_json = NULL WHERE id = ?').run(id);
+    assert.equal(reviseDecisionBody(db, id, revisionTo(requestBody('두 번째 본문'), 1)), false);
+    const raw = db.prepare('SELECT request_json, doc_hash, request_version FROM decision_requests WHERE id = ?').get(id) as Row;
+    assert.equal(raw.request_json, null);
+    assert.equal(raw.doc_hash, hash);
+    assert.equal(Number(raw.request_version), 1);
+    assert.equal(Number((db.prepare('SELECT count(*) AS n FROM decision_request_versions').get() as Row).n), 0);
+  } finally {
+    db.close();
+  }
+});
+
+// DR-DEC-001 AC-15: schema version 6 is version 5 plus decision_request_versions and decision_requests.seen_request_version.
+for (const version of [2, 3, 4, 5] as const) {
+  test(`DR-DEC-001 AC-15: a version ${version} decisions.db opens at version 6 in place, its rows kept, with decision_request_versions and seen_request_version`, async () => {
+    await withDir(async (dir) => {
+      const file = path.join(dir, 'decisions.db');
+      const id = await writeOldVersionFile(file, version);
+      const db = await openOrFail(file);
+      try {
+        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 6);
+        assert.equal(JSON.stringify(columns(db, 'decision_request_versions')), JSON.stringify(VERSION_COLUMNS));
+        const seen = (db.prepare('PRAGMA table_info(decision_requests)').all() as Row[]).filter((row) => row.name === 'seen_request_version');
+        assert.equal(seen.length, 1, 'seen_request_version is added once');
+        assert.equal(String(seen[0].type), 'INTEGER');
+        assert.equal(getDecisionRequestJson(db, id) === requestBody(), true, 'the body is kept verbatim');
+        const kept = db.prepare('SELECT status, revision, decided_at, decided_by_agent, applied_note, seen_request_version FROM decision_requests WHERE id = ?').get(id) as Row;
+        assert.equal(JSON.stringify({ ...kept }), JSON.stringify({
+          status: 'decided', revision: 1, decided_at: NOW, decided_by_agent: version >= 4 ? 'Agent B' : null, applied_note: version >= 5 ? 'Done' : null, seen_request_version: 1,
+        }));
+        assert.equal(JSON.stringify(listDecisionAnswers(db, id, 1).map((answer) => answer.selectedOptionKeys)), JSON.stringify([['wal']]));
+        assert.equal(Number((db.prepare('SELECT count(*) AS n FROM decision_request_versions').get() as Row).n), 0);
+      } finally {
+        db.close();
+      }
+      const again = await openDecisionDatabase(file);
+      assert.equal(again.ok, true, again.ok ? 'reopened' : again.reason);
+      if (again.ok) again.db.close();
+    });
+  });
+}
+
+test('DR-DEC-001 AC-15: an upgrade from version 5 that fails at the version 6 step leaves the file at version 5 with its rows', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'decisions.db');
+    const id = await writeOldVersionFile(file, 5);
+    const sqlite = await loadSqlite();
+    assert.ok(sqlite, 'node:sqlite');
+    const blocker = new sqlite.DatabaseSync(file);
+    blocker.exec('ALTER TABLE decision_requests ADD COLUMN seen_request_version INTEGER');
+    blocker.close();
+    const opened = await openDecisionDatabase(file);
+    assert.equal(opened.ok ? '' : opened.code, DECISION_STORE_UNAVAILABLE);
+    const check = new sqlite.DatabaseSync(file);
+    try {
+      assert.equal(Number((check.prepare('PRAGMA user_version').get() as Row).user_version), 5);
+      const names = (check.prepare('PRAGMA table_info(decision_requests)').all() as Row[]).map((row) => String(row.name));
+      assert.equal(names.includes('request_version'), false, 'the earlier statements of the step are rolled back');
+      assert.equal(names.filter((name) => name === 'seen_request_version').length, 1, 'the blocking column only');
+      assert.equal(names.includes('applied_note'), true);
+      const table = check.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'decision_request_versions'").get() as Row;
+      assert.equal(Number(table.n), 0, 'decision_request_versions is rolled back');
+      const kept = check.prepare('SELECT status, applied_note FROM decision_requests WHERE id = ?').get(id) as Row;
+      assert.equal(JSON.stringify({ ...kept }), JSON.stringify({ status: 'decided', applied_note: 'Done' }));
+    } finally {
+      check.close();
+    }
+  });
+});
+
+for (const newer of [7, 8] as const) {
+  test(`DR-DEC-001 AC-15: a decisions.db of schema version ${newer} is still refused and left unchanged`, async () => {
+    await withDir(async (dir) => {
+      const file = path.join(dir, 'decisions.db');
+      const sqlite = await loadSqlite();
+      assert.ok(sqlite, 'node:sqlite');
+      const later = new sqlite.DatabaseSync(file);
+      later.exec(SCHEMA_V1);
+      later.exec(`PRAGMA user_version = ${newer}`);
+      later.close();
+      const hash = sha256File(file);
+      const opened = await openDecisionDatabase(file);
+      assert.equal(opened.ok, false);
+      assert.equal(opened.ok ? '' : opened.code, DECISION_STORE_UNAVAILABLE);
+      assert.equal(sha256File(file), hash, 'the newer file is left unchanged');
+    });
+  });
+}
