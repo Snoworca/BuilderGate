@@ -165,7 +165,7 @@ const DESIGN_EXAMPLE: Rec = {
   replaces: 'DR-0040',
 };
 
-test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools and, after phase 2, buildergate.decision.explain, each input schema closed with additionalProperties false', async () => {
+test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists every decision tool, buildergate.decision.ack, buildergate.decision.revise and buildergate.decision.search included, each input schema closed with additionalProperties false', async () => {
   const { listTools } = await harness();
   const tools = listTools().tools as Rec[];
   const expected = [
