@@ -15,7 +15,7 @@ function unavailable(res: Response): void {
   res.status(503).json({ error: { code: 'MEMORY_STORE_UNAVAILABLE', message: 'The role registry could not be opened on this server.' } });
 }
 
-export function createRoleRoutes(roles: Pick<RoleRegistry, 'snapshot' | 'setByUser' | 'clearByUser'> | undefined, options: RoleRouteOptions = {}): Router {
+export function createRoleRoutes(roles: Pick<RoleRegistry, 'snapshot' | 'history' | 'setByUser' | 'clearByUser'> | undefined, options: RoleRouteOptions = {}): Router {
   const router = Router();
   const now = options.now ?? (() => new Date());
 
@@ -31,6 +31,14 @@ export function createRoleRoutes(roles: Pick<RoleRegistry, 'snapshot' | 'setByUs
   router.get('/', (_req: Request, res: Response) => {
     if (!roles) return unavailable(res);
     res.json(presentRoleSnapshot(roles.snapshot(), now()));
+  });
+
+  // @req FR-MEM-032 AC-1
+  router.get('/history', (req: Request, res: Response) => {
+    if (!roles) return unavailable(res);
+    const page = roles.history(req.query.cursor === undefined ? undefined : String(req.query.cursor));
+    if (!page) return answer(res, { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { cursor: 'the nextCursor of a page' } });
+    res.json(page);
   });
 
   // @req FR-MEM-025 AC-1 AC-4 AC-8 AC-13 AC-14

@@ -36,6 +36,22 @@ export interface RoleItem {
 /** DR-MEM-002 AC-7, FR-MEM-007 AC-5: a session (MCP) or the browser user, who has no sessionKey. */
 export type RoleRegistrant = { kind: 'session'; sessionKey: string; alias: string } | { kind: 'user'; sessionKey: null; alias: null };
 
+// @req FR-MEM-032 AC-1
+export interface RoleHistoryItem {
+  id: number;
+  at: string;
+  event: string;
+  role: SessionRole;
+  /** The history stores session keys only: the alias is the open tab's, null once the tab is closed. */
+  session: { sessionKey: string; alias: string | null };
+  actor: { kind: 'session' | 'user' | 'system'; sessionKey: string | null; alias: string | null };
+}
+
+export interface RoleHistoryPage {
+  items: RoleHistoryItem[];
+  nextCursor: string | null;
+}
+
 export interface RoleSnapshot {
   lead: RoleItem | null;
   coordinators: RoleItem[];
@@ -58,6 +74,8 @@ export interface RegisterInput {
 
 // @req FR-MEM-024 AC-1
 export const ROLE_REASON_MAX = 500;
+// @req FR-MEM-032 AC-1
+export const ROLE_HISTORY_PAGE = 50;
 // @req FR-MEM-007 AC-2
 export const ROLE_LIST_NOTE = 'currentSessionId is for reference only and changes when a tab restarts; use sessionKey to name a session.';
 const MENU_ONLY = 'The lead is set and released only from the session context menu in the browser.';
@@ -71,6 +89,16 @@ interface RoleRow {
   registered_at: string;
   alias: string;
   registered_by_alias: string;
+}
+
+interface HistoryRow {
+  id: number;
+  session_key: string;
+  role: SessionRole;
+  event: string;
+  actor_kind: 'session' | 'user' | 'system';
+  actor_session_key: string | null;
+  at: string;
 }
 
 type HistoryEvent = 'registered' | 'converted' | 'replaced' | 'unregistered' | 'swept' | 'demoted' | 'deduplicated';
@@ -141,6 +169,28 @@ export class RoleRegistry {
     return {
       lead: lead ? this.item(lead) : null,
       coordinators: rows.filter((row) => row.role === 'coordinator').map((row) => this.item(row)),
+    };
+  }
+
+  // @req FR-MEM-032 AC-1
+  /** The changes, newest first; null when the cursor is not one this method gave. */
+  history(cursor: string | undefined): RoleHistoryPage | null {
+    if (cursor !== undefined && !/^\d{1,15}$/.test(cursor)) return null;
+    const rows = this.ports.db.prepare(
+      'SELECT id, session_key, role, event, actor_kind, actor_session_key, at FROM role_registry_history WHERE id < ? ORDER BY id DESC LIMIT ?',
+    ).all(cursor === undefined ? Number.MAX_SAFE_INTEGER : Number(cursor), ROLE_HISTORY_PAGE + 1) as HistoryRow[];
+    const shown = rows.slice(0, ROLE_HISTORY_PAGE);
+    const aliasOf = (key: string | null) => (key === null ? null : this.ports.tabOf(key)?.alias ?? null);
+    return {
+      items: shown.map((row) => ({
+        id: row.id,
+        at: row.at,
+        event: row.event,
+        role: row.role,
+        session: { sessionKey: row.session_key, alias: aliasOf(row.session_key) },
+        actor: { kind: row.actor_kind, sessionKey: row.actor_session_key, alias: aliasOf(row.actor_session_key) },
+      })),
+      nextCursor: rows.length > shown.length ? String(shown[shown.length - 1].id) : null,
     };
   }
 
