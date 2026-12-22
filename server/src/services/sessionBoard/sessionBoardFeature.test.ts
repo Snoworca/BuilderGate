@@ -154,7 +154,7 @@ test('DR-SBOARD-002 AC-2 without a usable store there is no desk, and what the f
     assert.equal(second.ok, false);
     assert.equal('desk' in second, false);
     const after = new sqlite!.DatabaseSync(file);
-    assert.equal((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 2);
+    assert.equal((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 3);
     after.close();
   });
 });
