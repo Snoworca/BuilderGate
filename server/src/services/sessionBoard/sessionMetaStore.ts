@@ -265,7 +265,7 @@ export class SessionMetaStore {
       }
       const at = this.now().toISOString();
       if (!before) this.insertSession(sessionKey, tab!, at);
-      const columns = this.columnsOf(values, writer.source, at);
+      const columns = this.columnsOf(values, writer.source, at, before);
       if (changes.supervisor !== undefined) columns.supervisor_session_key = changes.supervisor;
       this.update(sessionKey, columns, at);
       const after = this.get(sessionKey)!;
@@ -493,7 +493,7 @@ export class SessionMetaStore {
     });
   }
 
-  private columnsOf(values: Partial<Record<MetaField, unknown>>, source: WriteSource, at: string) {
+  private columnsOf(values: Partial<Record<MetaField, unknown>>, source: WriteSource, at: string, before: SessionMeta | undefined) {
     const columns: Record<string, unknown> = {};
     for (const field of FIELDS) {
       const value = values[field];
@@ -504,6 +504,8 @@ export class SessionMetaStore {
         columns.project_id = value === null ? null : this.projectNamed(value as string, at).id;
       } else if (field === 'progress') {
         const reported = value as NonNullable<MetaChanges['progress']> | null;
+        // @req FR-SBOARD-019 AC-9: the state alone, chosen again, is no report, so the last one stays with its time.
+        if (reported?.summary === '' && reported.state === before?.progress?.state) continue;
         columns.progress_state = reported?.state ?? null;
         columns.progress_summary = reported?.summary ?? null;
         columns.progress_reported_at = reported && at;
