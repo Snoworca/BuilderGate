@@ -373,6 +373,7 @@
     "tests/unit/sessionBoardDom.test.ts",
     "tests/unit/sessionBoardModel.test.ts",
     "tests/unit/sessionMetaDom.test.ts",
+    "tests/unit/workspaceTabProgressDom.test.ts",
     "tests/unit/mobileTouchTargets.test.ts",
     "tests/unit/authRefreshRace.test.ts",
     "tests/unit/splitWebSocketLifecycle.test.ts",
