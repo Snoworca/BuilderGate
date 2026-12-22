@@ -36,12 +36,12 @@ const { SideDockArea } = await import('../../src/components/sideDock/SideDockAre
 const { SessionBoardButton, SessionBoardPanel } = await import('../../src/components/SessionBoard/SessionBoardPanel.tsx');
 const { sessionBoardPanelStore, createSessionBoardPanelStore } = await import('../../src/components/SessionBoard/sessionBoardPanelStore.ts');
 const { useSessionBoard } = await import('../../src/components/SessionBoard/useSessionBoard.ts');
-const { waitedText } = await import('../../src/components/SessionBoard/sessionBoardModel.ts');
+const { limitText, waitedText } = await import('../../src/components/SessionBoard/sessionBoardModel.ts');
 const h = React.createElement;
 
 const row = (over: Record<string, unknown> = {}) => ({
   sessionKey: 'A', tabId: 't-a', name: 'Alpha', workspaceId: 'w1', workspaceName: 'One',
-  state: 'waiting_input', reason: null, decisionIds: [], issue: 418, since: '2026-12-22T00:00:00.000Z', ...over,
+  state: 'waiting_input', reason: null, decisionIds: [], limit: null, issue: 418, since: '2026-12-22T00:00:00.000Z', ...over,
 });
 // The server clock is 72 minutes past `since`, whatever this computer's clock says.
 const board = (...sessions: unknown[]) => ({ sessions, now: '2026-12-22T01:12:00.000Z' });
@@ -182,4 +182,28 @@ test('FR-SBOARD-003 AC-5 nothing waiting, a board that is off and a failed read 
   await press(panel()?.querySelector('.ui-banner button') ?? [...panel()!.querySelectorAll('button')].find((node) => node.textContent === en['sessionBoard.retry']));
   assert.equal(rows().length, 0);
   assert.ok(!panel()?.textContent?.includes(en['sessionBoard.failed']));
+});
+
+test('FR-SBOARD-004 AC-4 a limited session says when the limit resets, that it has, or that the agent goes on by itself', async () => {
+  const limited = (over: Record<string, unknown>, limit: unknown) => row({ state: 'limited', reason: 'RAW NOTICE', limit, ...over });
+  answer = async () => board(
+    limited({ sessionKey: 'soon' }, { resetsAt: '2026-12-22T02:00:00.000Z', continues: false }),
+    limited({ sessionKey: 'past' }, { resetsAt: '2026-12-22T01:00:00.000Z', continues: false }),
+    limited({ sessionKey: 'self' }, { resetsAt: '2026-12-22T02:00:00.000Z', continues: true }),
+    limited({ sessionKey: 'unsaid' }, { resetsAt: null, continues: false }),
+  );
+  await mount();
+  await act(async () => { sessionBoardPanelStore.setOpen(true); });
+  await settle();
+  const [soon, past, self, unsaid] = rows().map((node) => node.textContent ?? '');
+  const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(new Date('2026-12-22T02:00:00.000Z'));
+  assert.match(soon, /Stopped by the usage limit/);
+  assert.ok(soon.includes(`The limit resets at ${time}.`), soon);
+  assert.match(past, /The limit has reset\. Tell the agent in this tab to go on\./);
+  assert.ok(self.includes(`The agent goes on by itself at ${time}.`), self);
+  assert.match(unsaid, /RAW NOTICE/);
+  for (const text of [soon, past, self]) assert.doesNotMatch(text, /RAW NOTICE/);
+  const far = limitText({ resetsAt: '2026-12-26T02:00:00.000Z', continues: false }, Date.parse('2026-12-22T01:12:00.000Z'));
+  assert.equal(limitText({ resetsAt: '2026-12-22T01:00:00.000Z', continues: true }, Date.parse('2026-12-22T01:12:00.000Z')), 'The limit has reset. The agent goes on by itself.');
+  assert.match(far ?? '', /Dec 26/, 'a reset on another day names the day');
 });

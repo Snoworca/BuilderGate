@@ -38,7 +38,7 @@ test('FR-SBOARD-001 AC-3 FR-SBOARD-003 AC-1 AC-3 a poke looks at once, a waiting
     const sent: string[] = [];
     let period = 0;
     const feature = await startSessionBoardFeature({
-      cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: (type) => { sent.push(type); },
+      cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: (type) => { sent.push(type); }, screen: async () => null,
       lookup: async () => ({ repo: '/r', branch: 'main' }), pokeDelayMs: 0,
       scheduler: { every: (ms) => { period = ms; return { stop() {} }; } },
     });
@@ -66,7 +66,7 @@ test('DR-SBOARD-001 AC-2 FR-SBOARD-003 AC-5 a store that cannot open turns off o
   await withCwd(async (cwd) => {
     mkdirSync(path.join(cwd, 'data'));
     writeFileSync(path.join(cwd, 'data', 'sessions.db'), 'not a database, not a database, not a database');
-    const feature = await startSessionBoardFeature({ cwd, sessions: () => [], decisions: () => new Map(), broadcast: () => {} });
+    const feature = await startSessionBoardFeature({ cwd, sessions: () => [], decisions: () => new Map(), broadcast: () => {}, screen: async () => null });
     assert.equal(feature.ok, false);
     const { status, body } = await get(() => feature);
     assert.equal(status, 503);
@@ -76,7 +76,7 @@ test('DR-SBOARD-001 AC-2 FR-SBOARD-003 AC-5 a store that cannot open turns off o
 
 test('DR-SBOARD-001 AC-2 a file that opens but cannot be written turns off only the board', async () => {
   await withCwd(async (cwd) => {
-    const options = { cwd, sessions: () => [], decisions: () => new Map(), broadcast: () => {} };
+    const options = { cwd, sessions: () => [], decisions: () => new Map(), broadcast: () => {}, screen: async () => null };
     const first = await startSessionBoardFeature(options);
     assert.ok(first.ok);
     await first.close();
@@ -92,7 +92,7 @@ test('DR-SBOARD-001 AC-2 a file that opens but cannot be written turns off only 
 test('FR-SBOARD-001 AC-6 a reported failure waits until the session works again, and says only what that report said', async () => {
   await withCwd(async (cwd) => {
     let sessions = [source()];
-    const feature = await startSessionBoardFeature({ cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0 });
+    const feature = await startSessionBoardFeature({ cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: () => {}, screen: async () => null, lookup: async () => null, pokeDelayMs: 0 });
     assert.ok(feature.ok);
     const look = async (over: Partial<SessionBoardSource>) => { sessions = [source(over)]; feature.poke(); await settle(); return feature.waiting().map((row) => [row.state, row.reason]); };
     feature.tabChanged('A', { agentStatus: 'failed', agentStatusDetail: 'build broke' });
@@ -110,7 +110,7 @@ test('FR-SBOARD-001 AC-6 a reported failure waits until the session works again,
 
 test('FR-SBOARD-001 AC-5 a write that fails while stopping is only logged', async () => {
   await withCwd(async (cwd) => {
-    const feature = await startSessionBoardFeature({ cwd, sessions: () => [source()], decisions: () => new Map(), broadcast: () => {}, lookup: async () => null });
+    const feature = await startSessionBoardFeature({ cwd, sessions: () => [source()], decisions: () => new Map(), broadcast: () => {}, screen: async () => null, lookup: async () => null });
     assert.ok(feature.ok);
     await settle();
     const sqlite = await loadSqlite();
@@ -126,7 +126,7 @@ test('FR-SBOARD-001 AC-3 a look that throws is logged and the next one still run
     let broken = true;
     const feature = await startSessionBoardFeature({
       cwd, sessions: () => { if (broken) throw new Error('boom'); return [source({ awaitingInput: true })]; },
-      decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0,
+      decisions: () => new Map(), broadcast: () => {}, screen: async () => null, lookup: async () => null, pokeDelayMs: 0,
     });
     assert.ok(feature.ok);
     await settle();
@@ -134,6 +134,27 @@ test('FR-SBOARD-001 AC-3 a look that throws is logged and the next one still run
     feature.poke();
     await settle();
     assert.equal(feature.waiting().length, 1);
+    await feature.close();
+  });
+});
+
+test('FR-SBOARD-004 AC-1 AC-2 only the screens of stopped agents are read, and one that cannot be read harms nothing', async () => {
+  await withCwd(async (cwd) => {
+    const read: string[] = [];
+    const sessions = [source(), source({ sessionKey: 'B', running: false }), source({ sessionKey: 'C', running: false }), source({ sessionKey: 'S', agent: false, running: false })];
+    const feature = await startSessionBoardFeature({
+      cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0,
+      scheduler: { every: () => ({ stop() {} }) },
+      screen: async (sessionKey) => {
+        read.push(sessionKey);
+        if (sessionKey === 'C') throw new Error('no screen');
+        return "  \u23bf  You've hit your 5-hour limit · resets 4:40am (Asia/Seoul)";
+      },
+    });
+    assert.ok(feature.ok);
+    await settle();
+    assert.deepEqual(read.sort(), ['B', 'C']);
+    assert.deepEqual(feature.waiting().map((seen) => [seen.sessionKey, seen.state]), [['B', 'limited']]);
     await feature.close();
   });
 });

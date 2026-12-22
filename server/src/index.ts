@@ -880,6 +880,11 @@ function readSessionBoardSources(): SessionBoardSource[] {
   });
 }
 
+async function readSessionBoardScreen(sessionKey: string): Promise<string | null> {
+  const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+  return tab ? sessionManager.readScreenBottom(tab.currentSessionId ?? tab.sessionId) : null;
+}
+
 // FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
 function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
@@ -1932,6 +1937,7 @@ async function startServer(): Promise<void> {
     sessionBoardFeature = await startSessionBoardFeature({
       cwd: process.cwd(),
       sessions: readSessionBoardSources,
+      screen: readSessionBoardScreen,
       decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
     });

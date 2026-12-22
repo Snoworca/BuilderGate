@@ -1,8 +1,9 @@
 // FR-SBOARD-001: turns what the server sees of each session into stretches of one state, kept in sessions.db, and
 // answers which open stretches need the user's hand (FR-SBOARD-003).
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { limitResetAt, type LimitNotice } from './usageLimitNotice.js';
 
-export type SessionState = 'working' | 'idle' | 'waiting_input' | 'decision_pending' | 'failed';
+export type SessionState = 'working' | 'idle' | 'waiting_input' | 'decision_pending' | 'limited' | 'failed';
 type SpanEnd = 'changed' | 'gone' | 'server-stop' | 'unobserved';
 
 export interface PendingDecision {
@@ -23,6 +24,8 @@ export interface SessionObservation {
   awaitingInput: boolean;
   /** What the agent said when it reported a failure; null when it did not. */
   failure: string | null;
+  /** The usage limit notice on the screen of a stopped session. */
+  limit: LimitNotice | null;
   decisions: readonly PendingDecision[];
   repo: string | null;
   issue: number | null;
@@ -37,6 +40,8 @@ export interface WaitingSession {
   state: SessionState;
   reason: string | null;
   decisionIds: string[];
+  /** For a limited session: when the limit resets, null when the notice does not say. */
+  limit: { resetsAt: string | null; continues: boolean } | null;
   issue: number | null;
   since: string;
 }
@@ -45,23 +50,29 @@ interface OpenSpan {
   id: number;
   state: SessionState;
   reason: string | null;
+  resetsAt: string | null;
   repo: string | null;
   issue: number | null;
 }
 
-const NEEDS_HAND: ReadonlySet<SessionState> = new Set(['waiting_input', 'decision_pending', 'failed']);
+const NEEDS_HAND: ReadonlySet<SessionState> = new Set(['waiting_input', 'decision_pending', 'limited', 'failed']);
 const UNOBSERVED_MS = 2 * 60_000;
+/** A limit of the next day with the same time is met at most five hours before it resets. */
+const SAME_LIMIT_MS = 19 * 3_600_000;
+const WORKED_MS = 60_000;
 const DAY_MS = 86_400_000;
 const KEEP_DAYS = 90;
 
 const oldestFirst = (decisions: readonly PendingDecision[]) => [...decisions].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
 // @req FR-SBOARD-001 AC-1
+// @req FR-SBOARD-004 AC-1 AC-2
 export function classifySession(seen: SessionObservation): { state: SessionState; reason: string | null } {
   if (seen.awaitingInput) return { state: 'waiting_input', reason: null };
   if (seen.running) return { state: 'working', reason: null };
   const [decision] = oldestFirst(seen.decisions);
   if (decision) return { state: 'decision_pending', reason: `${decision.id} ${decision.title}` };
+  if (seen.limit) return { state: 'limited', reason: seen.limit.text };
   if (seen.failure !== null) return { state: 'failed', reason: seen.failure || null };
   return { state: 'idle', reason: null };
 }
@@ -77,7 +88,8 @@ export class SessionStateLog {
   constructor(private readonly db: SqliteDatabase, private readonly now: () => Date = () => new Date()) {
     // @req FR-SBOARD-001 AC-5: a server that died left its stretches open; they end where it last looked.
     const clock = db.prepare('SELECT last_seen_at FROM session_board_clock WHERE id = 1').get() as { last_seen_at: string } | undefined;
-    if (clock) this.endAll(clock.last_seen_at, 'unobserved');
+    // Run without a clock too: a file whose stretches cannot be written must not start.
+    this.endAll(clock?.last_seen_at ?? this.now().toISOString(), 'unobserved');
   }
 
   /** Longest wait first. */
@@ -136,15 +148,34 @@ export class SessionStateLog {
       const issue = span.issue ?? seen.issue;
       const repo = span.repo ?? seen.repo;
       if (issue === span.issue && repo === span.repo && next.reason === span.reason) return;
-      this.db.prepare('UPDATE session_state_spans SET reason = ?, repo = ?, issue = ? WHERE id = ?').run(next.reason, repo, issue, span.id);
-      this.open.set(seen.sessionKey, { ...span, reason: next.reason, repo, issue });
+      const resetsAt = next.reason === span.reason ? span.resetsAt : this.resetsAt(seen.sessionKey, next, at);
+      this.db.prepare('UPDATE session_state_spans SET reason = ?, resets_at = ?, repo = ?, issue = ? WHERE id = ?').run(next.reason, resetsAt, repo, issue, span.id);
+      this.open.set(seen.sessionKey, { ...span, reason: next.reason, resetsAt, repo, issue });
       return;
     }
     if (span) this.end(seen.sessionKey, span, at, 'changed');
+    const resetsAt = this.resetsAt(seen.sessionKey, next, at);
     const { lastInsertRowid } = this.db.prepare(`INSERT INTO session_state_spans
-      (session_key, tab_name, workspace_id, state, reason, repo, issue, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(seen.sessionKey, seen.name, seen.workspaceId, next.state, next.reason, seen.repo, seen.issue, at);
-    this.open.set(seen.sessionKey, { id: Number(lastInsertRowid), ...next, repo: seen.repo, issue: seen.issue });
+      (session_key, tab_name, workspace_id, state, reason, resets_at, repo, issue, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(seen.sessionKey, seen.name, seen.workspaceId, next.state, next.reason, resetsAt, seen.repo, seen.issue, at);
+    this.open.set(seen.sessionKey, { id: Number(lastInsertRowid), ...next, resetsAt, repo: seen.repo, issue: seen.issue });
+  }
+
+  // @req FR-SBOARD-004 AC-3
+  private resetsAt(key: string, next: { state: SessionState; reason: string | null }, at: string): string | null {
+    if (next.state !== 'limited' || next.reason === null) return null;
+    // The notice names a time of day, so the same notice seen again after its reset would read as the next day's.
+    const before = this.db.prepare("SELECT id, resets_at FROM session_state_spans WHERE session_key = ? AND state = 'limited' AND reason = ? ORDER BY id DESC LIMIT 1").get(key, next.reason) as
+      { id: number; resets_at: string | null } | undefined;
+    if (before?.resets_at && (Date.parse(at) < Date.parse(before.resets_at) + SAME_LIMIT_MS || !this.workedSince(key, before.id))) return before.resets_at;
+    return limitResetAt(next.reason, new Date(at))?.toISOString() ?? null;
+  }
+
+  /** Redrawing the screen counts as work for a moment, so only a longer stretch does here. */
+  private workedSince(key: string, spanId: number): boolean {
+    const stretches = this.db.prepare("SELECT started_at, ended_at FROM session_state_spans WHERE session_key = ? AND id > ? AND state = 'working' AND ended_at IS NOT NULL").all(key, spanId) as
+      Array<{ started_at: string; ended_at: string }>;
+    return stretches.some((stretch) => Date.parse(stretch.ended_at) - Date.parse(stretch.started_at) >= WORKED_MS);
   }
 
   private end(key: string, span: OpenSpan, at: string, reason: SpanEnd): void {
@@ -160,8 +191,8 @@ export class SessionStateLog {
   /** After a rolled back look, the open stretches are again what the file says. */
   private reload(): void {
     this.open.clear();
-    const rows = this.db.prepare('SELECT id, session_key, state, reason, repo, issue FROM session_state_spans WHERE ended_at IS NULL').all() as Array<{
-      id: number; session_key: string; state: SessionState; reason: string | null; repo: string | null; issue: number | null;
+    const rows = this.db.prepare('SELECT id, session_key, state, reason, resets_at AS resetsAt, repo, issue FROM session_state_spans WHERE ended_at IS NULL').all() as Array<{
+      id: number; session_key: string; state: SessionState; reason: string | null; resetsAt: string | null; repo: string | null; issue: number | null;
     }>;
     for (const { session_key, ...row } of rows) this.open.set(session_key, row);
   }
@@ -182,6 +213,7 @@ export class SessionStateLog {
       return [{
         sessionKey: seen.sessionKey, tabId: seen.tabId, name: seen.name, workspaceId: seen.workspaceId, workspaceName: seen.workspaceName,
         state: span.state, reason: span.reason, decisionIds: decisions.map((decision) => decision.id), issue: span.issue,
+        limit: span.state === 'limited' ? { resetsAt: span.resetsAt, continues: seen.limit?.continues ?? false } : null,
         // The user has been asked since the request was made, even when the agent went on working for a while.
         since: decisions[0]?.createdAt ?? this.stateSince.get(seen.sessionKey)!.at,
       }];

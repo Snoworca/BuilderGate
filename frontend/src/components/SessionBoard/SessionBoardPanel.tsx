@@ -1,4 +1,4 @@
-// FR-SBOARD-003: the sessions that wait for the user's hand, longest wait first, each with a way to it. A side panel
+// FR-SBOARD-003: the sessions that wait, longest wait first, each with a way to it. A side panel
 // on a PC, a full page on a phone.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,7 +7,7 @@ import { Icon } from '../common/Icon.tsx';
 import { useSideDockPanel } from '../sideDock/sideDockPanels.ts';
 import { todoPanelBackClose } from '../Todo/todoPanelBack.ts';
 import { Banner, Button, Chip } from '../ui/index.ts';
-import { WAITING_STATE_LOOK, waitedText, type WaitingSession } from './sessionBoardModel.ts';
+import { limitText, WAITING_STATE_LOOK, waitedText, type WaitingSession } from './sessionBoardModel.ts';
 import { openSessionBoard, SESSION_BOARD_PANEL_ID, sessionBoardPanelStore, useSessionBoardOpen } from './sessionBoardPanelStore.ts';
 import type { SessionBoardState } from './useSessionBoard.ts';
 import './SessionBoardPanel.css';
@@ -44,8 +44,10 @@ export function SessionBoardButton({ board }: { board: SessionBoardState }) {
 }
 
 // @req FR-SBOARD-003 AC-1 AC-2
+// @req FR-SBOARD-004 AC-4
 function WaitingRow({ session, now, onGo, onOpenDecision }: { session: WaitingSession; now: number; onGo: () => void; onOpenDecision: (id: string) => void }) {
   const look = WAITING_STATE_LOOK[session.state];
+  const reason = (session.limit && limitText(session.limit, now)) ?? session.reason;
   const [decisionId, ...moreDecisions] = session.decisionIds;
   return (
     <li className="session-board__row">
@@ -59,9 +61,9 @@ function WaitingRow({ session, now, onGo, onOpenDecision }: { session: WaitingSe
           <Chip tone={look.tone} icon={look.icon}>{t(look.label)}</Chip>
           <span className="session-board__waited">{waitedText(now - Date.parse(session.since))}</span>
         </span>
-        {session.reason !== null && (
+        {reason !== null && (
           <span className="session-board__reason">
-            {session.reason}
+            {reason}
             {moreDecisions.length > 0 && ` ${t('sessionBoard.moreDecisions', { count: moreDecisions.length })}`}
           </span>
         )}
