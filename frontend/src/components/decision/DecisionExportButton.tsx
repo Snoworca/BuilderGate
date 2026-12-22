@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import { apiErrorLine } from '../../services/apiErrorMessages.ts';
+import { downloadBlob } from '../../utils/downloadBlob.ts';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu/ContextMenu';
 import { Icon } from '../common/Icon.tsx';
 import { IconButton } from '../common/IconButton';
@@ -26,19 +27,6 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// @req FR-DEC-016 AC-10
-/** Saves the file through a Blob link named as the server named it; the object URL is revoked afterwards. */
-function downloadBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 type ShareData = { files: File[] };
 
 function saveDevice(isTouchInput: boolean): ExportSaveDevice {
@@ -47,6 +35,7 @@ function saveDevice(isTouchInput: boolean): ExportSaveDevice {
     isTouchInput,
     ...(typeof browser.canShare === 'function' ? { canShare: (data: ShareData) => browser.canShare!(data) } : {}),
     ...(typeof browser.share === 'function' ? { share: (data: ShareData) => browser.share!(data) } : {}),
+    // @req FR-DEC-016 AC-10
     download: downloadBlob,
   };
 }

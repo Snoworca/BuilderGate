@@ -63,10 +63,12 @@ export function createHistoryBackClose(env: HistoryBackCloseEnv): HistoryBackClo
   };
 }
 
-export const todoPanelBackClose: HistoryBackClose = createHistoryBackClose({
+export const windowHistoryEnv: HistoryBackCloseEnv = {
   get history() { return window.history; },
   addEventListener: (type, listener) => window.addEventListener(type, listener),
   removeEventListener: (type, listener) => window.removeEventListener(type, listener),
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
   clearTimeout: (id) => window.clearTimeout(id as number),
-});
+};
+
+export const todoPanelBackClose: HistoryBackClose = createHistoryBackClose(windowHistoryEnv);
