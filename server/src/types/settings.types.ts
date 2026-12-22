@@ -4,6 +4,7 @@ import type {
   MemoryConfig,
   PTYConfig,
   ResourceLimitsConfig,
+  SessionBoardConfig,
   SessionConfig,
   StabilityModesConfig,
 } from './config.types.js';
@@ -79,6 +80,7 @@ export type EditableSettingsKey =
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
   | 'memory.enabled'
+  | 'sessionBoard.enabled'
   | 'diagnostics.inputLatencyLog';
 
 export interface FieldCapabilityConstraints {
@@ -160,6 +162,8 @@ export interface EditableSettingsValues {
   stabilityModes: StabilityModesConfig;
   /** FR-MEM-023 */
   memory: MemoryConfig;
+  /** FR-SBOARD-024 */
+  sessionBoard: SessionBoardConfig;
   /** OBS-BGSTAB-012 AC-8 */
   diagnostics: DiagnosticsConfig;
 }
@@ -185,6 +189,7 @@ export interface SettingsPatchRequest {
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesConfig>;
   memory?: Partial<MemoryConfig>;
+  sessionBoard?: Partial<SessionBoardConfig>;
   diagnostics?: Partial<DiagnosticsConfig>;
 }
 

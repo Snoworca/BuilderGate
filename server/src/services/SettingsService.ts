@@ -151,6 +151,10 @@ const patchSchema: z.ZodType<SettingsPatchRequest> = z.object({
   memory: z.object({
     enabled: z.boolean().optional(),
   }).strict().optional(),
+  // FR-SBOARD-024 AC-1
+  sessionBoard: z.object({
+    enabled: z.boolean().optional(),
+  }).strict().optional(),
   // OBS-BGSTAB-012 AC-8
   diagnostics: z.object({
     inputLatencyLog: z.boolean().optional(),
@@ -170,6 +174,8 @@ interface SettingsServiceDeps {
   onSessionSaveSettings?: (settings: SessionSaveSettings) => void;
   /** FR-MEM-023 AC-1: the memory switch, called after a save that changed it. */
   onMemorySettings?: (settings: MemorySettings) => void;
+  /** FR-SBOARD-024 AC-1: the session board switch, called after a save that changed it. */
+  onSessionBoardSettings?: (settings: SessionBoardSettings) => void;
   /** OBS-BGSTAB-012 AC-8: the input latency log switch, called after a save that changed it. */
   onDiagnosticsSettings?: (settings: DiagnosticsSettings) => void;
 }
@@ -190,6 +196,15 @@ export interface MemorySettings {
 /** FR-MEM-023: the memory switch in force. */
 export function memorySettingsOf(values: Pick<EditableSettingsValues, 'memory'>): MemorySettings {
   return { enabled: values.memory.enabled };
+}
+
+export interface SessionBoardSettings {
+  enabled: boolean;
+}
+
+/** FR-SBOARD-024: the session board switch in force. */
+export function sessionBoardSettingsOf(values: Pick<EditableSettingsValues, 'sessionBoard'>): SessionBoardSettings {
+  return { enabled: values.sessionBoard.enabled };
 }
 
 export interface SessionSaveSettings {
@@ -317,6 +332,8 @@ export class SettingsService {
     // @req OBS-BGSTAB-012 AC-8 — first, so a failing listener below cannot leave the log switch unapplied.
     if (changedKeys.includes('diagnostics.inputLatencyLog')) this.deps.onDiagnosticsSettings?.(diagnosticsSettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
     const runtimeWarnings = this.applyTwoFactorRuntime(persistResult.nextConfig, changedKeys);
+    // @req FR-SBOARD-024 AC-1
+    if (changedKeys.includes('sessionBoard.enabled')) this.deps.onSessionBoardSettings?.(sessionBoardSettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
     // @req FR-MEM-023 AC-1
     if (changedKeys.includes('memory.enabled')) this.deps.onMemorySettings?.(memorySettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
 
@@ -471,6 +488,7 @@ function extractPatchKeys(patch: SettingsPatchRequest): EditableSettingsKey[] {
   addChangedNestedKeys(changed, 'resourceLimits.telemetry', patch.resourceLimits?.telemetry);
   addChangedNestedKeys(changed, 'stabilityModes', patch.stabilityModes);
   addChangedNestedKeys(changed, 'memory', patch.memory);
+  addChangedNestedKeys(changed, 'sessionBoard', patch.sessionBoard);
   addChangedNestedKeys(changed, 'diagnostics', patch.diagnostics);
 
   return [...changed];
