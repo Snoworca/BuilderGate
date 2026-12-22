@@ -13,6 +13,16 @@ export function rolesOf(registry: () => Pick<RoleRegistry, 'leadSessionKey' | 'c
   };
 }
 
+const DECLARED_BUSY_LIMIT_MS = 300_000;
+
+// @req FR-SBOARD-008 AC-7
+/** The decision hold reasons for a report: an agent that forgot to say it is idle does not keep its reports for good. */
+export function reportHoldReasons(reasons: readonly string[], screen: { status: string; lastActiveAt: string } | null, nowMs = Date.now()): readonly string[] {
+  // Busy on an idle screen is only what the agent declared.
+  const declaredOnly = reasons.length === 1 && reasons[0] === 'SESSION_BUSY' && screen?.status === 'idle';
+  return declaredOnly && nowMs - Date.parse(screen.lastActiveAt) >= DECLARED_BUSY_LIMIT_MS ? [] : reasons;
+}
+
 // @req FR-SBOARD-008 AC-3 AC-5
 export function reportDelivery(deliver: (delivery: Record<string, unknown>) => Promise<Record<string, unknown>>): AgentDeskPorts['deliver'] {
   return async (sessionKey, prompt, submit) => {

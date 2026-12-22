@@ -98,6 +98,68 @@ test('FR-SBOARD-005 AC-2 a tab nobody wrote about hands over nothing', async () 
   });
 });
 
+test('FR-SBOARD-005 AC-6 while the saved tab is still open it keeps its fields, reports and sessions, and the copy starts empty', async () => {
+  await withDesk(({ desk, db, tabs, write, row }) => {
+    tabs.push({ id: 't-b', sessionKey: 'B', workspaceId: 'w1' }, { id: 't-new', sessionKey: 'NEW', workspaceId: 'w1' });
+    write('A', LEAD, { goal: 'g' });
+    write('B', LEAD, { supervisor: 'A' });
+    db.exec(`INSERT INTO session_reports (sender_session_key, sender_alias, recipient_session_key, kind, summary, body, body_chars, delivery, received_at)
+      VALUES ('B', 'b', 'A', 'message', '', '', 0, 'raw', '${AT}')`);
+    desk.inheritTab('t-a', 't-new');
+    assert.equal(`${row('A')?.goal} ${row('A')?.closed_at} ${row('NEW') === undefined}`, 'g null true');
+    assert.equal(row('B')?.supervisor_session_key, 'A');
+    assert.equal((db.prepare('SELECT recipient_session_key AS key FROM session_reports').get() as { key: string }).key, 'A');
+    assert.equal(lineageOf(db), '');
+  });
+});
+
+/** Closes the only tab and opens another one that replaces the saved tab t-a. */
+function restoreAgain({ desk, tabs }: Bench, key: string) {
+  const [closed] = tabs.splice(0);
+  desk.tabsRemoved([closed.sessionKey!]);
+  tabs.push({ id: `t-${key}`, sessionKey: key, workspaceId: 'w1' });
+  desk.inheritTab('t-a', `t-${key}`);
+}
+
+test('FR-SBOARD-005 AC-7 restoring the same save again hands over from the session it became last', async () => {
+  await withDesk((bench) => {
+    const { db, write, row } = bench;
+    write('A', LEAD, { goal: 'first' });
+    restoreAgain(bench, 'T2');
+    write('T2', LEAD, { goal: 'second' });
+    db.exec(`INSERT INTO session_reports (sender_session_key, sender_alias, recipient_session_key, kind, summary, body, body_chars, delivery, received_at)
+      VALUES ('B', 'b', 'T2', 'message', '', '', 0, 'raw', '${AT}')`);
+    restoreAgain(bench, 'T3');
+    assert.equal(row('T3')?.goal, 'second');
+    assert.equal((db.prepare('SELECT recipient_session_key AS key FROM session_reports').get() as { key: string }).key, 'T3');
+    write('T3', LEAD, { goal: 'third' });
+    restoreAgain(bench, 'T4');
+    assert.equal(row('T4')?.goal, 'third');
+    assert.equal(lineageOf(db).split('\n').map((line) => line.split('|').slice(0, 2).join('>')).join(), 'A>T2,T2>T3,T3>T4');
+  });
+});
+
+test('FR-SBOARD-005 AC-6 AC-7 while the session a save became is open it keeps everything', async () => {
+  await withDesk((bench) => {
+    const { desk, tabs, write, row } = bench;
+    write('A', LEAD, { goal: 'first' });
+    restoreAgain(bench, 'T2');
+    tabs.push({ id: 't-T3', sessionKey: 'T3', workspaceId: 'w1' });
+    desk.inheritTab('t-a', 't-T3');
+    assert.equal(`${row('T2')?.goal} ${row('T2')?.closed_at} ${row('T3') === undefined}`, 'first null true');
+  });
+});
+
+test('FR-SBOARD-005 AC-7 a lineage that leads back to itself ends', async () => {
+  await withDesk((bench) => {
+    const { db, write, row } = bench;
+    write('A', LEAD, { goal: 'g' });
+    db.exec(`INSERT INTO session_key_lineage VALUES ('A', 'gone', 't-a', 't-a', 'rekey', '${AT}'), ('gone', 'A', 't-a', 't-a', 'rekey', '${AT}')`);
+    restoreAgain(bench, 'T2');
+    assert.equal(row('T2')?.goal, 'g');
+  });
+});
+
 test('FR-SBOARD-005 AC-4 a tab that carries another sessionKey takes its row and history along', async () => {
   await withDesk(({ db, tabs, tick, write, row }) => {
     tabs.push({ id: 't-b', sessionKey: 'B', workspaceId: 'w1' });

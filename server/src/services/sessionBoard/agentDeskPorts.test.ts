@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reportDelivery, rolesOf } from './agentDeskPorts.js';
+import { reportDelivery, reportHoldReasons, rolesOf } from './agentDeskPorts.js';
 
 test('FR-SBOARD-010 AC-2 the desk reads every coordinator of a workspace from the registry, and nobody while it is off', () => {
   const roles = rolesOf(() => ({ leadSessionKey: () => 'L', coordinatorsOf: (workspaceId) => (workspaceId === 'w1' ? ['A', 'C'] : ['B']) }));
@@ -26,12 +26,26 @@ test('FR-SBOARD-008 AC-3 AC-5 a waiting report goes through the input gateway, a
   assert.equal(await broken('LEAD', 'text', true), 'refused');
 });
 
+test('FR-SBOARD-008 AC-7 a busy state only the agent declared holds a report for 5 idle minutes of its screen', () => {
+  const now = Date.parse('2026-12-22T08:10:00.000Z');
+  const idleFor = (seconds: number) => ({ status: 'idle', lastActiveAt: new Date(now - seconds * 1_000).toISOString() });
+  const held = (reasons: string[], screen: Parameters<typeof reportHoldReasons>[1]) => reportHoldReasons(reasons, screen, now).join();
+  assert.equal(held(['SESSION_BUSY'], idleFor(300)), '');
+  assert.equal(held(['SESSION_BUSY'], idleFor(299)), 'SESSION_BUSY');
+  assert.equal(held(['SESSION_BUSY'], { ...idleFor(900), status: 'running' }), 'SESSION_BUSY');
+  assert.equal(held(['SESSION_BUSY'], null), 'SESSION_BUSY');
+  assert.equal(held(['AWAITING_INPUT', 'SESSION_BUSY'], idleFor(900)), 'AWAITING_INPUT,SESSION_BUSY');
+  assert.equal(held(['AWAITING_INPUT'], idleFor(900)), 'AWAITING_INPUT');
+});
+
 test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.ts connects the desk to the tools, the terminals and the route', () => {
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   for (const line of [
     'roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),',
     'assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,',
-    'holdReasons: (sessionKey) => decisionHoldReasons(readDecisionTerminal(sessionKey), false),',
+    'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',
+    'textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),',
+    'done: (sessionKey, line, typed) => sessionDesk?.agents.heldLines.done(sessionKey, line, typed),',
     'deliver: reportDelivery(createMcpGatewayDelivery()),',
     'sessionBoard: sessionDesk?.agents,',
     'setClaudeCompactHook: (on) => usageSources.setClaudeCompactHook(on),',

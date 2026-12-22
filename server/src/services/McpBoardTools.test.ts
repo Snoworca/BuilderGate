@@ -123,6 +123,8 @@ test('FR-SBOARD-007 AC-1 AC-2 AC-3 the inbox lists, reads and marks', async () =
     assert.equal((await call('LEAD', 'session.inbox', { action: 'read', id: 'R-9' })).code, 'REPORT_NOT_FOUND');
     const marked = await call('LEAD', 'session.inbox', { action: 'mark', ids: ['R-1', 'R-9'], as: 'handled', note: 'n' });
     assert.equal(`${marked.ok} ${marked.results.map((row: Rec) => row.result).join()}`, 'true ok,REPORT_NOT_FOUND');
+    assert.equal(read.report.handledNote, null);
+    assert.equal((await call('LEAD', 'session.inbox', { action: 'read', id: 'R-1' })).report.handledNote, 'n');
   });
 });
 

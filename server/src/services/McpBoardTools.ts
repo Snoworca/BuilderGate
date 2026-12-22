@@ -2,7 +2,8 @@
 // session and local only: never routed to or from a linked server.
 import { isPeerRelay } from './McpPeerTools.js';
 import type { AgentDesk, AssignRefusal, BoardQuery, MissionFields, ProgressResult } from './sessionBoard/agentDesk.js';
-import type { ProgressState } from './sessionBoard/sessionMetaStore.js';
+import { SESSION_BOARD_UNAVAILABLE } from './sessionBoard/sessionBoardFeature.js';
+import { FIELD_LIMITS, isProgressState, PROGRESS_STATES } from './sessionBoard/sessionMetaStore.js';
 import { codePoints, type ReportStatus } from './sessionBoard/sessionReportsStore.js';
 
 type Rec = Record<string, unknown>;
@@ -16,13 +17,11 @@ export const MCP_BOARD_TOOL_NAMES = [
 ] as const;
 export type McpBoardToolName = typeof MCP_BOARD_TOOL_NAMES[number];
 
-const PROGRESS_STATES = ['in_progress', 'blocked', 'review', 'done'];
 const STATUSES = ['unread', 'unhandled', 'all'];
 const SCOPES = ['supervised', 'workspace', 'all'];
-const MISSION_LIMITS = { project: 80, duty: 40, goal: 500 };
-const SUMMARY_LIMIT = 200;
+const MISSION_LIMITS = { project: FIELD_LIMITS.project, duty: FIELD_LIMITS.duty, goal: FIELD_LIMITS.goal };
 const DETAIL_LIMIT = 20_000;
-const NOTE_LIMIT = 200;
+const HANDLED_NOTE_LIMIT = 200;
 const MARK_LIMIT = 50;
 
 /** @req FR-SBOARD-009 AC-1: what buildergate.session.open_agent and buildergate.terminal.create take. */
@@ -39,7 +38,7 @@ export const MCP_BOARD_TOOL_SCHEMAS: Record<McpBoardToolName, Rec> = {
     type: 'object',
     properties: {
       state: { type: 'string', enum: PROGRESS_STATES, description: 'blocked: you cannot go on without help; review: ready to be looked at.' },
-      summary: { type: 'string', minLength: 1, maxLength: SUMMARY_LIMIT, description: 'One sentence; the reason when blocked.' },
+      summary: { type: 'string', minLength: 1, maxLength: FIELD_LIMITS.progress, description: 'One sentence; the reason when blocked.' },
       detail: { type: 'string', maxLength: DETAIL_LIMIT, description: 'More, kept in your supervisor\'s inbox.' },
     },
     required: ['state', 'summary'],
@@ -52,7 +51,7 @@ export const MCP_BOARD_TOOL_SCHEMAS: Record<McpBoardToolName, Rec> = {
       project: textOrNull(MISSION_LIMITS.project, 'The project it works on.'),
       duty: textOrNull(MISSION_LIMITS.duty, 'Its part in a few words.'),
       goal: textOrNull(MISSION_LIMITS.goal, 'What it has to reach.'),
-      note: textOrNull(NOTE_LIMIT, 'A short note agents may read.'),
+      note: textOrNull(FIELD_LIMITS.agentNote, 'A short note agents may read.'),
     },
     additionalProperties: false,
   },
@@ -76,7 +75,7 @@ export const MCP_BOARD_TOOL_SCHEMAS: Record<McpBoardToolName, Rec> = {
       id: { type: 'string', description: 'read: the report id, for example "R-12".' },
       ids: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MARK_LIMIT, description: 'mark: the report ids.' },
       as: { type: 'string', enum: ['read', 'handled'], description: 'mark: what they become.' },
-      note: { type: 'string', maxLength: NOTE_LIMIT, description: 'mark as handled: what you did.' },
+      note: { type: 'string', maxLength: HANDLED_NOTE_LIMIT, description: 'mark as handled: what you did.' },
     },
     required: ['action'],
     additionalProperties: false,
@@ -110,7 +109,7 @@ function requiredScope(name: McpBoardToolName, args: Rec): string {
 
 const sessionOf = (actor: Rec): string => (typeof actor.sessionKey === 'string' && !isPeerRelay(actor) ? actor.sessionKey : '');
 const invalid = (fieldErrors: Record<string, string>): Rec => ({ ok: false, code: 'VALIDATION_ERROR', fieldErrors });
-const UNAVAILABLE: Rec = Object.freeze({ ok: false, code: 'SESSION_BOARD_UNAVAILABLE', message: 'The session board is off on this server: sessions.db could not be opened.' });
+const UNAVAILABLE: Rec = Object.freeze({ ok: false, code: SESSION_BOARD_UNAVAILABLE, message: 'The session board is off on this server: sessions.db could not be opened.' });
 
 const isLabel = (value: unknown, limit: number): value is string => typeof value === 'string' && value.trim() !== '' && codePoints(value.trim()) <= limit;
 const isText = (value: unknown, limit: number): value is string => typeof value === 'string' && codePoints(value) <= limit;
@@ -163,10 +162,10 @@ function refused({ code, field }: { code: AssignRefusal; field?: string }): Rec 
 // @req FR-SBOARD-010 AC-1 AC-3 AC-4 AC-5 AC-6
 async function setProgress(board: AgentDesk, caller: string, args: Rec, tag: string | undefined): Promise<Rec> {
   const { state, summary, detail } = args;
-  if (typeof state !== 'string' || !PROGRESS_STATES.includes(state)) return invalid({ state: PROGRESS_STATES.join(', ') });
-  if (!isLabel(summary, SUMMARY_LIMIT)) return invalid({ summary: `1 to ${SUMMARY_LIMIT} characters` });
+  if (!isProgressState(state)) return invalid({ state: PROGRESS_STATES.join(', ') });
+  if (!isLabel(summary, FIELD_LIMITS.progress)) return invalid({ summary: `1 to ${FIELD_LIMITS.progress} characters` });
   if (detail !== undefined && !isText(detail, DETAIL_LIMIT)) return invalid({ detail: `text of at most ${DETAIL_LIMIT} characters` });
-  const result = await board.setProgress(caller, tag, { state: state as ProgressState, summary, detail });
+  const result = await board.setProgress(caller, tag, { state, summary, detail });
   return result.ok ? { ...result, next: progressNext(caller, result) } : refused(result);
 }
 
@@ -193,7 +192,7 @@ function assign(board: AgentDesk, caller: string, args: Rec): Rec {
     return invalid({ project: error, duty: error, goal: error, note: error });
   }
   const errors = labelErrors({ project, duty, goal }, true);
-  if (note !== undefined && note !== null && !isText(note, NOTE_LIMIT)) errors.note = `text of at most ${NOTE_LIMIT} characters, or null`;
+  if (note !== undefined && note !== null && !isText(note, FIELD_LIMITS.agentNote)) errors.note = `text of at most ${FIELD_LIMITS.agentNote} characters, or null`;
   if (Object.keys(errors).length > 0) return invalid(errors);
   const result = board.assign(caller, sessionKey, fields as MissionFields);
   return result.ok ? { ok: true, sessionKey } : refused(result);
@@ -245,7 +244,7 @@ function markInbox(board: AgentDesk, caller: string, args: Rec): Rec {
   const ids = Array.isArray(args.ids) ? args.ids.map(reportId) : [];
   if (ids.length < 1 || ids.length > MARK_LIMIT || ids.includes(undefined)) return invalid({ ids: `1 to ${MARK_LIMIT} report ids, for example ["R-12"]` });
   if (as !== 'read' && as !== 'handled') return invalid({ as: 'read or handled' });
-  if (note !== undefined && (as !== 'handled' || !isText(note, NOTE_LIMIT))) return invalid({ note: `text of at most ${NOTE_LIMIT} characters, with as handled only` });
+  if (note !== undefined && (as !== 'handled' || !isText(note, HANDLED_NOTE_LIMIT))) return invalid({ note: `text of at most ${HANDLED_NOTE_LIMIT} characters, with as handled only` });
   return { ok: true, results: board.markReports(caller, ids as number[], as, note ?? null) };
 }
 
@@ -276,7 +275,7 @@ export function storeMission(board: AgentDesk | undefined, actor: Rec, sessionKe
 }
 
 function missionRefusal(board: AgentDesk | undefined, caller: string, sessionKey: unknown, mission: NewMission): string | undefined {
-  if (!board) return 'SESSION_BOARD_UNAVAILABLE';
+  if (!board) return SESSION_BOARD_UNAVAILABLE;
   if (!caller) return 'UNBOUND_ACTOR';
   if (typeof sessionKey !== 'string') return 'TARGET_NOT_FOUND';
   try {
