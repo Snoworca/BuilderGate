@@ -1,4 +1,4 @@
-// FR-SBOARD-013: the pieces of work of a range under who gave them. A list in the side panel and on a phone, bars
+// FR-SBOARD-023: the pieces of work of a range under who gave them. A list in the side panel and on a phone, bars
 // against a time axis in the wide window.
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { t, tn } from '../../i18n/i18n.ts';
@@ -33,7 +33,7 @@ const place = (scale: Scale, from: number, to = from): CSSProperties => {
   return { left: `${((from - scale.from) / whole) * 100}%`, ...(to === from ? {} : { width: `${((to - from) / whole) * 100}%` }) };
 };
 
-// @req FR-SBOARD-013 AC-3 AC-4
+// @req FR-SBOARD-023 AC-3 AC-4
 function Track({ segments, merges, scale, picked, onPick }: {
   segments: readonly TimelineSegment[];
   merges?: TimelineWork['merges'];
@@ -97,7 +97,7 @@ function Name({ sessionKey, onGo, children }: { sessionKey: string | null; onGo:
   return <button type="button" className="work-timeline__name is-link" title={t('sessionBoard.goToTab')} onClick={() => onGo(sessionKey)}>{children}</button>;
 }
 
-// @req FR-SBOARD-013 AC-2 AC-4 AC-5
+// @req FR-SBOARD-023 AC-2 AC-4 AC-5
 function WorkRow({ work, scale, wide, onGo }: { work: TimelineWork; scale: Scale; wide: boolean; onGo: (sessionKey: string) => void }) {
   const [unfolded, setUnfolded] = useState(false);
   const [picked, setPicked] = useState<{ row: string; from: string } | null>(null);
@@ -158,7 +158,7 @@ function WorkRow({ work, scale, wide, onGo }: { work: TimelineWork; scale: Scale
   );
 }
 
-// @req FR-SBOARD-013 AC-1 AC-3
+// @req FR-SBOARD-023 AC-1 AC-3
 function Groups({ timeline, wide, onGo }: { timeline: Timeline; wide: boolean; onGo: (sessionKey: string) => void }) {
   const scale: Scale = { from: drawnFrom(timeline), now: Date.parse(timeline.now) };
   const ticks = wide ? axisTicks(scale.from, scale.now) : [];
@@ -201,7 +201,7 @@ function Legend() {
   );
 }
 
-// @req FR-SBOARD-013 AC-1 AC-3 AC-6
+// @req FR-SBOARD-023 AC-1 AC-3 AC-6
 export function WorkTimeline({ state, range, onRange, wide = false, actions, onGo }: WorkTimelineProps) {
   const { timeline } = state;
   return (

@@ -1,4 +1,4 @@
-// FR-SBOARD-010: which MCP calls count as one session giving work to another.
+// FR-SBOARD-020: which MCP calls count as one session giving work to another.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMcpToolService } from '../McpToolService.js';
@@ -30,7 +30,7 @@ function harness(over: { delivery?: Rec; opened?: Rec; handedOver?: (handoff: Ha
   return { handed, call };
 }
 
-test('FR-SBOARD-010 AC-1 a tab a session opened is handed over by it, whichever tool opened it', async () => {
+test('FR-SBOARD-020 AC-1 a tab a session opened is handed over by it, whichever tool opened it', async () => {
   const { handed, call } = harness();
   assert.equal((await call('terminal.create', { workspaceId: 'w1' })).ok, true);
   assert.equal((await call('session.open_agent', { profileId: 'p' })).ok, true);
@@ -43,7 +43,7 @@ test('FR-SBOARD-010 AC-1 a tab a session opened is handed over by it, whichever 
   assert.deepEqual(failed.handed, []);
 });
 
-test('FR-SBOARD-010 AC-2 a message that arrived or is held is recorded, one that failed is not', async () => {
+test('FR-SBOARD-020 AC-2 a message that arrived or is held is recorded, one that failed is not', async () => {
   const { handed, call } = harness();
   assert.equal((await call('message.send', { sessionKey: 'S', prompt: 'do it' })).ok, true);
   assert.equal((await call('message.send', { to: 'lead', prompt: 'done' }, { type: 'mcp', sessionKey: 'S', scopes: SCOPES })).ok, true);
@@ -62,14 +62,14 @@ test('FR-SBOARD-010 AC-2 a message that arrived or is held is recorded, one that
   assert.deepEqual(failed.handed, []);
 });
 
-test('FR-SBOARD-010 AC-3 a connection tied to no session opens a tab without a record', async () => {
+test('FR-SBOARD-020 AC-3 a connection tied to no session opens a tab without a record', async () => {
   const { handed, call } = harness();
   assert.equal((await call('terminal.create', { workspaceId: 'w1' }, { type: 'mcp', scopes: SCOPES })).ok, true);
   assert.equal((await call('session.open_agent', { leaderSessionKey: 'L' }, { type: 'mcp', scopes: SCOPES })).ok, true);
   assert.deepEqual(handed, []);
 });
 
-test('FR-SBOARD-010 AC-2 a message from a linked server is not recorded: what went the other way is not known here', async () => {
+test('FR-SBOARD-020 AC-2 a message from a linked server is not recorded: what went the other way is not known here', async () => {
   const { handed, call } = harness();
   const relayed = await call('message.send', { sessionKey: 'S', prompt: 'the answer', peerSender: { alias: 'bob', sessionKey: 'B' } }, { type: 'mcp-peer', peer: 'office', scopes: SCOPES });
   assert.equal(relayed.ok, true, JSON.stringify(relayed));

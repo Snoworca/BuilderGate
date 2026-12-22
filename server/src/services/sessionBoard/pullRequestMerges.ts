@@ -1,4 +1,4 @@
-// FR-SBOARD-012: when the pull requests of a repository were merged, asked of GitHub through the gh the server's user is
+// FR-SBOARD-022: when the pull requests of a repository were merged, asked of GitHub through the gh the server's user is
 // logged in with. Only while someone looks at the timeline, and never waited for.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -27,7 +27,7 @@ export interface PullRequestMergesDeps {
   run?: (args: readonly string[]) => Promise<string>;
 }
 
-// @req FR-SBOARD-012 AC-1
+// @req FR-SBOARD-022 AC-1
 /** The repository its pull requests go to: the one gh was told, else upstream, else origin, else any on GitHub. */
 export function githubRepoOf(gitConfig: string): string | null {
   const found = new Map<string, string>();
@@ -51,7 +51,7 @@ export function githubRepoOf(gitConfig: string): string | null {
   return (told !== null ? found.get(told) : undefined) ?? found.get('upstream') ?? found.get('origin') ?? [...found.values()][0] ?? null;
 }
 
-// @req FR-SBOARD-012 AC-2
+// @req FR-SBOARD-022 AC-2
 export function readMergedPullRequests(text: string, githubRepo: string): PullRequestMerge[] {
   const rows = JSON.parse(text) as Array<{
     number: number; headRefName: string | null; mergedAt: string | null;
@@ -78,7 +78,7 @@ const runGh = async (args: readonly string[]): Promise<string> => (await execFil
   timeout: GH_TIMEOUT_MS, windowsHide: true, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
 })).stdout;
 
-// @req FR-SBOARD-012 AC-1 AC-3 AC-4
+// @req FR-SBOARD-022 AC-1 AC-3 AC-4
 export function createPullRequestMerges(deps: PullRequestMergesDeps): PullRequestMerges {
   const { onNews, now = Date.now, readConfig = readGitConfig, run = runGh } = deps;
   const known = new Map<string, readonly PullRequestMerge[]>();

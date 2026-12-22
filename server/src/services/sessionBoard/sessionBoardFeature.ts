@@ -152,8 +152,8 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   return {
     ok: true,
     waiting: () => log.waiting(),
-    // @req FR-SBOARD-011 AC-6
-    // @req FR-SBOARD-012 AC-3
+    // @req FR-SBOARD-021 AC-6
+    // @req FR-SBOARD-022 AC-3
     timeline: async (wanted) => {
       const until = now();
       const from = new Date(Math.min(until.getTime(), Math.max(wanted.getTime(), until.getTime() - LONGEST_TIMELINE_MS)));
@@ -163,7 +163,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
       merges.ask([...repos]);
       return { from: from.toISOString(), now: until.toISOString(), groups };
     },
-    // @req FR-SBOARD-010 AC-3
+    // @req FR-SBOARD-020 AC-3
     handedOver: (handoff) => {
       if (closed) return;
       try {

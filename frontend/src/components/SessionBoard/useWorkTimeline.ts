@@ -1,4 +1,4 @@
-// FR-SBOARD-013: the timeline of a range, read while it is shown: at once, every minute, and after a merge became known.
+// FR-SBOARD-023: the timeline of a range, read while it is shown: at once, every minute, and after a merge became known.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWebSocketActions, useWebSocketState } from '../../contexts/WebSocketContext';
 import { sessionBoardApi } from '../../services/api';
@@ -17,7 +17,7 @@ export interface WorkTimelineState {
 
 const LOADING = { kind: 'loading', timeline: null, failed: false } as const;
 
-// @req FR-SBOARD-013 AC-1 AC-6
+// @req FR-SBOARD-023 AC-1 AC-6
 export function useWorkTimeline(range: TimelineRange): WorkTimelineState {
   const [state, setState] = useState<Omit<WorkTimelineState, 'reload'> & { range: TimelineRange }>({ ...LOADING, range });
   const readSeq = useRef(0);

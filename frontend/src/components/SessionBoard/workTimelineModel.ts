@@ -1,4 +1,4 @@
-// FR-SBOARD-013: the timeline as the server puts it together, and what a view of it needs: the range, the axis, the words.
+// FR-SBOARD-023: the timeline as the server puts it together, and what a view of it needs: the range, the axis, the words.
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import type { IconName } from '../common/iconGlyphs.ts';
@@ -60,7 +60,7 @@ export const TIMELINE_RANGES = ['today', 'week'] as const;
 export type TimelineRange = (typeof TIMELINE_RANGES)[number];
 export const TIMELINE_RANGE_LABEL = { today: 'sessionTimeline.range.today', week: 'sessionTimeline.range.week' } satisfies Record<TimelineRange, MessageKey>;
 
-// @req FR-SBOARD-013 AC-2
+// @req FR-SBOARD-023 AC-2
 export const WORK_STATE_LOOK = {
   active: { label: 'sessionTimeline.state.active', tone: 'accent', icon: undefined },
   waiting: { label: 'sessionTimeline.state.waiting', tone: 'warn', icon: undefined },
@@ -69,7 +69,7 @@ export const WORK_STATE_LOOK = {
   closed: { label: 'sessionTimeline.state.closed', tone: 'neutral', icon: undefined },
 } satisfies Record<TimelineWorkState, { label: MessageKey; tone: ChipTone; icon: IconName | undefined }>;
 
-// @req FR-SBOARD-013 AC-1
+// @req FR-SBOARD-023 AC-1
 /** Today, or today and the six days before it, by this computer's calendar. */
 export function rangeStart(range: TimelineRange, now: Date): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (range === 'week' ? 6 : 0));
@@ -95,7 +95,7 @@ export interface AxisTick {
 
 const timeFormat = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(activeLanguage(), options);
 
-// @req FR-SBOARD-013 AC-3
+// @req FR-SBOARD-023 AC-3
 /** Round local times inside the drawn part, at most nine; midnight is named by its day. */
 export function axisTicks(fromMs: number, toMs: number): AxisTick[] {
   const step = TICK_MINUTES.find((minutes) => (toMs - fromMs) / (minutes * 60_000) <= MOST_TICKS) ?? 24 * HOUR;

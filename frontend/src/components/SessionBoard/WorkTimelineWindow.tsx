@@ -1,4 +1,4 @@
-// FR-SBOARD-013 AC-3: the timeline with its bars, in a window of its own beside the terminals.
+// FR-SBOARD-023 AC-3: the timeline with its bars, in a window of its own beside the terminals.
 import { t } from '../../i18n/i18n.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { useWorkTimeline } from './useWorkTimeline.ts';
@@ -7,7 +7,7 @@ import type { TimelineRange } from './workTimelineModel.ts';
 
 export const WORK_TIMELINE_DIALOG_ID = 'work-timeline';
 
-// @req FR-SBOARD-013 AC-3
+// @req FR-SBOARD-023 AC-3
 export function WorkTimelineWindow({ range, onRange, onGo, onClose }: { range: TimelineRange; onRange: (range: TimelineRange) => void; onGo: (sessionKey: string) => void; onClose: () => void }) {
   const state = useWorkTimeline(range);
   return (

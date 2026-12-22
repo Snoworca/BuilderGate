@@ -159,7 +159,7 @@ test('FR-SBOARD-004 AC-1 AC-2 only the screens of stopped agents are read, and o
   });
 });
 
-test('FR-SBOARD-012 AC-3 FR-SBOARD-013 AC-1 AC-6 the timeline is served over REST, asks for merges only then, and tells of news', async () => {
+test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 the timeline is served over REST, asks for merges only then, and tells of news', async () => {
   await withCwd(async (cwd) => {
     const sent: string[] = [];
     const asked: string[][] = [];

@@ -2477,7 +2477,7 @@ async function startServer(): Promise<void> {
       // FR-MEM-023 AC-2 AC-3: read on every request, so a saved switch applies at once.
       memoryEnabled: memoryEnabledSetting,
       leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
-      // @req FR-SBOARD-010 AC-1 AC-2
+      // @req FR-SBOARD-020 AC-1 AC-2
       handedOver: ({ from, ...handoff }) => {
         if (!sessionBoardFeature?.ok) return;
         const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === from.key);

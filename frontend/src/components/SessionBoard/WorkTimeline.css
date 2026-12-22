@@ -1,4 +1,4 @@
-/* FR-SBOARD-013: the timeline. The wide window gives a row two columns: what the work is, and its bars. */
+/* FR-SBOARD-023: the timeline. The wide window gives a row two columns: what the work is, and its bars. */
 .session-board-choice {
   display: inline-flex;
   flex: 0 0 auto;

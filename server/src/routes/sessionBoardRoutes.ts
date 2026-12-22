@@ -1,9 +1,9 @@
-// FR-SBOARD-003, FR-SBOARD-013: the waiting sessions and the timeline over REST, for the session board.
+// FR-SBOARD-003, FR-SBOARD-023: the waiting sessions and the timeline over REST, for the session board.
 import { Router, type Request, type Response } from 'express';
 import { SESSION_BOARD_UNAVAILABLE, type SessionBoardFeature } from '../services/sessionBoard/sessionBoardFeature.js';
 
 // @req FR-SBOARD-003 AC-1 AC-5
-// @req FR-SBOARD-013 AC-1 AC-6
+// @req FR-SBOARD-023 AC-1 AC-6
 export function createSessionBoardRoutes(feature: () => SessionBoardFeature | undefined): Router {
   const router = Router();
   const openBoard = (res: Response) => {

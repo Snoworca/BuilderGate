@@ -1,4 +1,4 @@
-// FR-SBOARD-011: the recorded stretches of a range, put together by the piece of work they belong to: who gave it, when
+// FR-SBOARD-021: the recorded stretches of a range, put together by the piece of work they belong to: who gave it, when
 // it began and ended, and how much of it was work and how much was waiting.
 import path from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
@@ -104,14 +104,14 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const isSharedBranch = (branch: string) => /^(?:main|master|develop|dev|trunk)$|^release\//i.test(branch);
 const ownBranch = (row: Row) => (row.repo !== null && row.branch !== null && !isSharedBranch(row.branch) ? row.branch : null);
 
-// @req FR-SBOARD-011 AC-1
+// @req FR-SBOARD-021 AC-1
 function workKeyOf(row: Row): string {
   if (row.issue !== null) return `issue:${row.repo ?? ''}#${row.issue}`;
   const branch = ownBranch(row);
   return branch !== null ? `branch:${row.repo}@${branch}` : `tab:${row.session_key}`;
 }
 
-// @req FR-SBOARD-011 AC-5
+// @req FR-SBOARD-021 AC-5
 /** What was going on at each moment over all the stretches: work before waiting before resting. */
 function layOver(stretches: readonly Stretch[]): Segment[] {
   const edges = stretches.flatMap((stretch) => [{ at: stretch.from, stretch, begins: true }, { at: stretch.to, stretch, begins: false }]).sort((a, b) => a.at - b.at);
@@ -147,7 +147,7 @@ const clip = <T extends { from: number; to: number }>(parts: readonly T[], from:
   parts.filter((part) => part.to > from && part.from < to).map((part) => ({ ...part, from: Math.max(part.from, from), to: Math.min(part.to, to) }));
 const lasted = (segments: readonly Segment[], kind: Segment['kind']) => segments.reduce((sum, segment) => (segment.kind === kind ? sum + segment.to - segment.from : sum), 0);
 
-// @req FR-SBOARD-011 AC-4 AC-6
+// @req FR-SBOARD-021 AC-4 AC-6
 /** Work and waits, in order, without the moments of work that stand alone: those are redrawn screens. */
 function busyOf(stretches: readonly Stretch[]): Stretch[] {
   const busy = stretches.filter((stretch) => stretch.row.state !== 'idle').sort((a, b) => a.from - b.from);
@@ -172,7 +172,7 @@ function drawn(segments: readonly Segment[], stepMs: number): TimelineSegment[] 
   return kept.map((segment) => ({ ...segment, from: iso(segment.from), to: iso(segment.to) }));
 }
 
-// @req FR-SBOARD-011 AC-2 AC-3
+// @req FR-SBOARD-021 AC-2 AC-3
 /** Who gave `session` the work it began at `beganMs`, and when. */
 function createHandoffReader(db: SqliteDatabase) {
   type Given = { from_key: string; from_name: string; at: string };
@@ -195,7 +195,7 @@ function createHandoffReader(db: SqliteDatabase) {
   };
 }
 
-// @req FR-SBOARD-012 AC-2
+// @req FR-SBOARD-022 AC-2
 function mergesOf(rows: readonly Row[], merges: TimelineInput['merges']): PullRequestMerge[] {
   const { repo, issue } = rows[0];
   if (repo === null) return [];
@@ -241,7 +241,7 @@ async function readWorks(db: SqliteDatabase, fromMs: number, breathe: () => Prom
   return works;
 }
 
-// @req FR-SBOARD-011 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
+// @req FR-SBOARD-021 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
 export async function readWorkTimeline(db: SqliteDatabase, input: TimelineInput): Promise<TimelineGroup[]> {
   const fromMs = input.from.getTime();
   const nowMs = input.now.getTime();

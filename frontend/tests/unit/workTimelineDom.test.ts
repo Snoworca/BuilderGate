@@ -1,4 +1,4 @@
-// FR-SBOARD-013: the timeline under jsdom: the two views of the board, the list, the bars of the wide window, what a
+// FR-SBOARD-023: the timeline under jsdom: the two views of the board, the list, the bars of the wide window, what a
 // wait waited for, the ways to a tab, and the three ways of having nothing to show. The socket and the API are faked.
 // Runs through test:unit:side-dock (tsx + module mocks).
 import test, { mock } from 'node:test';
@@ -85,7 +85,7 @@ const press = async (node: HTMLElement | null) => {
   await settle();
 };
 
-test('FR-SBOARD-013 AC-1 the board starts with the waiting sessions, and the timeline is asked for only when it is shown', async () => {
+test('FR-SBOARD-023 AC-1 the board starts with the waiting sessions, and the timeline is asked for only when it is shown', async () => {
   answer = async () => timeline(lead(work()));
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -102,7 +102,7 @@ test('FR-SBOARD-013 AC-1 the board starts with the waiting sessions, and the tim
   assert.equal(new Date(rangeStart('week', new Date(2026, 0, 3, 15))).getTime(), new Date(2025, 11, 28).getTime());
 });
 
-test('FR-SBOARD-013 AC-2 AC-5 a row says what the work is, how long it took and waited, and leads to its tab', async () => {
+test('FR-SBOARD-023 AC-2 AC-5 a row says what the work is, how long it took and waited, and leads to its tab', async () => {
   answer = async () => timeline(
     lead(work(), work({ key: 'branch:/r@feat/x', issue: null, branch: 'feat/x', name: 'Closed one', state: 'closed', waitedMs: 0, merges: [], sessions: [{ sessionKey: 'B', name: 'Closed one', open: false, workedMs: HOUR, waitedMs: 0, segments: [] }] })),
     { key: 'workspace:w1', kind: 'workspace', name: 'Bugs', sessionKey: null, works: [work({ key: 'tab:C', state: 'waiting', merges: [] })] },
@@ -120,7 +120,7 @@ test('FR-SBOARD-013 AC-2 AC-5 a row says what the work is, how long it took and 
   assert.equal(document.querySelector('.work-timeline__bar'), null, 'no bars in the narrow panel');
 });
 
-test('FR-SBOARD-013 AC-3 AC-4 the wide window draws the bars, marks the merge, and tells what a wait waited for', async () => {
+test('FR-SBOARD-023 AC-3 AC-4 the wide window draws the bars, marks the merge, and tells what a wait waited for', async () => {
   answer = async () => timeline(lead(work()));
   await openTimeline();
   await press(byText('button', 'Open wide'));
@@ -147,7 +147,7 @@ test('FR-SBOARD-013 AC-3 AC-4 the wide window draws the bars, marks the merge, a
   assert.equal(byText('.is-wide [aria-pressed="true"]', 'Today')?.textContent, 'Today', 'asked for again, it takes the range of the panel');
 });
 
-test('FR-SBOARD-013 AC-5 a work of several sessions unfolds into them', async () => {
+test('FR-SBOARD-023 AC-5 a work of several sessions unfolds into them', async () => {
   const session = (sessionKey: string, open: boolean) => ({ sessionKey, name: `Part ${sessionKey}`, open, workedMs: HOUR, waitedMs: 0, segments: [{ kind: 'work', from: at(9), to: at(10) }] });
   answer = async () => timeline(lead(work({ sessions: [session('A', true), session('B', false)] })));
   await openTimeline();
@@ -158,7 +158,7 @@ test('FR-SBOARD-013 AC-5 a work of several sessions unfolds into them', async ()
   assert.deepEqual(went, ['A']);
 });
 
-test('FR-SBOARD-013 AC-3 a phone shows the list and leaves the page for the tab', async () => {
+test('FR-SBOARD-023 AC-3 a phone shows the list and leaves the page for the tab', async () => {
   answer = async () => timeline(lead(work()));
   await openTimeline({ isMobile: true });
   assert.equal(byText('button', 'Open wide'), null);
@@ -168,7 +168,7 @@ test('FR-SBOARD-013 AC-3 a phone shows the list and leaves the page for the tab'
   assert.equal(document.querySelector('.session-board'), null);
 });
 
-test('FR-SBOARD-013 AC-6 nothing done, a board that is off, and a failed read say so in words of their own', async () => {
+test('FR-SBOARD-023 AC-6 nothing done, a board that is off, and a failed read say so in words of their own', async () => {
   answer = async () => timeline();
   await openTimeline();
   const body = () => document.querySelector('.work-timeline__body')!.textContent!;
@@ -188,7 +188,7 @@ test('FR-SBOARD-013 AC-6 nothing done, a board that is off, and a failed read sa
   assert.match(body(), /Fix login/, 'what was read before stays');
 });
 
-test('FR-SBOARD-013 AC-3 the axis has at most nine round local times, and midnight carries its day', () => {
+test('FR-SBOARD-023 AC-3 the axis has at most nine round local times, and midnight carries its day', () => {
   const day = axisTicks(new Date(2026, 11, 22, 8, 20).getTime(), new Date(2026, 11, 22, 17).getTime());
   assert.deepEqual(day.map((tick) => tick.label), ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00']);
   const week = axisTicks(new Date(2026, 11, 16).getTime(), new Date(2026, 11, 22, 17).getTime());

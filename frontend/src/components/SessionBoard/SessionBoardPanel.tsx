@@ -1,4 +1,4 @@
-// FR-SBOARD-003, FR-SBOARD-013: the sessions that wait, longest wait first, each with a way to it, and the timeline of
+// FR-SBOARD-003, FR-SBOARD-023: the sessions that wait, longest wait first, each with a way to it, and the timeline of
 // the work. A side panel on a PC, a full page on a phone.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -134,7 +134,7 @@ const VIEWS = [
   { id: 'timeline', label: 'sessionTimeline.title' },
 ] as const satisfies ReadonlyArray<{ id: string; label: MessageKey }>;
 
-// @req FR-SBOARD-013 AC-1
+// @req FR-SBOARD-023 AC-1
 /** Mounted while the board is open, so it starts with the sessions that wait each time. */
 function BoardViews({ board, onGo, onOpenDecision, onWiden }: { board: SessionBoardState; onGo: (sessionKey: string) => void; onOpenDecision: (id: string) => void; onWiden?: (range: TimelineRange) => void }) {
   const [view, setView] = useState<(typeof VIEWS)[number]['id']>('waiting');
@@ -152,7 +152,7 @@ function BoardViews({ board, onGo, onOpenDecision, onWiden }: { board: SessionBo
   );
 }
 
-// @req FR-SBOARD-013 AC-3
+// @req FR-SBOARD-023 AC-3
 /** The board and, beside it, the wide timeline: closing the one leaves the other as it is. */
 export function SessionBoardPanel(props: PanelProps) {
   const [wideRange, setWideRange] = useState<TimelineRange | null>(null);

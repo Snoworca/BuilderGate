@@ -1212,7 +1212,7 @@ export const sessionBoardApi = {
     if (!res.ok) throw await parseError(res);
     return res.json();
   },
-  // @req FR-SBOARD-013 AC-1 AC-6
+  // @req FR-SBOARD-023 AC-1 AC-6
   /** The pieces of work since `from` (ISO 8601); null like waiting. */
   timeline: async (from: string): Promise<WorkTimeline | null> => {
     const res = await authFetch(`${API_BASE}/session-board/timeline?from=${encodeURIComponent(from)}`, { headers: getAuthHeaders() });

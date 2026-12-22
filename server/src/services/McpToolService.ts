@@ -143,7 +143,7 @@ type McpToolServiceDeps = {
   memoryEnabled?: () => boolean;
   /** SEC-MEM-003: the lead's sessionKey, whose tab MCP may not close. */
   leadSessionKey?: () => string | null;
-  /** FR-SBOARD-010: told when a session opened a tab for another or sent it a message. */
+  /** FR-SBOARD-020: told when a session opened a tab for another or sent it a message. */
   handedOver?: (handoff: Handoff) => void;
   /** FR-MCP-031: message.send's to; absent when memory.db could not be opened. */
   findRoleRecipient?: FindRoleRecipient;
@@ -1500,7 +1500,7 @@ async function routeMessageSend(
   });
 }
 
-// @req FR-SBOARD-010 AC-2
+// @req FR-SBOARD-020 AC-2
 /** One message.send to a session of this server; who sent it to whom is noted once it got there. */
 async function deliverSentMessage(
   deps: McpToolServiceDeps,
@@ -2151,7 +2151,7 @@ async function handleOpenAgent(deps: McpToolServiceDeps, actor: StringRecord, ar
     actor,
     leaderSessionKey: asString(args.leaderSessionKey) ?? asString(actor.sessionKey),
   }));
-  // @req FR-SBOARD-010 AC-1 AC-3
+  // @req FR-SBOARD-020 AC-1 AC-3
   const [openerKey, openedKey] = [asString(actor.sessionKey), asString(opened.sessionKey)];
   if (opened.ok === true && openerKey && openedKey) deps.handedOver?.({ from: { key: openerKey, name: openerKey }, to: openedKey, via: 'tab' });
   return opened;

@@ -73,7 +73,7 @@ export interface McpManagementDeps {
   workspaceControl?: McpWorkspaceControl;
   /** SEC-MEM-003: the lead's sessionKey; its tab and the workspace holding it cannot be closed over MCP. */
   leadSessionKey?: () => string | null;
-  /** FR-SBOARD-010: told when a session opened a tab. */
+  /** FR-SBOARD-020: told when a session opened a tab. */
   handedOver?: (handoff: Handoff) => void;
   sleep?: (ms: number) => Promise<void>;
   /** ISO time; names the file open_markdown saves text to (FR-MCP-012 AC-2). */
@@ -346,7 +346,7 @@ async function dispatch(
         ...(optionalString(args.shell) ? { shell: optionalString(args.shell) } : {}),
         ...(optionalString(args.cwd) ? { cwd: optionalString(args.cwd) } : {}),
       });
-      // @req FR-SBOARD-010 AC-1 AC-3
+      // @req FR-SBOARD-020 AC-1 AC-3
       if (typeof actor.sessionKey === 'string' && created.sessionKey) deps.handedOver?.({ from: { key: actor.sessionKey, name: terminals.find((t) => t.sessionKey === actor.sessionKey)?.name ?? actor.sessionKey }, to: created.sessionKey, via: 'tab' });
       return { ok: true, terminal: terminalView(created, workspaces) };
     }
