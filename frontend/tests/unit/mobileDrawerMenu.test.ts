@@ -51,6 +51,14 @@ test('FR-UIDS-023 AC-1: the drawer lists a tools group and a session/app group, 
   assert.ok(loop?.badge && loop.badge.includes('2'));
 });
 
+test('FR-MEM-030 AC-1: the phone drawer offers the memory window under its Tools name', () => {
+  const calls: string[] = [];
+  const [tools] = buildMobileDrawerMenuGroups({ closeDrawer: () => calls.push('close'), onOpenMemoryViewer: () => calls.push('memory') });
+  assert.equal(tools.entries[0].label, koCatalog['memoryViewer.title']);
+  tools.entries[0].onSelect();
+  assert.equal(calls.join(), 'close,memory');
+});
+
 test('FR-UIDS-023 AC-1: tapping an entry closes the drawer and opens the desktop counterpart', () => {
   const calls: string[] = [];
   const groups = buildMobileDrawerMenuGroups(fullInput(calls));

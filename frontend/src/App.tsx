@@ -26,8 +26,8 @@ import {
   useResetLatchWhenNotMobile,
   useSpecialKeyboardPanel,
 } from './components/MobileKeyboard';
-import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, decisionTelegramApi, fileApi, loopApi, sessionApi } from './services/api';
-import { poppedWindows, subscribePopouts } from './components/popout/popoutStore';
+import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, decisionTelegramApi, fileApi, loopApi, memoryViewerApi, sessionApi } from './services/api';
+import { focusPoppedWindow, poppedWindows, subscribePopouts } from './components/popout/popoutStore';
 import { watchScreenActivity } from './utils/screenActivity';
 import { decisionBatchOthers } from './components/decision/decisionBatchModel';
 import { MessageBox } from './components/dialog/MessageBox';
@@ -140,6 +140,8 @@ import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
 import { decisionNoticeToShow, nextDecisionNotice, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
+import { MEMORY_VIEWER_DIALOG_ID } from './components/MemoryViewer/memoryViewerWindowId.ts';
+import { raiseDialogById } from './components/dialog/dialogStack.ts';
 import {
   RestoreReportBanner,
   RestoreReportDialog,
@@ -250,6 +252,7 @@ const DecisionListWindow = lazy(() => import('./components/decision/DecisionWind
 const DecisionTabsWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionTabsWindow })));
 const DecisionWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionWindow })));
 const SettingsPage = lazy(() => import('./components/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const MemoryViewerWindow = lazy(() => import('./components/MemoryViewer/MemoryViewerWindow').then((m) => ({ default: m.MemoryViewerWindow })));
 const McpControlDialog = lazy(() => import('./components/McpControlManager').then((m) => ({ default: m.McpControlDialog })));
 const LoopDialog = lazy(() => import('./components/Loop/LoopDialog').then((m) => ({ default: m.LoopDialog })));
 const MessengerLayer = lazy(() => import('./components/Messenger/MessengerWindow').then((m) => ({ default: m.MessengerLayer })));
@@ -352,6 +355,13 @@ function AppContent() {
   useDecisionTabTitle(decisionHeader.pending);
   // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
   const memorySearch = useMemorySearchFeed();
+  // @req FR-MEM-030 AC-1: one window; opening it again brings it to the front, its separate browser window too.
+  const [memoryViewerOpen, setMemoryViewerOpen] = useState(false);
+  const openMemoryViewer = useCallback(() => {
+    setMemoryViewerOpen(true);
+    raiseDialogById(MEMORY_VIEWER_DIALOG_ID, 'modeless');
+    focusPoppedWindow(MEMORY_VIEWER_DIALOG_ID);
+  }, []);
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
   const sessionSnapshot = useSessionSnapshot(true);
   const [sessionDialog, setSessionDialog] = useState<'save' | 'restore' | 'report' | null>(null);
@@ -1356,6 +1366,7 @@ function AppContent() {
           // @req FR-DEC-009 AC-4
           onOpenDecisionList={openDecisionListFromFeed}
           decisionPendingCount={decisionHeader.pending}
+          onOpenMemoryViewer={openMemoryViewer}
           // @req FR-SBOARD-003 AC-4
           onOpenSessionBoard={openSessionBoard}
           sessionBoardCount={sessionBoard.sessions.length}
@@ -1401,6 +1412,7 @@ function AppContent() {
         onOpenMcpControlManager={() => setShowMcpControlDialog(true)}
         // @req FR-DEC-009 AC-3: always offered, also with nothing pending.
         onOpenDecisionList={openDecisionListFromFeed}
+        onOpenMemoryViewer={openMemoryViewer}
         onOpenLoopManager={() => setShowLoopDialog(true)}
         loopEnabledCount={loopEnabledCount}
         hasEditorWindows={hasHeaderTrayWindows(editor.openCount, explorer.windows.length)}
@@ -1411,7 +1423,7 @@ function AppContent() {
         onSessionSave={handleSessionSaveClick}
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
-        memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
+        memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} onOpen={openMemoryViewer} />}
         // @req FR-DEC-009 AC-1
         decisionButton={<DecisionHeaderButton rows={decisions.rows} onOpen={openDecisionListFromFeed} />}
         sessionBoardButton={<SessionBoardButton board={sessionBoard} />}
@@ -1722,6 +1734,7 @@ function AppContent() {
             isMobile={isMobile}
             onBack={() => setScreen('workspace')}
             memorySearch={memorySearch}
+            onOpenMemoryViewer={openMemoryViewer}
           />
             </Suspense>
           )}
@@ -1856,6 +1869,12 @@ function AppContent() {
           <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, id)} />
           </Suspense>
         ))}
+
+      {memoryViewerOpen && (
+        <Suspense fallback={<LazyWindowFallback />}>
+        <MemoryViewerWindow surface={isTouchInput ? 'mobile' : 'window'} client={memoryViewerApi} onClose={() => setMemoryViewerOpen(false)} workspaces={wm.workspaces} activeWorkspaceId={wm.activeWorkspaceId} memorySearch={memorySearch} roles={sessionRoles.snapshot} />
+        </Suspense>
+      )}
 
       {messengerMounted && (
         <Suspense fallback={messengerOpen ? <LazyWindowFallback /> : null}>
