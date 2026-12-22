@@ -22,6 +22,7 @@ const nameKey = (name: string) => name.trim().normalize('NFC').toLocaleLowerCase
 
 export function ProjectCombobox({ id, value, projects, placeholder, readOnly, invalid, describedBy, onChange }: Props) {
   const listId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   // Before anything is typed every project is offered: the present name would filter the others out.
   const [shown, setShown] = useState<'none' | 'all' | 'matching'>('none');
@@ -36,6 +37,20 @@ export function ProjectCombobox({ id, value, projects, placeholder, readOnly, in
   const names = [...found.map(({ name }) => name), ...(isNew ? [value.trim()] : [])];
   const open = shown !== 'none' && !readOnly && names.length > 0;
 
+  // Before the window around it: a modal one takes Escape at the document.
+  useEffect(() => {
+    const view = rootRef.current?.ownerDocument.defaultView;
+    if (!open || !view) return undefined;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setShown('none');
+      setActive(-1);
+    };
+    view.addEventListener('keydown', onEscape, true);
+    return () => view.removeEventListener('keydown', onEscape, true);
+  }, [open]);
+
   const show = (next: typeof shown) => { setShown(next); setActive(-1); };
   const pick = (name: string) => { onChange(name); show('none'); };
   const onKeyDown = (event: KeyboardEvent) => {
@@ -48,9 +63,6 @@ export function ProjectCombobox({ id, value, projects, placeholder, readOnly, in
     } else if (event.key === 'Enter' && open && active >= 0) {
       event.preventDefault();
       pick(names[active]);
-    } else if (event.key === 'Escape' && open) {
-      event.stopPropagation();
-      show('none');
     }
   };
 
@@ -61,7 +73,7 @@ export function ProjectCombobox({ id, value, projects, placeholder, readOnly, in
     onClick: () => pick(names[index]),
   });
   return (
-    <div className="project-combobox">
+    <div ref={rootRef} className="project-combobox">
       <TextInput
         id={id}
         role="combobox"

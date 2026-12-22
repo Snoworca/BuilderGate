@@ -211,6 +211,10 @@ test('FR-SBOARD-015 AC-3 the project field suggests what exists, by keyboard too
   await key('project', 'Enter');
   assert.equal(control('project')?.value, 'Beta');
   assert.equal(options().length, 0);
+  await type('project', 'bet');
+  assert.equal(options().length, 2);
+  await key('project', 'Escape');
+  assert.equal(options().length, 0, 'Escape closes the list, also inside a modal window that keeps Escape for itself');
   await type('project', 'Billing');
   assert.equal(optionWords(), t('sessionMeta.project.create', { name: 'Billing' }));
   await act(async () => { options()[0].click(); });

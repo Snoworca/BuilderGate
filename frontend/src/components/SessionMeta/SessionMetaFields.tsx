@@ -1,7 +1,7 @@
 // The fields of a session: one form for the editor window, the editor of the sessions tab and the one for several sessions.
 // @req FR-SBOARD-015 AC-2 AC-3 AC-4 AC-5
 // @req FR-SBOARD-016 AC-2 AC-3
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { TextInput } from '../ui';
@@ -64,6 +64,7 @@ function ProgressChoice({ value, bulk, readOnly, onChange }: { value: ProgressSt
 
 export function SessionMetaFields({ meta, edits, errors, projects, readOnly, onEdit }: SessionMetaFieldsProps) {
   const id = useId();
+  const [now] = useState(() => Date.now());
   const bulk = meta === null;
   const present = valuesOf(meta ?? undefined);
   const text = (field: SessionMetaTextField, placeholder: MessageKey) => ({
@@ -100,7 +101,7 @@ export function SessionMetaFields({ meta, edits, errors, projects, readOnly, onE
       <FieldFrame {...frame('goal')} label={t('sessionMeta.field.goal')} aside={length('goal')}>
         <textarea {...text('goal', 'sessionMeta.placeholder.goal')} className="ui-input session-meta-text" rows={2} onChange={(event) => onEdit({ goal: event.target.value })} />
       </FieldFrame>
-      <FieldFrame label={t('sessionMeta.field.progress')} aside={report ? t('sessionMeta.reported', { ago: reportedAgo(report.reportedAt, Date.now()) }) : undefined} error={errors.progress}>
+      <FieldFrame label={t('sessionMeta.field.progress')} aside={report ? t('sessionMeta.reported', { ago: reportedAgo(report.reportedAt, now) }) : undefined} error={errors.progress}>
         <ProgressChoice
           value={'progress' in edits || bulk ? edits.progress : present.progress}
           bulk={bulk}
