@@ -33,7 +33,7 @@ export function MessageBox({
   const isDanger = viewModel.okVariant === 'danger';
 
   return (
-    <WindowDialog fitContent
+    <WindowDialog fitContent keepCentered
       dialogId={dialogId}
       title={title}
       mode="modal"

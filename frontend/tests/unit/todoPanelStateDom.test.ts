@@ -237,6 +237,50 @@ test('FR-TODO-007 AC-10: in the separate window the question opens in the middle
   assert.equal(offCentre(win), 0);
 });
 
+/** Gives the window another width, as a browser resize does. */
+async function resizeTo(win: View, width: number): Promise<void> {
+  Object.assign(win, { innerWidth: width });
+  await fire(win.document.documentElement, 'resize', { bubbles: true });
+  await settle(40);
+}
+
+test('FR-TODO-007 AC-10: an open question stays in the middle when its window changes size, also after a key press', async (t) => {
+  measureWindows(t, view(), 1500);
+  await renderTodo(list());
+  await askDelete(2, view());
+  await resizeTo(view(), 900);
+  assert.equal(offCentre(view()), 0, 'narrower');
+  await key(document.activeElement, 'Tab');
+  await resizeTo(view(), 1300);
+  assert.equal(offCentre(view()), 0, 'wider');
+});
+
+test('FR-TODO-007 AC-10: in the separate window an open question follows that window until it is dragged', async (t) => {
+  measureWindows(t, view(), 1500);
+  await renderTodo(list());
+  const win = await popOut();
+  measureWindows(t, win, 900);
+  await askDelete(2, win);
+  await resizeTo(win, 1100);
+  assert.equal(offCentre(win), 0);
+
+  const bar = win.document.querySelector('.window-dialog-layer-modal .window-dialog-titlebar');
+  await fire(bar, 'mousedown', { clientX: 400, clientY: 200 });
+  await fire(bar, 'mouseup', { clientX: 400, clientY: 200 });
+  await resizeTo(win, 1000);
+  assert.equal(offCentre(win), 0, 'a press on the title bar is no drag');
+
+  await fire(bar, 'mousedown', { clientX: 400, clientY: 200 });
+  await fire(bar, 'mousemove', { clientX: 300, clientY: 200 });
+  await fire(bar, 'mouseup', { clientX: 300, clientY: 200 });
+  await settle(40);
+  assert.equal(offCentre(win), -100, 'dragged to the left');
+  await resizeTo(win, 1200);
+  assert.equal(offCentre(win), -200, 'it stays where it was put');
+  await resizeTo(win, 500);
+  assert.equal(offCentre(win) <= 22, true, 'and inside a window that shrank');
+});
+
 test('FR-TODO-010 AC-7: a row has one button, More, which opens the row menu', async () => {
   await renderTodo(list());
   const actions = rowOf(2).querySelectorAll('.todo-row__actions button');
