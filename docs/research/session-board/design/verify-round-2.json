@@ -1,0 +1,582 @@
+{
+ "rows": [
+  {
+   "id": "D-001",
+   "verdict": "implementable",
+   "note": "decisionDatabase.ts already migrates in steps this way. The version 1 step now writes SESSION_BOARD_SCHEMA_VERSION; once that is 2 it has to write the literal 1.",
+   "pointer": "server/src/services/sessionBoard/sessionBoardDatabase.ts:66-71"
+  },
+  {
+   "id": "D-002",
+   "verdict": "implementable",
+   "note": "openSessionBoardDatabase and startSessionBoardFeature already answer {ok:false, reason}. A failed version 2 step therefore also turns off the #464 waiting list; the version 1 rows stay.",
+   "pointer": "server/src/services/sessionBoard/sessionBoardDatabase.ts:44-61; server/src/services/sessionBoard/sessionBoardFeature.ts:58-69"
+  },
+  {
+   "id": "D-003",
+   "verdict": "implementable",
+   "note": "Six new tables, no name clash with session_state_spans and session_board_clock.",
+   "pointer": "server/src/services/sessionBoard/sessionBoardDatabase.ts:15-37"
+  },
+  {
+   "id": "D-004",
+   "verdict": "contradicts-existing",
+   "note": "Fixed this round: the identity rule is limited to the version 2 tables, because session_state_spans stores tab_name.",
+   "pointer": "server/src/services/sessionBoard/sessionBoardDatabase.ts:19-33; DR-SBOARD-001 AC-3"
+  },
+  {
+   "id": "D-005",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-006",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-007",
+   "verdict": "implementable",
+   "note": "ALLOWED_AGENT_STATUS stays separate.",
+   "pointer": "server/src/services/McpSecurityContract.ts:141"
+  },
+  {
+   "id": "D-008",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-009",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-010",
+   "verdict": "implementable",
+   "note": "Pure function; testable without sqlite.",
+   "pointer": ""
+  },
+  {
+   "id": "D-011",
+   "verdict": "implementable",
+   "note": "For a self write over a supervisor-set project the code comes from D-010 (FIELD_SET_BY_SUPERVISOR); consistent.",
+   "pointer": ""
+  },
+  {
+   "id": "D-012",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-013",
+   "verdict": "implementable",
+   "note": "Fills a PRD hole (atomic all-or-nothing).",
+   "pointer": ""
+  },
+  {
+   "id": "D-014",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-015",
+   "verdict": "implementable",
+   "note": "tab.lastCwd exists and is maintained by WorkspaceService.",
+   "pointer": "server/src/services/WorkspaceService.ts:138-142"
+  },
+  {
+   "id": "D-016",
+   "verdict": "implementable",
+   "note": "index.ts already subscribes onTabsRemoved(poke). The event carries only session keys after the tab is gone, so last_cwd at close is the value the desk saw last.",
+   "pointer": "server/src/index.ts:1952-1955; server/src/services/WorkspaceService.ts:179-192"
+  },
+  {
+   "id": "D-017",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-018",
+   "verdict": "implementable",
+   "note": "restoreOne new-tab branch sets tabId = opened after deps.addTab; the optional callback fits SessionSnapshotDeps and C-203.",
+   "pointer": "server/src/services/SessionSnapshotService.ts:226,1367-1380"
+  },
+  {
+   "id": "D-019",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-020",
+   "verdict": "implementable",
+   "note": "Fixed this round: workspace_id is refreshed too. Two-tick rule as in RoleRegistry.sweep.",
+   "pointer": "server/src/services/WorkspaceService.ts:183-186"
+  },
+  {
+   "id": "D-021",
+   "verdict": "implementable",
+   "note": "roleRoutes answers 503 with a code literal; but its other codes go through a STATUS_OF_CODE variable, which the apiErrorMessages scan does not see; I-004 now requires code literals.",
+   "pointer": "server/src/routes/roleRoutes.ts:12-28"
+  },
+  {
+   "id": "D-022",
+   "verdict": "implementable",
+   "note": "/diagnostics/lead-input (two segments) does not collide with GET /:sessionKey.",
+   "pointer": ""
+  },
+  {
+   "id": "D-023",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-024",
+   "verdict": "implementable",
+   "note": "A separate event; session-board:changed keeps its empty payload (C-215).",
+   "pointer": "server/src/services/sessionBoard/sessionBoardFeature.ts:8,95"
+  },
+  {
+   "id": "D-025",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-026",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-027",
+   "verdict": "implementable",
+   "note": "roleOf is not public on RoleRegistry yet; index.ts can build it from roles.snapshot() without editing that file. With two coordinators in one workspace, today coordinatorOf returns the earliest and does not refuse, so such a message is in scope for that one.",
+   "pointer": "server/src/services/roles/RoleRegistry.ts:97-105,138-146; server/src/services/roles/roleRecipient.ts:58-64"
+  },
+  {
+   "id": "D-028",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-029",
+   "verdict": "implementable",
+   "note": "deliveryMode (paste/submit) of the notice is not stated; implementer should keep the sender-chosen deliveryMode.",
+   "pointer": ""
+  },
+  {
+   "id": "D-030",
+   "verdict": "implementable",
+   "note": "Round 1 contradiction with FR-MCP-011 AC-3 is fixed in the text.",
+   "pointer": "FR-MCP-011 AC-3"
+  },
+  {
+   "id": "D-031",
+   "verdict": "implementable",
+   "note": "The by-key path lives in routeMessageSend (sessionKey or sessionId through resolveMessageTarget); sendToRole and handleReplyToLeader call deliverMcpMessage as stated.",
+   "pointer": "server/src/services/McpToolService.ts:1377-1400,1446-1500,1605-1658"
+  },
+  {
+   "id": "D-032",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-033",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-034",
+   "verdict": "implementable",
+   "note": "No property name collides with resourceLimits leaf names (C-207 checked against config.schema.ts).",
+   "pointer": ""
+  },
+  {
+   "id": "D-035",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-036",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-037",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-038",
+   "verdict": "implementable",
+   "note": "Role and workspace are read at call time, so several coordinators share the reports of their workspace.",
+   "pointer": "server/src/services/roles/RoleRegistry.ts:138-146"
+  },
+  {
+   "id": "D-039",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-040",
+   "verdict": "implementable",
+   "note": "decisionHoldReasons(signals, unansweredQuestion=false) and readDecisionTerminal exist as described. Risk note: the predicate includes AGENT_NOT_FOREGROUND and BRACKETED_PASTE_OFF, so a lead with no detected foreground agent holds every in-scope item until its tab closes; this is what PRD-69 chose.",
+   "pointer": "server/src/services/decision/decisionDelivery.ts:15,73; server/src/index.ts:832"
+  },
+  {
+   "id": "D-041",
+   "verdict": "implementable",
+   "note": "Consistent with D-053: kind role queues nothing (D-055 stores it).",
+   "pointer": ""
+  },
+  {
+   "id": "D-042",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-043",
+   "verdict": "implementable",
+   "note": "SessionManager.updateStatus only calls broadcastWs; no server-side status event.",
+   "pointer": "server/src/services/SessionManager.ts:2356-2371"
+  },
+  {
+   "id": "D-044",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-045",
+   "verdict": "implementable",
+   "note": "Batched line has no sender tag; covered by the FR-MCP-011 AC-1 supersede in I-006.",
+   "pointer": ""
+  },
+  {
+   "id": "D-046",
+   "verdict": "implementable",
+   "note": "createMcpGatewayDelivery returns the subagent-aware delivery.",
+   "pointer": "server/src/index.ts:644"
+  },
+  {
+   "id": "D-047",
+   "verdict": "implementable",
+   "note": "Facts verified: mcp:session.open is in neither scope list and three test-runner assertions pin its absence. Header and item prose corrected this round: the webhook calls AgentLifecycleService.openAgent directly (not the MCP tool) without project/duty/goal, so the new open_agent arguments have no stage-1 caller. Residual for the user.",
+   "pointer": "server/src/index.ts:2452-2458; server/src/services/WebhookInvocationService.ts:321-323; server/src/test-runner.ts:7312,8607,12158"
+  },
+  {
+   "id": "D-048",
+   "verdict": "implementable",
+   "note": "open_agent schema has additionalProperties:false with profileId/leaderSessionKey; terminal.create schema in McpManagementTools.",
+   "pointer": "server/src/services/McpToolService.ts:425-431; server/src/services/McpManagementTools.ts:148"
+  },
+  {
+   "id": "D-049",
+   "verdict": "implementable",
+   "note": "Reached in stage 1 only through terminal.create on a claimed fixed-key connection (see D-047).",
+   "pointer": ""
+  },
+  {
+   "id": "D-050",
+   "verdict": "implementable",
+   "note": "kickoffPrompt = input.kickoffPrompt ?? profile.kickoffPrompt and submitKickoff exist; mission-only case needs the kickoff path to run with an empty profile prompt. No stage-1 caller (D-047).",
+   "pointer": "server/src/services/AgentLifecycleService.ts:282-355"
+  },
+  {
+   "id": "D-051",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-052",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-053",
+   "verdict": "implementable",
+   "note": "coordinatorsOf can be built from roles.snapshot().coordinators (workspaceId on each item); no edit of RoleRegistry needed.",
+   "pointer": "server/src/services/roles/RoleRegistry.ts:138-146"
+  },
+  {
+   "id": "D-054",
+   "verdict": "implementable",
+   "note": "Unchanged by the base.",
+   "pointer": ""
+  },
+  {
+   "id": "D-055",
+   "verdict": "implementable",
+   "note": "Consistent with D-053 and D-038. Edge for the implementer: when the reporting session is itself the lead, a blocked report has no lead to go to and stays stored.",
+   "pointer": ""
+  },
+  {
+   "id": "D-056",
+   "verdict": "implementable",
+   "note": "whoami already needs mcp:self.read; supervisor is null and candidates are listed for kind role, as in D-053.",
+   "pointer": "server/src/services/McpToolService.ts:1051"
+  },
+  {
+   "id": "D-057",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-058",
+   "verdict": "implementable",
+   "note": "Every candidate coordinator of the workspace may assign, which matches the next text of D-055.",
+   "pointer": ""
+  },
+  {
+   "id": "D-059",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-060",
+   "verdict": "implementable",
+   "note": "Matches the kind role result of D-053.",
+   "pointer": ""
+  },
+  {
+   "id": "D-061",
+   "verdict": "implementable",
+   "note": "needsHand comes from D-062.",
+   "pointer": ""
+  },
+  {
+   "id": "D-062",
+   "verdict": "implementable",
+   "note": "waiting() gives one state per agent session, so awaitingInput, decisionPending and failed exclude each other, and a working session with an open decision shows no flag. PRD-83 chose this over the source list of PRD-61.",
+   "pointer": "server/src/services/sessionBoard/sessionStateLog.ts:59-67,177-190"
+  },
+  {
+   "id": "D-063",
+   "verdict": "implementable",
+   "note": "Same spread pattern as MCP_DECISION_TOOL_SCHEMAS / isMcpDecisionTool.",
+   "pointer": "server/src/services/McpToolService.ts:63-87,483-485,1021"
+  },
+  {
+   "id": "D-064",
+   "verdict": "implementable",
+   "note": "Matches C-213.",
+   "pointer": "server/src/services/McpSecurityContract.ts:90-137"
+  },
+  {
+   "id": "D-065",
+   "verdict": "implementable",
+   "note": "LOCAL_ONLY_TOOLS already spreads memory/decision names.",
+   "pointer": "server/src/services/McpFederation.ts:32-48"
+  },
+  {
+   "id": "D-066",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-067",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-068",
+   "verdict": "implementable",
+   "note": "Current base text is 2,293 characters; +600 plus the alias suffix stays under 4,096. The existing test also requires exactly one sentence naming buildergate.decision.request, which D-068 does not touch.",
+   "pointer": "server/src/services/McpToolService.ts:201-230; server/src/services/McpServerInstructionsLength.test.ts:14,49"
+  },
+  {
+   "id": "D-069",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-070",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-071",
+   "verdict": "implementable",
+   "note": "MESSAGE_REPLY_WAIT / messageSendNext exist.",
+   "pointer": "server/src/services/McpToolService.ts:1412-1418,1445"
+  },
+  {
+   "id": "D-072",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-073",
+   "verdict": "implementable",
+   "note": "UsageLimitsService owns data/usage-limits.json with claudeCollection default false; matches C-212.",
+   "pointer": "server/src/services/usage/UsageLimitsService.ts:70,126,155"
+  },
+  {
+   "id": "D-074",
+   "verdict": "implementable",
+   "note": "Folder enumeration (createUsageLocations), uncToLinuxPath and nodeCommandFrom are exported, but originalCommand and the node check live inside usageSources.ts, so usageSources.ts is edited; added to group D this round.",
+   "pointer": "server/src/services/usage/usageSources.ts:15-86,300-315"
+  },
+  {
+   "id": "D-075",
+   "verdict": "implementable",
+   "note": "Mirrors setClaudeCollection dep and updateSettings branch; route passes the body through unchanged.",
+   "pointer": "server/src/services/usage/UsageLimitsService.ts:44-46,283-292; server/src/routes/usageLimitsRoutes.ts:38-45"
+  },
+  {
+   "id": "D-076",
+   "verdict": "implementable",
+   "note": "open_agent sets BUILDERGATE_MCP_URL/SESSION_KEY/TOKEN in the launch env (no token in manual mode). Notes: the token dies at server restart (SEC-MCP-002 AC-1, per-process signing secret) so the hook then exits silently; with a legacy initialize each run leaves an HTTP transport session until its TTL; a stateless 2026-07-28 tools/call avoids that.",
+   "pointer": "server/src/services/AgentLifecycleService.ts:662-676; server/src/services/McpToolService.ts:191-200,2275"
+  },
+  {
+   "id": "D-077",
+   "verdict": "implementable",
+   "note": "Matches C-201.",
+   "pointer": ""
+  },
+  {
+   "id": "D-078",
+   "verdict": "implementable",
+   "note": "UsageLimitsForm saves via buildSettingsUpdate; settingsSearch lists usage.form.* keys.",
+   "pointer": "frontend/src/components/UsageLimits/UsageLimitsForm.tsx:47,108; frontend/src/components/Settings/settingsSearch.ts:76"
+  },
+  {
+   "id": "D-079",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-080",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-081",
+   "verdict": "implementable",
+   "note": "Matches C-211.",
+   "pointer": ""
+  },
+  {
+   "id": "D-082",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-083",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-084",
+   "verdict": "implementable",
+   "note": "Log line carries aliases and counts only (C-211).",
+   "pointer": ""
+  },
+  {
+   "id": "I-001",
+   "verdict": "implementable",
+   "note": "startSessionBoardFeature already runs after memory and decisions and before UsageLimitsService, the MCP deps and setupRoutes, so desk is known to all of them; the close already waits in the shutdown sequence.",
+   "pointer": "server/src/index.ts:1946-1958,2422,2725,504-509"
+  },
+  {
+   "id": "I-002",
+   "verdict": "implementable",
+   "note": "The one listener already also calls sessionBoardFeature.tabChanged; that line stays.",
+   "pointer": "server/src/index.ts:2862-2873"
+  },
+  {
+   "id": "I-003",
+   "verdict": "implementable",
+   "note": "Matches C-002.",
+   "pointer": ""
+  },
+  {
+   "id": "I-004",
+   "verdict": "implementable",
+   "note": "Round 1 contradiction is fixed in the text. SESSION_BOARD_UNAVAILABLE exists as a constant in sessionBoardFeature.ts, which the scan does not see, so it is not in API_ERROR_KEYS yet.",
+   "pointer": "server/src/routes/sessionBoardRoutes.ts:11; frontend/tests/unit/apiErrorMessages.test.ts:20-60"
+  },
+  {
+   "id": "I-005",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-006",
+   "verdict": "contradicts-existing",
+   "note": "Fixed this round: the Out of Scope list of the existing SRS excluded the #421 tool.",
+   "pointer": "docs/spec/57.session-board.srs.md:24"
+  },
+  {
+   "id": "I-007",
+   "verdict": "implementable",
+   "note": "Scope pins also live in server/src/test-runner.ts and McpManagementTools.test.ts, which no group lists; group B should own them.",
+   "pointer": "server/src/test-runner.ts"
+  },
+  {
+   "id": "I-008",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  }
+ ],
+ "marking": [],
+ "coverage_missing": [],
+ "constraint_violations": [],
+ "fixes": [
+  {
+   "id": "header",
+   "problem": "The header says the approved PRD is PRD-1..PRD-82, but the PRD now holds PRD-83 and PRD-84 (State proposed) and six items cite them (D-001, D-027, D-038, D-053, D-055, D-062); it also says the code \"lives in a new folder server/src/services/sessionBoard/\", while the Base paragraph and HEAD show that PR #464 already owns that folder.",
+   "proposed_text": "(PRD-1..PRD-84, approved; PRD-57..PRD-82 are confirmed proposals, PRD-83 and PRD-84 are agent proposals still marked proposed that rest on the answers U-5 and U-6, | New code lives in the existing folder server/src/services/sessionBoard/ (PR #464, see Base below) plus"
+  },
+  {
+   "id": "D-004",
+   "problem": "D-004 says session identity enters the database only as sessionKey, tab_id and workspace_id, but session_state_spans of the same database already stores tab_name (sessionBoardDatabase.ts SCHEMA_V1, DR-SBOARD-001 AC-3), and D-026 stores sender_alias. The rule can only hold for the version 2 tables, without the alias.",
+   "proposed_text": "session identity enters the six tables of version 2 only as `sessionKey`, `tab_id` and `workspace_id` values taken from the workspace port, besides the `sender_alias` of a report (D-026), and the tables of version 1 keep their `tab_name`."
+  },
+  {
+   "id": "D-020",
+   "problem": "D-020 compares workspaceId but updates only last_cwd, so after a tab moves to another workspace (WorkspaceService.onTabMoved) session_meta.workspace_id stays stale and the workspaceId filter of D-022 answers with the old workspace.",
+   "proposed_text": "and refreshing `workspace_id` (a tab can move to another workspace) and `last_cwd`."
+  },
+  {
+   "id": "I-006",
+   "problem": "I-006 adds the #421 progress-report tool to 57.session-board.srs.md, whose Out of Scope list still excludes \"에이전트가 진행 단계나 막힌 까닭을 스스로 보고하는 도구(#421)\"; the SRS would contradict itself.",
+   "proposed_text": "to docs/spec/57.session-board.srs.md with prefix SBOARD, move the agent progress-report tool (#421) from its Out of Scope list to In Scope, name"
+  }
+ ],
+ "fixes_applied": 4
+}

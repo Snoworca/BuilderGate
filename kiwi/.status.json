@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T07:42:20.558Z",
+  "generatedAt": "2026-12-22T07:48:58.639Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "403e433705af3884c6b34eaeb1bd922b61c6a0c6af1d8c09e3c13d7a3b6c1edc",
+    "value": "2496e2d85011efb8002003fecb41fb4bee7fbec6bbe31ad960178eaf5f41af53",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "be38c7785b5a1e24100be383df98e56ed977646aafde286d13aa5fb381f660a1",
-        "size": 273969,
-        "mtimeMs": 1797231819366.7144
+        "sha256": "04f5b04fdca1e2932d6605359a8fbc1c5ecad177a01dd88e17f4f9cb39a576d4",
+        "size": 275879,
+        "mtimeMs": 1797925695970.9805
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -134,9 +134,9 @@
       },
       {
         "path": "docs/spec/57.session-board.srs.md",
-        "sha256": "f3c0bd947181d747d7ca028503f56f50a78e05993aa5bd8ed8257dbad59a58a4",
-        "size": 11553,
-        "mtimeMs": 1797924512622.311
+        "sha256": "4d68ab0f766705269dde94b0e0c66dc46d71175272af95b71b59b120b649e19c",
+        "size": 61000,
+        "mtimeMs": 1797925737306.9175
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -167,7 +167,7 @@
       "MEM": 28,
       "DEC": 27,
       "WG": 3,
-      "SBOARD": 3
+      "SBOARD": 13
     },
     "constraint": {
       "ARCH": 1,
@@ -187,7 +187,8 @@
       "GIT": 2,
       "MSG": 2,
       "MEM": 3,
-      "DEC": 5
+      "DEC": 5,
+      "SBOARD": 1
     },
     "reliability": {
       "AITUI": 1,
@@ -204,7 +205,8 @@
     "observability": {
       "BGSTAB": 13,
       "MCP": 1,
-      "MEM": 1
+      "MEM": 1,
+      "SBOARD": 1
     },
     "performance": {
       "BGSTAB": 34,
@@ -227,12 +229,13 @@
       "FOP": 2,
       "MKB": 1,
       "MSG": 1,
-      "DEC": 9
+      "DEC": 9,
+      "SBOARD": 1
     },
     "data": {
       "MEM": 2,
       "DEC": 1,
-      "SBOARD": 1
+      "SBOARD": 2
     }
   },
   "lock": {
