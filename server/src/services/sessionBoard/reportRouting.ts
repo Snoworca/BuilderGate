@@ -57,66 +57,41 @@ function batchLine(items: readonly ReportInput[]): string {
 }
 
 const lineOf = (items: readonly ReportInput[]): string => (items.length === 1 ? items[0].text : batchLine(items));
-
-const wholeText = (items: readonly ReportInput[]): string | null => (items.length > 0 ? items.map((item) => item.raw).join('\n\n') : null);
-
-interface KeptLine {
-  /** What the gateway was given. */
-  line: string;
-  items: readonly ReportInput[];
-  /** Set once the board is off: what is typed instead, null when all was read. */
-  whole?: string | null;
-}
+const wholeText = (items: readonly ReportInput[]): string => items.map((item) => item.raw).join('\n\n');
 
 // @req FR-SBOARD-024 AC-6
-/** What the gateway types later. It outlives the desk, which can be closed before that, and answers the gateway while there is none. */
+/** What the gateway types in place of the lines it still kept back when the board was turned off. It outlives the desk. */
 export class GatewayLines implements HeldLines {
-  private readonly kept = new Map<string, readonly KeptLine[]>();
+  private readonly kept = new Map<string, Array<{ line: string; whole: string | null }>>();
 
-  keep(sessionKey: string, line: KeptLine): void {
-    this.kept.set(sessionKey, [...(this.kept.get(sessionKey) ?? []), line]);
+  /** whole: null when nobody needs the line any more. */
+  keep(sessionKey: string, line: string, whole: string | null): void {
+    this.kept.set(sessionKey, [...(this.kept.get(sessionKey) ?? []), { line, whole }]);
   }
 
-  find(sessionKey: string, line: string): KeptLine | undefined {
-    return this.kept.get(sessionKey)?.find((one) => one.line === line);
+  textNow(sessionKey: string, line: string): string | null {
+    const found = this.kept.get(sessionKey)?.find((one) => one.line === line);
+    if (!found) return line;
+    if (found.whole === null) this.done(sessionKey, line);
+    return found.whole;
   }
 
-  take(sessionKey: string, line: string): readonly ReportInput[] {
-    const found = this.find(sessionKey, line);
-    const left = (this.kept.get(sessionKey) ?? []).filter((one) => one !== found);
-    if (left.length > 0) this.kept.set(sessionKey, left);
-    else this.kept.delete(sessionKey);
-    return found?.items ?? [];
+  done(sessionKey: string, line: string): void {
+    const lines = this.kept.get(sessionKey) ?? [];
+    const at = lines.findIndex((one) => one.line === line);
+    if (at >= 0) lines.splice(at, 1);
   }
 
   drop(sessionKey: string): void {
     this.kept.delete(sessionKey);
-  }
-
-  /** The inbox goes away: each line becomes the whole texts of its reports. */
-  makeWhole(unread: (items: readonly ReportInput[]) => readonly ReportInput[]): void {
-    for (const line of [...this.kept.values()].flat()) {
-      if (line.whole !== undefined) continue;
-      line.whole = wholeText(unread(line.items));
-      line.items = [];
-    }
-  }
-
-  textNow(sessionKey: string, line: string): string | null {
-    const whole = this.find(sessionKey, line)?.whole;
-    if (whole === undefined) return line;
-    if (whole === null) this.take(sessionKey, line);
-    return whole;
-  }
-
-  done(sessionKey: string, line: string): void {
-    this.take(sessionKey, line);
   }
 }
 
 /** The inputs that wait for their recipient, in memory: after a restart the reports are still unread in the inbox. */
 export class ReportQueue {
   private readonly waiting = new Map<string, readonly ReportInput[]>();
+  /** Typed by the gateway later; `line` is what it was given. */
+  private readonly atGateway = new Map<string, Array<{ line: string; items: readonly ReportInput[] }>>();
   private readonly flushing = new Map<string, Promise<void>>();
   private off = false;
 
@@ -145,25 +120,35 @@ export class ReportQueue {
   // @req FR-SBOARD-008 AC-5
   drop(sessionKey: string): void {
     this.waiting.delete(sessionKey);
-    this.deps.gatewayLines.drop(sessionKey);
+    this.atGateway.delete(sessionKey);
   }
 
   // @req FR-SBOARD-024 AC-6
   /** The board is turned off: what waits is typed whole and once, the way a message goes without the board. */
   async handOut(): Promise<void> {
     this.off = true;
-    this.deps.gatewayLines.makeWhole((items) => this.unread(items));
-    await Promise.all([...this.waiting.keys()].map(async (sessionKey) => {
-      await this.flushing.get(sessionKey);
-      const items = this.unread(this.waiting.get(sessionKey) ?? []);
-      this.waiting.delete(sessionKey);
-      for (const item of items) await this.typeWhole(item);
-    }));
+    for (const [sessionKey, lines] of this.atGateway) {
+      for (const { line, items } of lines) {
+        const unread = this.unread(items);
+        this.deps.gatewayLines.keep(sessionKey, line, unread.length > 0 ? wholeText(unread) : null);
+      }
+    }
+    this.atGateway.clear();
+    await Promise.all(this.flushing.values());
+    const items = this.unread([...this.waiting.values()].flat());
+    this.waiting.clear();
+    for (const item of items) await this.typeWhole(item);
   }
 
   private async typeWhole(item: ReportInput): Promise<void> {
     const outcome = await this.deps.deliver(item.recipient, item.raw, item.submit);
     if (outcome === 'typed') this.record([{ ...item, form: 'raw', text: item.raw }]);
+  }
+
+  private typed(items: readonly ReportInput[]): void {
+    this.record(items);
+    // The line named the inbox, which is gone: the whole texts follow it.
+    if (this.off && lineOf(items) !== wholeText(items)) items.forEach((item) => this.hold(item));
   }
 
   // @req FR-SBOARD-008 AC-8
@@ -181,31 +166,35 @@ export class ReportQueue {
   // @req FR-SBOARD-008 AC-6
   /** What the gateway types now for a line it kept back: null when all its reports were read meanwhile. */
   textNow(sessionKey: string, line: string): string | null {
-    const kept = this.deps.gatewayLines.find(sessionKey, line);
-    if (!kept || kept.whole !== undefined) return this.deps.gatewayLines.textNow(sessionKey, line);
+    const kept = this.atGateway.get(sessionKey)?.find((one) => one.line === line);
+    if (!kept) return this.deps.gatewayLines.textNow(sessionKey, line);
     kept.items = this.unread(kept.items);
     if (kept.items.length > 0) return lineOf(kept.items);
-    this.deps.gatewayLines.take(sessionKey, line);
+    this.takeFromGateway(sessionKey, line);
     return null;
   }
 
   // @req FR-SBOARD-006 AC-8
   /** What became of a line the gateway had kept back. */
   gatewayDone(sessionKey: string, line: string, outcome: InputOutcome): void {
-    const items = this.deps.gatewayLines.take(sessionKey, line);
-    if (items.length === 0) return;
-    if (outcome === 'typed') this.record(items);
-    if (outcome === 'refused') items.forEach((item) => this.hold(item));
+    const items = this.takeFromGateway(sessionKey, line);
+    if (items.length === 0) this.deps.gatewayLines.done(sessionKey, line);
+    else if (outcome === 'typed') this.record(items);
+    else if (outcome === 'refused') items.forEach((item) => this.hold(item));
   }
 
   private keepAtGateway(sessionKey: string, items: readonly ReportInput[]): void {
-    this.deps.gatewayLines.keep(sessionKey, this.off ? { line: lineOf(items), items: [], whole: wholeText(items) } : { line: lineOf(items), items });
+    if (this.off) this.deps.gatewayLines.keep(sessionKey, lineOf(items), wholeText(items));
+    else this.atGateway.set(sessionKey, [...(this.atGateway.get(sessionKey) ?? []), { line: lineOf(items), items }]);
   }
 
-  /** A line that names the inbox is no use once the inbox is gone, so the whole texts follow it. */
-  private typed(items: readonly ReportInput[]): void {
-    this.record(items);
-    if (this.off && lineOf(items) !== wholeText(items)) items.forEach((item) => void this.typeWhole(item));
+  private takeFromGateway(sessionKey: string, line: string): readonly ReportInput[] {
+    const lines = this.atGateway.get(sessionKey) ?? [];
+    const kept = lines.find((one) => one.line === line);
+    const left = lines.filter((one) => one !== kept);
+    if (left.length > 0) this.atGateway.set(sessionKey, left);
+    else this.atGateway.delete(sessionKey);
+    return kept?.items ?? [];
   }
 
   private unread(items: readonly ReportInput[]): readonly ReportInput[] {
