@@ -14,6 +14,23 @@ test('FR-UIDS-034 AC-1: the docked panel header does not wrap', () => {
   assert.match(header, /flex-wrap:\s*nowrap/);
 });
 
+// jsdom has no layout: the rules that decide it are read here; at 360 they leave the title whole in a browser.
+test('FR-TODO-002 AC-6: the to-do header keeps its whole title; its buttons and the toggle text give way', () => {
+  const css = todoCss.replace(/\/\*[\s\S]*?\*\//gu, '');
+  const HEADER = "[data-side-dock-panel='todo'] > .side-dock-panel-header";
+  const rule = (selector: string, from = css) => {
+    const at = from.indexOf(selector + ' {');
+    return at < 0 ? '' : from.slice(at, from.indexOf('}', at));
+  };
+  assert.match(rule(HEADER + ' > .side-dock-panel-title'), /flex:\s*1 0 auto/u, 'the title does not shrink');
+  const button = /flex:\s*0 1 22px;\s*min-width:\s*(\d+)px/u.exec(rule(HEADER + ' .icon-button'));
+  assert.equal(button?.[1], '20', 'the buttons shrink a little and stay on screen');
+  assert.match(rule(HEADER), /container-type:\s*inline-size/u);
+  const narrow = css.slice(css.indexOf('@container (max-width: 330px)'));
+  assert.match(rule(HEADER + ' .todo-panel__done-labels', narrow), /display:\s*none/u, 'a narrow header drops the text of the toggle');
+  assert.match(css.slice(css.indexOf('@media (pointer: coarse)')), /flex-basis:\s*var\(--ctl-touch\)/u, 'on touch the buttons start at a finger');
+});
+
 test('FR-UIDS-034 AC-1: the done toggle lays both short labels in one cell so its width never changes', () => {
   const toggle = todoTsx.slice(todoTsx.indexOf('todo-panel__done-toggle'), todoTsx.indexOf('todo-panel__done-toggle') + 900);
   assert.match(toggle, /todo\.doneShort\.show/);

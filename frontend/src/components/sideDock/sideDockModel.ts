@@ -15,6 +15,11 @@ export const SIDE_DOCK_KEY = 'buildergate.sideDock';
 export const SIDE_DOCK_MIN_WIDTH = 240;
 export const SIDE_DOCK_MAX_WIDTH = 800;
 export const SIDE_DOCK_DEFAULT_WIDTH = 360;
+/**
+ * The first widths of the separate docks of before. Those docks store their width along with any other setting, so a
+ * stored width equal to its first one is not a choice of the user.
+ */
+const LEGACY_DEFAULT_WIDTH = { decision: 440, todo: 320 } as const;
 /** The least weight a panel keeps when a splitter is dragged against it. */
 export const SIDE_DOCK_MIN_WEIGHT = 0.2;
 
@@ -90,6 +95,10 @@ export function readSideDockLayout(raw: string | null, legacy: SideDockLegacy = 
       active: typeof stored.active === 'string' && SIDE_DOCK_PANEL_IDS.includes(stored.active) ? stored.active : null,
       order,
     };
+  }
+  // @req FR-TODO-002 AC-6: the to-do list's first width, once taken for a choice, seeded both areas; a drag sizes only one.
+  if (SIDES.every((side) => areas[side].width === LEGACY_DEFAULT_WIDTH.todo)) {
+    for (const side of SIDES) areas[side] = { ...areas[side], width: SIDE_DOCK_DEFAULT_WIDTH };
   }
   const missing = SIDE_DOCK_PANEL_IDS.filter((id) => !placed.has(id));
   if (missing.length > 0) areas.right = { ...areas.right, order: [...areas.right.order, ...missing] };
@@ -308,9 +317,9 @@ function browserStorage(): SideDockStorage | null {
   }
 }
 
-function readJson(key: string): Record<string, unknown> | null {
+function readJson(storage: SideDockStorage | null, key: string): Record<string, unknown> | null {
   try {
-    const raw = browserStorage()?.getItem(key) ?? null;
+    const raw = storage?.getItem(key) ?? null;
     const value: unknown = raw === null ? null : JSON.parse(raw);
     return value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
   } catch {
@@ -318,15 +327,20 @@ function readJson(key: string): Record<string, unknown> | null {
   }
 }
 
+// @req FR-TODO-002 AC-6
+function chosenWidth(record: Record<string, unknown> | null, firstWidth: number): number | null {
+  return typeof record?.width === 'number' && record.width !== firstWidth ? record.width : null;
+}
+
 // @req FR-UIDS-034 AC-5: the decision dock's width and fold, else the to-do panel's width, seed the first layout.
-function browserLegacy(): SideDockLegacy {
-  const decision = readJson('buildergate.decision.dock');
-  const todo = readJson('buildergate.todoPanel');
-  const width = typeof decision?.width === 'number' ? decision.width : typeof todo?.width === 'number' ? todo.width : null;
+export function readSideDockLegacy(storage: SideDockStorage | null): SideDockLegacy {
+  const decision = readJson(storage, 'buildergate.decision.dock');
+  const todo = readJson(storage, 'buildergate.todoPanel');
+  const width = chosenWidth(decision, LEGACY_DEFAULT_WIDTH.decision) ?? chosenWidth(todo, LEGACY_DEFAULT_WIDTH.todo);
   return { width, collapsedPanels: decision?.collapsed === true ? ['decision'] : [] };
 }
 
-export const sideDockStore: SideDockStore = createSideDockStore(browserStorage, browserLegacy);
+export const sideDockStore: SideDockStore = createSideDockStore(browserStorage, () => readSideDockLegacy(browserStorage()));
 
 // @req FR-UIDS-034 AC-5
 export function useSideDockLayout(): SideDockLayout {
