@@ -163,7 +163,7 @@ export class MemoryService {
   // @req DR-MEM-003 AC-2
   addByUser(input: RememberInput): MemoryAnswer {
     const added = this.add(USER, input);
-    return added.ok ? { ok: true, memory: this.viewed(added.value) } : added.answer;
+    return added.ok ? { ok: true, memory: this.viewed(added.value) } : this.refusedToUser(added.answer);
   }
 
   private add(writer: Writer, input: RememberInput): Resolved<ItemRow> {
@@ -361,7 +361,14 @@ export class MemoryService {
       return fail('MEMORY_CHANGED', { message: 'The memory changed after it was read.', current: this.viewed(row) });
     }
     const stored = this.overwrite(USER, row, input.content);
-    return stored.ok ? { ok: true, memory: this.viewed(stored.value) } : stored.answer;
+    return stored.ok ? { ok: true, memory: this.viewed(stored.value) } : this.refusedToUser(stored.answer);
+  }
+
+  // @req FR-MEM-031 AC-2
+  /** A duplicate refusal carries the memory it names, which the window's list may not have loaded. */
+  private refusedToUser(answer: MemoryAnswer): MemoryAnswer {
+    const existing = 'existingId' in answer ? this.row(Number(answer.existingId)) : undefined;
+    return existing ? { ...answer, existing: this.viewed(existing) } : answer;
   }
 
   /** Stores content over an item under the rules every write follows. The author and createdAt stay. */

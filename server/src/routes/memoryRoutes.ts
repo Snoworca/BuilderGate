@@ -9,7 +9,7 @@ import type { SearchStatus } from '../services/memory/search/MemorySearch.js';
 type ItemStore = Pick<MemoryService, 'browse' | 'addByUser' | 'replaceByUser' | 'removeByUser'>;
 
 // @req IR-MEM-001 AC-3 AC-4
-const STATUS_OF_CODE: Record<string, number> = { MEMORY_DUPLICATE: 409, MEMORY_FULL: 409, MEMORY_CHANGED: 409, MEMORY_BLOCKED: 422, TARGET_NOT_FOUND: 404 };
+const STATUS_OF_CODE: Record<string, number> = { MEMORY_DUPLICATE: 409, MEMORY_FULL: 409, MEMORY_CHANGED: 409, MEMORY_BLOCKED: 422, TARGET_NOT_FOUND: 404, WORKSPACE_REQUIRED: 400 };
 
 function answer(res: Response, result: MemoryAnswer, status = 200): void {
   const { ok, code, ...rest } = result as Record<string, unknown>;
