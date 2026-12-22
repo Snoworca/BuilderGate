@@ -104,6 +104,18 @@ test('FR-SBOARD-004 AC-4 one history row per changed value, none for the same va
   });
 });
 
+test('FR-SBOARD-004 AC-8 a cleared field has no source, so any writer sets it again', async () => {
+  await withStore((store) => {
+    outcome(store, USER, { project: 'P', duty: 'd', goal: 'g', agentNote: 'n', progress: { state: 'done', summary: 's' } });
+    assert.equal(outcome(store, LEAD, { goal: null }), 'FIELD_SET_BY_USER:goal', 'only who may write the field may clear it');
+    outcome(store, USER, { project: null, duty: null, goal: null, agentNote: '  ', progress: null });
+    assert.equal(Object.values(store.get('A')!.sources).join(), ',,,,,');
+    assert.equal(outcome(store, LEAD, { duty: 'd', goal: 'g' }), 'ok');
+    assert.equal(outcome(store, SELF, { project: 'Mine', agentNote: 'n', progress: { state: 'review', summary: 's' } }), 'ok');
+    assert.equal(store.get('A')?.sources.goal, 'supervisor');
+  });
+});
+
 test('FR-SBOARD-004 AC-5 DR-SBOARD-002 AC-3 a project is found without case and after NFC, and created when missing', async () => {
   await withStore((store, db) => {
     outcome(store, USER, { project: '  Caf\u00e9 Board ' });

@@ -380,7 +380,8 @@ export class SessionMetaStore {
     for (const field of FIELDS) {
       const value = values[field];
       if (value === undefined) continue;
-      columns[`${STORED_NAME[field]}_source`] = source;
+      // @req FR-SBOARD-004 AC-8
+      columns[`${STORED_NAME[field]}_source`] = value === null ? null : source;
       if (field === 'project') {
         const { project, created } = value === null ? { project: null, created: false } : this.projectNamed(value as string, at);
         columns.project_id = project?.id ?? null;
