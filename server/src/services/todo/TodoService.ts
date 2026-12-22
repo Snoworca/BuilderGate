@@ -47,8 +47,8 @@ export interface TodoMoveInput {
 export type TodoValidationReason = 'title' | 'detail' | 'depth' | 'done' | 'inProgress' | 'position';
 
 export class TodoValidationError extends Error {
-  constructor(readonly reason: TodoValidationReason) {
-    super(`invalid to-do ${reason}`);
+  constructor(readonly reason: TodoValidationReason, message = `invalid to-do ${reason}`) {
+    super(message);
     this.name = 'TodoValidationError';
   }
 }
@@ -62,7 +62,8 @@ export class TodoNotFoundError extends Error {
 
 /** AC-3: category, item, sub-item. */
 export const TODO_MAX_DEPTH = 3;
-export const TODO_TITLE_MAX = 200;
+/** Addresses of links in the title included. @req FR-TODO-011 AC-6 */
+export const TODO_TITLE_MAX = 500;
 export const TODO_DETAIL_MAX = 20_000;
 
 interface TodoFile {
@@ -281,7 +282,8 @@ export class TodoService {
 
 function validTitle(value: unknown): string {
   const title = typeof value === 'string' ? value.trim() : '';
-  if (!title || title.length > TODO_TITLE_MAX) throw new TodoValidationError('title');
+  if (!title) throw new TodoValidationError('title');
+  if (title.length > TODO_TITLE_MAX) throw new TodoValidationError('title', `to-do title is longer than ${TODO_TITLE_MAX} characters`);
   return title;
 }
 

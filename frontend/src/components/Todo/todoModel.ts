@@ -25,7 +25,7 @@ export interface TodoItem {
 /** FR-TODO-001 AC-3: category, item, sub-item. */
 export const TODO_MAX_DEPTH = 3;
 /** The server's limits (TodoService). */
-export const TODO_TITLE_MAX = 200;
+export const TODO_TITLE_MAX = 500;
 export const TODO_DETAIL_MAX = 20_000;
 
 export type TodoDepth = 1 | 2 | 3;

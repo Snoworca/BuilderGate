@@ -103,3 +103,15 @@ test('FR-TODO-010 AC-2: PATCH sets inProgress; a non-boolean, or done with inPro
     assert.equal(done.json.todo.inProgress, false);
   });
 });
+
+test('FR-TODO-011 AC-6: a title over 500 characters is 400 with the reason, and is not cut', async () => {
+  await withRoutes(async (req) => {
+    assert.equal((await req('POST', '/api/todos', { title: 'a'.repeat(500) })).status, 201);
+    for (const [method, url] of [['POST', '/api/todos'], ['PATCH', '/api/todos/1']]) {
+      const refused = await req(method, url, { title: 'b'.repeat(501) });
+      assert.equal(refused.status, 400, method);
+      assert.match(refused.json.error.message, /500/);
+    }
+    assert.deepEqual((await req('GET', '/api/todos')).json.todos.map((todo: { title: string }) => todo.title), ['a'.repeat(500)]);
+  });
+});

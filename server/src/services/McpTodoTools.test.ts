@@ -176,3 +176,22 @@ test('FR-TODO-010 AC-2: over MCP done and inProgress together, or a non-boolean,
     assert.equal(todos.list()[0]?.inProgress, false);
   });
 });
+
+test('FR-TODO-011 AC-5/AC-6: an agent gets the title as written, up to 500 characters; a longer one is refused with the limit', async () => {
+  await withTools(async (call, _todos, listTools) => {
+    const title = '[#473](https://github.com/Snoworca/BuilderGate/issues/473) links '.padEnd(500, 'x');
+    const added = await call('buildergate.todo.add', { title });
+    assert.equal(added.ok, true);
+    assert.equal((added.todo as Rec).title, title);
+    assert.equal(((await call('buildergate.todo.list')).todos as Rec[])[0].title, title);
+    for (const refused of [await call('buildergate.todo.add', { title: `${title}x` }), await call('buildergate.todo.update', { id: 1, title: `${title}x` })]) {
+      assert.equal(refused.ok, false);
+      assert.equal(refused.code, 'VALIDATION_ERROR');
+      assert.match(JSON.stringify(refused), /500/);
+    }
+    for (const name of ['add', 'update']) {
+      const tool = (listTools().tools as Rec[]).find((entry) => entry.name === `buildergate.todo.${name}`);
+      assert.equal((((tool?.inputSchema as Rec).properties as Rec).title as Rec).maxLength, 500, name);
+    }
+  });
+});

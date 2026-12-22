@@ -16,10 +16,11 @@ import type { ContextMenuActionItem, ContextMenuItem } from '../../src/component
 import { isIconName } from '../../src/components/common/iconGlyphs.ts';
 import {
   canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, siblingParentId, todoAuthorLabel, todoDescendantCount, todoDoingUnder,
-  todoDropMove, todoDropZone, todoListPlaceholder, todoRows, todoStateOf, TODO_DETAIL_MAX, TODO_TITLE_MAX, type TodoItem, type TodoRow,
+  todoDropMove, todoDropZone, todoListPlaceholder, todoRows, todoStateOf, TODO_DETAIL_MAX, type TodoItem, type TodoRow,
 } from '../../src/components/Todo/todoModel.ts';
 import { createTodoPanelStore, TODO_PANEL_STORAGE_KEY } from '../../src/components/Todo/todoPanelStore.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from '../../src/components/Todo/todoRowMenu.ts';
+import { todoPlainTitle } from '../../src/components/Todo/todoTitle.ts';
 import { todoProgress, todoTreePath, type TodoTreeAnchor } from '../../src/components/Todo/todoTree.ts';
 
 const PANEL = new URL('../../src/components/Todo/TodoPanel.tsx', import.meta.url);
@@ -214,8 +215,8 @@ function storeRecorder() {
 function rowView() {
   const recorder = storeRecorder();
   const render = component('TodoRowView', {
-    todoAuthorLabel, todoStateOf, todoPanelStore: recorder.store,
-    Icon: 'icon', TodoStateButton: 'todo-state-button', TodoDoingUnder: 'todo-doing-under', TitleEditor: 'title-editor', DetailEditor: 'detail-editor', NewEntryInput: 'new-entry-input',
+    todoAuthorLabel, todoStateOf, todoPlainTitle, todoPanelStore: recorder.store,
+    Icon: 'icon', TodoStateButton: 'todo-state-button', TodoDoingUnder: 'todo-doing-under', TodoTitleText: 'todo-title-text', TitleEditor: 'title-editor', DetailEditor: 'detail-editor', NewEntryInput: 'new-entry-input',
   });
   return { ...recorder, render };
 }
@@ -292,7 +293,9 @@ test('FR-TODO-008 AC-1: a row with nothing under it keeps the fold button\'s wid
 test('FR-TODO-008 AC-2: a folded row shows how many entries it hides, right after its title', () => {
   const { render } = rowView();
   const title = only(render(rowProps({ fold: { folded: true, count: 3, doing: 0 } })), withClass('todo-row__title'), 'title');
-  assert.equal(textOf(title), 't1+3', 'the count ends the title, so it stays beside its last word');
+  const inside = childElements(title.props.children);
+  assert.equal(inside[0]?.props.title, 't1');
+  assert.equal(textOf(inside[1]), '+3', 'the count ends the title, so it stays beside its last word');
   assert.equal(only(title, withClass('todo-row__folded'), 'count').props.title, tn('todo.hiddenCount', 3));
   for (const fold of [{ folded: false, count: 3 }, null]) {
     assert.equal(elements(render(rowProps({ fold })), withClass('todo-row__folded')).length, 0, 'an open row shows no count');
@@ -320,7 +323,7 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
     todoApi: { add: async () => ({ id: 99 }), move: async (id: number, to: unknown) => { moves.push([id, to]); }, update: async () => ({}), remove: async () => {} },
     errorText: String,
     canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, siblingParentId, todoAuthorLabel, todoDescendantCount, todoDoingUnder, todoStateOf, ROW_MENU_WIDTH: 200,
-    todoDropMove, todoDropZone, todoListPlaceholder, todoRows, TODO_DETAIL_MAX, TODO_TITLE_MAX,
+    todoDropMove, todoDropZone, todoListPlaceholder, todoRows, TODO_DETAIL_MAX,
     todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, todoProgress, todoTreePath,
     Icon: 'icon', Button: 'ui-button', ContextMenu: 'context-menu', MessageBox: 'message-box',
     TodoRowView: 'todo-row-view', NewEntryInput: 'new-entry-input',
@@ -402,7 +405,7 @@ test('FR-TODO-008 AC-4: submitting a child unfolds its parent, even when it was 
 test('FR-TODO-008 AC-1: the new-entry box keeps the fold column, so it starts where the row marks do', () => {
   const body = /function NewEntryInput[\s\S]*?\n\}/u.exec(panelSource)?.[0] ?? '';
   const space = body.indexOf('todo-fold-space');
-  const input = body.indexOf('<input');
+  const input = body.indexOf('<TodoTitleField');
   assert.ok(space > 0 && input > space, 'an empty fold column comes before the input');
 });
 

@@ -1,6 +1,6 @@
 // FR-TODO-005: the to-do list over MCP. The tools go through TodoService, so an entry made here
 // passes the same checks as one made in the panel.
-import { TodoNotFoundError, TodoValidationError, type TodoAuthor, type TodoItem, type TodoService } from './todo/TodoService.js';
+import { TODO_TITLE_MAX, TodoNotFoundError, TodoValidationError, type TodoAuthor, type TodoItem, type TodoService } from './todo/TodoService.js';
 
 type Rec = Record<string, unknown>;
 
@@ -18,6 +18,11 @@ export type McpTodoToolName = typeof MCP_TODO_TOOL_NAMES[number];
 
 const id = { type: 'integer', minimum: 1, description: 'The entry\'s absolute id (#n in the panel).' };
 
+const title = {
+  type: 'string', minLength: 1, maxLength: TODO_TITLE_MAX,
+  description: 'Shown as typed, except that [text](http or https address) is a link.',
+};
+
 export const MCP_TODO_TOOL_SCHEMAS: Record<McpTodoToolName, Rec> = {
   'buildergate.todo.list': {
     type: 'object',
@@ -28,7 +33,7 @@ export const MCP_TODO_TOOL_SCHEMAS: Record<McpTodoToolName, Rec> = {
     type: 'object',
     properties: {
       parentId: { ...id, description: 'Parent entry id. Omit for a new category. Entries nest at most three levels (category, item, sub-item).' },
-      title: { type: 'string', minLength: 1, maxLength: 200 },
+      title,
       detail: { type: 'string', maxLength: 20000, description: 'Longer description, shown right under the entry in the panel.' },
     },
     required: ['title'],
@@ -38,7 +43,7 @@ export const MCP_TODO_TOOL_SCHEMAS: Record<McpTodoToolName, Rec> = {
     type: 'object',
     properties: {
       id,
-      title: { type: 'string', minLength: 1, maxLength: 200 },
+      title,
       detail: { type: 'string', maxLength: 20000 },
       done: { type: 'boolean' },
       // @req FR-TODO-010 AC-5

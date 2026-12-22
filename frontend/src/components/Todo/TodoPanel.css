@@ -462,6 +462,27 @@
   line-height: var(--row-line);
 }
 
+/* @req FR-TODO-011 AC-1 */
+.todo-link {
+  border-radius: 2px;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.todo-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.todo-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.todo-row.is-done .todo-link {
+  color: inherit;
+}
+
 /*
  * @req FR-TODO-010 AC-7
  * More is laid over the author label while the row is in use, so nothing moves when it appears. It is
@@ -553,9 +574,23 @@
   color: var(--todo-done-on);
 }
 
-.todo-row__input {
+/* @req FR-TODO-011 AC-6 */
+.todo-title-field {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.todo-title-error {
+  color: var(--error-text);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.todo-row__input {
+  width: 100%;
   box-sizing: border-box;
   padding: 3px 6px;
   border: 1px solid var(--todo-input-line);
@@ -564,6 +599,10 @@
   color: var(--todo-input-fg);
   font: inherit;
   font-weight: 400;
+}
+
+.todo-row__input[aria-invalid='true'] {
+  border-color: var(--error-text);
 }
 
 /* FR-TODO-007 AC-1: the detail right under its entry, indented to where the title starts. */

@@ -353,3 +353,20 @@ test('FR-TODO-010 AC-8: a change of inProgress is announced to the browsers, whi
     cleanup();
   }
 });
+
+test('FR-TODO-011 AC-6: a title of 500 characters is kept whole; a longer one is refused with the limit, and nothing changes', async () => {
+  const { service, cleanup } = tempService();
+  try {
+    await service.initialize();
+    const link = '[#473](https://github.com/Snoworca/BuilderGate/issues/473)';
+    const longest = link.padEnd(500, 'a');
+    const a = await service.add({ title: longest });
+    assert.equal(a.title, longest);
+    const refused = (error: unknown) => error instanceof TodoValidationError && error.reason === 'title' && error.message.includes('500');
+    await assert.rejects(service.add({ title: `${longest}a` }), refused);
+    await assert.rejects(service.update(a.id, { title: `${longest}a` }), refused);
+    assert.deepEqual(service.list().map((item) => item.title), [longest]);
+  } finally {
+    cleanup();
+  }
+});
