@@ -148,10 +148,14 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
       if (result.ok) tell(changes.name === undefined ? [] : store.openKeysOfProject(id), [result.project]);
       return result;
     },
-    // @req FR-SBOARD-005 AC-2
+    // @req FR-SBOARD-005 AC-2 AC-6 AC-7
     inheritTab: (oldTabId, newTabId) => {
-      const tab = [...openTabs().values()].find((open) => open.id === newTabId);
-      if (tab) tell(store.inherit(oldTabId, tab));
+      const tabs = openTabs();
+      const byId = new Map([...tabs.values()].map((tab) => [tab.id, tab]));
+      const tab = byId.get(newTabId);
+      if (!tab || byId.has(oldTabId)) return;
+      const heir = store.heirOf(oldTabId);
+      if (heir !== undefined && !tabs.has(heir)) tell(store.inherit(heir, tab));
     },
     // @req FR-SBOARD-005 AC-1
     tabsRemoved: (sessionKeys) => {

@@ -259,14 +259,26 @@ export class SessionMetaStore {
       .run(tab.id, tab.workspaceId, cwd, this.now().toISOString(), tab.sessionKey).changes !== 0;
   }
 
+  // @req FR-SBOARD-005 AC-7
+  /** The session that has now what was kept for a tab: the last one its save was restored into. */
+  heirOf(tabId: string): string | undefined {
+    const first = this.db.prepare('SELECT session_key AS key FROM session_meta WHERE tab_id = ? ORDER BY closed_at IS NULL DESC, created_at DESC, rowid DESC LIMIT 1')
+      .get(tabId) as { key: string } | undefined;
+    const next = this.db.prepare('SELECT new_session_key AS key FROM session_key_lineage WHERE old_session_key = ? ORDER BY at DESC, rowid DESC LIMIT 1');
+    // A sessionKey may come back, so a key is followed once.
+    const followed = new Set<string>();
+    let heir = first?.key;
+    for (let key = heir; key !== undefined && !followed.has(key); key = (next.get(key) as { key: string } | undefined)?.key) {
+      followed.add(key);
+      if (this.get(key)) heir = key;
+    }
+    return heir;
+  }
+
   // @req FR-SBOARD-005 AC-2
-  /** Hands the fields last kept for a tab to the tab that replaced it; answers the sessions whose row changed. */
-  inherit(oldTabId: string, tab: DeskTab): string[] {
-    return inTransaction(this.db, () => {
-      const old = this.db.prepare('SELECT session_key FROM session_meta WHERE tab_id = ? ORDER BY closed_at IS NULL DESC, created_at DESC, rowid DESC LIMIT 1')
-        .get(oldTabId) as { session_key: string } | undefined;
-      return old && old.session_key !== tab.sessionKey ? this.handOver(old.session_key, tab, 'restore') : [];
-    });
+  /** Hands the fields of a session to the tab that replaced it; answers the sessions whose row changed. */
+  inherit(oldKey: string, tab: DeskTab): string[] {
+    return inTransaction(this.db, () => this.handOver(oldKey, tab, 'restore'));
   }
 
   // @req FR-SBOARD-005 AC-4
