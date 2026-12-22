@@ -48,6 +48,9 @@ import { createStaticCompression, createStaticFileHandler } from './utils/static
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
+import { startSessionBoardFeature, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
+import { isAgentSession } from './services/sessionBoard/agentPresence.js';
+import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
 import { ScreenActivity } from './services/decision/telegram/screenActivity.js';
 import { createTelegramBotApi } from './services/decision/telegram/telegramBotApi.js';
 import { TelegramDecisionBridge } from './services/decision/telegram/TelegramDecisionBridge.js';
@@ -301,6 +304,8 @@ const inputLatencyLogSetting = (): boolean => diagnosticsSettingsOf(runtimeConfi
 let memoryFeature: MemoryFeature | undefined;
 // FR-DEC-001: undefined until started; ok:false while decisions.db cannot be opened.
 let decisionFeature: DecisionFeature | undefined;
+// DR-SBOARD-001: undefined until started; ok:false while sessions.db cannot be opened.
+let sessionBoardFeature: SessionBoardFeature | undefined;
 let telegramDecisionBridge: TelegramDecisionBridge;
 const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
@@ -496,6 +501,13 @@ async function performServerGracefulShutdown(reason: string) {
   }
   // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
   if (memoryFeature?.ok) memoryFeature.close();
+  // FR-SBOARD-001 AC-5: the open stretches end now; before decisions.db closes, which a look reads.
+  if (sessionBoardFeature?.ok) {
+    await Promise.race([
+      sessionBoardFeature.close(),
+      new Promise<void>((resolve) => setTimeout(resolve, FILE_JOB_SHUTDOWN_WAIT_MS).unref()),
+    ]);
+  }
   // FR-DEC-024 AC-6: the Telegram bridge reads decisions.db, so it stops first.
   await Promise.race([
     telegramDecisionBridge?.stop(),
@@ -839,6 +851,40 @@ function createMessengerAgentFiles(): AgentFileHost {
   });
 }
 
+// FR-SBOARD-001 AC-1: what the session board judges each open tab by.
+function readSessionBoardSources(): SessionBoardSource[] {
+  const { tabs, workspaces } = workspaceService.getState();
+  const workspaceNames = new Map(workspaces.map((workspace) => [workspace.id, workspace.name]));
+  return tabs.flatMap((tab) => {
+    if (!tab.sessionKey) return [];
+    const sessionId = tab.currentSessionId ?? tab.sessionId;
+    const alive = tab.lifecycleState !== 'stopped' && sessionManager.hasSession(sessionId);
+    const runtime = alive ? sessionManager.getAgentRuntimeInfo(sessionId) : null;
+    return [{
+      sessionKey: tab.sessionKey,
+      tabId: tab.id,
+      name: tab.name,
+      workspaceId: tab.workspaceId,
+      workspaceName: workspaceNames.get(tab.workspaceId) ?? '',
+      cwd: runtime?.cwd ?? tab.lastCwd,
+      agent: alive && isAgentSession({
+        foregroundAppId: runtime?.foregroundAppId ?? null,
+        runningCommand: runtime?.runningCommand,
+        awaitingInput: tab.awaitingInput,
+        agentKind: tab.agentKind,
+        agentStatus: tab.agentStatus,
+      }),
+      running: sessionManager.getSession(sessionId)?.status === 'running',
+      awaitingInput: tab.awaitingInput === true,
+    }];
+  });
+}
+
+async function readSessionBoardScreen(sessionKey: string): Promise<string | null> {
+  const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+  return tab ? sessionManager.readScreenBottom(tab.currentSessionId ?? tab.sessionId) : null;
+}
+
 // FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
 function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
@@ -1177,6 +1223,8 @@ function setupRoutes(): void {
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
+  // FR-SBOARD-003: the sessions that need the user's hand; 503 while sessions.db is off.
+  app.use('/api/session-board', authMiddleware, createSessionBoardRoutes(() => sessionBoardFeature));
   // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
   app.use('/api/telemetry/input-latency', authMiddleware, createInputLatencyRoutes({ log: line => console.log(line), logEnabled: inputLatencyLogSetting }));
   // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
@@ -1877,10 +1925,29 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
       paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
       terminal: { read: readDecisionTerminal },
-      onChanged: (id) => telegramDecisionBridge?.changed(id),
+      // @req FR-SBOARD-001 AC-3 FR-DEC-024 AC-5
+      onChanged: (id) => {
+        if (sessionBoardFeature?.ok) sessionBoardFeature.poke();
+        telegramDecisionBridge?.changed(id);
+      },
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
+    // DR-SBOARD-001 AC-1 AC-2: data/sessions.db; a store that cannot open turns off only the session board.
+    sessionBoardFeature = await startSessionBoardFeature({
+      cwd: process.cwd(),
+      sessions: readSessionBoardSources,
+      screen: readSessionBoardScreen,
+      decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
+      broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
+    });
+    if (sessionBoardFeature.ok) {
+      const { poke } = sessionBoardFeature;
+      workspaceService.onTabsRemoved(poke);
+      console.log('[SessionBoard] sessions.db opened');
+    } else {
+      console.warn(`[SessionBoard] the session board is off: ${sessionBoardFeature.reason}`);
+    }
     // SEC-DEC-005: off until the user turns it on in the settings.
     telegramDecisionBridge = new TelegramDecisionBridge({
       service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
@@ -2802,6 +2869,7 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-8: the one tab listener; an agent that stopped waiting on input gets its held decisions now.
       const readyKey = sessionKeyReadyAfter(event);
       if (readyKey && decisionFeature?.ok) decisionFeature.service.sessionReady(readyKey);
+      if (sessionBoardFeature?.ok) sessionBoardFeature.tabChanged(event.tab.sessionKey, event.changes);
     });
     // Make wsRouter accessible to workspace routes via Express app
     app.set('wsRouter', wsRouter);

@@ -2,6 +2,7 @@
  * API Service
  * Phase 7: Frontend Security - Auth API added
  */
+import type { WaitingSessions } from '../components/SessionBoard/sessionBoardModel.ts';
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
@@ -1200,6 +1201,17 @@ export const terminalShortcutApi = {
   },
 };
 
+
+// @req FR-SBOARD-003 AC-1 AC-5
+export const sessionBoardApi = {
+  /** The sessions that need the user's hand; null on a server whose session board is off (503). */
+  waiting: async (): Promise<WaitingSessions | null> => {
+    const res = await authFetch(`${API_BASE}/session-board/waiting`, { headers: getAuthHeaders() });
+    if (res.status === 503) return null;
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+};
 
 // FR-TODO-001/003/004: the to-do panel's list.
 export const todoApi = {

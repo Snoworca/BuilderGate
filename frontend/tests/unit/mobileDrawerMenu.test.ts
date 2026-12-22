@@ -65,6 +65,14 @@ test('FR-UIDS-023 AC-1: tapping an entry closes the drawer and opens the desktop
   }
 });
 
+test('FR-SBOARD-003 AC-4: the drawer opens the session board and carries the number of waiting sessions', () => {
+  const calls: string[] = [];
+  const entry = (waiting: number) => buildMobileDrawerMenuGroups({ closeDrawer: () => calls.push('close'), onOpenSessionBoard: () => calls.push('board'), sessionBoardCount: waiting })[0].entries[0];
+  assert.deepEqual([entry(2).id, entry(2).badge, entry(0).badge], ['sessionBoard', '2', undefined]);
+  entry(2).onSelect();
+  assert.deepEqual(calls, ['close', 'board']);
+});
+
 test('FR-UIDS-023 AC-1: entries without a handler are left out, and save follows the desktop disabled rule', () => {
   const groups = buildMobileDrawerMenuGroups({ closeDrawer: () => {}, onOpenSettings: () => {}, onRequestLogout: () => {}, onSessionSave: () => {}, sessionSaveDisabled: true });
   assert.deepEqual(groups.map(group => group.id), ['session']);

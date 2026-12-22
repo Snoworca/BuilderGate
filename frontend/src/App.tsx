@@ -132,6 +132,9 @@ import {
   openDecisionList,
   pendingDecisionSessionKeys,
 } from './components/decision/decisionListModel';
+import { SessionBoardButton, SessionBoardPanel } from './components/SessionBoard/SessionBoardPanel';
+import { openSessionBoard } from './components/SessionBoard/sessionBoardPanelStore.ts';
+import { useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
@@ -342,6 +345,8 @@ function AppContent() {
     if (decisionDocked) showDecisionList();
     else openDecisionList(decisions.rows);
   }, [decisions.rows, decisionDocked]);
+  // FR-SBOARD-003: the sessions that need the user's hand, for the header button, the drawer and the panel.
+  const sessionBoard = useSessionBoard();
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
   useDecisionTabTitle(decisionHeader.pending);
@@ -1351,6 +1356,9 @@ function AppContent() {
           // @req FR-DEC-009 AC-4
           onOpenDecisionList={openDecisionListFromFeed}
           decisionPendingCount={decisionHeader.pending}
+          // @req FR-SBOARD-003 AC-4
+          onOpenSessionBoard={openSessionBoard}
+          sessionBoardCount={sessionBoard.sessions.length}
           onOpenLoopManager={() => setShowLoopDialog(true)}
           loopEnabledCount={loopEnabledCount}
           onSessionSave={sessionSnapshot.status ? handleSessionSaveClick : undefined}
@@ -1406,6 +1414,7 @@ function AppContent() {
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
         // @req FR-DEC-009 AC-1
         decisionButton={<DecisionHeaderButton rows={decisions.rows} onOpen={openDecisionListFromFeed} />}
+        sessionBoardButton={<SessionBoardButton board={sessionBoard} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!returnMessengerToPage()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
         // @req FR-UIDS-031 AC-2: the same redraw as the terminal menu and Ctrl+Alt+R, on the tab in front.
@@ -1720,6 +1729,16 @@ function AppContent() {
         {/* @req FR-UIDS-034 AC-1 AC-3: the right side panel area; the to-do panel and the docked decisions draw into it. */}
         <SideDockArea side="right" />
         <TodoPanel isMobile={isMobile} />
+        <SessionBoardPanel
+          board={sessionBoard}
+          isMobile={isMobile}
+          onGoToTerminal={goToDecisionTerminal}
+          onOpenDecision={(id) => {
+            // @req FR-SBOARD-003 AC-2: docked, the request opens where the docked list opens one, as its notice does.
+            if (decisionDocked) decisionDockStore.setTabsPlace(null);
+            openDecision(id);
+          }}
+        />
       </div>
 
       {/* Below .main so it takes a row only while a file job runs (design 4.1). */}
