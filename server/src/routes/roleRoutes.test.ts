@@ -87,10 +87,8 @@ test('FR-MEM-025 AC-13/AC-14: POST refusals are 409 ROLE_TAKEN with the holder, 
     assert.equal(leadTaken.status, 409);
     assert.equal(leadTaken.json.error.code, 'ROLE_TAKEN');
     assert.deepEqual(leadTaken.json.error.current, { sessionKey: 'C', alias: 'Gamma', workspaceId: 'v', workspaceName: 'V' });
-    const seatTaken = await req('POST', '/api/roles', { sessionKey: 'B', role: 'coordinator' });
-    assert.equal(seatTaken.status, 409);
-    assert.equal(seatTaken.json.error.code, 'ROLE_TAKEN');
-    assert.equal(seatTaken.json.error.current.sessionKey, 'A');
+    const second = await req('POST', '/api/roles', { sessionKey: 'B', role: 'coordinator' });
+    assert.equal(`${second.status} ${second.json.coordinators.map((item: { sessionKey: string }) => item.sessionKey).join()}`, '200 A,B', 'a second coordinator is no refusal');
     const again = await req('POST', '/api/roles', { sessionKey: 'A', role: 'coordinator' });
     assert.equal(again.status, 409);
     assert.equal(again.json.error.code, 'ROLE_ALREADY_ASSIGNED');

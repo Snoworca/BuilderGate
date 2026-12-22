@@ -2,14 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { RoleItem, RoleSnapshot } from '../roles/RoleRegistry.js';
 import { reportDelivery, rolesOf } from './agentDeskPorts.js';
 
-const holder = (sessionKey: string, workspaceId: string) => ({ sessionKey, workspaceId }) as RoleItem;
-
 test('FR-SBOARD-010 AC-2 the desk reads every coordinator of a workspace from the registry, and nobody while it is off', () => {
-  const snapshot: RoleSnapshot = { lead: holder('L', 'w1'), coordinators: [holder('A', 'w1'), holder('B', 'w2'), holder('C', 'w1')] };
-  const roles = rolesOf(() => snapshot);
+  const roles = rolesOf(() => ({ leadSessionKey: () => 'L', coordinatorsOf: (workspaceId) => (workspaceId === 'w1' ? ['A', 'C'] : ['B']) }));
   assert.equal(`${roles.leadSessionKey()} ${roles.coordinatorsOf('w1').join()}`, 'L A,C');
   const off = rolesOf(() => undefined);
   assert.equal(`${off.leadSessionKey()} ${off.coordinatorsOf('w1').length}`, 'null 0');
@@ -33,7 +29,8 @@ test('FR-SBOARD-008 AC-3 AC-5 a waiting report goes through the input gateway, a
 test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.ts connects the desk to the tools, the terminals and the route', () => {
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   for (const line of [
-    'roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles.snapshot() : undefined)),',
+    'roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),',
+    'assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,',
     'holdReasons: (sessionKey) => decisionHoldReasons(readDecisionTerminal(sessionKey), false),',
     'deliver: reportDelivery(createMcpGatewayDelivery()),',
     'sessionBoard: sessionDesk?.agents,',

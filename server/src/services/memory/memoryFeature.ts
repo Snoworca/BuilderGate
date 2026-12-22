@@ -34,9 +34,11 @@ export interface MemoryFeatureDeps {
     isInitialized(): boolean;
     getState(): Pick<WorkspaceState, 'workspaces' | 'tabs'>;
     onTabsRemoved(listener: (sessionKeys: readonly string[]) => void): void;
-    /** FR-MEM-027 AC-1: a tab moved to another workspace. */
+    /** FR-MEM-014 AC-6, FR-MEM-027 AC-1: a tab moved to another workspace. */
     onTabMoved(listener: (sessionKey: string) => void): void;
   };
+  /** FR-MCP-031 AC-10: the open session that assigned a session its work, from the session board; nobody while the board is off. */
+  assignedSupervisorOf?: (sessionKey: string) => string | null;
   /** To every signed-in browser (WsRouter.broadcastAll: only authenticated sockets). */
   broadcast: (type: string, data: object) => void;
   now?: () => Date;
@@ -168,38 +170,26 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   deps.workspaces.onTabsRemoved((keys) => roles.tabsRemoved(keys));
   // @req FR-MEM-027 AC-1
   deps.workspaces.onTabMoved((key) => roles.tabMoved(key));
-  // @req FR-MEM-027 AC-4 AC-5: once, as soon as the workspaces are loaded (now, or at a later check).
-  // Marked done only after it ran, so a failure is tried again at the next check.
-  let deduplicated = false;
-  const dedupeOnceLoaded = () => {
-    if (deduplicated || !deps.workspaces.isInitialized()) return;
-    roles.dedupeCoordinators();
-    deduplicated = true;
-  };
-  // A failure in the timer would be an uncaught exception: it is logged and the next check runs again.
-  const guarded = (task: string, fn: () => void) => {
-    try {
-      fn();
-    } catch (error) {
-      console.warn(`[Memory] The ${task} failed; it runs again at the next check:`, error);
-    }
-  };
-  guarded('start-up coordinator clean-up', dedupeOnceLoaded);
   // @req FR-MEM-012 AC-2 AC-3
-  const stopSweep = (deps.every ?? realEvery)(
-    () => {
-      guarded('start-up coordinator clean-up', dedupeOnceLoaded);
-      guarded('role check', () => roles.sweep(deps.workspaces.isInitialized() ? lookup.openSessionKeys() : undefined));
-    },
-    ROLE_SWEEP_INTERVAL_MS,
-  );
+  const stopSweep = (deps.every ?? realEvery)(() => {
+    // A failure in the timer would be an uncaught exception: it is logged and the next check runs again.
+    try {
+      roles.sweep(deps.workspaces.isInitialized() ? lookup.openSessionKeys() : undefined);
+    } catch (error) {
+      console.warn('[Memory] The role check failed; it runs again at the next check:', error);
+    }
+  }, ROLE_SWEEP_INTERVAL_MS);
+  // @req FR-MCP-031 AC-10
+  const supervisorOf = (sessionKey: string) => deps.assignedSupervisorOf?.(sessionKey)
+    ?? deps.workspaces.getState().tabs.find((tab) => tab.sessionKey === sessionKey)?.leaderSessionKey
+    ?? null;
   return {
     ok: true,
     memoryControl: { memory, roles },
     memory,
     roles,
     leadSessionKey: () => roles.leadSessionKey(),
-    findRoleRecipient: createRoleRecipientFinder({ roles, tabOf: lookup.tabOf, workspaces: () => deps.workspaces.getState().workspaces }),
+    findRoleRecipient: createRoleRecipientFinder({ roles, tabOf: lookup.tabOf, workspaces: () => deps.workspaces.getState().workspaces, supervisorOf }),
     searchStatus: () => search.status(),
     syncMemoryEnabled: () => search.setEnabled(memoryEnabled()),
     close: () => {

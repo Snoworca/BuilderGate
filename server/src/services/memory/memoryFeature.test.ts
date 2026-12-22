@@ -98,72 +98,57 @@ test('FR-MEM-014 AC-5, FR-MEM-025 AC-14: a role change is broadcast as roles:cha
   }
 });
 
-test('FR-MEM-027 AC-1: moving a coordinator tab into a workspace with a coordinator demotes it', async () => {
+test('FR-MEM-027 AC-1: a coordinator tab moved into a workspace with a coordinator stays one, and the browsers hear it', async () => {
   const { feature, workspaces, broadcasts } = await start();
   if (!feature.ok) throw new Error('not started');
   try {
     feature.roles.register('A', { sessionKey: 'B' });
     feature.roles.register('A', { sessionKey: 'C' });
     workspaces.move('C', 'w1');
-    assert.deepEqual(((feature.roles.list() as Rec).coordinators as Rec[]).map((item) => item.sessionKey), ['B']);
-    assert.deepEqual(broadcasts.at(-1)!.data.coordinators.map((item: Rec) => item.sessionKey), ['B']);
+    assert.equal(feature.roles.coordinatorsOf('w1').join(), 'B,C');
+    assert.equal(broadcasts.at(-1)!.data.coordinators.map((item: Rec) => `${item.sessionKey} ${item.workspaceId}`).join(), 'B w1,C w1');
   } finally {
     feature.close();
   }
 });
 
-test('FR-MEM-027 AC-4/AC-5: start-up removes extra coordinators of a workspace, but only once the workspaces are loaded', async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-dedup-'));
+test('FR-MEM-027 AC-4 AC-5: a start with three coordinators in one workspace keeps them, the lead and the memories; a closed tab is still swept', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-roles-start-'));
   try {
     const file = path.join(dir, 'memory.db');
-    const first = await start({ file });
+    const crowded = () => {
+      const workspaces = fakeWorkspaces();
+      workspaces.state.tabs = [...workspaces.state.tabs, ...['D', 'E'].map((key) => ({ sessionKey: key, workspaceId: 'w1', name: key, sessionId: `s-${key}` }))];
+      return workspaces;
+    };
+    const first = await start({ file }, crowded());
     if (!first.feature.ok) throw new Error('not started');
     first.feature.roles.setByUser('A', 'lead');
-    first.feature.roles.register('A', { sessionKey: 'B' });
-    first.feature.roles.register('A', { sessionKey: 'C' });
+    for (const key of ['E', 'B', 'D']) first.feature.roles.register('A', { sessionKey: key });
+    first.feature.memory.remember('A', { content: 'kept over a restart', scope: 'global' });
     first.feature.close();
 
-    // C's tab is in w1 by the time the server starts again: w1 now holds two coordinators.
-    const booting = fakeWorkspaces();
-    const loaded = booting.state.tabs.map((tab) => (tab.sessionKey === 'C' ? { ...tab, workspaceId: 'w1' } : tab));
-    booting.state.tabs = [];
+    const booting = crowded();
     booting.initialized = false;
     const second = await start({ file }, booting);
-    if (!second.feature.ok) throw new Error('not started');
-    const coordinators = () => ((second.feature.ok ? second.feature.roles.list() : {}) as Rec).coordinators.map((item: Rec) => item.sessionKey).sort();
+    const { feature } = second;
+    if (!feature.ok) throw new Error('not started');
     try {
+      const events = () => feature.roles.history(undefined)!.items.map((item) => item.event).join();
+      const before = events();
       second.tick();
-      assert.deepEqual(coordinators(), ['B', 'C'], 'nothing is removed before the workspaces are loaded');
-      booting.state.tabs = loaded;
       booting.initialized = true;
       second.tick();
-      assert.deepEqual(coordinators(), ['B']);
-      assert.equal(second.feature.leadSessionKey(), 'A');
+      second.tick();
+      assert.equal(`${feature.roles.leadSessionKey()} ${feature.roles.coordinatorsOf('w1').join()}`, 'A E,B,D');
+      assert.equal(events(), before);
+      assert.equal(JSON.stringify(await feature.memory.recall('A', { query: 'restart' })).includes('kept over a restart'), true);
+      booting.state.tabs = booting.state.tabs.filter((tab) => tab.sessionKey !== 'D');
+      second.tick();
+      second.tick();
+      assert.equal(`${feature.roles.coordinatorsOf('w1').join()} ${events().split(',')[0]}`, 'E,B swept');
     } finally {
-      second.feature.close();
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('FR-MEM-027 AC-4: when the workspaces are already loaded the start-up clean-up runs before the first check', async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-dedup-now-'));
-  try {
-    const file = path.join(dir, 'memory.db');
-    const first = await start({ file });
-    if (!first.feature.ok) throw new Error('not started');
-    first.feature.roles.register('A', { sessionKey: 'B' });
-    first.feature.roles.register('A', { sessionKey: 'C' });
-    first.feature.close();
-    const moved = fakeWorkspaces();
-    moved.state.tabs = moved.state.tabs.map((tab) => (tab.sessionKey === 'C' ? { ...tab, workspaceId: 'w1' } : tab));
-    const second = await start({ file }, moved);
-    if (!second.feature.ok) throw new Error('not started');
-    try {
-      assert.deepEqual(((second.feature.roles.list() as Rec).coordinators as Rec[]).map((item) => item.sessionKey), ['B']);
-    } finally {
-      second.feature.close();
+      feature.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -344,45 +329,50 @@ test('FR-MEM-023 AC-4 / FR-MEM-019 AC-9: a server started with memory off starts
   }
 });
 
-test('FR-MEM-027 AC-4 (review L-5): a start-up clean-up that throws in the periodic check is logged and tried again', async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-memory-dedup-throw-'));
+test('FR-MEM-012 AC-2 (review L-5): a role check that throws is logged and runs again at the next check', async () => {
+  const workspaces = fakeWorkspaces();
+  const { feature, tick } = await start({}, workspaces);
+  if (!feature.ok) throw new Error('not started');
+  const warn = console.warn;
+  const warned: string[] = [];
+  console.warn = (...args: unknown[]) => { warned.push(args.join(' ')); };
   try {
-    const file = path.join(dir, 'memory.db');
-    const first = await start({ file });
-    if (!first.feature.ok) throw new Error('not started');
-    first.feature.roles.register('A', { sessionKey: 'B' });
-    first.feature.roles.register('A', { sessionKey: 'C' });
-    first.feature.close();
-
-    const booting = fakeWorkspaces();
-    const loaded = booting.state.tabs.map((tab) => (tab.sessionKey === 'C' ? { ...tab, workspaceId: 'w1' } : tab));
-    booting.state.tabs = [];
-    booting.initialized = false;
-    const second = await start({ file }, booting);
-    if (!second.feature.ok) throw new Error('not started');
-    const coordinators = () => ((second.feature.ok ? second.feature.roles.list() : {}) as Rec).coordinators.map((item: Rec) => item.sessionKey).sort();
-    const warn = console.warn;
-    const warned: unknown[][] = [];
-    console.warn = (...args: unknown[]) => { warned.push(args); };
-    try {
-      booting.state.tabs = loaded;
-      booting.initialized = true;
-      let failures = 1;
-      const getState = booting.getState;
-      booting.getState = () => {
-        if (failures > 0) { failures -= 1; throw new Error('workspace state is being rewritten'); }
-        return getState();
-      };
-      assert.doesNotThrow(() => second.tick());
-      assert.ok(warned.some((args) => String(args.join(' ')).includes('workspace state is being rewritten')), 'the failure is logged');
-      assert.deepEqual(coordinators(), ['B', 'C'], 'nothing removed by the failed attempt');
-      second.tick();
-      assert.deepEqual(coordinators(), ['B'], 'the next check tries again');
-    } finally {
-      console.warn = warn;
-      second.feature.close();
-    }
+    feature.roles.register('A', { sessionKey: 'B' });
+    workspaces.state.tabs = workspaces.state.tabs.filter((tab) => tab.sessionKey !== 'B');
+    const getState = workspaces.getState;
+    workspaces.getState = () => { throw new Error('workspace state is being rewritten'); };
+    assert.doesNotThrow(() => tick());
+    assert.equal(warned.some((line) => line.includes('workspace state is being rewritten')), true, 'the failure is logged');
+    workspaces.getState = getState;
+    assert.equal(feature.roles.roleOf('B'), 'coordinator', 'nothing removed by the failed check');
+    tick();
+    tick();
+    assert.equal(feature.roles.roleOf('B'), null, 'the next checks run');
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    console.warn = warn;
+    feature.close();
+  }
+});
+
+test('FR-MCP-031 AC-10: the coordinator that supervises the sender is found by assignment, else by the leader of its tab', async () => {
+  const workspaces = fakeWorkspaces();
+  workspaces.state.tabs = workspaces.state.tabs.map((tab) => ({ ...tab, workspaceId: 'w1', ...(tab.sessionKey === 'C' ? { leaderSessionKey: 'B' } : {}) }));
+  let assigned: string | null = null;
+  const { feature } = await start({ assignedSupervisorOf: () => assigned }, workspaces);
+  if (!feature.ok) throw new Error('not started');
+  try {
+    feature.roles.register('A', { sessionKey: 'A' });
+    feature.roles.register('A', { sessionKey: 'B' });
+    const recipient = (senderSessionKey: string) => {
+      const found = feature.findRoleRecipient({ to: 'coordinator', senderSessionKey });
+      return found.ok ? found.sessionKey : found.code;
+    };
+    assert.equal(recipient('C'), 'B', 'the leader that opened it');
+    assigned = 'A';
+    assert.equal(recipient('C'), 'A', 'an assigned supervisor goes before the leader');
+    assigned = 'gone';
+    assert.equal(recipient('C'), 'AMBIGUOUS_TARGET', 'a supervisor that is no coordinator does not decide');
+  } finally {
+    feature.close();
   }
 });

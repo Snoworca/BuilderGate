@@ -179,7 +179,7 @@ test('DR-MEM-002 AC-2/AC-3/AC-7: one role per sessionKey, one lead for the whole
   }
 });
 
-test('DR-MEM-002 AC-8/AC-10: new history events include demoted and deduplicated; the old replace-* rows still fit', async () => {
+test('DR-MEM-002 AC-8 AC-10: the history takes the events in use and still fits the rows older servers wrote', async () => {
   const db = await openOrFail(':memory:');
   const add = (event: string, actorKind = 'session') => db.prepare(
     'INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)',

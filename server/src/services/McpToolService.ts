@@ -241,7 +241,7 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'text for another agent goes through buildergate.message.send. '
   // FR-MCP-031 AC-9
   + 'To write to the lead session or to a coordinator, call buildergate.message.send with to: "lead" or to: "coordinator" '
-  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey. '
+  + '(of your workspace, or give workspace) instead of looking up its sessionKey. '
   // FR-DEC-002 AC-5
   + 'When you need the user to decide something, call buildergate.decision.request instead of asking in the terminal. '
   // @req FR-SBOARD-012 AC-1
@@ -401,9 +401,10 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
       fromSessionId: { type: 'string', description: 'Like fromSessionKey, by session id.' },
       // FR-MCP-031 AC-9
       to: { type: 'string', enum: ['lead', 'coordinator'], description: 'Send by role instead of naming a session: lead (the lead session of '
-        + 'this server) or coordinator (the coordinator of your workspace, or of workspace). Do not combine with sessionKey, sessionId, alias or target. '
+        + 'this server) or coordinator (a coordinator of your workspace, or of workspace: with several, the one that supervises you, '
+        + 'else nothing is sent and AMBIGUOUS_TARGET returns candidates). Do not combine with sessionKey, sessionId, alias or target. '
         + 'No session in that role: ROLE_NOT_ASSIGNED, nothing is sent.' },
-      workspace: { type: 'string', description: 'With to: "coordinator" only: a workspace id or exact name whose coordinator receives the message.' },
+      workspace: { type: 'string', description: 'With to: "coordinator" only: the id or exact name of the workspace to find a coordinator in.' },
     },
     required: ['prompt'],
     additionalProperties: false,
@@ -1408,7 +1409,7 @@ function roleSelection(actor: StringRecord, args: StringRecord): { ok: true; to:
   return { ok: true, to: args.to, ...(args.workspace !== undefined ? { workspace: String(args.workspace) } : {}) };
 }
 
-// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5 AC-8
+// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5 AC-8 AC-11
 async function sendToRole(
   deps: McpToolServiceDeps,
   state: McpToolServiceState,

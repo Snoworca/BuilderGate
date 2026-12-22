@@ -1,15 +1,15 @@
 // What the agent desk needs from the role registry and the terminals.
-import type { RoleSnapshot } from '../roles/RoleRegistry.js';
+import type { RoleRegistry } from '../roles/RoleRegistry.js';
 import type { AgentDeskPorts } from './agentDesk.js';
 
 /** The server itself types a report: the sender was checked when it was sent. */
 const SERVER_ACTOR = { type: 'session-board', sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] };
 
 // @req FR-SBOARD-010 AC-2
-export function rolesOf(snapshot: () => RoleSnapshot | undefined): AgentDeskPorts['roles'] {
+export function rolesOf(registry: () => Pick<RoleRegistry, 'leadSessionKey' | 'coordinatorsOf'> | undefined): AgentDeskPorts['roles'] {
   return {
-    leadSessionKey: () => snapshot()?.lead?.sessionKey ?? null,
-    coordinatorsOf: (workspaceId) => (snapshot()?.coordinators ?? []).filter((role) => role.workspaceId === workspaceId).map((role) => role.sessionKey),
+    leadSessionKey: () => registry()?.leadSessionKey() ?? null,
+    coordinatorsOf: (workspaceId) => registry()?.coordinatorsOf(workspaceId) ?? [],
   };
 }
 

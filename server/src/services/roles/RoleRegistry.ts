@@ -1,5 +1,5 @@
-// #287, #304: the lead (one for the whole server) and the coordinators (one per workspace), keyed by the
-// tab's sessionKey. The lead is set and released only by the signed-in browser user (FR-MEM-025); MCP
+// #287, #304: the lead (one for the whole server) and the coordinators (any number per workspace), keyed
+// by the tab's sessionKey. The lead is set and released only by the signed-in browser user (FR-MEM-025); MCP
 // registers and releases coordinators only (FR-MEM-024, FR-MEM-008).
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 
@@ -65,6 +65,11 @@ export function presentRoleSnapshot(snapshot: RoleSnapshot, now: Date): RoleSnap
 export type RoleFailure = { ok: false; code: string } & Record<string, unknown>;
 export type RoleAnswer = { ok: true } & Record<string, unknown> | RoleFailure;
 
+export interface RoleSessionRef {
+  sessionKey: string;
+  alias: string;
+}
+
 export interface RegisterInput {
   sessionKey: string;
   role?: string;
@@ -101,7 +106,9 @@ interface HistoryRow {
   at: string;
 }
 
-type HistoryEvent = 'registered' | 'converted' | 'replaced' | 'unregistered' | 'swept' | 'demoted' | 'deduplicated';
+// @req DR-MEM-002 AC-8 AC-10
+/** What is written now; the history also holds events of older servers, so a reader takes any string. */
+type HistoryEvent = 'registered' | 'converted' | 'replaced' | 'unregistered' | 'swept';
 type Actor = { kind: 'session'; sessionKey: string } | { kind: 'user' } | { kind: 'system' };
 
 const SYSTEM: Actor = { kind: 'system' };
@@ -126,9 +133,15 @@ export class RoleRegistry {
     return this.leadRow()?.session_key ?? null;
   }
 
-  // @req FR-MCP-031 AC-2
-  coordinatorOf(workspaceId: string): string | null {
-    return this.coordinatorRowsIn(workspaceId)[0]?.session_key ?? null;
+  // @req DR-MEM-002 AC-9
+  // @req FR-MCP-031 AC-2 AC-11
+  /** The coordinators whose tab is in the workspace now, in the order they registered. */
+  coordinatorsOf(workspaceId: string): string[] {
+    return this.coordinatorRowsIn(workspaceId).map((row) => row.session_key);
+  }
+
+  roleOf(sessionKey: string): SessionRole | null {
+    return this.row(sessionKey)?.role ?? null;
   }
 
   // @req FR-MEM-024 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9
@@ -164,12 +177,8 @@ export class RoleRegistry {
 
   /** FR-MEM-014 AC-3: what a window shows when it opens or reconnects. */
   snapshot(): RoleSnapshot {
-    const rows = this.ports.db.prepare('SELECT * FROM role_registry ORDER BY registered_at, session_key').all() as RoleRow[];
-    const lead = rows.find((row) => row.role === 'lead');
-    return {
-      lead: lead ? this.item(lead) : null,
-      coordinators: rows.filter((row) => row.role === 'coordinator').map((row) => this.item(row)),
-    };
+    const lead = this.leadRow();
+    return { lead: lead ? this.item(lead) : null, coordinators: this.coordinatorRows().map((row) => this.item(row)) };
   }
 
   // @req FR-MEM-032 AC-1
@@ -209,47 +218,10 @@ export class RoleRegistry {
     return { ok: true, snapshot: this.snapshot() };
   }
 
-  /**
-   * FR-MEM-027 AC-1/AC-2/AC-3: a tab moved. A coordinator entering a workspace that has one gives way;
-   * the workspace is left with one coordinator, a resident first (DR-MEM-002 AC-9). A role tab's move is
-   * always broadcast, since its workspace changed (FR-MEM-014 AC-6).
-   */
+  // @req FR-MEM-027 AC-1 AC-2 AC-3
+  /** The role stays; the browsers are told, since the workspace of a role changed (FR-MEM-014 AC-6). */
   tabMoved(sessionKey: string): void {
-    const row = this.row(sessionKey);
-    if (!row) return;
-    const workspaceId = this.ports.tabOf(sessionKey)?.workspaceId;
-    const here = row.role === 'coordinator' && workspaceId !== undefined ? this.coordinatorRowsIn(workspaceId) : [];
-    if (here.length > 1) {
-      const keeper = here.find((other) => other.session_key !== sessionKey)!;
-      const at = this.ports.now().toISOString();
-      inTransaction(this.ports.db, () => {
-        for (const extra of here.filter((other) => other !== keeper)) {
-          this.deleteRow(extra, extra.session_key === sessionKey ? 'demoted' : 'deduplicated', SYSTEM, at);
-        }
-      });
-    }
-    this.changed();
-  }
-
-  /**
-   * FR-MEM-027 AC-4/AC-5: at start, once the workspaces are loaded. Each workspace keeps its earliest
-   * coordinator (then the first sessionKey); the lead, closed tabs and memories are not touched.
-   */
-  dedupeCoordinators(): void {
-    const kept = new Set<string>();
-    const doomed: RoleRow[] = [];
-    for (const row of this.coordinatorRows()) {
-      const workspaceId = this.ports.tabOf(row.session_key)?.workspaceId;
-      if (workspaceId === undefined) continue;
-      if (kept.has(workspaceId)) doomed.push(row);
-      else kept.add(workspaceId);
-    }
-    if (doomed.length === 0) return;
-    const at = this.ports.now().toISOString();
-    inTransaction(this.ports.db, () => {
-      for (const row of doomed) this.deleteRow(row, 'deduplicated', SYSTEM, at);
-    });
-    this.changed();
+    if (this.roleOf(sessionKey) !== null) this.changed();
   }
 
   /** FR-MEM-012 AC-1/AC-5: tabs removed from their workspace (closed, or their workspace deleted). */
@@ -278,32 +250,31 @@ export class RoleRegistry {
 
   // ---------------------------------------------------------------------------------------------
 
+  // @req DR-MEM-002 AC-2 AC-9
+  // @req FR-MEM-024 AC-5 AC-6
   /**
-   * DR-MEM-002 AC-2/AC-9: puts target into role. One role per session; one lead; one coordinator per
-   * workspace, unless replace takes the seat (FR-MEM-024 AC-6). A coordinator becoming the lead is a
-   * conversion (FR-MEM-025 AC-8). Node runs this synchronously, so the check and the write are one step.
+   * Puts target into role: one role per session and one lead. replace ends the role of every other
+   * coordinator of the workspace. A coordinator becoming the lead is a conversion (FR-MEM-025 AC-8).
+   * Node runs this synchronously, so the check and the write are one step.
    */
-  private place(target: string, role: SessionRole, actor: Actor, replace: boolean): { ok: true; replaced?: { sessionKey: string; alias: string } } | RoleFailure {
+  private place(target: string, role: SessionRole, actor: Actor, replace: boolean): { ok: true; replaced?: RoleSessionRef[] } | RoleFailure {
     const tab = this.ports.tabOf(target);
     if (!tab) return fail('TARGET_NOT_FOUND', { message: `No open tab has sessionKey ${target}.` });
     const existing = this.row(target);
     if (existing && (existing.role === role || existing.role === 'lead')) {
       return fail('ROLE_ALREADY_ASSIGNED', { role: this.publicRole(existing) });
     }
-    const lead = this.leadRow();
-    const holders = role === 'lead' ? (lead ? [lead] : []) : this.coordinatorRowsIn(tab.workspaceId);
-    const holder = holders[0];
-    if (holder && !(role === 'coordinator' && replace)) {
-      return fail('ROLE_TAKEN', { current: this.holderRef(holder) });
-    }
+    const lead = role === 'lead' ? this.leadRow() : undefined;
+    if (lead) return fail('ROLE_TAKEN', { current: this.holderRef(lead) });
+    const seated = role === 'coordinator' && replace ? this.coordinatorRowsIn(tab.workspaceId) : [];
+    const replaced = seated.map((row) => ({ sessionKey: row.session_key, alias: this.holderRef(row).alias }));
     const at = this.ports.now().toISOString();
-    // DR-MEM-002 AC-9: replace clears every coordinator the workspace holds, a racing duplicate too.
     inTransaction(this.ports.db, () => {
-      for (const seated of holders) this.deleteRow(seated, 'replaced', actor, at);
+      for (const row of seated) this.deleteRow(row, 'replaced', actor, at);
       this.write(target, role, actor, existing, at);
     });
     this.changed();
-    return holder ? { ok: true, replaced: { sessionKey: holder.session_key, alias: this.holderRef(holder).alias } } : { ok: true };
+    return replaced.length > 0 ? { ok: true, replaced } : { ok: true };
   }
 
   /** Runs inside a transaction. */
@@ -364,7 +335,7 @@ export class RoleRegistry {
   }
 
   private coordinatorRows(): RoleRow[] {
-    return this.ports.db.prepare("SELECT * FROM role_registry WHERE role = 'coordinator' ORDER BY registered_at, session_key").all() as RoleRow[];
+    return this.ports.db.prepare("SELECT * FROM role_registry WHERE role = 'coordinator' ORDER BY registered_at, rowid").all() as RoleRow[];
   }
 
   // @req DR-MEM-002 AC-9: the workspace belongs to the tab (WorkspaceService), so it is looked up, not stored.
@@ -372,7 +343,7 @@ export class RoleRegistry {
     return this.coordinatorRows().filter((row) => this.ports.tabOf(row.session_key)?.workspaceId === workspaceId);
   }
 
-  /** FR-MEM-024 AC-5, FR-MEM-025 AC-13: who holds the seat. */
+  /** FR-MEM-025 AC-13: who holds the role. */
   private holderRef(row: RoleRow): { sessionKey: string; alias: string; workspaceId: string | null; workspaceName: string | null } {
     const tab = this.ports.tabOf(row.session_key);
     return { sessionKey: row.session_key, alias: tab?.alias ?? (row.alias || row.session_key), workspaceId: tab?.workspaceId ?? null, workspaceName: tab?.workspaceName ?? null };
