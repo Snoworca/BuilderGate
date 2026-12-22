@@ -1,4 +1,4 @@
-// FR-SBOARD-004 and DR-SBOARD-002: who may write a session field, what is kept of it, and what is purged.
+// FR-SBOARD-019 and DR-SBOARD-002: who may write a session field, what is kept of it, and what is purged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
@@ -27,7 +27,7 @@ const outcome = (store: SessionMetaStore, writer: MetaWriter, changes: MetaChang
   return result.ok ? 'ok' : `${result.code}:${result.field}`;
 };
 
-test('FR-SBOARD-004 AC-1 a writer ranked below the stored source is refused, an equal or higher one is not', () => {
+test('FR-SBOARD-019 AC-1 a writer ranked below the stored source is refused, an equal or higher one is not', () => {
   assert.equal(checkFieldWrite('goal', 'user', 'supervisor'), 'FIELD_SET_BY_USER');
   assert.equal(checkFieldWrite('agentNote', 'user', 'self'), 'FIELD_SET_BY_USER');
   assert.equal(checkFieldWrite('agentNote', 'supervisor', 'self'), 'FIELD_SET_BY_SUPERVISOR');
@@ -38,7 +38,7 @@ test('FR-SBOARD-004 AC-1 a writer ranked below the stored source is refused, an 
   assert.equal(checkFieldWrite('goal', null, 'system'), null);
 });
 
-test('FR-SBOARD-004 AC-1 the stored value carries the source of its writer', async () => {
+test('FR-SBOARD-019 AC-1 the stored value carries the source of its writer', async () => {
   await withStore((store) => {
     assert.equal(outcome(store, LEAD, { goal: 'first' }), 'ok');
     assert.equal(store.get('A')?.sources.goal, 'supervisor');
@@ -49,7 +49,7 @@ test('FR-SBOARD-004 AC-1 the stored value carries the source of its writer', asy
   });
 });
 
-test('FR-SBOARD-004 AC-2 a session writes its progress, its note and a project nobody else set, never its duty or goal', async () => {
+test('FR-SBOARD-019 AC-2 a session writes its progress, its note and a project nobody else set, never its duty or goal', async () => {
   await withStore((store) => {
     assert.equal(outcome(store, SELF, { duty: 'x' }), 'FIELD_NOT_SELF_WRITABLE:duty');
     assert.equal(outcome(store, SELF, { goal: 'x' }), 'FIELD_NOT_SELF_WRITABLE:goal');
@@ -76,7 +76,7 @@ test('IR-SBOARD-002 AC-2 a session reports over the progress the user set, not o
   });
 });
 
-test('FR-SBOARD-004 AC-3 a call with one refused field stores nothing at all', async () => {
+test('FR-SBOARD-019 AC-3 a call with one refused field stores nothing at all', async () => {
   await withStore((store, db) => {
     outcome(store, USER, { goal: 'kept' });
     assert.equal(outcome(store, LEAD, { project: 'New', duty: 'd', goal: 'g' }), 'FIELD_SET_BY_USER:goal');
@@ -90,7 +90,7 @@ test('FR-SBOARD-004 AC-3 a call with one refused field stores nothing at all', a
   });
 });
 
-test('FR-SBOARD-004 AC-3 a failure while storing rolls the whole call back', async () => {
+test('FR-SBOARD-019 AC-3 a failure while storing rolls the whole call back', async () => {
   await withStore((store, db) => {
     db.exec("CREATE TRIGGER no_goal BEFORE INSERT ON board_history WHEN NEW.field = 'goal' BEGIN SELECT RAISE(ABORT, 'full'); END");
     assert.throws(() => outcome(store, USER, { project: 'New', duty: 'd', goal: 'g' }));
@@ -100,7 +100,7 @@ test('FR-SBOARD-004 AC-3 a failure while storing rolls the whole call back', asy
   });
 });
 
-test('FR-SBOARD-004 AC-4 one history row per changed value, none for the same value', async () => {
+test('FR-SBOARD-019 AC-4 one history row per changed value, none for the same value', async () => {
   await withStore((store, db) => {
     outcome(store, LEAD, { project: 'One', duty: 'build', supervisor: 'LEAD' });
     outcome(store, LEAD, { project: 'ONE', duty: 'build', supervisor: 'LEAD' });
@@ -115,7 +115,7 @@ test('FR-SBOARD-004 AC-4 one history row per changed value, none for the same va
   });
 });
 
-test('FR-SBOARD-004 AC-8 a cleared field has no source, so any writer sets it again', async () => {
+test('FR-SBOARD-019 AC-8 a cleared field has no source, so any writer sets it again', async () => {
   await withStore((store) => {
     outcome(store, USER, { project: 'P', duty: 'd', goal: 'g', agentNote: 'n', progress: { state: 'done', summary: 's' } });
     assert.equal(outcome(store, LEAD, { goal: null }), 'FIELD_SET_BY_USER:goal', 'only who may write the field may clear it');
@@ -127,7 +127,7 @@ test('FR-SBOARD-004 AC-8 a cleared field has no source, so any writer sets it ag
   });
 });
 
-test('FR-SBOARD-004 AC-5 DR-SBOARD-002 AC-3 a project is found without case and after NFC, and created when missing', async () => {
+test('FR-SBOARD-019 AC-5 DR-SBOARD-002 AC-3 a project is found without case and after NFC, and created when missing', async () => {
   await withStore((store, db) => {
     outcome(store, USER, { project: '  Caf\u00e9 Board ' });
     const first = store.get('A')?.project;
@@ -157,7 +157,7 @@ test('FR-SBOARD-018 AC-1 a merge that fails half way changes nothing', async () 
   });
 });
 
-test('FR-SBOARD-004 AC-6 a session without a row reads as nothing and gets its row, tied to its tab, at the first write', async () => {
+test('FR-SBOARD-019 AC-6 a session without a row reads as nothing and gets its row, tied to its tab, at the first write', async () => {
   await withStore((store, db) => {
     assert.equal(store.get('A'), undefined);
     assert.equal(countOf(db, 'session_meta'), 0);

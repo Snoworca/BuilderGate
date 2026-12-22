@@ -13,7 +13,7 @@ const at = (seconds: number) => new Date(T0 + seconds * 1000).toISOString();
 
 const session = (over: Partial<SessionObservation> = {}): SessionObservation => ({
   sessionKey: 'A', tabId: 't-a', name: 'Alpha', workspaceId: 'w1', workspaceName: 'One',
-  agent: true, running: true, awaitingInput: false, failure: null, decisions: [], repo: '/r', issue: 418, ...over,
+  agent: true, running: true, awaitingInput: false, failure: null, limit: null, decisions: [], repo: '/r', issue: 418, ...over,
 });
 
 async function memoryLog() {
@@ -31,6 +31,8 @@ test('FR-SBOARD-001 AC-1 the order of the signals decides the state', () => {
   assert.equal(classifySession(session({ awaitingInput: true, decisions })).state, 'waiting_input');
   assert.equal(classifySession(session({ decisions, failure: 'x' })).state, 'working');
   assert.deepEqual(classifySession(session({ running: false, decisions, failure: 'x' })), { state: 'decision_pending', reason: 'DR-0001 One' });
+  assert.equal(classifySession(session({ limit: { text: 'L', continues: false } })).state, 'working', 'a session at work is not stopped by an old notice');
+  assert.deepEqual(classifySession(session({ running: false, limit: { text: 'L', continues: false }, failure: 'x' })), { state: 'limited', reason: 'L' });
   assert.deepEqual(classifySession(session({ running: false, failure: 'build broke' })), { state: 'failed', reason: 'build broke' });
   assert.equal(classifySession(session({ running: false })).state, 'idle');
 });
@@ -165,4 +167,51 @@ test('DR-SBOARD-001 AC-1 AC-2 the file is WAL with a schema version; a broken or
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('FR-SBOARD-004 AC-3 AC-4 a limited session is listed with its reset, which a restart of the server does not move', async () => {
+  const { db, log, tick } = await memoryLog();
+  const limited = session({ running: false, limit: { text: "You've hit your 5-hour limit · resets 10am (Asia/Seoul)", continues: false } });
+  log.observe([limited]);
+  assert.deepEqual([log.waiting()[0].state, log.waiting()[0].limit], ['limited', { resetsAt: at(3600), continues: false }]);
+  tick(15);
+  log.observe([limited]);
+  log.stop();
+  // The next server looks after the limit was lifted, with the same notice on the screen.
+  const later = new SessionStateLog(db, () => new Date(T0 + 7200_000));
+  later.observe([session()]);
+  later.observe([limited]);
+  assert.equal(later.waiting()[0].limit?.resetsAt, at(3600));
+});
+
+test('FR-SBOARD-004 AC-3 a look at the lifted limit again does not move its reset to the next day', async () => {
+  const { log, tick } = await memoryLog();
+  const limited = session({ running: false, limit: { text: "You've hit your 5-hour limit · resets 10am (Asia/Seoul)", continues: false } });
+  log.observe([limited]);
+  const reset = () => log.waiting()[0].limit?.resetsAt;
+  for (const [seconds, between] of [[4200, session({ running: false, awaitingInput: true })], [4300, session()], [4400, { ...limited, issue: 7 }]] as const) {
+    tick(seconds);
+    log.observe([between]);
+    tick(seconds + 15);
+    log.observe([{ ...limited, issue: between.issue }]);
+    assert.equal(reset(), at(3600));
+  }
+  // Left alone over the next night, with only a redraw in between.
+  tick(100_000);
+  log.observe([session()]);
+  tick(100_015);
+  log.observe([limited]);
+  assert.equal(reset(), at(3600));
+});
+
+test('FR-SBOARD-004 AC-3 the limit of the next day is a new one after the session worked, across a restart too', async () => {
+  const { db, log } = await memoryLog();
+  const limited = session({ running: false, limit: { text: "You've hit your 5-hour limit · resets 10am (Asia/Seoul)", continues: false } });
+  log.observe([limited]);
+  log.stop();
+  let now = T0 + 80_000_000;
+  const later = new SessionStateLog(db, () => new Date(now));
+  for (; now < T0 + 80_600_000; now += 15_000) later.observe([session()]);
+  later.observe([limited]);
+  assert.equal(later.waiting()[0].limit?.resetsAt, at(3600 + 86_400));
 });

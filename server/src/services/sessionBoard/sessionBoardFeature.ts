@@ -6,6 +6,7 @@ import { createProjectDetection } from './projectDetection.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
 import { SessionStateLog, type PendingDecision, type SessionObservation, type WaitingSession } from './sessionStateLog.js';
+import { readLimitNotice } from './usageLimitNotice.js';
 import { createWorkLookup, issueNumberOf, type WorkLookup } from './workKey.js';
 
 export const SESSION_BOARD_CHANGED_EVENT = 'session-board:changed';
@@ -14,7 +15,7 @@ export const SESSION_BOARD_UNAVAILABLE = 'SESSION_BOARD_UNAVAILABLE';
 // @req FR-SBOARD-001 AC-3
 const LOOK_EVERY_MS = 15_000;
 
-export type SessionBoardSource = Omit<SessionObservation, 'decisions' | 'failure' | 'repo' | 'issue'> & { cwd: string | undefined };
+export type SessionBoardSource = Omit<SessionObservation, 'decisions' | 'failure' | 'limit' | 'repo' | 'issue'> & { cwd: string | undefined };
 
 /** What a changed tab may carry that decides a state or is shown. */
 export interface SessionBoardTabChanges {
@@ -41,6 +42,8 @@ export interface SessionBoardFeatureDeps {
   /** The pending decision requests of each session, by sessionKey. */
   decisions: () => ReadonlyMap<string, readonly PendingDecision[]>;
   broadcast: (type: string, data: object) => void;
+  /** The bottom rows of a session's screen, or null when it has none. */
+  screen: (sessionKey: string) => Promise<string | null>;
   lookup?: WorkLookup;
   now?: () => Date;
   scheduler?: SessionBoardScheduler;
@@ -88,17 +91,29 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   let again = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
+  // @req FR-SBOARD-004 AC-1
+  const limitOf = async (sessionKey: string) => {
+    try {
+      const screen = await deps.screen(sessionKey);
+      return screen === null ? null : readLimitNotice(screen);
+    } catch {
+      return null;
+    }
+  };
   const lookOnce = async () => {
-    // The repositories are read first, so the states are taken at one moment right before they are written.
-    const heads = new Map(await Promise.all(deps.sessions().filter((seen) => seen.agent)
-      .map(async (seen) => [seen.sessionKey, await lookup(seen.cwd)] as const)));
+    // The repositories and the screens are read first, so the states are taken at one moment right before they are written.
+    const agents = deps.sessions().filter((seen) => seen.agent);
+    const [heads, limits] = await Promise.all([
+      Promise.all(agents.map(async (seen) => [seen.sessionKey, await lookup(seen.cwd)] as const)).then((read) => new Map(read)),
+      Promise.all(agents.filter((seen) => !seen.running).map(async (seen) => [seen.sessionKey, await limitOf(seen.sessionKey)] as const)).then((read) => new Map(read)),
+    ]);
     if (closed) return;
     const decisions = deps.decisions();
     const sessions = deps.sessions();
     failures.keepOnly(new Set(sessions.map((seen) => seen.sessionKey)));
     const changed = log.observe(sessions.map(({ cwd: _cwd, ...seen }) => {
       const head = heads.get(seen.sessionKey) ?? null;
-      return { ...seen, failure: failures.current(seen.sessionKey, seen.running), decisions: decisions.get(seen.sessionKey) ?? [], repo: head?.repo ?? null, issue: issueNumberOf(seen.name, head?.branch ?? null) };
+      return { ...seen, failure: failures.current(seen.sessionKey, seen.running), limit: limits.get(seen.sessionKey) ?? null, decisions: decisions.get(seen.sessionKey) ?? [], repo: head?.repo ?? null, issue: issueNumberOf(seen.name, head?.branch ?? null) };
     }));
     if (changed) deps.broadcast(SESSION_BOARD_CHANGED_EVENT, {});
   };

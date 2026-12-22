@@ -89,7 +89,7 @@ test('IR-SBOARD-001 AC-2 PATCH stores what the user sets over any other writer, 
   });
 });
 
-test('IR-SBOARD-001 AC-2 FR-SBOARD-004 AC-7 PATCH refuses a wrong type or length, no field, and any field it does not offer', async () => {
+test('IR-SBOARD-001 AC-2 FR-SBOARD-019 AC-7 PATCH refuses a wrong type or length, no field, and any field it does not offer', async () => {
   await withDesk(async (call, desk) => {
     for (const body of [{ goal: 5 }, { duty: 'x'.repeat(41) }, { project: '' }, { userMemo: 'x'.repeat(2001) }, {}, [], { goal: 'g', cwd: '/evil' }, { goal: 'g', lastCwd: '/evil' }, { agentNote: 'n' }]) {
       const refused = await call('PATCH', '/api/session-meta/A', body);

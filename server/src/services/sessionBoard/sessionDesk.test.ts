@@ -213,7 +213,7 @@ test('FR-SBOARD-005 AC-4 a row closed while its tab is open is open again after 
   });
 });
 
-test('FR-SBOARD-005 AC-5 FR-SBOARD-004 AC-7 the check follows the tab to another workspace and folder', async () => {
+test('FR-SBOARD-005 AC-5 FR-SBOARD-019 AC-7 the check follows the tab to another workspace and folder', async () => {
   await withDesk(({ desk, tabs, tick, write, row }) => {
     write('A', USER, { goal: 'g' });
     tabs[0].workspaceId = 'w2';

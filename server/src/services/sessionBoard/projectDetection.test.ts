@@ -47,6 +47,7 @@ async function withFeature(run: (bench: Bench) => Promise<void>) {
   const sent: any[] = [];
   const feature = await startSessionBoardFeature({
     cwd: dir, sessions: () => [], tabs: () => tabs, onTabCwdChanged: (listener) => { listeners.push(listener); }, agents: QUIET_PORTS, decisions: () => new Map(),
+    screen: async () => null,
     broadcast: (type, data) => { sent.push({ type, ...data }); },
   });
   assert.equal(feature.ok, true);

@@ -60,7 +60,7 @@ const { SideDockArea } = await import('../../src/components/sideDock/SideDockAre
 const { SessionBoardButton, SessionBoardPanel } = await import('../../src/components/SessionBoard/SessionBoardPanel.tsx');
 const { sessionBoardPanelStore, createSessionBoardPanelStore } = await import('../../src/components/SessionBoard/sessionBoardPanelStore.ts');
 const { useSessionBoard } = await import('../../src/components/SessionBoard/useSessionBoard.ts');
-const { waitedText } = await import('../../src/components/SessionBoard/sessionBoardModel.ts');
+const { limitText, waitedText } = await import('../../src/components/SessionBoard/sessionBoardModel.ts');
 const { useHandCount } = await import('../../src/components/SessionBoard/useSessionBoard.ts');
 const { useSessionMetaFeed } = await import('../../src/components/SessionMeta/sessionMetaFeed.ts');
 const { NO_SESSION_META, sessionMetaStore } = await import('../../src/components/SessionMeta/sessionMetaStore.ts');
@@ -68,7 +68,7 @@ const h = React.createElement;
 
 const row = (over: Record<string, unknown> = {}) => ({
   sessionKey: 'A', tabId: 't-a', name: 'Alpha', workspaceId: 'w1', workspaceName: 'One',
-  state: 'waiting_input', reason: null, decisionIds: [], issue: 418, since: '2026-12-22T00:00:00.000Z', ...over,
+  state: 'waiting_input', reason: null, decisionIds: [], limit: null, issue: 418, since: '2026-12-22T00:00:00.000Z', ...over,
 });
 // The server clock is 72 minutes past `since`, whatever this computer's clock says.
 const board = (...sessions: unknown[]) => ({ sessions, now: '2026-12-22T01:12:00.000Z' });
@@ -493,4 +493,28 @@ test('FR-SBOARD-014 AC-8 states are words in a bordered chip, and no row has a c
   const css = [readText('../../src/components/SessionBoard/SessionBoardPanel.css'), readText('../../src/components/SessionMeta/SessionProgressChip.css')].join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /border-left|border-inline-start|inset\s+[1-9]\d*px\s+0/);
   for (const tone of ['danger', 'accent', 'ok']) assert.match(css, new RegExp(`session-progress-chip\\.ui-chip-${tone} \\{ border-color: var\\(--${tone}\\)`));
+});
+
+test('FR-SBOARD-004 AC-4 a limited session says when the limit resets, that it has, or that the agent goes on by itself', async () => {
+  const limited = (over: Record<string, unknown>, limit: unknown) => row({ state: 'limited', reason: 'RAW NOTICE', limit, ...over });
+  answer = async () => board(
+    limited({ sessionKey: 'soon' }, { resetsAt: '2026-12-22T02:00:00.000Z', continues: false }),
+    limited({ sessionKey: 'past' }, { resetsAt: '2026-12-22T01:00:00.000Z', continues: false }),
+    limited({ sessionKey: 'self' }, { resetsAt: '2026-12-22T02:00:00.000Z', continues: true }),
+    limited({ sessionKey: 'unsaid' }, { resetsAt: null, continues: false }),
+  );
+  await mount();
+  await act(async () => { sessionBoardPanelStore.setOpen(true); });
+  await settle();
+  const [soon, past, self, unsaid] = rows().map((node) => node.textContent ?? '');
+  const time = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(new Date('2026-12-22T02:00:00.000Z'));
+  assert.match(soon, /Stopped by the usage limit/);
+  assert.ok(soon.includes(`The limit resets at ${time}.`), soon);
+  assert.match(past, /The limit has reset\. Tell the agent in this tab to go on\./);
+  assert.ok(self.includes(`The agent goes on by itself at ${time}.`), self);
+  assert.match(unsaid, /RAW NOTICE/);
+  for (const text of [soon, past, self]) assert.doesNotMatch(text, /RAW NOTICE/);
+  const far = limitText({ resetsAt: '2026-12-26T02:00:00.000Z', continues: false }, Date.parse('2026-12-22T01:12:00.000Z'));
+  assert.equal(limitText({ resetsAt: '2026-12-22T01:00:00.000Z', continues: true }, Date.parse('2026-12-22T01:12:00.000Z')), 'The limit has reset. The agent goes on by itself.');
+  assert.match(far ?? '', /Dec 26/, 'a reset on another day names the day');
 });

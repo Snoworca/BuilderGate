@@ -1,5 +1,6 @@
 // FR-SBOARD-014: one open session on the board. The whole row goes to its tab; the progress chip and the decision button lie above that.
 // @req FR-SBOARD-003 AC-1 AC-2
+// @req FR-SBOARD-004 AC-4
 // @req FR-SBOARD-014 AC-3 AC-5 AC-8
 import { t } from '../../i18n/i18n.ts';
 import { SessionProgressChip } from '../SessionMeta/SessionProgressChip.tsx';
@@ -7,7 +8,7 @@ import { isStaleReport, reportedAgo } from '../SessionMeta/sessionProgress.ts';
 import { useSessionRole } from '../SessionRoles/sessionRolesContext.ts';
 import { SessionRoleIcon } from '../SessionRoles/SessionRoleIcon.tsx';
 import { Button, Chip, joinClassNames } from '../ui/index.ts';
-import { isHandProgress, waitedText, WAITING_STATE_LOOK, type BoardSession, type WaitingSession } from './sessionBoardModel.ts';
+import { isHandProgress, limitText, waitedText, WAITING_STATE_LOOK, type BoardSession, type WaitingSession } from './sessionBoardModel.ts';
 
 interface RowProps {
   session: BoardSession;
@@ -28,7 +29,9 @@ function waitingLine({ since }: WaitingSession, now: number): string {
 }
 
 /** Why the session needs the user, in its own words. */
-function reasonOf({ waiting, progress }: BoardSession): string {
+function reasonOf({ waiting, progress }: BoardSession, now: number): string {
+  const limit = waiting?.limit && limitText(waiting.limit, now);
+  if (limit) return limit;
   if (waiting?.reason) {
     const more = waiting.decisionIds.length - 1;
     return more > 0 ? `${waiting.reason} ${t('sessionBoard.moreDecisions', { count: more })}` : waiting.reason;
@@ -40,7 +43,7 @@ export function SessionBoardRow({ session, now, inHand, moved, onMovedShown, onG
   const { waiting, progress, duty, goal } = session;
   const role = useSessionRole(session.sessionKey);
   const look = waiting && WAITING_STATE_LOOK[waiting.state];
-  const reason = inHand ? reasonOf(session) : '';
+  const reason = inHand ? reasonOf(session, now) : '';
   const decisionId = waiting?.decisionIds[0];
   const className = joinClassNames('session-board__row', !inHand && isStaleReport(progress, now) && 'session-board__row--stale', moved && 'session-board__row--moved');
   return (

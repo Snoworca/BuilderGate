@@ -901,6 +901,11 @@ function readSessionBoardSources(): SessionBoardSource[] {
   });
 }
 
+async function readSessionBoardScreen(sessionKey: string): Promise<string | null> {
+  const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+  return tab ? sessionManager.readScreenBottom(tab.currentSessionId ?? tab.sessionId) : null;
+}
+
 // FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
 function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
@@ -2000,6 +2005,7 @@ async function startServer(): Promise<void> {
     sessionBoardFeature = await startSessionBoardFeature({
       cwd: process.cwd(),
       sessions: readSessionBoardSources,
+      screen: readSessionBoardScreen,
       tabs: () => workspaceService.getState().tabs,
       onTabCwdChanged: (listener) => workspaceService.onTabCwdChanged(listener),
       agents: {
@@ -2940,7 +2946,6 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-8: the one tab listener; an agent that stopped waiting on input gets its held decisions now.
       const readyKey = sessionKeyReadyAfter(event);
       if (readyKey && decisionFeature?.ok) decisionFeature.service.sessionReady(readyKey);
-      // FR-SBOARD-001 AC-3
       if (sessionBoardFeature?.ok) sessionBoardFeature.tabChanged(event.tab.sessionKey, event.changes);
     });
     // Make wsRouter accessible to workspace routes via Express app

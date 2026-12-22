@@ -1,4 +1,4 @@
-// FR-SBOARD-004: what each session is for, over sessions.db. Decides who may write a field and keeps who changed what.
+// FR-SBOARD-019: what each session is for, over sessions.db. Decides who may write a field and keeps who changed what.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 import type { FoundRepository } from './projectRepository.js';
 import { codePoints } from './sessionReportsStore.js';
@@ -133,7 +133,7 @@ const SELECT_PROJECT = `SELECT id, name, name_source AS nameSource, root_path AS
   created_at AS createdAt, updated_at AS updatedAt FROM projects`;
 const INSERT_HISTORY = 'INSERT INTO board_history (session_key, field, old_value, new_value, source, actor_session_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)';
 
-// @req FR-SBOARD-004 AC-1 AC-2
+// @req FR-SBOARD-019 AC-1 AC-2
 export function checkFieldWrite(field: MetaField, currentSource: WriteSource | null, writer: WriteSource): WriteRefusal | null {
   if (writer === 'self' && !SELF_WRITABLE.has(field)) return 'FIELD_NOT_SELF_WRITABLE';
   // @req IR-SBOARD-002 AC-2: progress is a report that goes stale, so the next one always counts.
@@ -230,7 +230,7 @@ function shownHistoryValue(field: HistoryField, stored: string | null): HistoryV
 export class SessionMetaStore {
   constructor(private readonly db: SqliteDatabase, private readonly now: () => Date = () => new Date()) {}
 
-  // @req FR-SBOARD-004 AC-6
+  // @req FR-SBOARD-019 AC-6
   /** undefined when nothing was ever written about the session. */
   get(sessionKey: string): SessionMeta | undefined {
     const row = this.db.prepare(`${SELECT_META} WHERE m.session_key = ?`).get(sessionKey) as MetaRow | undefined;
@@ -246,7 +246,7 @@ export class SessionMetaStore {
     return this.db.prepare('SELECT session_key AS sessionKey, tab_id AS tabId FROM session_meta WHERE closed_at IS NULL').all() as Array<{ sessionKey: string; tabId: string }>;
   }
 
-  // @req FR-SBOARD-004 AC-1 AC-2 AC-3 AC-4 AC-6
+  // @req FR-SBOARD-019 AC-1 AC-2 AC-3 AC-4 AC-6
   /** All of the changes or, when one is refused, none. */
   write(sessionKey: string, tab: DeskTab | undefined, writer: MetaWriter, changes: MetaChanges): MetaWriteResult {
     const values: Partial<Record<MetaField, unknown>> = {};
@@ -498,7 +498,7 @@ export class SessionMetaStore {
     for (const field of FIELDS) {
       const value = values[field];
       if (value === undefined) continue;
-      // @req FR-SBOARD-004 AC-8
+      // @req FR-SBOARD-019 AC-8
       columns[`${STORED_NAME[field]}_source`] = value === null ? null : source;
       if (field === 'project') {
         columns.project_id = value === null ? null : this.projectNamed(value as string, at).id;
@@ -520,7 +520,7 @@ export class SessionMetaStore {
       .run(...Object.values(columns), at, sessionKey);
   }
 
-  // @req FR-SBOARD-004 AC-5
+  // @req FR-SBOARD-019 AC-5
   private projectNamed(name: string, at: string): Project {
     return this.projectByKey(projectNameKey(name)) ?? this.insertProject(name, null, at);
   }

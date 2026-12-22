@@ -71,7 +71,7 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
     seen = new Map(deps.tabs().flatMap((tab) => (tab.sessionKey ? [[tab.sessionKey, tab] as const] : [])));
     return seen;
   };
-  // @req FR-SBOARD-004 AC-6 AC-7
+  // @req FR-SBOARD-019 AC-6 AC-7
   const present = (meta: SessionMeta | undefined, tab: OpenTab | undefined): SessionMeta | undefined => {
     if (!tab) return meta;
     return { ...(meta ?? emptyMeta(tab.sessionKey!)), tabId: tab.id, workspaceId: tab.workspaceId, cwd: tab.lastCwd ?? meta?.cwd ?? null };
