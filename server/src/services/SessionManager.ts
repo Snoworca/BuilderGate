@@ -4226,8 +4226,10 @@ export class SessionManager {
         continue;
       }
 
-      if (char >= ' ' && char !== '\x7f') {
-        data.inputBuffer = `${data.inputBuffer}${char}`.slice(-512);
+      // @req FR-MSG-004 AC-17
+      // The start stays, because the executable is there.
+      if (char >= ' ' && char !== '\x7f' && data.inputBuffer.length < MAX_INPUT_LINE_CHARS) {
+        data.inputBuffer += char;
       }
     }
 
@@ -10246,6 +10248,9 @@ function injectCodexTuiSuppressionFlags(command: string): string {
   const rest = trimmed.slice(firstSpace + 1);
   return `${executable} ${CODEX_TUI_SUPPRESSION_FLAGS} ${rest}`;
 }
+
+/** The longest command line Windows starts a process with. */
+const MAX_INPUT_LINE_CHARS = 32_768;
 
 type AgentAliasResolver = (executable: string) => 'claude' | 'codex' | null;
 

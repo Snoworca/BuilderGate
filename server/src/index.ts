@@ -48,6 +48,9 @@ import { createStaticCompression, createStaticFileHandler } from './utils/static
 import { TodoService } from './services/todo/TodoService.js';
 import { startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
+import { ScreenActivity } from './services/decision/telegram/screenActivity.js';
+import { createTelegramBotApi } from './services/decision/telegram/telegramBotApi.js';
+import { TelegramDecisionBridge } from './services/decision/telegram/TelegramDecisionBridge.js';
 import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
   createDecisionPaster,
@@ -66,6 +69,7 @@ import { closeUnlessLead } from './services/roles/leadCloseGuard.js';
 import { LoopService, type LoopRuntimePort, type LoopTabInfo } from './services/loop/LoopService.js';
 import { loopDirectoryExists } from './services/loop/loopDirectory.js';
 import { createUsageLimitsRoutes } from './routes/usageLimitsRoutes.js';
+import { createDecisionTelegramRoutes } from './routes/decisionTelegramRoutes.js';
 import { UsageLimitsService } from './services/usage/UsageLimitsService.js';
 import { createUsageSources, sessionsHoldDistro } from './services/usage/usageSources.js';
 import { sendGoogleChat, sendTelegram } from './services/usage/usageNotifier.js';
@@ -297,6 +301,8 @@ const inputLatencyLogSetting = (): boolean => diagnosticsSettingsOf(runtimeConfi
 let memoryFeature: MemoryFeature | undefined;
 // FR-DEC-001: undefined until started; ok:false while decisions.db cannot be opened.
 let decisionFeature: DecisionFeature | undefined;
+let telegramDecisionBridge: TelegramDecisionBridge;
+const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
 let mcpListenerControllerInstance: StringRecord | null = null;
@@ -490,6 +496,11 @@ async function performServerGracefulShutdown(reason: string) {
   }
   // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
   if (memoryFeature?.ok) memoryFeature.close();
+  // FR-DEC-024 AC-6: the Telegram bridge reads decisions.db, so it stops first.
+  await Promise.race([
+    telegramDecisionBridge?.stop(),
+    new Promise<void>((resolve) => setTimeout(resolve, FILE_JOB_SHUTDOWN_WAIT_MS).unref()),
+  ]);
   // FR-DEC-006 AC-7: a result being typed is recorded before decisions.db closes, so the next start does not type it again.
   if (decisionFeature?.ok) {
     await Promise.race([
@@ -1180,6 +1191,8 @@ function setupRoutes(): void {
   const decisionService = () => (decisionFeature?.ok ? decisionFeature.service : undefined);
   const decisionFrames = new DecisionFrameTokens();
   app.use('/api/decisions', authMiddleware, createDecisionRoutes(decisionService, decisionFrames));
+  // IR-DEC-009: answering decision requests in Telegram.
+  app.use('/api/decision-telegram', authMiddleware, createDecisionTelegramRoutes(telegramDecisionBridge, screenActivity));
   app.use('/api/decision-frames', createDecisionFrameRoutes(decisionService, decisionFrames));
   // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
   const messengerFileTokens = new DownloadTokenStore();
@@ -1864,9 +1877,19 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
       paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
       terminal: { read: readDecisionTerminal },
+      onChanged: (id) => telegramDecisionBridge?.changed(id),
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
+    // SEC-DEC-005: off until the user turns it on in the settings.
+    telegramDecisionBridge = new TelegramDecisionBridge({
+      service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
+      file: path.join(process.cwd(), 'data', 'decision-telegram.json'),
+      cipher: { encrypt: (plain) => cryptoService.encrypt(plain), decrypt: (stored) => cryptoService.decrypt(stored) },
+      watching: () => screenActivity.watching(),
+      createApi: (token) => createTelegramBotApi(token),
+    });
+    await telegramDecisionBridge.initialize();
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
     const usageSources = createUsageSources({
       // @req FR-USAGE-005 AC-5 FR-USAGE-008: the WSL folder is the default distribution's home unless

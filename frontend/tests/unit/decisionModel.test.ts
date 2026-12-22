@@ -845,6 +845,57 @@ test('FR-DEC-003 AC-10 AC-12: when the socket connects again the open request is
   assert.equal((card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement).value, 'typing', 'the text on screen is kept');
 });
 
+/** A server that keeps drafts, as the real one does, each save later than the one before. */
+function keepingDrafts(client: FakeClient): (answers: Array<Partial<Answer> & { itemNo: number }>) => void {
+  let second = 0;
+  const store = (answers: Array<Partial<Answer> & { itemNo: number }>) => {
+    const updatedAt = new Date(Date.parse('2026-12-02T03:02:00.000Z') + 1000 * (second += 1)).toISOString();
+    const rows = answers.map((answer) => answerRow(answer.itemNo, { ...answer, updatedAt }));
+    client.current = { ...client.current, draft: [...client.current.draft.filter((row) => !rows.some((next) => next.itemNo === row.itemNo)), ...rows] };
+  };
+  const { saveDraft } = client;
+  client.saveDraft = (id, input) => { store(input.answers); return saveDraft(id, input); };
+  return store;
+}
+
+test('FR-DEC-003 AC-10: an answer saved later on another device shows in the open window and is what Decide sends', async () => {
+  const client = fakeClient();
+  const elsewhere = keepingDrafts(client);
+  await openWindow(client);
+  await click(option(document, 1, 'b')?.querySelector('.decision-option-label'));
+  await type(card(document, 3)?.querySelector('textarea.decision-item-text'), 'typed here');
+  await settle();
+  elsewhere([{ itemNo: 1, selectedOptionKeys: ['a'] }, { itemNo: 2, selectedOptionKeys: ['p'], otherText: 'Watch' }, { itemNo: 4, selectedOptionKeys: ['x'] }]);
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.deepEqual(checkedKeys(document), ['a', 'p', 'other', 'x']);
+  assert.equal((card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement).value, 'typed here');
+  await click(decide(document));
+  assert.deepEqual(client.submits.at(-1)?.answers.map((answer) => [answer.selectedOptionKeys, answer.otherText, answer.text]),
+    [[['a'], null, null], [['p'], 'Watch', null], [[], null, 'typed here'], [['x'], null, null]]);
+});
+
+test('FR-DEC-003 AC-10: what is typed here and not saved yet is not replaced by an answer from another device', async () => {
+  const client = fakeClient();
+  const elsewhere = keepingDrafts(client);
+  await openWindow(client);
+  const field = () => card(document, 3)?.querySelector('textarea.decision-item-text') as HTMLTextAreaElement;
+  await type(field(), 'one');
+  await settle();
+  const gate = hold();
+  client.holds.draft = gate.promise;
+  await type(field(), 'one two');
+  await type(field(), 'one two three');
+  elsewhere([{ itemNo: 3, text: 'from the phone' }]);
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  assert.equal(field().value, 'one two three');
+  gate.release();
+  await settle();
+  assert.equal(field().value, 'one two three');
+  assert.equal(client.current.draft.find((row) => row.itemNo === 3)?.text, 'one two three', 'the last words win on the server too');
+});
+
 test('FR-DEC-003 AC-5 AC-10 AC-11: a reread of Write my own decided on another screen leaves the focus where the user is', async () => {
   const client = fakeClient();
   await openWindow(client);

@@ -53,6 +53,7 @@ import {
   arrivedExplanationItems,
   chosenAnswers,
   choicesFromAnswers,
+  choicesWithNewerDraft,
   createDraftSaver,
   deliveredFromThisScreen,
   explanationAnswerKey,
@@ -71,6 +72,7 @@ import {
   unreadExplanationItems,
   waitingExplanationItems,
   type DecisionAnswerInput,
+  type DecisionAnswerRecord,
   type DecisionBackgroundFrame,
   type DecisionCallResult,
   type DecisionChoice,
@@ -349,8 +351,18 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     setChoices(next);
   }, []);
 
+  // @req FR-DEC-003 AC-10
+  /** The newest answer read from the server per item, to tell an answer of another device from one of this screen. */
+  const knownDraftRef = useRef(new Map<number, DecisionAnswerRecord>());
+  const takeNewerDraft = useCallback((read: DecisionRecord) => {
+    const current = choicesRef.current;
+    if (current === null || read.status !== 'pending' || recordRef.current?.status !== 'pending' || submittingRef.current) return;
+    const next = choicesWithNewerDraft(readDecisionDocument(read.request), current, knownDraftRef.current, read.draft);
+    if (next !== current) putChoices([...next]);
+  }, [putChoices]);
+
   // @req FR-DEC-003 AC-7 AC-9 AC-10 AC-11
-  /** Takes a server record: the choices are read from it once, then only the answers of a request no longer pending replace them. */
+  /** Takes a server record: the choices are read from it once, then newer answers of other devices and the answers of a request no longer pending replace them. */
   const applyRecord = useCallback((read: DecisionRecord) => {
     // A reread of an unchanged request keeps the request object, so the parsed document, its
     // references and the card callbacks stay the same and no agent markdown is parsed again.
@@ -383,11 +395,12 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       setCorrecting(false);
     }
     if (choicesRef.current === null) {
+      knownDraftRef.current = new Map(next.draft.map((answer) => [answer.itemNo, answer]));
       putChoices(choicesFromAnswers(nextDoc, next.status === 'pending' || next.answers.length === 0 ? next.draft : next.answers));
     } else if (next.status !== 'pending' && next.answers.length > 0 && correctingRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.answers));
-    }
-  }, [putChoices]);
+    } else takeNewerDraft(next);
+  }, [putChoices, takeNewerDraft]);
 
   // @req FR-DEC-003 AC-9 AC-11
   /** The answer to a submit, or a refused draft save: a refusal that carries the current state shows that state. */
@@ -568,6 +581,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       const result = await clientRef.current.saveDraft(id, { answers, uiLang: activeLanguage() });
       if (result.ok) {
         setError(null);
+        takeNewerDraft(result.decision);
         // @req FR-DEC-007 AC-1: the preview follows the saved draft, as the server formats it.
         readDelivery();
       } else takeAnswer(result);
@@ -575,7 +589,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     }, (failure) => setError(messageOf(failure)));
     for (const [item, choice] of updates) void saverRef.current.save(answerOf(item, choice));
     return true;
-  }, [id, putChoices, takeAnswer, readDelivery, readCorrectionPreview]);
+  }, [id, putChoices, takeAnswer, takeNewerDraft, readDelivery, readCorrectionPreview]);
 
   // @req FR-DEC-014 AC-3: the item the user answers becomes the one whose card stays open.
   const change = useCallback((item: DecisionDocItem, next: DecisionChoice) => {

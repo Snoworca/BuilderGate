@@ -305,3 +305,19 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
   assert.match(wiring, /broadcast: \(type, data\) => \(app\.get\('wsRouter'\) as WsRouter \| undefined\)\?\.broadcastAll\(type, data\)/,
     'index.ts sends the decision broadcasts through broadcastAll on app.get(\'wsRouter\')');
 });
+
+test('FR-DEC-024 AC-5: every change of a request is told to the listener of the feature with its id, and a listener that throws harms nothing', async () => {
+  await withCwd(async (cwd) => {
+    const heard: string[] = [];
+    const feature = opened(await startDecisionFeature({ cwd, workspaces: fakeWorkspaces(), broadcast: () => {}, onChanged: (id) => { heard.push(id); throw new Error('listener'); } }));
+    try {
+      const registered = feature.service.register({ body, requester });
+      assert.equal(registered.ok, true);
+      const { id } = (registered as { decision: { id: string } }).decision;
+      assert.equal(feature.service.dismiss(id).ok, true);
+      assert.deepEqual(heard, [id, id]);
+    } finally {
+      await feature.close();
+    }
+  });
+});
