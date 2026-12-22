@@ -67,6 +67,12 @@ export class ReportQueue {
     return this.waiting.has(sessionKey) || this.deps.holdReasons(sessionKey).length > 0;
   }
 
+  // @req FR-SBOARD-008 AC-2
+  /** For a blocked report: only a busy agent takes a line now; a prompt would be answered by it and a shell would run it. */
+  mustWaitBlocked(sessionKey: string): boolean {
+    return this.deps.holdReasons(sessionKey).some((reason) => reason !== 'SESSION_BUSY');
+  }
+
   hold(item: ReportInput): void {
     this.waiting.set(item.recipient, [...(this.waiting.get(item.recipient) ?? []), item]);
   }
@@ -79,8 +85,13 @@ export class ReportQueue {
   /** Records what became of an input typed for one report. */
   settle(item: ReportInput, outcome: InputOutcome): 'raw' | 'notice' | 'held' {
     if (outcome === 'typed') {
-      this.deps.reports.delivered(item.id, item.form);
-      this.deps.metrics.typed(item.recipient, item.sender, item.form, item.text, [item.prompt]);
+      try {
+        this.deps.reports.delivered(item.id, item.form);
+        this.deps.metrics.typed(item.recipient, item.sender, item.form, item.text, [item.prompt]);
+      } catch (error) {
+        // It is typed already: an error to the sender would make it send the same again.
+        console.warn('[SessionBoard] could not record a typed report:', error);
+      }
       return item.form;
     }
     if (outcome === 'refused') this.hold(item);

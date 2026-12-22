@@ -157,6 +157,18 @@ test('FR-SBOARD-008 AC-2 a blocked report is typed at once, also while others wa
   });
 });
 
+test('FR-SBOARD-008 AC-1 AC-2 a blocked report waits where a typed line would answer a prompt or reach a shell', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    bench.prompting.add('LEAD');
+    const answer = await bench.agents.setProgress('W', TAG, { state: 'blocked', summary: 'no key' });
+    assert.equal(`${answer.ok && answer.report.delivery} ${bench.typed.length}`, 'held 0');
+    bench.prompting.clear();
+    await bench.tick(2_000);
+    assert.equal(bench.typed.length, 1);
+  });
+});
+
 test('FR-SBOARD-008 AC-3 one waiting item is typed in its own form at the next check', async () => {
   await withTestDesk(async (bench) => {
     bench.roles.lead = 'LEAD';

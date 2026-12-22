@@ -115,6 +115,9 @@ const DEFAULT_MCP_SCOPES = [
   // SEC-DEC-001 AC-1: session agents only, never the fixed key (a decision is typed back into a session).
   'mcp:decisions.read',
   'mcp:decisions.write',
+  // SEC-SBOARD-001 AC-2: session agents only, never the fixed key (reports and progress belong to a session).
+  'mcp:board.read',
+  'mcp:board.write',
 ] as const;
 const FIXED_MCP_ACCESS_KEY_SCOPES = [
   'mcp:sessions.list',

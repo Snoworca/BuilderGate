@@ -23,6 +23,8 @@ export interface TestDesk {
   roles: { lead: string | null; coordinators: string[] };
   /** The sessions whose terminal takes no input now. */
   busy: Set<string>;
+  /** The sessions that show a choice prompt, where a typed line would answer it. */
+  prompting: Set<string>;
   waiting: Array<Pick<WaitingSession, 'sessionKey' | 'state'>>;
   terminal: { answer: 'typed' | 'held' | 'refused' };
   typed: Array<{ to: string; text: string; submit: boolean }>;
@@ -44,6 +46,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
   ];
   const roles: TestDesk['roles'] = { lead: null, coordinators: [] };
   const busy = new Set<string>();
+  const prompting = new Set<string>();
   const waiting: TestDesk['waiting'] = [];
   const terminal: TestDesk['terminal'] = { answer: 'typed' };
   const typed: TestDesk['typed'] = [];
@@ -58,7 +61,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
         leadSessionKey: () => roles.lead,
         coordinatorsOf: (workspaceId) => roles.coordinators.filter((key) => tabs.some((tab) => tab.sessionKey === key && tab.workspaceId === workspaceId)),
       },
-      holdReasons: (key) => (busy.has(key) ? ['SESSION_BUSY'] : []),
+      holdReasons: (key) => [...(busy.has(key) ? ['SESSION_BUSY'] : []), ...(prompting.has(key) ? ['AWAITING_INPUT'] : [])],
       deliver: async (to, text, submit) => {
         if (terminal.answer === 'typed') typed.push({ to, text, submit });
         return terminal.answer;
@@ -67,7 +70,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
   });
   try {
     await run({
-      desk, agents: desk.agents, db, tabs, roles, busy, waiting, terminal, typed, clock,
+      desk, agents: desk.agents, db, tabs, roles, busy, prompting, waiting, terminal, typed, clock,
       tick: async (ms) => { ticks.get(ms)!(); await new Promise((resolve) => setImmediate(resolve)); },
       reports: () => db.prepare('SELECT * FROM session_reports ORDER BY id').all() as Row[],
       row: (sql, ...params) => db.prepare(sql).get(...params) as Row | undefined,

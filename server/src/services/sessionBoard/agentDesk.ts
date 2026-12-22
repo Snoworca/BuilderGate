@@ -267,14 +267,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
     return {
       id: reportName(id),
       text: wait ? null : item.text,
-      settle: (outcome) => {
-        try {
-          return queue.settle(item, outcome);
-        } catch (error) {
-          console.warn('[SessionBoard] could not record a typed report:', error);
-          return outcome === 'typed' ? item.form : 'held';
-        }
-      },
+      settle: (outcome) => queue.settle(item, outcome),
     };
   };
 
@@ -313,7 +306,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
       const raw = `${tag ? `${tag} ` : ''}progress ${state}: ${prompt}`;
       const item: ReportInput = { id, recipient, sender: caller, state, prompt, submit: true, ...reportForm(id, state, tag, prompt, raw) };
       let delivery: 'raw' | 'notice' | 'held' = 'held';
-      if (state !== 'blocked' && queue.mustWait(recipient)) queue.hold(item);
+      if (state === 'blocked' ? queue.mustWaitBlocked(recipient) : queue.mustWait(recipient)) queue.hold(item);
       else delivery = queue.settle(item, await deps.ports.deliver(recipient, item.text, true));
       return { ok: true, report: { id: reportName(id), delivery }, deliveredTo: { ...ref(recipient), via: supervisor.via } };
     },
