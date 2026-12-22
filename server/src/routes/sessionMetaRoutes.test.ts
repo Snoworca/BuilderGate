@@ -7,12 +7,13 @@ import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import { openSessionBoardDatabase } from '../services/sessionBoard/sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from '../services/sessionBoard/sessionDesk.js';
 import type { DeskTab } from '../services/sessionBoard/sessionMetaStore.js';
-import { QUIET_PORTS } from '../services/sessionBoard/testDesk.js';
+import type { NoBoard } from '../services/sessionBoard/sessionBoardFeature.js';
+import { QUIET_PORTS, withTestDesk } from '../services/sessionBoard/testDesk.js';
 import { createProjectRoutes, createSessionMetaRoutes } from './sessionMetaRoutes.js';
 
 type Call = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
 
-async function withServer(desk: SessionDesk | undefined, run: (call: Call) => Promise<void>) {
+async function withServer(desk: Parameters<typeof createSessionMetaRoutes>[0], run: (call: Call) => Promise<void>) {
   const server = express().use(express.json())
     .use('/api/session-meta', createSessionMetaRoutes(desk)).use('/api/projects', createProjectRoutes(desk)).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -35,7 +36,7 @@ async function withDesk(run: (call: Call, desk: SessionDesk, tabs: DeskTab[]) =>
   const tabs: DeskTab[] = [{ id: 't-a', sessionKey: 'A', workspaceId: 'w1', lastCwd: '/a' }, { id: 't-b', sessionKey: 'B', workspaceId: 'w2' }];
   const desk = createSessionDesk({ db, tabs: () => tabs, waiting: () => [], ports: QUIET_PORTS, broadcast: () => {}, scheduler: { every: () => ({ stop() {} }) } });
   try {
-    await withServer(desk, (call) => run(call, desk, tabs));
+    await withServer(() => desk, (call) => run(call, desk, tabs));
   } finally {
     desk.stop();
     db.close();
@@ -238,15 +239,27 @@ test('FR-SBOARD-018 AC-4 a merge with an unknown project is 404, with itself or 
   });
 });
 
-test('IR-SBOARD-001 AC-4 every call answers 503 while the session board is off', async () => {
-  await withServer(undefined, async (call) => {
-    for (const [method, path, body] of [
+test('IR-SBOARD-001 AC-4 FR-SBOARD-024 AC-3 every call answers 503 while there is no session board, and says whether it was switched off', async () => {
+  let code: NoBoard = 'SESSION_BOARD_UNAVAILABLE';
+  await withServer(() => code, async (call) => {
+    for (code of ['SESSION_BOARD_UNAVAILABLE', 'SESSION_BOARD_DISABLED'] as const) for (const [method, path, body] of [
       ['GET', '/api/session-meta'], ['GET', '/api/session-meta/A'], ['PATCH', '/api/session-meta/A', { goal: 'g' }], ['GET', '/api/session-meta/A/history'],
       ['GET', '/api/projects'], ['POST', '/api/projects', { name: 'x' }], ['PATCH', '/api/projects/1', { name: 'x' }],
       ['POST', '/api/projects/1/merge', { intoProjectId: 2 }],
     ] as const) {
       const off = await call(method, path, body);
-      assert.equal(`${off.status} ${off.body.error.code}`, '503 SESSION_BOARD_UNAVAILABLE', `${method} ${path}`);
+      assert.equal(`${off.status} ${off.body.error.code}`, `503 ${code}`, `${method} ${path}`);
     }
   });
+});
+
+test('FR-SBOARD-024 AC-3 AC-8 the routes serve the board that is open now', async () => {
+  await withTestDesk(async (first) => withTestDesk(async (second) => {
+    let desk = first.desk;
+    await withServer(() => desk, async (call) => {
+      await call('PATCH', '/api/session-meta/W', { goal: 'g' });
+      desk = second.desk;
+      assert.equal((await call('GET', '/api/session-meta/W')).body.session.goal, null);
+    });
+  }));
 });

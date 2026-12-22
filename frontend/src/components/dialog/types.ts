@@ -37,6 +37,8 @@ export interface WindowDialogProps {
   keyboardCapture?: WindowDialogKeyboardCapture;
   /** FR-UIDS-021: size the height to the content, capped to the screen, until the user resizes. */
   fitContent?: boolean;
+  /** Keep the window in the middle, left to right, when the viewport changes size, until the user drags it. */
+  keepCentered?: boolean;
 }
 
 export type MessageBoxOkVariant = 'primary' | 'danger';

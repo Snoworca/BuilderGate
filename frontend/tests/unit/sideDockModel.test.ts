@@ -12,6 +12,7 @@ const {
   defaultSideDockLayout,
   moveSideDockPanel,
   readSideDockLayout,
+  readSideDockLegacy,
   resizeSideDockSplit,
   revealSideDockPanel,
   setSideDockAreaCollapsed,
@@ -24,6 +25,8 @@ const {
   sideDockPanelShown,
   sideDockSideOf,
 } = await import('../../src/components/sideDock/sideDockModel.ts');
+const { createTodoPanelStore } = await import('../../src/components/Todo/todoPanelStore.ts');
+const { createDecisionDockStore } = await import('../../src/components/decision/decisionDockModel.ts');
 
 const BOTH = ['decision', 'todo'];
 
@@ -134,6 +137,43 @@ test('FR-UIDS-034 AC-5: everything is kept and read back; broken or missing valu
   assert.equal(sideDockSideOf(partial, 'decision'), 'right', 'a panel missing from the stored order goes right');
   assert.equal(partial.areas.left.width, SIDE_DOCK_DEFAULT_WIDTH);
   assert.ok(!partial.areas.left.order.includes('ghost'), 'unknown panels are dropped');
+});
+
+// FR-TODO-002 AC-6: a default the older docks stored is not a width the user chose.
+const reload = (storage: MemoryStorage) => createSideDockStore(() => storage, () => readSideDockLegacy(storage)).getState();
+
+test('FR-TODO-002 AC-6: with no width chosen, the panel is as wide after a reload as when it was first opened', () => {
+  const storage = new MemoryStorage();
+  assert.equal(reload(storage).areas.right.width, SIDE_DOCK_DEFAULT_WIDTH, 'first open');
+  createTodoPanelStore({ getItem: (key) => storage.getItem(key), setItem: (key, value) => storage.setItem(key, value), removeItem: () => undefined }).setOpen(true);
+  assert.equal(JSON.parse(storage.getItem('buildergate.todoPanel') ?? '{}').width, 320, 'opening stored the old default');
+  assert.equal(reload(storage).areas.right.width, SIDE_DOCK_DEFAULT_WIDTH, 'after opening the list');
+  createDecisionDockStore(() => storage).setOpenIn('window');
+  assert.equal(JSON.parse(storage.getItem('buildergate.decision.dock') ?? '{}').width, 440, 'the setting stored the old default');
+  assert.equal(reload(storage).areas.right.width, SIDE_DOCK_DEFAULT_WIDTH, 'after a decision setting');
+});
+
+test('FR-TODO-002 AC-6: a width chosen before the side dock existed is kept', () => {
+  const chosen = (todo: number | null, decision: number | null) => {
+    const storage = new MemoryStorage();
+    if (todo !== null) storage.setItem('buildergate.todoPanel', JSON.stringify({ width: todo }));
+    if (decision !== null) storage.setItem('buildergate.decision.dock', JSON.stringify({ width: decision, collapsed: true }));
+    return reload(storage);
+  };
+  assert.equal(chosen(473, null).areas.right.width, 473);
+  assert.equal(chosen(473, 440).areas.right.width, 473, 'a decision default does not hide the to-do choice');
+  assert.equal(chosen(320, 512).areas.right.width, 512);
+  assert.equal(chosen(320, 440).panels.decision.collapsed, true, 'the old fold is kept beside a default width');
+});
+
+test('FR-TODO-002 AC-6: a layout kept with the old default in both areas goes to the default; a chosen width stays', () => {
+  const kept = (left: number, right: number) => {
+    const { areas } = readSideDockLayout(JSON.stringify({ areas: { left: { width: left }, right: { width: right, collapsed: true } } }));
+    return [areas.left.width, areas.right.width, areas.right.collapsed];
+  };
+  assert.deepEqual(kept(320, 320), [SIDE_DOCK_DEFAULT_WIDTH, SIDE_DOCK_DEFAULT_WIDTH, true]);
+  assert.deepEqual(kept(360, 320), [360, 320, true], 'one area at 320 was sized by hand');
+  assert.deepEqual(kept(320, 500), [320, 500, true]);
 });
 
 test('FR-UIDS-034 AC-5: a store whose storage refuses keeps the layout for this page', () => {

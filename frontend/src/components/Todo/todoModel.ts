@@ -1,7 +1,7 @@
 // The to-do panel's rows: the server's flat list as a tree, with completed entries shown or hidden
 // for the whole list and per category, and what is under a folded entry left out.
-// @req FR-TODO-001 FR-TODO-003 FR-TODO-006 FR-TODO-008
-import { t } from '../../i18n/i18n.ts';
+// @req FR-TODO-001 FR-TODO-003 FR-TODO-006 FR-TODO-008 FR-TODO-010
+import { t, type MessageKey } from '../../i18n/i18n.ts';
 
 /** FR-TODO-001 AC-7: who added an entry. */
 export type TodoAuthor =
@@ -15,6 +15,8 @@ export interface TodoItem {
   title: string;
   detail: string;
   done: boolean;
+  /** FR-TODO-010 AC-1: being worked on. Never together with `done`. */
+  inProgress: boolean;
   author?: TodoAuthor;
   createdAt: string;
   updatedAt: string;
@@ -23,10 +25,37 @@ export interface TodoItem {
 /** FR-TODO-001 AC-3: category, item, sub-item. */
 export const TODO_MAX_DEPTH = 3;
 /** The server's limits (TodoService). */
-export const TODO_TITLE_MAX = 200;
+export const TODO_TITLE_MAX = 500;
 export const TODO_DETAIL_MAX = 20_000;
 
 export type TodoDepth = 1 | 2 | 3;
+
+// @req FR-TODO-010 AC-3 AC-4
+export type TodoState = 'open' | 'doing' | 'done';
+/** The order a press on the mark goes through; from the last back to the first. */
+export const TODO_STATES: readonly TodoState[] = ['open', 'doing', 'done'];
+
+/** Read with t() where it is shown. */
+export const TODO_STATE_NAMES = { open: 'todo.state.open', doing: 'todo.state.doing', done: 'todo.state.done' } as const satisfies Record<TodoState, MessageKey>;
+
+export function todoStateOf(item: Pick<TodoItem, 'done' | 'inProgress'>): TodoState {
+  if (item.done) return 'done';
+  return item.inProgress ? 'doing' : 'open';
+}
+
+export function nextTodoState(state: TodoState): TodoState {
+  return TODO_STATES[(TODO_STATES.indexOf(state) + 1) % TODO_STATES.length];
+}
+
+export function withTodoState(item: TodoItem, state: TodoState): TodoItem {
+  return { ...item, done: state === 'done', inProgress: state === 'doing' };
+}
+
+/** The update that puts an entry into `state`, whatever state the server has it in. */
+export function todoStateUpdate(state: TodoState): { done?: boolean; inProgress?: boolean } {
+  if (state === 'open') return { done: false, inProgress: false };
+  return state === 'doing' ? { inProgress: true } : { done: true };
+}
 
 export interface TodoRow {
   item: TodoItem;
@@ -119,6 +148,12 @@ export function todoDescendantCount(items: readonly TodoItem[], id: number): num
   return under.reduce((count, entry) => count + todoDescendantCount(items, entry.id), under.length);
 }
 
+// @req FR-TODO-010 AC-6
+export function todoDoingUnder(items: readonly TodoItem[], id: number): number {
+  return items.filter((entry) => entry.parentId === id)
+    .reduce((count, entry) => count + (todoStateOf(entry) === 'doing' ? 1 : 0) + todoDoingUnder(items, entry.id), 0);
+}
+
 /** FR-TODO-007 AC-9: the save takes away a detail that was there. */
 export function detailSaveRemoves(previous: string, next: string): boolean {
   return previous.length > 0 && next.trim() === '';
@@ -134,9 +169,21 @@ export function categoryShowsDone(categoryId: number, view: TodoView): boolean {
   return view.categoryShowDone[categoryId] ?? !view.hideDone;
 }
 
+/** The entries in progress and everything above them. @req FR-TODO-003 AC-14 */
+function doingBranches(items: readonly TodoItem[]): ReadonlySet<number> {
+  const parentOf = new Map(items.map((entry) => [entry.id, entry.parentId]));
+  const kept = new Set<number>();
+  for (const entry of items) {
+    if (todoStateOf(entry) !== 'doing') continue;
+    for (let id: number | null = entry.id; id !== null && !kept.has(id); id = parentOf.get(id) ?? null) kept.add(id);
+  }
+  return kept;
+}
+
 /**
  * FR-TODO-003 AC-1/AC-3/AC-4: rows in tree order (each level by id). A hidden entry hides what is
  * under it. A completed category follows the top toggle; the entries under it follow its icon.
+ * FR-TODO-003 AC-14: a completed entry above one in progress stays, with the entries not completed under it.
  * FR-TODO-008 AC-1: a folded entry keeps its row and hides what is under it.
  */
 export function todoRows(items: readonly TodoItem[], view: TodoView): TodoRow[] {
@@ -150,15 +197,17 @@ export function todoRows(items: readonly TodoItem[], view: TodoView): TodoRow[] 
   const rows: TodoRow[] = [];
   // @req FR-TODO-008 AC-1
   const open = (id: number) => view.collapsed?.[id] !== true;
+  // @req FR-TODO-003 AC-14
+  const kept = doingBranches(items);
   const walk = (parentId: number, depth: TodoDepth, categoryId: number, showDone: boolean) => {
     for (const entry of children.get(parentId) ?? []) {
-      if (entry.done && !showDone) continue;
+      if (entry.done && !showDone && !kept.has(entry.id)) continue;
       rows.push({ item: entry, depth, categoryId });
       if (depth < TODO_MAX_DEPTH && open(entry.id)) walk(entry.id, (depth + 1) as TodoDepth, categoryId, showDone);
     }
   };
   for (const category of children.get(null) ?? []) {
-    if (category.done && view.hideDone) continue;
+    if (category.done && view.hideDone && !kept.has(category.id)) continue;
     rows.push({ item: category, depth: 1, categoryId: category.id });
     if (open(category.id)) walk(category.id, 2, category.id, categoryShowsDone(category.id, view));
   }

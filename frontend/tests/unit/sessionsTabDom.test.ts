@@ -56,7 +56,7 @@ const TABS = [
 ];
 
 let sessions: Meta[] = [];
-let boardOff = false;
+let boardOff: false | 'SESSION_BOARD_UNAVAILABLE' | 'SESSION_BOARD_DISABLED' = false;
 let refused: Record<string, { status: number; code: string }> = {};
 let histories: unknown[] = [];
 const patches: string[] = [];
@@ -66,7 +66,7 @@ const historyReads: string[] = [];
 const PROJECT = { id: 1, name: 'Alpha', nameSource: 'user', rootPath: null, remoteUrl: null, openSessions: 1, closedSessions: 0, createdAt: '', updatedAt: '' };
 const error = (code: string, status: number) => ({ status, body: { error: { code, message: code } } });
 function answer(url: string, method: string, body: string): { status: number; body: unknown } {
-  if (boardOff) return error('SESSION_BOARD_UNAVAILABLE', 503);
+  if (boardOff) return error(boardOff, 503);
   const path = url.replace(/^.*\/api/, '');
   if (path === '/projects') return { status: 200, body: { projects: [PROJECT] } };
   const history = /^\/session-meta\/([^/]+)\/history(?:\?cursor=(\d+))?$/.exec(path);
@@ -306,7 +306,7 @@ for (const [code, words] of [['MEMORY_DISABLED', 'memory is off'], ['MEMORY_STOR
 }
 
 test('FR-SBOARD-016 AC-4 without the session board only this tab says so, and it can be tried again', async () => {
-  boardOff = true;
+  boardOff = 'SESSION_BOARD_UNAVAILABLE';
   await open();
   assert.equal(text('[role="alert"]').includes(en['sessionsTab.off.title']), true);
   assert.equal(rows().length, 0);
@@ -450,7 +450,7 @@ test('FR-SBOARD-016 AC-7 a board that turns off on a reconnect leaves the last v
   await open();
   await press('api');
   await type('duty', 'Typing');
-  boardOff = true;
+  boardOff = 'SESSION_BOARD_UNAVAILABLE';
   await reconnect();
   assert.equal(text('[role="alert"]').includes(en['sessionsTab.off.title']), true);
   assert.equal(rows().length, 0);
@@ -466,11 +466,42 @@ test('FR-SBOARD-016 AC-7 a board that turns off leaves the text for several sess
   await open();
   await check('api', 'web');
   await type('duty', 'Reviews');
-  boardOff = true;
+  boardOff = 'SESSION_BOARD_UNAVAILABLE';
   await reconnect();
   assert.equal(control('duty')?.value, 'Reviews');
   boardOff = false;
   await press(en['sessionsTab.retry']);
   await press(saveTo(2));
   assert.equal(patches.join(), 'A {"duty":"Reviews"},B {"duty":"Reviews"}');
+});
+
+test('FR-SBOARD-024 AC-7 switched off, the Sessions tab goes, the window shows the memories and the typed text is dropped', async () => {
+  await open();
+  await check('api');
+  await type('goal', 'half a sentence');
+  const board = async (off: typeof boardOff) => {
+    boardOff = off;
+    await act(async () => { for (const handler of handlers.get('session-board:switched') ?? []) handler({}); });
+    await settle();
+  };
+  const tabsNow = () => $$('[role="tab"]').map((one) => `${one.textContent}${one.getAttribute('aria-selected') === 'true' ? '*' : ''}`).join();
+  const [MEMORY, ROLES, SESSIONS] = (['memory', 'roles', 'sessions'] as const).map((id) => en[`memoryViewer.tab.${id}`]);
+  await board('SESSION_BOARD_DISABLED');
+  assert.equal(`${tabsNow()} ${rows().length}`, `${MEMORY}*,${ROLES} 0`);
+  await board(false);
+  assert.equal(tabsNow(), `${MEMORY}*,${ROLES},${SESSIONS}`);
+  await press(en['common.close']);
+  assert.equal(closed, 1, 'nothing is left to ask about');
+  await press(SESSIONS);
+  assert.equal(rows().length, 3);
+  assert.equal($$('.sessions-pane').length, 0);
+});
+
+test('FR-SBOARD-024 AC-7 another tab stays in front when the board is switched off', async () => {
+  await open();
+  await press(en['memoryViewer.tab.roles']);
+  boardOff = 'SESSION_BOARD_DISABLED';
+  await act(async () => { for (const handler of handlers.get('session-board:switched') ?? []) handler({}); });
+  await settle();
+  assert.equal($$('[role="tab"]').find((one) => one.getAttribute('aria-selected') === 'true')?.textContent, en['memoryViewer.tab.roles']);
 });

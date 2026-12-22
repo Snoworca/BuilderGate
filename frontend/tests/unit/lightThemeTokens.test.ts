@@ -336,7 +336,6 @@ const REPLACED: ReadonlyArray<readonly [token: string, literal: string, files: r
   ['--todo-author-session-bg', '#3a3326', ['components/Todo/TodoPanel.css']],
   ['--todo-tree-line', '#5b6578', ['components/Todo/TodoPanel.css']],
   ['--todo-status-hover', '#2f2f2f', ['components/Todo/TodoPanel.css']],
-  ['--todo-status-ring', '#3d6fa0', ['components/Todo/TodoPanel.css']],
   ['--todo-meta', '#7a8aa8', ['components/Todo/TodoPanel.css']],
   ['--todo-action', '#999', ['components/Todo/TodoPanel.css']],
   ['--todo-input-line', '#555', ['components/Todo/TodoPanel.css']],

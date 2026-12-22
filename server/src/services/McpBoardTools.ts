@@ -2,7 +2,7 @@
 // session and local only: never routed to or from a linked server.
 import { isPeerRelay } from './McpPeerTools.js';
 import type { AgentDesk, AssignRefusal, BoardQuery, MissionFields, ProgressResult } from './sessionBoard/agentDesk.js';
-import { SESSION_BOARD_UNAVAILABLE } from './sessionBoard/sessionBoardFeature.js';
+import { SESSION_BOARD_DISABLED, SESSION_BOARD_UNAVAILABLE, type NoBoard } from './sessionBoard/sessionBoardFeature.js';
 import { FIELD_LIMITS, isProgressState, PROGRESS_STATES } from './sessionBoard/sessionMetaStore.js';
 import { codePoints, type ReportStatus } from './sessionBoard/sessionReportsStore.js';
 
@@ -100,6 +100,38 @@ export const MCP_BOARD_INSTRUCTIONS = 'Give a session you open its project, duty
   + 'A long message to a lead, coordinator or supervisor waits in its inbox and only one line of it is typed: read it with buildergate.session.inbox. '
   + 'After your context was compacted, buildergate.session.whoami gives your mission back and buildergate.session.inbox your reports.';
 
+// @req FR-SBOARD-012 AC-2
+/** What the descriptions of other tools say of the board, said only while there is one. */
+export const MCP_BOARD_REMARKS = {
+  whoami: ' and, in board, your mission (project, duty, goal), supervisor, progress and unread reports',
+  messageSend: 'A message to a lead, coordinator, supervisor or leader is kept in its inbox (buildergate.session.inbox); a long one is typed as one line that points there. ',
+  openAgent: ' Give it a project, duty and goal: they are stored with you as its supervisor and typed to the agent when it is ready.',
+  replyToLeader: `, which keeps it in its inbox (buildergate.session.inbox). Report progress with ${MCP_SET_PROGRESS_TOOL} instead`,
+  terminalCreate: ' project, duty and goal are stored on the session board with you as its supervisor, not typed.',
+} as const;
+
+/** The board of now, read at each use: the user can switch it off and on while the server runs. */
+export type McpSessionBoard = () => AgentDesk | NoBoard;
+
+export function openDesk(board: McpSessionBoard | undefined): AgentDesk | undefined {
+  const desk = board?.();
+  return typeof desk === 'object' ? desk : undefined;
+}
+
+export const isBoardDisabled = (board: McpSessionBoard | undefined): boolean => board?.() === SESSION_BOARD_DISABLED;
+
+// @req FR-SBOARD-024 AC-4
+/** A description, or the server instructions, as they read without the board. */
+export function withoutBoardText(text: string): string {
+  return [` ${MCP_BOARD_INSTRUCTIONS}`, ...Object.values(MCP_BOARD_REMARKS)].reduce((left, remark) => left.replace(remark, ''), text);
+}
+
+// @req FR-SBOARD-024 AC-4
+export function withoutMission(schema: Rec): Rec {
+  const properties = Object.entries((schema.properties ?? {}) as Rec).filter(([name, value]) => MCP_MISSION_PROPERTIES[name] !== value);
+  return { ...schema, properties: Object.fromEntries(properties) };
+}
+
 export const isMcpBoardTool = (name: string): name is McpBoardToolName => (MCP_BOARD_TOOL_NAMES as readonly string[]).includes(name);
 
 // @req SEC-SBOARD-001 AC-2
@@ -110,7 +142,10 @@ function requiredScope(name: McpBoardToolName, args: Rec): string {
 
 const sessionOf = (actor: Rec): string => (typeof actor.sessionKey === 'string' && !isPeerRelay(actor) ? actor.sessionKey : '');
 const invalid = (fieldErrors: Record<string, string>): Rec => ({ ok: false, code: 'VALIDATION_ERROR', fieldErrors });
-const UNAVAILABLE: Rec = Object.freeze({ ok: false, code: SESSION_BOARD_UNAVAILABLE, message: 'The session board is off on this server: sessions.db could not be opened.' });
+const NO_BOARD: Record<NoBoard, string> = {
+  SESSION_BOARD_UNAVAILABLE: 'The session board is off on this server: sessions.db could not be opened.',
+  SESSION_BOARD_DISABLED: 'The session board is switched off on this server (Settings).',
+};
 
 const isLabel = (value: unknown, limit: number): value is string => typeof value === 'string' && value.trim() !== '' && codePoints(value.trim()) <= limit;
 const isText = (value: unknown, limit: number): value is string => typeof value === 'string' && codePoints(value) <= limit;
@@ -121,9 +156,12 @@ const reportId = (value: unknown): number | undefined => (typeof value === 'stri
 const notOffered = (args: Rec, offered: readonly string[]): string | undefined => Object.keys(args).find((name) => args[name] !== undefined && !offered.includes(name));
 
 // @req SEC-SBOARD-001 AC-1 AC-2 AC-3 AC-5
-export async function callMcpBoardTool(board: AgentDesk | undefined, name: McpBoardToolName, actor: Rec, args: Rec, tag: string | undefined): Promise<Rec> {
+// @req FR-SBOARD-024 AC-4
+export async function callMcpBoardTool(sessionBoard: McpSessionBoard | undefined, name: McpBoardToolName, actor: Rec, args: Rec, tag: string | undefined): Promise<Rec> {
   const scopes = Array.isArray(actor.scopes) ? actor.scopes.map(String) : [];
   if (isPeerRelay(actor) || !scopes.includes(requiredScope(name, args))) return { ok: false, code: 'INVALID_SCOPE' };
+  const board = sessionBoard?.() ?? SESSION_BOARD_UNAVAILABLE;
+  if (board === SESSION_BOARD_DISABLED) return { ok: false, code: board, message: NO_BOARD[board] };
   const caller = sessionOf(actor);
   if (!caller) {
     return {
@@ -133,7 +171,7 @@ export async function callMcpBoardTool(board: AgentDesk | undefined, name: McpBo
         + 'or call buildergate.session.claim once with the one-time code from MCP settings.',
     };
   }
-  if (!board) return { ...UNAVAILABLE };
+  if (typeof board === 'string') return { ok: false, code: board, message: NO_BOARD[board] };
   try {
     switch (name) {
       case 'buildergate.session.set_progress': return await setProgress(board, caller, args, tag);
@@ -251,9 +289,14 @@ function markInbox(board: AgentDesk, caller: string, args: Rec): Rec {
 
 export type NewMission = { project?: string; duty?: string; goal?: string };
 
+/** untaken: the board is switched off, so the mission that was given is not looked at. */
+export type ReadMission = { mission: NewMission; untaken?: boolean };
+
 // @req FR-SBOARD-009 AC-2
+// @req FR-SBOARD-024 AC-4
 /** The mission in the arguments of a call that opens a session, checked before anything is opened. */
-export function readMission({ project, duty, goal }: Rec): { mission: NewMission } | { error: Rec } {
+export function readMission(sessionBoard: McpSessionBoard | undefined, { project, duty, goal }: Rec): ReadMission | { error: Rec } {
+  if (isBoardDisabled(sessionBoard)) return { mission: {}, untaken: [project, duty, goal].some((value) => value !== undefined) };
   const errors = labelErrors({ project, duty, goal }, false);
   return Object.keys(errors).length > 0 ? { error: invalid(errors) } : { mission: { project, duty, goal } as NewMission };
 }
@@ -267,16 +310,17 @@ export function missionLine(mission: NewMission): string | undefined {
 
 // @req FR-SBOARD-009 AC-1 AC-3 AC-5 AC-6
 /** Stores the mission of a session that was just opened; what the answer of that call gains. */
-export function storeMission(board: AgentDesk | undefined, actor: Rec, sessionKey: unknown, mission: NewMission, typed: boolean): Rec {
+export function storeMission(sessionBoard: McpSessionBoard | undefined, actor: Rec, sessionKey: unknown, { mission, untaken = false }: ReadMission, typed: boolean): Rec {
+  const board = sessionBoard?.() ?? SESSION_BOARD_UNAVAILABLE;
   const given = Object.values(mission).some((value) => value !== undefined);
-  const code = given ? missionRefusal(board, sessionOf(actor), sessionKey, mission) : undefined;
-  if (code) return { metaRefused: { code }, next: 'The session is open, but its mission was not stored. Give it one with buildergate.session.assign or tell it with buildergate.message.send.' };
-  if (mission.goal === undefined) return board && typeof sessionKey === 'string' ? { next: `This session has no goal yet: set one with buildergate.session.assign and sessionKey ${sessionKey}.` } : {};
+  const code = untaken ? SESSION_BOARD_DISABLED : given ? missionRefusal(board, sessionOf(actor), sessionKey, mission) : undefined;
+  if (code) return { metaRefused: { code }, next: `The session is open, but its mission was not stored. ${code === SESSION_BOARD_DISABLED ? 'Tell' : 'Give it one with buildergate.session.assign or tell'} it with buildergate.message.send.` };
+  if (mission.goal === undefined) return typeof board === 'object' && typeof sessionKey === 'string' ? { next: `This session has no goal yet: set one with buildergate.session.assign and sessionKey ${sessionKey}.` } : {};
   return typed ? {} : { next: 'The goal is stored on the session board, not typed into the terminal. An agent you start there finds it with buildergate.session.whoami.' };
 }
 
-function missionRefusal(board: AgentDesk | undefined, caller: string, sessionKey: unknown, mission: NewMission): string | undefined {
-  if (!board) return SESSION_BOARD_UNAVAILABLE;
+function missionRefusal(board: AgentDesk | NoBoard, caller: string, sessionKey: unknown, mission: NewMission): string | undefined {
+  if (typeof board === 'string') return board;
   if (!caller) return 'UNBOUND_ACTOR';
   if (typeof sessionKey !== 'string') return 'TARGET_NOT_FOUND';
   try {

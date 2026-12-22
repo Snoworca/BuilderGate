@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useWebSocketActions, useWebSocketState } from '../../contexts/WebSocketContext';
 import { sessionBoardApi } from '../../services/api';
+import { SESSION_BOARD_SWITCHED_EVENT } from '../SessionMeta/sessionMetaFeed.ts';
 import { sessionMetaStore } from '../SessionMeta/sessionMetaStore.ts';
 import { boardSessions, handCount, type BoardSources, type WaitingSession } from './sessionBoardModel.ts';
 
@@ -42,6 +43,8 @@ export function useSessionBoard(): SessionBoardState {
     if (status === 'connected') reload();
   }, [status, reload]);
   useEffect(() => registerAppEventHandler(SESSION_BOARD_CHANGED_EVENT, reload), [registerAppEventHandler, reload]);
+  // @req FR-SBOARD-024 AC-7
+  useEffect(() => registerAppEventHandler(SESSION_BOARD_SWITCHED_EVENT, reload), [registerAppEventHandler, reload]);
   return { ...state, reload };
 }
 

@@ -1,8 +1,10 @@
 // IR-SBOARD-001 and IR-SBOARD-002: the session fields, their history and the projects over REST. Mounted behind authMiddleware: what is written here is
 // written by the user. The error codes are literals because the browser's code table is checked against this file.
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import type { NoBoard } from '../services/sessionBoard/sessionBoardFeature.js';
 import type { SessionDesk } from '../services/sessionBoard/sessionDesk.js';
 import type { MetaChanges, ProjectChanges, ProjectRefusal } from '../services/sessionBoard/sessionMetaStore.js';
+import { overBoard } from './sessionBoardGate.js';
 
 type SessionMetaPort = Pick<SessionDesk, 'browserGet' | 'browserList' | 'history' | 'write' | 'projects' | 'createProject' | 'updateProject' | 'mergeProjects'>;
 
@@ -27,19 +29,12 @@ function sessionNotFound(res: Response): void {
 }
 
 // @req IR-SBOARD-001 AC-4
-function routerOver(port: SessionMetaPort | undefined): Router {
-  const router = Router();
-  router.use((_req, res, next) => {
-    if (port) next();
-    else res.status(503).json({ error: { code: 'SESSION_BOARD_UNAVAILABLE', message: 'sessions.db could not be opened on this server.' } });
-  });
-  return router;
-}
+export const createSessionMetaRoutes = (desk: () => SessionMetaPort | NoBoard): RequestHandler => overBoard(desk, sessionMetaRoutes);
+export const createProjectRoutes = (desk: () => SessionMetaPort | NoBoard): RequestHandler => overBoard(desk, projectRoutes);
 
-// @req IR-SBOARD-001 AC-1 AC-2 AC-4
-export function createSessionMetaRoutes(port: SessionMetaPort | undefined): Router {
-  const router = routerOver(port);
-  if (!port) return router;
+// @req IR-SBOARD-001 AC-1 AC-2
+function sessionMetaRoutes(port: SessionMetaPort): Router {
+  const router = Router();
 
   router.get('/', (req: Request, res: Response) => {
     const { includeClosed, workspaceId, projectId } = req.query;
@@ -78,10 +73,9 @@ export function createSessionMetaRoutes(port: SessionMetaPort | undefined): Rout
   return router;
 }
 
-// @req IR-SBOARD-001 AC-3 AC-4
-export function createProjectRoutes(port: SessionMetaPort | undefined): Router {
-  const router = routerOver(port);
-  if (!port) return router;
+// @req IR-SBOARD-001 AC-3
+function projectRoutes(port: SessionMetaPort): Router {
+  const router = Router();
 
   const refuse = (res: Response, code: ProjectRefusal): void => {
     if (code === 'PROJECT_NAME_TAKEN') res.status(409).json({ error: { code: 'PROJECT_NAME_TAKEN', message: 'Another project has this name.' } });

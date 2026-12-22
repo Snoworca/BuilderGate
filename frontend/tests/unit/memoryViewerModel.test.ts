@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './i18nTestSetup.ts';
+import { t } from '../../src/i18n/i18n.ts';
 import {
-  exportFile, newestTheirs, readFilter, readMemoryAnswer, readPages, writeFilter,
+  exportFile, newestTheirs, readFilter, readAll, readMemoryAnswer, readPages, writeFilter,
   type BrowseRequest, type MemoryItem, type MemoryPage,
 } from '../../src/components/MemoryViewer/memoryViewerModel.ts';
 
@@ -35,6 +36,68 @@ test('FR-MEM-033 AC-1: reading pages follows the cursor to the end and keeps an 
   assert.equal(all.ok && all.value.items.map(({ id }) => id).join(','), '1,2,3,4');
   assert.equal(client.asked.map(({ cursor }) => cursor ?? '-').join(','), '-,c1,c2');
   assert.equal(client.asked.every((request) => request.query === 'port' && request.scope === 'global'), true);
+});
+
+/** A list of 120 that pages like the server: the newest change first, a cursor over the change time, an offset for a query. */
+function changingList(onRead: (read: number, list: ReturnType<typeof changingList>) => void) {
+  let clock = 1000;
+  let reads = 0;
+  const stamp = (n: number) => new Date(n).toISOString();
+  const list = {
+    items: Array.from({ length: 120 }, (_v, n) => item(n + 1, { updatedAt: stamp(n + 1), scope: n % 2 ? 'global' : 'workspace' })),
+    reads: () => reads,
+    drop: (id: number) => { list.items = list.items.filter((one) => one.id !== id); },
+    put: (id: number, content: string) => { list.drop(id); list.items.push(item(id, { content, updatedAt: stamp(clock++) })); },
+    browse: async ({ query, scope, cursor }: BrowseRequest) => {
+      const found = list.items.filter((one) => one.content.includes(query) && (scope === 'all' || one.scope === scope)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const from = cursor === undefined ? 0 : query ? Number(cursor) : found.filter((one) => one.updatedAt >= cursor).length;
+      const items = found.slice(from, from + 50);
+      const more = found.length > from + 50;
+      const value: MemoryPage = {
+        items, total: found.length, nextCursor: more ? (query ? String(from + 50) : items[49].updatedAt) : null,
+        search: query ? { mode: 'substring' } : null, usage: { limitChars: 1, scopes: [] },
+      };
+      reads += 1;
+      onRead(reads, list);
+      return { ok: true as const, value };
+    },
+  };
+  return list;
+}
+const EVERYTHING = { scope: 'all', workspaceId: '', query: '' } as const;
+const linesOf = (items: readonly MemoryItem[]) => items.map(({ id, content }) => `#${id} ${content}`);
+const without = (lines: string[], others: string[]) => lines.filter((line) => !others.includes(line)).join();
+
+for (const [name, query, change] of [
+  ['a memory not read yet is changed', EVERYTHING, (list) => list.put(5, 'note 5 new')],
+  ['a memory read already is changed', EVERYTHING, (list) => list.put(118, 'note 118 new')],
+  ['one is deleted while another is added', EVERYTHING, (list) => { list.drop(118); list.put(121, 'note 121'); }],
+  ['one is deleted', EVERYTHING, (list) => list.drop(118)],
+  ['a memory not read yet is changed, in a search', { ...EVERYTHING, query: 'note' }, (list) => list.put(5, 'note 5 new')],
+  ['one is deleted while another is added, in a search', { ...EVERYTHING, query: 'note' }, (list) => { list.drop(118); list.put(121, 'note 121'); }],
+] as Array<[string, BrowseRequest, (list: ReturnType<typeof changingList>) => void]>) {
+  test(`FR-MEM-033 AC-1 / FR-MEM-034 AC-2: an export holds what is stored when ${name} between two pages`, async () => {
+    const list = changingList((read) => { if (read === 2) change(list); });
+    const all = await readAll(list, query);
+    const exported = linesOf(all.ok ? all.value : []);
+    assert.equal(`missing: ${without(linesOf(list.items), exported)}; stale: ${without(exported, linesOf(list.items))}`, 'missing: ; stale: ');
+  });
+}
+
+test('FR-MEM-033 AC-1 / FR-MEM-034 AC-2: an export of memories that never stop changing gives up after a few reads and says why', async () => {
+  const list = changingList((read) => { if (read < 100) list.put(5, `note ${read}`); });
+  const all = await readAll(list, EVERYTHING);
+  assert.equal(all.ok, false);
+  assert.equal(!all.ok && all.refusal.message, t('memoryViewer.export.changing'));
+  assert.equal(list.reads() < 30, true, String(list.reads()));
+});
+
+test('FR-MEM-033 AC-1: a filtered or searched export is complete by its own total', async () => {
+  const list = changingList(() => {});
+  const global = await readAll(list, { ...EVERYTHING, scope: 'global' });
+  assert.equal(global.ok && global.value.length, 60);
+  const found = await readAll(list, { ...EVERYTHING, query: 'note 1' });
+  assert.equal(found.ok && found.value.length, 32);
 });
 
 test('FR-MEM-030 AC-5: a re-read asks for as many items as were loaded, no more', async () => {

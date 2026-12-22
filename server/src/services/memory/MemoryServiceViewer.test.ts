@@ -265,3 +265,53 @@ test('FR-MEM-029 AC-3: a refused or rolled back write tells nothing', async () =
     inTransaction(db, () => undefined);
   });
 });
+
+const roleRows = (db: SqliteDatabase) => JSON.stringify([db.prepare('SELECT * FROM role_registry').all(), db.prepare('SELECT * FROM role_registry_history').all()]);
+
+test('FR-MEM-034 AC-3: deleting all takes the global, every Workspace and every deleted Workspace memory, and leaves the roles', async () => {
+  await withMemory(({ memory, db, workspaces }) => {
+    db.exec(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_at) VALUES ('key-a', 'lead', 'user', 'x');
+      INSERT INTO role_registry_history (session_key, role, event, actor_kind, at) VALUES ('key-a', 'lead', 'registered', 'user', 'x')`);
+    const roles = roleRows(db);
+    ok(memory.remember('key-a', { content: 'by agent', scope: 'global' }));
+    ok(memory.addByUser({ content: 'one', scope: 'workspace', workspaceId: 'ws-1' }));
+    ok(memory.addByUser({ content: 'left behind', scope: 'workspace', workspaceId: 'ws-2' }));
+    workspaces.delete('ws-2');
+    assert.equal(ok(memory.removeAllByUser()).removedCount, 3);
+    assert.equal(count(db), 0);
+    assert.equal(roleRows(db), roles);
+  });
+});
+
+test('FR-MEM-034 AC-4: thousands of deleted memories leave the index and the windows, and no search answers them', async () => {
+  await withMemory(async ({ memory, db, changes, calls, answerWith }) => {
+    const insert = db.prepare(`INSERT INTO memory_items (scope, workspace_id, content, content_units, content_hash, author_session_key, author_alias,
+      created_at, updated_at, updated_by_session_key) VALUES ('global', '', ?, 9, ?, 'key-a', 'A', 'x', 'x', 'key-a')`);
+    inTransaction(db, () => { for (let n = 1; n <= 3000; n += 1) insert.run(`note ${n}`, String(n)); });
+    assert.equal(ok(memory.removeAllByUser()).removedCount, 3000);
+    assert.equal(new Set(calls.removed).size, 3000);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].kind, 'removed');
+    assert.equal(new Set(changes[0].ids).size, 3000);
+    // The worker may still answer a hit it scored before it heard of the deletion.
+    for (const outcome of [SUBSTRING, { mode: 'bm25', total: 1, hits: [{ id: 7, score: 1 }], analyzer: 'basic', indexState: 'ready' } satisfies SearchOutcome]) {
+      answerWith(outcome);
+      assert.equal(ok(await memory.recall('key-a', { query: 'note' })).memories.length, 0);
+      assert.equal(ok(await memory.browse({ query: 'note' })).items.length, 0);
+    }
+    assert.equal(ok(await memory.browse({})).total, 0);
+    assert.equal(ok(memory.removeAllByUser()).removedCount, 0);
+    assert.equal(changes.length, 1, 'nothing deleted, nothing told');
+  });
+});
+
+test('FR-MEM-034 AC-6: when one row cannot be deleted, every memory stays and nobody is told', async () => {
+  await withMemory(({ memory, db, changes, calls }) => {
+    for (const content of ['a', 'b', 'c']) ok(memory.addByUser({ content, scope: 'global' }));
+    changes.length = 0;
+    db.exec("CREATE TRIGGER refuse BEFORE DELETE ON memory_items WHEN OLD.id = 3 BEGIN SELECT RAISE(ABORT, 'row 3 stays'); END");
+    assert.throws(() => memory.removeAllByUser(), /row 3 stays/);
+    assert.equal(count(db), 3);
+    assert.equal(changes.length + calls.removed.length, 0);
+  });
+});

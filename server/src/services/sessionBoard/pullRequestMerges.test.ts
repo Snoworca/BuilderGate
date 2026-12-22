@@ -58,6 +58,21 @@ test('FR-SBOARD-022 AC-3 it answers from what it knows, asks at most every five 
   assert.equal(news, 1, 'the same answer is no news');
 });
 
+test('FR-SBOARD-024 AC-2 once stopped, the repositories still in line are not asked about', async () => {
+  const asked: string[] = [];
+  let answerFirst = () => {};
+  const merges = createPullRequestMerges({
+    onNews: () => {}, readConfig: async (repo) => { asked.push(repo); return remote('origin', 'git@github.com:own/app.git'); },
+    run: () => new Promise((resolve) => { answerFirst = () => resolve(answer); }),
+  });
+  merges.ask(['/a', '/b']);
+  await new Promise((resolve) => setImmediate(resolve));
+  merges.stop();
+  answerFirst();
+  await merges.settled();
+  assert.equal(asked.join(), '/a');
+});
+
 test('FR-SBOARD-022 AC-4 a gh that fails or answers nonsense leaves what was known', async () => {
   let ms = 0;
   let run: () => Promise<string> = async () => answer;

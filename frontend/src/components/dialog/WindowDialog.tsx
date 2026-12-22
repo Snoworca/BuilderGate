@@ -5,6 +5,7 @@ import { Rnd } from 'react-rnd';
 import { IconButton } from '../common/IconButton';
 import { Banner, Button } from '../ui';
 import {
+  centeredX,
   clampDialogRect,
   readDialogGeometry,
   writeDialogGeometry,
@@ -132,6 +133,7 @@ export function WindowDialog({
   dirty,
   surfaceAttributes,
   fitContent,
+  keepCentered,
   popout,
   onPopOutRefused,
   onTitlebarDoubleClick,
@@ -193,6 +195,7 @@ export function WindowDialog({
   const fitActive = fitted && !isPopped;
   const [fitMaxHeight, setFitMaxHeight] = useState<number | null>(null);
   const fitPlacedRef = useRef(false);
+  const draggedRef = useRef(false);
   const rectRef = useRef(rect);
   // @req FR-UIDS-033 AC-2: where the last press on the title bar began, to tell a double click from a drag.
   const titlebarPressRef = useRef<TitlebarPoint | null>(null);
@@ -414,7 +417,10 @@ export function WindowDialog({
         return;
       }
       const current = rectRef.current;
-      const next = fitWindowRectToViewport(current, getViewportSize(hostOwner));
+      const viewport = getViewportSize(hostOwner);
+      const fit = fitWindowRectToViewport(current, viewport);
+      // @req FR-TODO-007 AC-10
+      const next = keepCentered && !draggedRef.current ? { ...fit, x: centeredX(fit.width, { innerWidth: viewport.width }) } : fit;
       // A content-sized dialog places its own top and height (FR-UIDS-021); only its x and width are fitted here.
       applyRect(fittedRef.current ? { ...next, y: current.y, height: current.height } : next);
     };
@@ -430,9 +436,11 @@ export function WindowDialog({
       hostWindow.removeEventListener('orientationchange', handleResize);
       visualViewport?.removeEventListener('resize', handleResize);
     };
-  }, [applyRect, hostOwner, isControlled]);
+  }, [applyRect, hostOwner, isControlled, keepCentered]);
 
   const handleDragStop = useCallback((_event: unknown, data: { x: number; y: number }) => {
+    // A press on the title bar without a move ends here too.
+    if (data.x !== rectRef.current.x || data.y !== rectRef.current.y) draggedRef.current = true;
     applyRect({
       ...rectRef.current,
       x: data.x,

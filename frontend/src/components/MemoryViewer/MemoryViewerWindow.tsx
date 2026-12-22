@@ -9,7 +9,8 @@ import type { DecisionSurface } from '../decision/decisionSurface.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { useAskLeave, type AskLeave } from '../Modal/useAskLeave.tsx';
 import { t } from '../../i18n/i18n.ts';
-import { MEMORY_VIEWER_TABS, type MemoryViewerTabProps } from './memoryViewerTabs.tsx';
+import { useSessionBoardDisabled } from '../SessionMeta/sessionMetaStore.ts';
+import { MEMORY_VIEWER_TABS, SESSIONS_TAB_ID, type MemoryViewerTabProps } from './memoryViewerTabs.tsx';
 import { MEMORY_VIEWER_DIALOG_ID } from './memoryViewerWindowId.ts';
 import './MemoryViewer.css';
 
@@ -88,6 +89,15 @@ export function MemoryViewerWindow({ surface: surfaceNow, onClose, ...tabProps }
   const [dirtyTabs, setDirtyTabs] = useState<ReadonlySet<string>>(new Set());
   const [backRefs] = useState(() => new Map<string, BackRef>(MEMORY_VIEWER_TABS.map(({ id }) => [id, { current: () => false }])));
   const { askLeave, question } = useAskLeave();
+  // @req FR-SBOARD-024 AC-7
+  const boardDisabled = useSessionBoardDisabled();
+  if (boardDisabled && visited.has(SESSIONS_TAB_ID)) {
+    // Nothing can be saved there any more, so what was typed goes with the tab.
+    if (tab === SESSIONS_TAB_ID) setTab(MEMORY_VIEWER_TABS[0].id);
+    setVisited(withMember(visited, SESSIONS_TAB_ID, false));
+    setDirtyTabs(withMember(dirtyTabs, SESSIONS_TAB_ID, false));
+  }
+  const shownTabs = MEMORY_VIEWER_TABS.filter(({ id }) => !(boardDisabled && id === SESSIONS_TAB_ID));
 
   const onDirtyChange = useCallback((id: string, dirty: boolean) => setDirtyTabs((ids) => withMember(ids, id, dirty)), []);
   const dirty = dirtyTabs.size > 0;
@@ -97,11 +107,11 @@ export function MemoryViewerWindow({ surface: surfaceNow, onClose, ...tabProps }
   return (
     <MemoryViewerFrame surface={surface} dirty={dirty} onClose={close}>
       <div className="memory-tabs" role="tablist" aria-label={t('memoryViewer.title')}>
-        {MEMORY_VIEWER_TABS.map(({ id, titleKey }) => (
+        {shownTabs.map(({ id, titleKey }) => (
           <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => { setTab(id); setVisited((seen) => withMember(seen, id, true)); }}>{t(titleKey)}</button>
         ))}
       </div>
-      {MEMORY_VIEWER_TABS.filter(({ id }) => visited.has(id)).map((one) => (
+      {shownTabs.filter(({ id }) => visited.has(id)).map((one) => (
         <TabPanel
           key={one.id}
           {...tabProps}

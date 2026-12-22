@@ -420,5 +420,7 @@ test('OPS-BGSTAB-011 the configuration schema still has exactly 101 leaves', () 
   // ConPTY Windows sessions run on.
   // 101 -> 102 on 2026-12-16 (FR-AITUI-014 AC-12): workspace.restoreAgentStaggerMs, operator-file
   // only, the gap between the agent tabs an automatic resume types.
-  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 102);
+  // 102 -> 103 on 2026-12-22 (FR-SBOARD-024): sessionBoard.enabled, the session board switch,
+  // editable in Settings and classified user-visible.
+  assert.equal(listConfigSchemaLeafPaths(configSchema).length, 103);
 });

@@ -2,7 +2,7 @@
 // server's list, a show/hide-completed toggle at the top and per category. Each entry's detail sits
 // right under it and is written in place; a right-click on a row opens its actions.
 // The list can go out into a separate browser window and come back (FR-TODO-009).
-// @req FR-TODO-002 FR-TODO-003 FR-TODO-006 FR-TODO-007 FR-TODO-008 FR-TODO-009
+// @req FR-TODO-002 FR-TODO-003 FR-TODO-006 FR-TODO-007 FR-TODO-008 FR-TODO-009 FR-TODO-010 FR-TODO-011
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../common';
@@ -17,11 +17,16 @@ import { requestPopOut, usePoppedWindow, usePopOutRequest } from '../popout/popo
 import { useResponsive } from '../../hooks/useResponsive';
 import { t, tn } from '../../i18n/i18n.ts';
 import { todoApi } from '../../services/api.ts';
-import { canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, todoDescendantCount, todoListPlaceholder, siblingParentId, TODO_DETAIL_MAX, TODO_TITLE_MAX, todoAuthorLabel, todoDropMove, todoDropZone, todoRows, type TodoDropZone, type TodoItem, type TodoMove, type TodoRow } from './todoModel.ts';
+import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
+import { categoryShowsDone, detailSaveRemoves, siblingMove, todoDescendantCount, todoDoingUnder, todoListPlaceholder, siblingParentId, TODO_DETAIL_MAX, todoAuthorLabel, todoDropMove, todoDropZone, todoRows, todoStateOf, type TodoDropZone, type TodoItem, type TodoMove, type TodoRow } from './todoModel.ts';
 import { TODO_PANEL_MIN_WIDTH, todoPanelStore, useTodoPanelState } from './todoPanelStore.ts';
 import { todoPanelBackClose } from './todoPanelBack.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from './todoRowMenu.ts';
-import { todoPieSlicePath, todoProgress, todoTreePath, type TodoTreeAnchor } from './todoTree.ts';
+import { TodoDoingUnder, TodoStateButton } from './TodoStateButton.tsx';
+import { fitTextarea } from './fitTextarea.ts';
+import { TodoTitleField, TodoTitleText } from './TodoTitle.tsx';
+import { todoPlainTitle } from './todoTitle.ts';
+import { todoProgress, todoTreePath, type TodoTreeAnchor } from './todoTree.ts';
 import { useTodos } from './useTodos.ts';
 import { useSideDockPanel } from '../sideDock/sideDockPanels.ts';
 import { sideDockSideOf, sideDockStore } from '../sideDock/sideDockModel.ts';
@@ -30,6 +35,9 @@ import './TodoPanel.css';
 interface TodoPanelProps {
   isMobile: boolean;
 }
+
+/** The row menu's width (min-width of .context-menu), so it opens under More and stays in the panel. */
+const ROW_MENU_WIDTH = 200;
 
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
@@ -53,7 +61,7 @@ function panelRect(aside: HTMLElement | null, width: number): DialogRect {
 
 export function TodoPanel({ isMobile }: TodoPanelProps) {
   const panel = useTodoPanelState();
-  const { items, loaded, error: loadError, refresh } = useTodos(panel.open);
+  const { items, loaded, error: loadError, refresh, changeState } = useTodos(panel.open);
   const [error, setError] = useState<string | null>(null);
   /**
    * Where the new-entry box is: under the row it was asked from (`anchorId`), for a child or a same-level
@@ -63,8 +71,8 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
   /** FR-TODO-007: the entry whose detail or title is being written. */
   const [editingDetailId, setEditingDetailId] = useState<number | null>(null);
   const [editingTitleId, setEditingTitleId] = useState<number | null>(null);
-  /** FR-TODO-007 AC-6/AC-7: a row's menu, or the panel's own (`row` null). */
-  const [menu, setMenu] = useState<{ x: number; y: number; row: TodoRow | null } | null>(null);
+  /** FR-TODO-007 AC-6/AC-7: a row's menu, or the panel's own (`row` null). `opener` is the row's More button, `href` the link it was opened on. */
+  const [menu, setMenu] = useState<{ x: number; y: number; row: TodoRow | null; opener?: HTMLElement; href?: string } | null>(null);
   /** FR-TODO-007 AC-8: the entry the delete modal asks about. */
   const [pendingDelete, setPendingDelete] = useState<{ item: TodoItem; busy: boolean; error: string | null } | null>(null);
 
@@ -206,7 +214,22 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     event.preventDefault();
     event.stopPropagation();
     if (row) todoPanelStore.select(row.item.id);
-    setMenu({ x: event.clientX, y: event.clientY, row });
+    // @req FR-TODO-011 AC-4
+    const href = (event.target as HTMLElement).closest('.todo-link')?.getAttribute('href') ?? undefined;
+    setMenu({ x: event.clientX, y: event.clientY, row, href });
+  };
+  // @req FR-TODO-010 AC-7
+  const openMenuFromMore = (event: ReactMouseEvent<HTMLButtonElement>, row: TodoRow) => {
+    event.stopPropagation();
+    todoPanelStore.select(row.item.id);
+    const box = event.currentTarget.getBoundingClientRect();
+    setMenu({ x: Math.max(0, box.right - ROW_MENU_WIDTH), y: box.bottom + 4, row, opener: event.currentTarget });
+  };
+  const closeMenu = () => {
+    // Only a focus still in the menu goes back to More: a press in the terminal keeps it there, and
+    // a phone's menu gives it back itself (restoreFocusElement).
+    if (!isMobile && menu?.opener?.ownerDocument.activeElement?.closest('.context-menu')) menu.opener.focus();
+    setMenu(null);
   };
 
   // FR-TODO-002 AC-3: drag the left edge.
@@ -334,6 +357,27 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
   // FR-TODO-003 AC-9: a failed first load says so in the error line, not as "loading" forever.
   const placeholder = !loaded && loadError ? null : todoListPlaceholder({ loaded, rowCount: rows.length, adding: adding !== null });
 
+  // @req FR-TODO-011 AC-6: a title over the limit waits in its field; what would take the field away goes there instead.
+  const returnToOverlongTitle = () => {
+    const field = listRef.current?.querySelector<HTMLElement>('.todo-title-field [aria-invalid="true"]');
+    field?.focus();
+    return field !== null && field !== undefined;
+  };
+  const mayHideRows = () => !returnToOverlongTitle();
+  const setHideDone = (hideDone: boolean) => { if (!hideDone || mayHideRows()) todoPanelStore.setHideDone(hideDone); };
+  const startAdding = (at: NonNullable<typeof adding>) => { if (!returnToOverlongTitle()) setAdding(at); };
+
+  // @req FR-TODO-011 AC-4: from the window the list is in, which has the focus.
+  const linkActions = (href: string) => {
+    const view = contentHost.ownerDocument.defaultView ?? window;
+    return {
+      open: () => { view.open(href, '_blank', 'noopener,noreferrer'); },
+      copy: () => void run(async () => {
+        await copyTextToClipboard(href, clipboardDepsOf(view)).catch(() => { throw new Error(t('todo.link.copyFailed')); });
+      }),
+    };
+  };
+
   const actionsFor = (row: TodoRow): TodoRowMenuActions => ({
     editDetail: () => {
       todoPanelStore.select(row.item.id);
@@ -341,19 +385,24 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
       setEditingDetailId(row.item.id);
     },
     editTitle: () => {
+      if (returnToOverlongTitle()) return;
       todoPanelStore.select(row.item.id);
       setEditingTitleId(row.item.id);
     },
-    addSibling: () => setAdding({ parentId: siblingParentId(row.item), anchorId: row.item.id, depth: row.depth }),
+    addSibling: () => startAdding({ parentId: siblingParentId(row.item), anchorId: row.item.id, depth: row.depth }),
     addChild: () => {
       // @req FR-TODO-008 AC-4
       todoPanelStore.setCollapsed(row.item.id, false);
-      setAdding({ parentId: row.item.id, anchorId: row.item.id, depth: row.depth + 1 });
+      startAdding({ parentId: row.item.id, anchorId: row.item.id, depth: row.depth + 1 });
     },
     move: (to) => move(row.item.id, to),
-    toggleDone: () => void run(() => todoApi.update(row.item.id, { done: !row.item.done })),
+    // @req FR-TODO-010 AC-4
+    setState: (state) => { if (state !== todoStateOf(row.item)) void run(() => changeState(row.item.id, state)); },
     remove: () => remove(row.item),
   });
+
+  // As it is now, not as it was when the menu opened: the menu checks the present state.
+  const menuRow = menu?.row ? rows.find((row) => row.item.id === menu.row?.item.id) ?? menu.row : null;
 
   // FR-TODO-002 AC-5, FR-TODO-003: the view controls sit in the panel header, or in the title bar of the
   // separate window while the list is out there.
@@ -365,7 +414,7 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
         aria-pressed={!panel.hideDone}
         aria-label={panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
         title={panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
-        onClick={() => todoPanelStore.setHideDone(!panel.hideDone)}
+        onClick={() => setHideDone(!panel.hideDone)}
       >
         <Icon name="check-circle" size={14} />
         {/* @req FR-UIDS-034 AC-1: both labels share one cell, so switching never changes the width. */}
@@ -381,7 +430,7 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
       <button type="button" className="icon-button todo-panel__icon" title={t('todo.fontLarger')} aria-label={t('todo.fontLarger')} onClick={() => todoPanelStore.changeFontSize(1)}>
         <Icon name="text-larger" size={16} />
       </button>
-      <button type="button" className="icon-button todo-panel__icon" title={t('todo.addCategory')} aria-label={t('todo.addCategory')} onClick={() => setAdding({ parentId: null, anchorId: null, depth: 1 })}>
+      <button type="button" className="icon-button todo-panel__icon" title={t('todo.addCategory')} aria-label={t('todo.addCategory')} onClick={() => startAdding({ parentId: null, anchorId: null, depth: 1 })}>
         <Icon name="plus" size={16} />
       </button>
     </>
@@ -400,11 +449,9 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
         {placeholder === 'empty' && <div className="todo-panel__empty">{t('todo.empty')}</div>}
         {rows.map((row) => {
           const actions = actionsFor(row);
-          const moveUp = siblingMove(items, row.item.id, -1);
-          const moveDown = siblingMove(items, row.item.id, 1);
-          // @req FR-TODO-008 AC-1 AC-2
+          // @req FR-TODO-008 AC-1 AC-2 FR-TODO-010 AC-6
           const fold = items.some((entry) => entry.parentId === row.item.id)
-            ? { folded: panel.collapsed[row.item.id] === true, count: todoDescendantCount(items, row.item.id) }
+            ? { folded: panel.collapsed[row.item.id] === true, count: todoDescendantCount(items, row.item.id), doing: todoDoingUnder(items, row.item.id) }
             : null;
           return (
             <TodoRowView
@@ -415,12 +462,13 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
               progress={row.depth === 1 ? todoProgress(items, row.item.id) : null}
               detailHidden={panel.hiddenDetails[row.item.id] === true}
               fold={fold}
+              mayHideRows={mayHideRows}
               editingDetail={editingDetailId === row.item.id}
               editingTitle={editingTitleId === row.item.id}
               addingDepth={adding !== null && adding.anchorId === row.item.id ? adding.depth : null}
               actions={actions}
-              moveUp={moveUp}
-              moveDown={moveDown}
+              menuOpen={menu?.row?.item.id === row.item.id}
+              onOpenMenu={(event) => openMenuFromMore(event, row)}
               onSubmitNew={(title) => { const parentId = adding?.parentId ?? null; setAdding(null); if (parentId !== null) todoPanelStore.setCollapsed(parentId, false); void add(parentId, title); }}
               onCancelNew={() => setAdding(null)}
               onSaveTitle={(title) => {
@@ -451,25 +499,27 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
       {menu && (
         <ContextMenu
           position={{ x: menu.x, y: menu.y }}
-          items={menu.row
+          restoreFocusElement={menu.opener}
+          items={menuRow
             ? todoRowMenuItems({
-              item: menu.row.item,
-              depth: menu.row.depth,
-              moveUp: siblingMove(items, menu.row.item.id, -1),
-              moveDown: siblingMove(items, menu.row.item.id, 1),
-              actions: actionsFor(menu.row),
+              item: menuRow.item,
+              depth: menuRow.depth,
+              moveUp: siblingMove(items, menuRow.item.id, -1),
+              moveDown: siblingMove(items, menuRow.item.id, 1),
+              link: menu.href === undefined ? null : linkActions(menu.href),
+              actions: actionsFor(menuRow),
             })
             : todoPanelMenuItems({
               hideDone: panel.hideDone,
               fontSize: panel.fontSize,
               actions: {
-                addCategory: () => setAdding({ parentId: null, anchorId: null, depth: 1 }),
-                toggleHideDone: () => todoPanelStore.setHideDone(!panel.hideDone),
+                addCategory: () => startAdding({ parentId: null, anchorId: null, depth: 1 }),
+                toggleHideDone: () => setHideDone(!panel.hideDone),
                 fontLarger: () => todoPanelStore.changeFontSize(1),
                 fontSmaller: () => todoPanelStore.changeFontSize(-1),
               },
             })}
-          onClose={() => setMenu(null)}
+          onClose={closeMenu}
         />
       )}
       {/* FR-TODO-007 AC-8 */}
@@ -657,16 +707,18 @@ interface TodoRowViewProps {
   /** FR-TODO-003 AC-11: set on a category. */
   progress: { done: number; total: number } | null;
   detailHidden: boolean;
-  /** FR-TODO-008 AC-1/AC-2: null when no entry is under this one; else whether it is folded and how many entries are under it. */
-  fold: { folded: boolean; count: number } | null;
+  /** FR-TODO-008 AC-1/AC-2: null when no entry is under this one; else whether it is folded and how many entries, and how many in progress, are under it. */
+  fold: { folded: boolean; count: number; doing: number } | null;
+  /** FR-TODO-011 AC-6: false, with the focus sent there, while a title over the limit waits in its field. */
+  mayHideRows: () => boolean;
   editingDetail: boolean;
   editingTitle: boolean;
   /** The depth of the new-entry box asked from this row, or null. */
   addingDepth: number | null;
   actions: TodoRowMenuActions;
-  /** FR-TODO-006 AC-2: null at the end of its siblings. */
-  moveUp: TodoMove | null;
-  moveDown: TodoMove | null;
+  /** FR-TODO-010 AC-7 */
+  menuOpen: boolean;
+  onOpenMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onSubmitNew: (title: string) => void;
   onCancelNew: () => void;
   onSaveTitle: (title: string) => void;
@@ -685,7 +737,7 @@ interface TodoRowViewProps {
 }
 
 function TodoRowView({
-  row, selected, categoryShowDone, progress, detailHidden, fold, editingDetail, editingTitle, addingDepth, actions, moveUp, moveDown,
+  row, selected, categoryShowDone, progress, detailHidden, fold, mayHideRows, editingDetail, editingTitle, addingDepth, actions, menuOpen, onOpenMenu,
   onSubmitNew, onCancelNew, onSaveTitle, onCancelTitle, onSaveDetail, onCancelDetail, onContextMenu,
   dropZone, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
 }: TodoRowViewProps) {
@@ -697,12 +749,12 @@ function TodoRowView({
   return (
     <>
       <div
-        className={`todo-row todo-row--d${depth}${selected ? ' is-selected' : ''}${item.done ? ' is-done' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
+        className={`todo-row todo-row--d${depth}${selected ? ' is-selected' : ''}${item.done ? ' is-done' : ''}${menuOpen ? ' has-menu' : ''}${dropZone ? ` is-drop-${dropZone}` : ''}`}
         role="treeitem"
         aria-level={depth}
         aria-selected={selected}
         onClick={() => todoPanelStore.select(item.id)}
-        onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest('button, input')) actions.editTitle(); }}
+        onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest('a, button, textarea')) actions.editTitle(); }}
         onContextMenu={onContextMenu}
         draggable={!editingTitle}
         onDragStart={onDragStart}
@@ -720,51 +772,24 @@ function TodoRowView({
               aria-expanded={!folded}
               aria-label={folded ? t('todo.unfold') : t('todo.fold')}
               title={folded ? t('todo.unfold') : t('todo.fold')}
-              onClick={stop(() => todoPanelStore.setCollapsed(item.id, !folded))}
+              onClick={stop(() => { if (folded || mayHideRows()) todoPanelStore.setCollapsed(item.id, !folded); })}
             >
               <Icon name={folded ? 'chevron-right' : 'chevron-down'} size={14} />
             </button>
           )
           : <span className="todo-fold-space" aria-hidden="true" />}
-        {progress
-          ? (
-            // FR-TODO-003 AC-11: done is a V in a circle; in progress fills as its entries get done.
-            <button
-              type="button"
-              className={`todo-status ${item.done ? 'todo-status--done' : 'todo-status--progress'}`}
-              data-todo-anchor={item.id}
-              aria-pressed={item.done}
-              aria-label={item.done ? t('todo.markOpen') : t('todo.markDone')}
-              title={item.done ? t('todo.markOpen') : t('todo.markDone')}
-              onClick={(event) => { event.stopPropagation(); actions.toggleDone(); }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                {item.done
-                  ? (<><circle className="todo-status__disc" cx="12" cy="12" r="11" /><path className="todo-status__check" d="M7 12.5l3.2 3.2L17 9" /></>)
-                  : (<><circle className="todo-status__ring" cx="12" cy="12" r="10" /><path className="todo-status__fill" d={todoPieSlicePath(progress.total ? progress.done / progress.total : 0)} /></>)}
-              </svg>
-            </button>
-          )
-          : (
-            // FR-TODO-003 AC-12
-            <input
-              type="checkbox"
-              className="todo-check"
-              data-todo-anchor={item.id}
-              checked={item.done}
-              aria-label={item.done ? t('todo.markOpen') : t('todo.markDone')}
-              onClick={(event) => event.stopPropagation()}
-              onChange={actions.toggleDone}
-            />
-          )}
+        <TodoStateButton id={item.id} state={todoStateOf(item)} progress={progress} onChange={actions.setState} />
         <span className="todo-row__id">#{item.id}</span>
         {editingTitle
-          ? <TitleEditor title={item.title} onSave={onSaveTitle} onCancel={onCancelTitle} />
-          : <span className="todo-row__title" title={item.title}>{item.title}</span>}
-        {/* @req FR-TODO-008 AC-2 */}
-        {fold?.folded && (
-          <span className="todo-row__folded" title={tn('todo.hiddenCount', fold.count)}>+{fold.count}</span>
-        )}
+          ? <TitleEditor id={item.id} title={item.title} onSave={onSaveTitle} onCancel={onCancelTitle} />
+          : (
+            <span className="todo-row__title" title={todoPlainTitle(item.title)}>
+              <TodoTitleText title={item.title} />
+              {/* @req FR-TODO-008 AC-2 */}
+              {fold?.folded && <span className="todo-row__folded" title={tn('todo.hiddenCount', fold.count)}>+{fold.count}</span>}
+              {fold?.folded && fold.doing > 0 && <TodoDoingUnder count={fold.doing} label={tn('todo.doingHidden', fold.doing)} />}
+            </span>
+          )}
         {/* FR-TODO-007 AC-1/AC-4: there is a detail; when hidden, this shows it again. */}
         {hasDetail && (
           <button
@@ -780,35 +805,23 @@ function TodoRowView({
         {progress && progress.total > 0 && (
           <span className="todo-row__progress" title={`${progress.done}/${progress.total}`}>{progress.done}/{progress.total}</span>
         )}
-        {/* FR-TODO-003 AC-7 */}
-        {author !== null && (
-          <span className={`todo-row__author todo-row__author--${item.author!.kind}`} title={author}>{author}</span>
+        {/* The end of the first line: who added the entry, and in its place More while the row is in use. */}
+        {!editingTitle && (
+          <>
+            <span className="todo-row__end">
+              {/* FR-TODO-003 AC-7 */}
+              {author !== null && (
+                <span className={`todo-row__author todo-row__author--${item.author!.kind}`} title={author}>{author}</span>
+              )}
+            </span>
+            {/* @req FR-TODO-010 AC-7 */}
+            <span className="todo-row__actions">
+              <button type="button" className="icon-button todo-row__action" title={t('todo.more')} aria-label={t('todo.more')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={onOpenMenu}>
+                <Icon name="more" size={14} />
+              </button>
+            </span>
+          </>
         )}
-        <span className="todo-row__actions">
-          {/* FR-TODO-007 AC-2 */}
-          <button type="button" className="icon-button todo-row__action" title={hasDetail ? t('todo.detail.edit') : t('todo.detail.add')} aria-label={hasDetail ? t('todo.detail.edit') : t('todo.detail.add')} onClick={stop(actions.editDetail)}>
-            <Icon name="document" size={14} />
-          </button>
-          {/* FR-TODO-006 AC-2 */}
-          <button type="button" className="icon-button todo-row__action" disabled={!moveUp} title={t('todo.moveUp')} aria-label={t('todo.moveUp')} onClick={stop(() => { if (moveUp) actions.move(moveUp); })}>
-            <Icon name="arrow-up" size={14} />
-          </button>
-          <button type="button" className="icon-button todo-row__action" disabled={!moveDown} title={t('todo.moveDown')} aria-label={t('todo.moveDown')} onClick={stop(() => { if (moveDown) actions.move(moveDown); })}>
-            <Icon name="arrow-down" size={14} />
-          </button>
-          {/* FR-TODO-003 AC-8 */}
-          <button type="button" className="icon-button todo-row__action" title={depth === 1 ? t('todo.addCategory') : t('todo.addSibling')} aria-label={depth === 1 ? t('todo.addCategory') : t('todo.addSibling')} onClick={stop(actions.addSibling)}>
-            <Icon name="add-sibling" size={14} />
-          </button>
-          {canAddTodoChild(depth) && (
-            <button type="button" className="icon-button todo-row__action" title={t('todo.addChild')} aria-label={t('todo.addChild')} onClick={stop(actions.addChild)}>
-              <Icon name="add-child" size={14} />
-            </button>
-          )}
-          <button type="button" className="icon-button todo-row__action" title={t('todo.delete')} aria-label={t('todo.delete')} onClick={stop(actions.remove)}>
-            <Icon name="trash" size={14} />
-          </button>
-        </span>
         {categoryShowDone !== undefined && (
           <button
             type="button"
@@ -816,7 +829,7 @@ function TodoRowView({
             aria-pressed={categoryShowDone}
             title={categoryShowDone ? t('todo.categoryHideDone') : t('todo.categoryShowDone')}
             aria-label={categoryShowDone ? t('todo.categoryHideDone') : t('todo.categoryShowDone')}
-            onClick={(event) => { event.stopPropagation(); todoPanelStore.toggleCategoryDone(item.id); }}
+            onClick={(event) => { event.stopPropagation(); if (!categoryShowDone || mayHideRows()) todoPanelStore.toggleCategoryDone(item.id); }}
           >
             <Icon name="check-circle" size={14} />
           </button>
@@ -839,32 +852,16 @@ function TodoRowView({
 }
 
 /** FR-TODO-007 AC-5: the title, edited where it is. */
-function TitleEditor({ title, onSave, onCancel }: { title: string; onSave: (title: string) => void; onCancel: () => void }) {
-  const [value, setValue] = useState(title);
+function TitleEditor({ id, title, onSave, onCancel }: { id: number; title: string; onSave: (title: string) => void; onCancel: () => void }) {
+  // Taking the field away after Enter or Escape can send its blur, which must not save again.
   const done = useRef(false);
-  const finish = (save: boolean) => {
+  const finish = (next: string) => {
     if (done.current) return;
     done.current = true;
-    if (save && value.trim()) onSave(value.trim());
+    if (next) onSave(next);
     else onCancel();
   };
-  return (
-    <input
-      className="todo-row__input todo-row__title-input"
-      autoFocus
-      value={value}
-      maxLength={TODO_TITLE_MAX}
-      aria-label={t('todo.editTitle')}
-      onClick={(event) => event.stopPropagation()}
-      onChange={(event) => setValue(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === 'Enter') finish(true);
-        if (event.key === 'Escape') finish(false);
-      }}
-      onBlur={() => finish(true)}
-    />
-  );
+  return <TodoTitleField subject={`#${id}`} initial={title} className="todo-row__input todo-row__title-input" label={t('todo.editTitle')} onSubmit={finish} onCancel={() => finish('')} />;
 }
 
 const DETAIL_EDITOR_MIN_HEIGHT = 58;
@@ -879,8 +876,7 @@ function DetailEditor({ depth, detail, onSave, onCancel }: { depth: number; deta
   useEffect(() => {
     const area = ref.current;
     if (!area) return;
-    area.style.height = 'auto';
-    area.style.height = `${Math.max(area.scrollHeight, DETAIL_EDITOR_MIN_HEIGHT)}px`;
+    fitTextarea(area, DETAIL_EDITOR_MIN_HEIGHT);
   }, [value]);
   useEffect(() => {
     const area = ref.current;
@@ -936,26 +932,21 @@ function DetailEditor({ depth, detail, onSave, onCancel }: { depth: number; deta
 }
 
 function NewEntryInput({ depth, onSubmit, onCancel }: { depth: number; onSubmit: (title: string) => void; onCancel: () => void }) {
-  const [value, setValue] = useState('');
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter' && value.trim()) onSubmit(value.trim());
-    if (event.key === 'Escape') onCancel();
-  };
   return (
     <div className={`todo-row todo-row--d${Math.min(depth, 3)} todo-row--new`}>
       {/* @req FR-TODO-008 AC-1 */}
       <span className="todo-fold-space" aria-hidden="true" />
-      <input
+      <TodoTitleField
+        subject="new"
+        initial=""
         className="todo-row__input"
-        autoFocus
-        value={value}
-        maxLength={TODO_TITLE_MAX}
+        label={depth === 1 ? t('todo.addCategory') : t('todo.addChild')}
         placeholder={t('todo.newPlaceholder')}
-        aria-label={depth === 1 ? t('todo.addCategory') : t('todo.addChild')}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={onKeyDown}
-        onBlur={() => { if (!value.trim()) onCancel(); }}
+        onSubmit={(title, by) => {
+          if (by === 'enter' && title) onSubmit(title);
+          if (by === 'blur' && !title) onCancel();
+        }}
+        onCancel={onCancel}
       />
     </div>
   );

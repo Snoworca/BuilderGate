@@ -1272,7 +1272,7 @@ export const todoApi = {
     if (!res.ok) throw await parseError(res);
     return (await res.json()).todo;
   },
-  update: async (id: number, input: { title?: string; detail?: string; done?: boolean }): Promise<TodoItem> => {
+  update: async (id: number, input: { title?: string; detail?: string; done?: boolean; inProgress?: boolean }): Promise<TodoItem> => {
     const res = await authFetch(`${API_BASE}/todos/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -1484,6 +1484,7 @@ async function memoryViewerCall<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', 
 
 // @req IR-MEM-001 AC-1 AC-2 AC-3 AC-4 AC-5
 // @req FR-MEM-032 AC-1
+// @req FR-MEM-034 AC-5
 export const memoryViewerApi: MemoryViewerClient = {
   browse: ({ scope, workspaceId, query, cursor }) => {
     const params = new URLSearchParams({ scope });
@@ -1495,6 +1496,7 @@ export const memoryViewerApi: MemoryViewerClient = {
   add: (input) => memoryViewerCall('POST', '/memory/items', (data) => data.memory as MemoryItem, input),
   replace: (id, input) => memoryViewerCall('PATCH', `/memory/items/${id}`, (data) => data.memory as MemoryItem, input),
   remove: (ids) => memoryViewerCall('DELETE', '/memory/items', (data) => data.removed as number[], { ids }),
+  removeAll: () => memoryViewerCall('DELETE', '/memory/items', (data) => data.removedCount as number, { all: true }),
   roleHistory: (cursor) => memoryViewerCall('GET', `/roles/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, (data) => data as unknown as RoleHistoryPage),
 };
 

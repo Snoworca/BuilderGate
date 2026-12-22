@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react';
 import type { Project, SessionMeta } from './sessionMetaTypes.ts';
 
 export interface SessionMetaView {
-  /** off: the server could not open its record file, so the session board is not offered. */
-  kind: 'loading' | 'ready' | 'off';
+  /** off: the server could not open its record file. disabled: the user switched the session board off, so nothing of it shows. */
+  kind: 'loading' | 'ready' | 'off' | 'disabled';
   /** The last read failed; the rest is from the read before it. */
   failed: boolean;
   /** By sessionKey. A tab opened a moment ago can be missing: it has no fields yet. */
@@ -33,4 +33,10 @@ export const sessionMetaStore = {
 
 export function useSessionMeta(): SessionMetaView {
   return useSyncExternalStore(sessionMetaStore.subscribe, sessionMetaStore.get, sessionMetaStore.get);
+}
+
+// @req FR-SBOARD-024 AC-7
+export function useSessionBoardDisabled(): boolean {
+  const disabled = () => view.kind === 'disabled';
+  return useSyncExternalStore(sessionMetaStore.subscribe, disabled, disabled);
 }

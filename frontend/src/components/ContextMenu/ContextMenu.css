@@ -130,6 +130,13 @@
   margin: var(--sp-1) var(--sp-2);
 }
 
+/* @req FR-TODO-010 AC-4 */
+.context-menu-group {
+  padding: 6px 12px 2px;
+  color: var(--fg-muted);
+  font-size: var(--fs-2xs);
+}
+
 .context-menu-dialog-backdrop {
   position: fixed;
   inset: 0;

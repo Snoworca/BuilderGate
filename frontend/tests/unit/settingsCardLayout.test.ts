@@ -12,7 +12,8 @@ import { SETTINGS_CARD_PAIRS, SETTINGS_CARD_SINGLES, settingsCardOrder } from '.
 test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of similar size', () => {
   const ids = [...SETTINGS_CARD_PAIRS.flat(), ...SETTINGS_CARD_SINGLES];
   assert.equal(new Set(ids).size, ids.length, 'a card appears twice');
-  assert.equal(ids.length, 23);
+  assert.equal(ids.length, 24);
+  assert.equal((ids as readonly string[]).includes('sessionBoard'), true, 'FR-SBOARD-024 AC-9: the session board card has a place');
   assert.ok((ids as readonly string[]).includes('decision'), 'SEC-DEC-004 AC-8: the decision card has a place');
   assert.ok((ids as readonly string[]).includes('messenger'), 'FR-MSG-026 AC-5: the messenger card has a place');
   assert.ok((ids as readonly string[]).includes('diagnostics'), 'OBS-BGSTAB-012 AC-8: the diagnostics card has a place');
@@ -28,6 +29,8 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
     // added at the #300 merge, measured the same way: the five cards also measured then (language,
     // auth, twoFactor, cors, pty) each read 58px above this table, so 58px is taken off.
     memory: 114,
+    // FR-SBOARD-024 AC-9: not measured in a browser. The memory card's shape with a longer help and no button.
+    sessionBoard: 134,
     // OBS-BGSTAB-012 AC-8: not measured in a browser. One check box with a one-line help, the same
     // shape as the memory card, so it is taken to be the memory card's height.
     diagnostics: 114,
@@ -54,7 +57,7 @@ test('FR-UIDS-021 AC-8: every card has one place and the rows pair cards of simi
   rows.forEach((row, index) => {
     row.forEach((id, column) => assert.equal(settingsCardOrder(id), index * 2 + column + 1, id));
   });
-  // a single card takes a row of its own after the pairs
+  // the single cards end the grid, two on a row
   SETTINGS_CARD_SINGLES.forEach((id, index) => {
     assert.equal(settingsCardOrder(id), (SETTINGS_CARD_PAIRS.length + index) * 2 + 1);
   });

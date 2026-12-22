@@ -11,6 +11,8 @@
 // whatever that setting says, so a diagram with math shows as its source. What mermaid draws still
 // passes the link and image rules of agent markdown before it reaches the window.
 
+import { isWebLink } from '../../utils/webLink.ts';
+
 export type DecisionMermaidTheme = 'light' | 'dark';
 
 /** The drawn diagram, or the source code to show in its place when it cannot be drawn. */
@@ -56,14 +58,6 @@ const PALETTE: Record<DecisionMermaidTheme, Readonly<Record<string, string>>> = 
     noteTextColor: '#fae8ff',
   },
 };
-
-/** The only link targets an agent may make clickable, in markdown and in diagrams. */
-const WEB_LINK = /^https?:\/\//i;
-
-// @req SEC-DEC-002 AC-2
-export function isWebLink(href: string): boolean {
-  return WEB_LINK.test(href);
-}
 
 const XLINK = 'http://www.w3.org/1999/xlink';
 

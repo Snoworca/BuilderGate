@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { TodoItem } from '../../src/components/Todo/todoModel.ts';
-import { todoPieSlicePath, todoProgress, todoTreePath, type TodoTreeAnchor } from '../../src/components/Todo/todoTree.ts';
+import { todoProgress, todoRingShare, todoTreePath, type TodoTreeAnchor } from '../../src/components/Todo/todoTree.ts';
 
 // FR-TODO-003 AC-10..AC-12: the dotted tree, the category status icon, the app checkbox.
 
 function entry(id: number, parentId: number | null, done = false): TodoItem {
-  return { id, parentId, title: `t${id}`, detail: '', done, createdAt: '', updatedAt: '' };
+  return { id, parentId, title: `t${id}`, detail: '', done, inProgress: false, createdAt: '', updatedAt: '' };
 }
 
 test('FR-TODO-003 AC-11: progress counts every entry under a category', () => {
@@ -18,19 +18,10 @@ test('FR-TODO-003 AC-11: progress counts every entry under a category', () => {
   assert.deepEqual(todoProgress(items, 5), { done: 0, total: 0 });
 });
 
-test('FR-TODO-003 AC-11: the pie fills by the ratio, never empty and never a closed circle', () => {
-  const end = (d: string) => d.match(/(-?[\d.]+) (-?[\d.]+)z$/)!.slice(1).map(Number);
-  // A quarter: the arc ends at 3 o'clock.
-  const [qx, qy] = end(todoPieSlicePath(0.25));
-  assert.ok(Math.abs(qx - 19) < 0.05 && Math.abs(qy - 12) < 0.05, `quarter ends at ${qx},${qy}`);
-  // Half and more take the large arc.
-  assert.match(todoPieSlicePath(0.75), /A7 7 0 1 1/);
-  assert.match(todoPieSlicePath(0.25), /A7 7 0 0 1/);
-  // Zero still shows a sliver; one stays drawable.
-  const [zx] = end(todoPieSlicePath(0));
-  assert.ok(zx > 12.5, 'zero shows a sliver');
-  const [fx, fy] = end(todoPieSlicePath(1));
-  assert.ok(fx < 12 && fy < 12, 'one is just short of a full turn');
+test('FR-TODO-003 AC-11: the ring fills by the share of done entries, and is empty at none', () => {
+  assert.equal(todoRingShare({ done: 1, total: 4 }), 25);
+  assert.equal(todoRingShare({ done: 3, total: 3 }), 100);
+  for (const none of [{ done: 0, total: 4 }, { done: 0, total: 0 }]) assert.equal(todoRingShare(none), 0);
 });
 
 test('FR-TODO-003 AC-10: each parent gets one trunk to its last visible child, and one branch per child', () => {
@@ -61,15 +52,13 @@ test('FR-TODO-003 AC-10..AC-12: the panel draws the tree, the status icon and th
   assert.match(source, /todoTreePath\(/);
   assert.match(source, /ResizeObserver/);
   assert.match(source, /className="todo-tree-lines"/);
-  assert.match(source, /todo-status/);
-  assert.match(source, /todoPieSlicePath\(/);
+  assert.match(source, /<TodoStateButton /);
   assert.match(source, /todo-row__progress/);
-  assert.match(source, /className="todo-check"/);
   const css = readFileSync(new URL('../../src/components/Todo/TodoPanel.css', import.meta.url), 'utf-8');
   assert.match(css, /\.todo-tree-lines path\s*\{[^}]*stroke-dasharray/);
   assert.match(css, /\.todo-check\s*\{[^}]*appearance:\s*none/);
   // FR-TODO-003 AC-12 with FR-UIDS-018: the checked box reads its colours from tokens; dark keeps #2c4058.
-  const checked = css.match(/\.todo-check:checked\s*\{([^}]*)\}/)?.[1] ?? '';
+  const checked = css.match(/\.todo-check\.is-done\s*\{([^}]*)\}/)?.[1] ?? '';
   assert.match(checked, /background-color:\s*var\(--todo-check-on-bg\)/);
   assert.match(checked, /border-color:\s*var\(--todo-check-on-line\)/);
   assert.match(checked, /background-image:\s*var\(--todo-check-mark\)/);

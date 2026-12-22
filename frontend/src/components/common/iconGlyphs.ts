@@ -63,6 +63,9 @@ export type IconName =
   | 'chevron-left'
   | 'history'
   | 'checklist'
+  | 'todo-open'
+  | 'todo-doing'
+  | 'todo-done'
   | 'toolbox'
   | 'add-sibling'
   | 'add-child'
@@ -540,6 +543,17 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M3 4v5h5',
       'M12 8v4l3 2',
     ],
+  },
+  // The three states of a to-do entry: an empty box, a triangle in it, a check in it.
+  // @req FR-TODO-010 AC-4
+  'todo-open': {
+    paths: ['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3'],
+  },
+  'todo-doing': {
+    paths: ['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3', 'M10 8l6 4l-6 4z'],
+  },
+  'todo-done': {
+    paths: ['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3', 'M8 12l3 3 5-6'],
   },
   // @req FR-UIDS-022 AC-3: three ticked rows -- the to-do list.
   checklist: {

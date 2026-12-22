@@ -46,12 +46,13 @@ test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.
     'roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),',
     'assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,',
     'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',
-    'textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),',
-    'done: (sessionKey, line, outcome) => sessionDesk?.agents.heldLines.done(sessionKey, line, outcome),',
+    'textNow: (sessionKey, line) => heldSessionLines().textNow(sessionKey, line),',
+    'done: (sessionKey, line, outcome) => heldSessionLines().done(sessionKey, line, outcome),',
+    'const heldSessionLines = (): HeldLines => sessionDesk?.agents.heldLines ?? sessionGatewayLines;',
     'deliver: reportDelivery(createMcpGatewayDelivery()),',
-    'sessionBoard: sessionDesk?.agents,',
+    'sessionBoard: openAgentDesk,',
     'setClaudeCompactHook: (on) => usageSources.setClaudeCompactHook(on),',
   ]) assert.equal(index.includes(line), true, line);
-  const diagnostics = index.indexOf("app.use('/api/session-meta/diagnostics', authMiddleware, createLeadInputRoutes(sessionDesk?.agents));");
+  const diagnostics = index.indexOf("app.use('/api/session-meta/diagnostics', authMiddleware, createLeadInputRoutes(openAgentDesk));");
   assert.equal(diagnostics > 0 && diagnostics < index.indexOf("app.use('/api/session-meta', "), true, 'before the route that takes any sessionKey');
 });

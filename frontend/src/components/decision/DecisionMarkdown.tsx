@@ -8,13 +8,14 @@ import type { ComponentProps } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { t } from '../../i18n/i18n.ts';
+import { isWebLink } from '../../utils/webLink.ts';
 import {
   REFERENCE_KEY_PROPERTY,
   containsReference,
   remarkDecisionReferences,
   type DecisionReference,
 } from './decisionReferences.ts';
-import { isWebLink, renderDecisionMermaid, type DecisionMermaidResult, type DecisionMermaidTheme } from './decisionMermaid.ts';
+import { renderDecisionMermaid, type DecisionMermaidResult, type DecisionMermaidTheme } from './decisionMermaid.ts';
 import { DecisionMermaidViewer } from './DecisionMermaidViewer.tsx';
 import { DecisionThemeContext } from './useDecisionTheme.ts';
 

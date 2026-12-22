@@ -408,3 +408,155 @@ test('FR-SBOARD-008 AC-6 a line the gateway keeps back names only the reports st
     assert.equal(bench.reports().map((row) => row.delivery).join(), 'held,held,raw');
   });
 });
+
+const LONG = 'long '.repeat(200).trim();
+
+test('FR-SBOARD-024 AC-6 turned off, every waiting report is typed whole and once, however busy its reader is', async () => {
+  await withTestDesk(async (bench) => {
+    const { desk, agents, roles, busy, typed, reports } = bench;
+    roles.lead = 'LEAD';
+    busy.add('LEAD');
+    assert.equal(send(bench), 'R-1 held');
+    assert.equal(send(bench, { prompt: LONG }), 'R-2 held');
+    await agents.setProgress('V', '[from: V]', { state: 'done', summary: 'built', detail: LONG });
+    assert.equal(send(bench, { prompt: 'was read' }), 'R-4 held');
+    agents.readReport('LEAD', 4);
+    await desk.handOutReports();
+    assert.equal(typed.map(({ to, text }) => `${to} ${text}`).join('|'), [`LEAD ${TAG} hello`, `LEAD ${TAG} ${LONG}`, `LEAD [from: V] progress done: built\n\n${LONG}`].join('|'));
+    assert.equal(reports().every((row) => row.read_at !== null), true);
+    await desk.handOutReports();
+    assert.equal(typed.length, 3);
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a waiting report the terminal refuses when turned off stays unread and is not tried again', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    bench.busy.add('LEAD');
+    send(bench);
+    bench.terminal.answer = 'refused';
+    await bench.desk.handOutReports();
+    assert.equal(bench.asked.join(), `${TAG} hello`);
+    bench.terminal.answer = 'typed';
+    bench.busy.clear();
+    await bench.tick(2_000);
+    assert.equal(`${bench.asked.length} ${bench.reports()[0].read_at}`, '1 null');
+  });
+});
+
+for (const [name, prompts, whole] of [
+  ['a short report', ['one'], []],
+  ['a line that names the inbox', ['one', LONG], [`${TAG} one`, `${TAG} ${LONG}`]],
+] as const) {
+  test(`FR-SBOARD-024 AC-6 turned off while ${name} is being typed, each whole text is typed once`, async () => {
+    await withTestDesk(async (bench) => {
+      bench.roles.lead = 'LEAD';
+      bench.busy.add('LEAD');
+      for (const prompt of prompts) send(bench, { prompt });
+      bench.busy.clear();
+      let resume = () => {};
+      bench.terminal.paused = new Promise((resolve) => { resume = resolve; });
+      await bench.tick(2_000);
+      send(bench, { prompt: 'three' });
+      const turnedOff = bench.desk.handOutReports();
+      resume();
+      await turnedOff;
+      assert.equal(bench.asked.slice(1).join('|'), [...whole, `${TAG} three`].join('|'));
+      assert.equal(bench.reports().every((row) => row.read_at !== null), true);
+    });
+  });
+}
+
+/** A long message that was taken before the board is turned off and ends as `outcome` after it. */
+async function lateMessage(bench: TestDesk, outcome: InputOutcome) {
+  bench.roles.lead = 'LEAD';
+  const taken = bench.agents.takeMessage(message({ prompt: LONG }))!;
+  const turnedOff = bench.desk.handOutReports();
+  taken.settle(outcome);
+  await turnedOff;
+  return taken.text!;
+}
+
+test('FR-SBOARD-024 AC-6 a message refused just after the board is turned off is typed whole', async () => {
+  await withTestDesk(async (bench) => {
+    await lateMessage(bench, 'refused');
+    assert.equal(bench.asked.join('|'), `${TAG} ${LONG}`);
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a notice typed just after the board is turned off names a tool that is gone, so the whole text follows it', async () => {
+  await withTestDesk(async (bench) => {
+    await lateMessage(bench, 'typed');
+    assert.equal(bench.asked.join('|'), `${TAG} ${LONG}`);
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a message the gateway keeps back just after the board is turned off is typed whole later', async () => {
+  await withTestDesk(async (bench) => {
+    const line = await lateMessage(bench, 'held');
+    assert.equal(bench.gatewayLines.textNow('LEAD', line), `${TAG} ${LONG}`);
+  });
+});
+
+/** Closes the desk the way turning the board off does: what the gateway types later can ask the file nothing. */
+async function turnOff({ desk, db }: TestDesk) {
+  await desk.handOutReports();
+  desk.stop();
+  db.exec('DROP TABLE session_reports');
+}
+
+test('FR-SBOARD-024 AC-6 a notice the gateway kept back is typed as the whole report once the desk is closed', async () => {
+  await withTestDesk(async (bench) => {
+    const { agents, roles, gatewayLines } = bench;
+    roles.lead = 'LEAD';
+    const taken = agents.takeMessage(message({ prompt: LONG }))!;
+    taken.settle('held');
+    await turnOff(bench);
+    assert.equal(gatewayLines.textNow('LEAD', taken.text!), `${TAG} ${LONG}`);
+    gatewayLines.done('LEAD', taken.text!, 'typed');
+    assert.equal(gatewayLines.textNow('LEAD', taken.text!), taken.text, 'forgotten once it is typed');
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a notice the gateway kept back whose report was read before the board was turned off is not typed', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    const taken = bench.agents.takeMessage(message({ prompt: LONG }))!;
+    taken.settle('held');
+    bench.agents.readReport('LEAD', 1);
+    await turnOff(bench);
+    assert.equal(bench.gatewayLines.textNow('LEAD', taken.text!), null);
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a line for several reports the gateway kept back is typed as their whole texts, also by a board that is on again', async () => {
+  await withTestDesk(async (bench) => {
+    const { agents, roles, gatewayLines, terminal, busy } = bench;
+    roles.lead = 'LEAD';
+    busy.add('LEAD');
+    send(bench, { prompt: 'one' });
+    send(bench, { prompt: LONG });
+    busy.clear();
+    terminal.answer = 'held';
+    await bench.tick(2_000);
+    const [batch] = bench.asked;
+    const whole = `${TAG} one\n\n${TAG} ${LONG}`;
+    await turnOff(bench);
+    assert.equal(gatewayLines.textNow('LEAD', batch), whole);
+    assert.equal(agents.heldLines.textNow('LEAD', batch), whole);
+    agents.heldLines.done('LEAD', batch, 'typed');
+    assert.equal(gatewayLines.textNow('LEAD', batch), batch, 'forgotten once it is typed');
+  });
+});
+
+test('FR-SBOARD-024 AC-6 what the gateway kept back for a session that closed is forgotten', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    const taken = bench.agents.takeMessage(message({ prompt: LONG }))!;
+    taken.settle('held');
+    await turnOff(bench);
+    assert.equal(bench.gatewayLines.textNow('LEAD', taken.text!), `${TAG} ${LONG}`);
+    bench.gatewayLines.drop('LEAD');
+    assert.equal(bench.gatewayLines.textNow('LEAD', taken.text!), taken.text);
+  });
+});

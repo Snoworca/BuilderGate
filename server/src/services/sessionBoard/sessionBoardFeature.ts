@@ -4,6 +4,7 @@ import type { AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { FailureReports } from './failureReports.js';
 import { HandoffLog, type Handoff } from './handoffLog.js';
 import { createPullRequestMerges, type PullRequestMerges } from './pullRequestMerges.js';
+import type { GatewayLines } from './reportRouting.js';
 import { createProjectDetection } from './projectDetection.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
@@ -15,6 +16,9 @@ import { readWorkTimeline, type TimelineGroup } from './workTimeline.js';
 export const SESSION_BOARD_CHANGED_EVENT = 'session-board:changed';
 export const SESSION_TIMELINE_CHANGED_EVENT = 'session-board:timeline';
 export const SESSION_BOARD_UNAVAILABLE = 'SESSION_BOARD_UNAVAILABLE';
+export const SESSION_BOARD_DISABLED = 'SESSION_BOARD_DISABLED';
+/** Why there is no board: the file could not be opened, or the user switched it off. */
+export type NoBoard = typeof SESSION_BOARD_UNAVAILABLE | typeof SESSION_BOARD_DISABLED;
 
 // @req FR-SBOARD-001 AC-3
 const LOOK_EVERY_MS = 15_000;
@@ -52,6 +56,7 @@ export interface SessionBoardFeatureDeps {
   screen: (sessionKey: string) => Promise<string | null>;
   lookup?: WorkLookup;
   merges?: (onNews: () => void) => PullRequestMerges;
+  gatewayLines?: GatewayLines;
   now?: () => Date;
   scheduler?: SessionBoardScheduler;
   /** Changes that come together are looked at once. */
@@ -68,9 +73,13 @@ export type SessionBoardFeature =
     handedOver: (handoff: Handoff) => void;
     poke: () => void;
     tabChanged: (sessionKey: string | undefined, changes: SessionBoardTabChanges) => void;
-    close: () => Promise<void>;
+    /** handOutReports: the board is switched off, so what waits for a busy session is typed whole now. */
+    close: (options?: { handOutReports?: boolean }) => Promise<void>;
   }
-  | { ok: false; reason: string };
+  | { ok: false; code: NoBoard; reason: string };
+
+// @req FR-SBOARD-024 AC-3
+export const SESSION_BOARD_OFF: SessionBoardFeature = Object.freeze({ ok: false, code: SESSION_BOARD_DISABLED, reason: 'The session board is switched off on this server (Settings).' });
 
 const INTERVAL_SCHEDULER: SessionBoardScheduler = {
   every: (ms, run) => {
@@ -85,7 +94,7 @@ const INTERVAL_SCHEDULER: SessionBoardScheduler = {
 // @req FR-SBOARD-003 AC-3
 export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): Promise<SessionBoardFeature> {
   const opened = await openSessionBoardDatabase(sessionBoardDatabasePath(deps.cwd));
-  if (!opened.ok) return opened;
+  if (!opened.ok) return { ok: false, code: SESSION_BOARD_UNAVAILABLE, reason: opened.reason };
   const { db } = opened;
   const { lookup = createWorkLookup(), scheduler = INTERVAL_SCHEDULER, pokeDelayMs = 200 } = deps;
   let log: SessionStateLog;
@@ -93,10 +102,10 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   try {
     log = new SessionStateLog(db, deps.now);
     // @req DR-SBOARD-002 AC-2
-    desk = createSessionDesk({ db, tabs: deps.tabs, waiting: () => log.waiting(), ports: deps.agents, broadcast: deps.broadcast, scheduler, now: deps.now });
+    desk = createSessionDesk({ db, tabs: deps.tabs, waiting: () => log.waiting(), ports: deps.agents, broadcast: deps.broadcast, scheduler, now: deps.now, gatewayLines: deps.gatewayLines });
   } catch (error) {
     db.close();
-    return { ok: false, reason: `sessions.db could not be used: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, code: SESSION_BOARD_UNAVAILABLE, reason: `sessions.db could not be used: ${error instanceof Error ? error.message : String(error)}` };
   }
   // @req FR-SBOARD-017 AC-1 AC-7
   const detection = createProjectDetection({ assign: desk.assignRepository });
@@ -199,13 +208,17 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
       }
       if ('awaitingInput' in changes || 'agentStatus' in changes || 'name' in changes || 'workspaceId' in changes) poke();
     },
-    close: async () => {
+    close: async ({ handOutReports = false } = {}) => {
       closed = true;
       detection.stop();
       desk.stop();
+      merges.stop();
       ticks.stop();
       if (timer !== null) clearTimeout(timer);
+      // @req FR-SBOARD-024 AC-6
+      const handedOut = handOutReports ? desk.handOutReports().catch((error) => console.warn('[SessionBoard] could not hand out the waiting reports:', error)) : undefined;
       await looking;
+      await handedOut;
       try {
         log.stop();
       } catch (error) {

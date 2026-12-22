@@ -13,7 +13,7 @@ import { createTodoPanelStore } from '../../src/components/Todo/todoPanelStore.t
 // FR-TODO-007: the detail under the entry, edited in place; a right-click menu on the row.
 
 function entry(overrides: Partial<TodoItem> = {}): TodoItem {
-  return { id: 7, parentId: 1, title: 'Item', detail: '', done: false, createdAt: '', updatedAt: '', ...overrides };
+  return { id: 7, parentId: 1, title: 'Item', detail: '', done: false, inProgress: false, createdAt: '', updatedAt: '', ...overrides };
 }
 
 function recorder() {
@@ -24,7 +24,7 @@ function recorder() {
     addSibling: () => calls.push('sibling'),
     addChild: () => calls.push('child'),
     move: (to) => calls.push(`move:${to.parentId}:${to.beforeId}`),
-    toggleDone: () => calls.push('done'),
+    setState: (state) => calls.push(`state:${state}`),
     remove: () => calls.push('remove'),
   };
   return { calls, actions };
@@ -38,22 +38,23 @@ test('FR-TODO-007 AC-6: the row menu offers every row action, and each runs its 
   const items = todoRowMenuItems({ item: entry(), depth: 2, moveUp: { parentId: 1, beforeId: 3 }, moveDown: null, actions });
   const labels = actionsOf(items).map((item) => item.label);
   assert.deepEqual(labels, [
-    t('todo.detail.add'), t('todo.editTitle'), t('todo.addSibling'), t('todo.addChild'),
-    t('todo.moveUp'), t('todo.moveDown'), t('todo.markDone'), t('todo.delete'),
+    t('todo.state.open'), t('todo.state.doing'), t('todo.state.done'), t('todo.detail.add'), t('todo.editTitle'), t('todo.addSibling'), t('todo.addChild'),
+    t('todo.moveUp'), t('todo.moveDown'), t('todo.delete'),
   ]);
   assert.equal(byLabel(items, t('todo.moveDown'))!.disabled, true);
   assert.equal(byLabel(items, t('todo.moveUp'))!.disabled, false);
   assert.equal(byLabel(items, t('todo.delete'))!.destructive, true);
   for (const item of actionsOf(items)) if (!item.disabled) item.onClick!();
-  assert.deepEqual(calls, ['detail', 'title', 'sibling', 'child', 'move:1:3', 'done', 'remove']);
+  assert.deepEqual(calls, ['state:open', 'state:doing', 'state:done', 'detail', 'title', 'sibling', 'child', 'move:1:3', 'remove']);
 });
 
-test('FR-TODO-007 AC-6: the menu follows the row — edit an existing detail, a new category, no child on the third level, mark open', () => {
+test('FR-TODO-007 AC-6: the menu follows the row — edit an existing detail, a new category, no child on the third level, the present state', () => {
   const { actions } = recorder();
-  const category = actionsOf(todoRowMenuItems({ item: entry({ parentId: null, detail: 'x', done: true }), depth: 1, moveUp: null, moveDown: null, actions })).map((item) => item.label);
+  const items = actionsOf(todoRowMenuItems({ item: entry({ parentId: null, detail: 'x', done: true }), depth: 1, moveUp: null, moveDown: null, actions }));
+  const category = items.map((item) => item.label);
   assert.ok(category.includes(t('todo.detail.edit')));
   assert.ok(category.includes(t('todo.addCategory')));
-  assert.ok(category.includes(t('todo.markOpen')));
+  assert.deepEqual(items.filter((item) => item.checked).map((item) => item.label), [t('todo.state.done')]);
   const sub = actionsOf(todoRowMenuItems({ item: entry(), depth: 3, moveUp: null, moveDown: null, actions })).map((item) => item.label);
   assert.ok(!sub.includes(t('todo.addChild')));
 });

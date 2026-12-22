@@ -984,7 +984,10 @@ function buildViewportAnsiPatch(
 ): string {
   const patch: string[] = ['\x1b[?25l'];
   for (const row of viewportRows) {
-    patch.push(`\x1b[${row.y + 1};1H\x1b[2K${row.ansi}`);
+    // @req REL-BGSTAB-041 AC-5
+    // EL 2 would cut a wrapped row off the line above it. row.ansi covers every cell anyway.
+    const erase = row.wrapped ? '' : '\x1b[2K';
+    patch.push(`\x1b[${row.y + 1};1H${erase}${row.ansi}`);
   }
 
   const cursorX = Math.max(1, Math.min(cols, cursor.x + 1));
@@ -1184,9 +1187,18 @@ function cursorPositionAnsi(cursor: { x: number; y: number }): string {
   return `\x1b[${Math.max(0, cursor.y) + 1};${Math.max(0, cursor.x) + 1}H`;
 }
 
+// @req REL-BGSTAB-041 AC-4
+// Blank cells are erased, not written as spaces: a space is text to xterm's reflow, so a row
+// padded with spaces wraps as soon as the terminal gets narrower. ECH keeps only the background,
+// so a blank cell that shows anything else is still written as a space.
 function serializeLineAnsi(line: RepairLine, cols: number, cell: RepairCell): string {
   let ansi = '';
   let currentStyleKey = 'default';
+  let blanks = 0;
+  const eraseBlanks = (): void => {
+    if (blanks > 0) ansi += `\x1b[${blanks}X\x1b[${blanks}C`;
+    blanks = 0;
+  };
   for (let x = 0; x < cols; x += 1) {
     const nextCell = line.getCell(x, cell);
     if (!nextCell) {
@@ -1199,18 +1211,31 @@ function serializeLineAnsi(line: RepairLine, cols: number, cell: RepairCell): st
     const nextStyle = getCellStyle(nextCell);
     const nextStyleKey = getStyleKey(nextStyle);
     if (nextStyleKey !== currentStyleKey) {
+      eraseBlanks();
       ansi += styleToSgr(nextStyle);
       currentStyleKey = nextStyleKey;
     }
 
     const chars = nextCell.getChars();
-    ansi += chars.length > 0 ? chars : ' ';
+    if (chars.length === 0 && !showsOnBlank(nextStyle)) {
+      blanks += 1;
+      continue;
+    }
+    eraseBlanks();
+    ansi += chars || ' ';
+    // The server can hold an empty cell of width 1 here; erasing it would erase the character.
+    if (nextCell.getWidth() === 2 && !line.getCell(x + 1, cell)?.getChars()) x += 1;
   }
+  eraseBlanks();
 
   if (currentStyleKey !== 'default') {
     ansi += '\x1b[0m';
   }
   return ansi;
+}
+
+function showsOnBlank(style: RepairStyle): boolean {
+  return style.inverse || style.underline || style.strikethrough || style.overline;
 }
 
 function getCellStyle(cell: RepairCell): RepairStyle {

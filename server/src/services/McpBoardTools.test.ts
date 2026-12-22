@@ -17,6 +17,9 @@ interface Mcp {
   opened: Rec[];
   tools: Rec[];
   instructions: string;
+  /** What the server says now: its board is switched off while a test runs. */
+  service: { listTools: () => { tools: Rec[] }; getInstructions: () => string };
+  setting: { on: boolean };
   answer: Rec;
 }
 
@@ -25,7 +28,7 @@ const WAIT = 'End your turn and wait for it';
 
 async function withMcp(run: (mcp: Mcp, bench: TestDesk) => Promise<void>, { board = true, find }: { board?: boolean; find?: Rec } = {}) {
   await withTestDesk(async (bench) => {
-    const mcp = { delivered: [], audited: [], created: [], opened: [], answer: { ok: true, status: 'delivered' } } as unknown as Mcp;
+    const mcp = { delivered: [], audited: [], created: [], opened: [], setting: { on: true }, answer: { ok: true, status: 'delivered' } } as unknown as Mcp;
     const { tabs } = bench;
     const open = (key: string) => { mcp.created.push(key); tabs.push({ id: 't-' + key, sessionKey: key, workspaceId: 'w1', name: 'name-' + key }); };
     const service = createMcpToolService({
@@ -38,9 +41,10 @@ async function withMcp(run: (mcp: Mcp, bench: TestDesk) => Promise<void>, { boar
         createTerminal: async () => { open('TERM'); return { id: 't-TERM', workspaceId: 'w1', sessionId: 's', sessionKey: 'TERM', name: 'term', shellType: 'auto', lifecycleState: 'live', cwd: null }; },
       } as never,
       ...(find ? { findRoleRecipient: () => find as never } : {}),
-      ...(board ? { sessionBoard: bench.agents } : {}),
+      ...(board ? { sessionBoard: () => (mcp.setting.on ? bench.agents : 'SESSION_BOARD_DISABLED') } : {}),
     }) as { callTool: (request: unknown) => Promise<Rec>; listTools: () => { tools: Rec[] }; getInstructions: () => string };
     mcp.call = (caller, name, args = {}, actor = {}) => service.callTool({ name: `buildergate.${name}`, arguments: args, actor: { type: 'mcp', sessionKey: caller, scopes: SCOPES, ...actor } });
+    mcp.service = service;
     mcp.tools = service.listTools().tools;
     mcp.instructions = service.getInstructions();
     await run(mcp, bench);
@@ -365,5 +369,63 @@ test('FR-SBOARD-012 AC-3 a message kept in an inbox recommends set_progress and 
     assert.equal(kept.next.includes('buildergate.session.set_progress') && kept.next.includes(WAIT), true);
     const plain = await call('W', 'message.send', { sessionKey: 'V', prompt: 'hi', deliveryMode: 'submit' });
     assert.equal(plain.next.includes('set_progress'), false);
+  });
+});
+
+test('FR-SBOARD-024 AC-4 switched off, no tool, schema, description or instruction names the board; on again, all are as before', async () => {
+  await withMcp(async ({ service, setting }) => {
+    const said = () => JSON.stringify([service.listTools().tools, service.getInstructions()]);
+    const on = said();
+    setting.on = false;
+    const { tools } = service.listTools();
+    assert.equal(tools.some((tool) => (MCP_BOARD_TOOL_NAMES as readonly string[]).includes(tool.name)), false);
+    for (const name of ['buildergate.session.open_agent', 'buildergate.terminal.create']) {
+      const fields = Object.keys(tools.find((tool) => tool.name === name)!.inputSchema.properties);
+      assert.equal(fields.length > 0 && !fields.some((field) => ['project', 'duty', 'goal'].includes(field)), true, name);
+    }
+    for (const word of ['set_progress', 'session.assign', 'session.board', 'session.inbox', 'session board', 'inbox', 'your mission', 'project, duty and goal']) assert.equal(said().includes(word), false, word);
+    assert.equal(tools.some((tool) => tool.name === 'buildergate.session.whoami'), true);
+    setting.on = true;
+    assert.equal(said(), on);
+  });
+});
+
+test('FR-SBOARD-024 AC-4 switched off, the four tools answer SESSION_BOARD_DISABLED and whoami has no board', async () => {
+  await withMcp(async ({ call, setting }) => {
+    setting.on = false;
+    for (const [tool, args] of [['set_progress', { state: 'done', summary: 's' }], ['assign', { goal: 'g' }], ['board', {}], ['inbox', { action: 'list' }]] as Array<[string, Rec]>) {
+      assert.equal((await call('W', `session.${tool}`, args)).code, 'SESSION_BOARD_DISABLED', tool);
+    }
+    const me = await call('W', 'session.whoami');
+    assert.equal(`${me.sessionKey} ${me.board}`, 'W null');
+  });
+});
+
+test('FR-SBOARD-024 AC-4 switched off, a session still opens when a mission is given, and the answer says it was not taken', async () => {
+  await withMcp(async ({ call, setting, opened, created }) => {
+    setting.on = false;
+    for (const [tool, args] of [['session.open_agent', { goal: 'g' }], ['terminal.create', { workspaceId: 'w1', duty: 'x'.repeat(5_000) }]] as Array<[string, Rec]>) {
+      const answer = await call('V', tool, args);
+      assert.equal(`${answer.ok} ${answer.metaRefused.code}`, 'true SESSION_BOARD_DISABLED', tool);
+      assert.equal(answer.next.includes('buildergate.message.send') && !answer.next.includes('session.assign'), true, tool);
+    }
+    assert.equal(`${created.join()} ${opened[0].missionText}`, 'NEW,TERM undefined', 'the mission line names a tool that is gone');
+    const plain = await call('V', 'terminal.create', { workspaceId: 'w1' });
+    assert.equal(`${plain.ok} ${plain.metaRefused} ${plain.next}`, 'true undefined undefined');
+  });
+});
+
+test('FR-SBOARD-024 AC-5 switched off, a long message to the lead and to a leader is typed whole and stored nowhere', async () => {
+  await withMcp(async ({ call, setting, delivered }, { roles, tabs, busy, reports }) => {
+    roles.lead = 'LEAD';
+    busy.add('LEAD');
+    tabs.find((tab) => tab.sessionKey === 'W')!.leaderSessionKey = 'LEAD';
+    setting.on = false;
+    const prompt = 'long '.repeat(400).trim();
+    const sent = await call('W', 'message.send', { sessionKey: 'LEAD', prompt, deliveryMode: 'submit' });
+    const replied = await call('W', 'message.reply_to_leader', { prompt, deliveryMode: 'submit' });
+    assert.equal(`${sent.ok} ${reportOf(sent)} ${replied.ok} ${reportOf(replied)}`, 'true none true none');
+    assert.equal(delivered.map((delivery) => delivery.prompt.endsWith(` ${prompt}`)).join(), 'true,true');
+    assert.equal(reports().length, 0);
   });
 });

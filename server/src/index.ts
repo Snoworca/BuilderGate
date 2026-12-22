@@ -54,7 +54,9 @@ import { createStaticCompression, createStaticFileHandler } from './utils/static
 import { TodoService } from './services/todo/TodoService.js';
 import { createSharedSearchHost, decisionSearchIndexOn, startMemoryFeature, type MemoryFeature } from './services/memory/memoryFeature.js';
 import { startDecisionFeature, type DecisionFeature } from './services/decision/decisionFeature.js';
-import { startSessionBoardFeature, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
+import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
+import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
+import { GatewayLines } from './services/sessionBoard/reportRouting.js';
 import { isAgentSession } from './services/sessionBoard/agentPresence.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
 import { reportDelivery, reportHoldReasons, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
@@ -128,7 +130,7 @@ import {
 import { RuntimeConfigStore } from './services/RuntimeConfigStore.js';
 import { terminalResourcePolicyRuntimeAuthority } from './services/TerminalResourcePolicyRuntime.js';
 import { ConfigFileRepository } from './services/ConfigFileRepository.js';
-import { SettingsService, diagnosticsSettingsOf, memorySettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
+import { SettingsService, diagnosticsSettingsOf, memorySettingsOf, sessionBoardSettingsOf, sessionSaveSettingsOf, type SessionSaveSettings } from './services/SettingsService.js';
 import { CommandPresetService } from './services/CommandPresetService.js';
 import { TerminalShortcutService } from './services/TerminalShortcutService.js';
 import { RecoveryOptionService } from './services/RecoveryOptionService.js';
@@ -250,7 +252,7 @@ import {
   type SubmitEnterDelay,
 } from './services/submitDelivery.js';
 import { encodeTerminalKey, type ParsedMcpKey } from './services/terminalKeys.js';
-import { createHeldMessages, createMainConversationGate, createSessionLocks, createSubagentAwareDelivery } from './services/mainConversationDelivery.js';
+import { createHeldMessages, createMainConversationGate, createSessionLocks, createSubagentAwareDelivery, type HeldLines } from './services/mainConversationDelivery.js';
 import {
   getFixedMcpAccessKeyScopes,
   validateMcpSecurityConfig,
@@ -315,10 +317,15 @@ const inputLatencyLogSetting = (): boolean => diagnosticsSettingsOf(runtimeConfi
 let memoryFeature: MemoryFeature | undefined;
 // FR-DEC-001: undefined until started; ok:false while decisions.db cannot be opened.
 let decisionFeature: DecisionFeature | undefined;
-// DR-SBOARD-001: undefined until started; ok:false while sessions.db cannot be opened.
-let sessionBoardFeature: SessionBoardFeature | undefined;
+// DR-SBOARD-001, FR-SBOARD-024: ok:false while sessions.db cannot be opened or the user switched the session board off.
+let sessionBoardFeature: SessionBoardFeature = SESSION_BOARD_OFF;
+let sessionBoardSwitch: SessionBoardSwitch | undefined;
 /** The session fields and projects; undefined while the session board is off. */
 let sessionDesk: SessionDesk | undefined;
+const sessionGatewayLines = new GatewayLines();
+const heldSessionLines = (): HeldLines => sessionDesk?.agents.heldLines ?? sessionGatewayLines;
+const openSessionDesk = () => (sessionBoardFeature.ok ? sessionBoardFeature.desk : sessionBoardFeature.code);
+const openAgentDesk = () => (sessionBoardFeature.ok ? sessionBoardFeature.desk.agents : sessionBoardFeature.code);
 /** SEC-MCP-005: the hashed tokens of the external session API (data/external-api-tokens.json). */
 let externalApiTokens: ExternalApiTokenStore;
 let externalApiRoutes: ExternalApiRoutes | undefined;
@@ -518,9 +525,9 @@ async function performServerGracefulShutdown(reason: string) {
   // #287: no MCP call reaches the memory after the listener stops; closing checkpoints the WAL.
   if (memoryFeature?.ok) memoryFeature.close();
   // FR-SBOARD-001 AC-5: the open stretches end now; before decisions.db closes, which a look reads.
-  if (sessionBoardFeature?.ok) {
+  if (sessionBoardSwitch) {
     await Promise.race([
-      sessionBoardFeature.close(),
+      sessionBoardSwitch.stop(),
       new Promise<void>((resolve) => setTimeout(resolve, FILE_JOB_SHUTDOWN_WAIT_MS).unref()),
     ]);
   }
@@ -736,8 +743,8 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
   // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6
   heldLines: {
-    textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),
-    done: (sessionKey, line, outcome) => sessionDesk?.agents.heldLines.done(sessionKey, line, outcome),
+    textNow: (sessionKey, line) => heldSessionLines().textNow(sessionKey, line),
+    done: (sessionKey, line, outcome) => heldSessionLines().done(sessionKey, line, outcome),
   },
   onHeld: (sessionKey) => {
     startMcpHeldTicker();
@@ -1239,13 +1246,13 @@ function setupRoutes(): void {
   app.use('/api/command-presets', authMiddleware, commandPresetRoutes);
   app.use('/api/loops', authMiddleware, createLoopRoutes(loopService));
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
-  // FR-SBOARD-003: the sessions that need the user's hand; 503 while sessions.db is off.
+  // FR-SBOARD-003: the sessions that need the user's hand; 503 while the board is off.
   app.use('/api/session-board', authMiddleware, createSessionBoardRoutes(() => sessionBoardFeature));
   // OBS-SBOARD-001 AC-2: before /api/session-meta, whose /:sessionKey takes any name.
-  app.use('/api/session-meta/diagnostics', authMiddleware, createLeadInputRoutes(sessionDesk?.agents));
+  app.use('/api/session-meta/diagnostics', authMiddleware, createLeadInputRoutes(openAgentDesk));
   // IR-SBOARD-001: the session fields and projects, set by the signed-in user.
-  app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(sessionDesk));
-  app.use('/api/projects', authMiddleware, createProjectRoutes(sessionDesk));
+  app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(openSessionDesk));
+  app.use('/api/projects', authMiddleware, createProjectRoutes(openSessionDesk));
   // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
   app.use('/api/telemetry/input-latency', authMiddleware, createInputLatencyRoutes({ log: line => console.log(line), logEnabled: inputLatencyLogSetting }));
   // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
@@ -1920,6 +1927,8 @@ async function startServer(): Promise<void> {
       onMemorySettings: () => {
         if (memoryFeature?.ok) memoryFeature.syncMemoryEnabled();
       },
+      // FR-SBOARD-024 AC-1: the session board closes or opens without a restart, after the answer to the save.
+      onSessionBoardSettings: () => { void sessionBoardSwitch?.follow(); },
       // OBS-BGSTAB-012 AC-8: the input latency log switch applies without a restart.
       // Replay events already in the router's ring happened while it was off and are not counted.
       onDiagnosticsSettings: (settings) => serverInputLatencyTelemetry.setEnabled(
@@ -1961,7 +1970,7 @@ async function startServer(): Promise<void> {
       file: memoryFile,
       searchHost,
       workspaces: workspaceService,
-      // FR-MCP-031 AC-10: the session board opens later, so it is asked at each message.
+      // FR-MCP-031 AC-10: the session board opens later and can be switched off, so it is asked at each message.
       assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
       // FR-MEM-023 AC-4: one source, the runtime settings; a saved change calls syncMemoryEnabled.
@@ -1997,7 +2006,15 @@ async function startServer(): Promise<void> {
     await telegramDecisionBridge.initialize();
     externalApiTokens = await openExternalApiTokenStore({ file: path.join(process.cwd(), 'data', 'external-api-tokens.json') });
     // DR-SBOARD-001 AC-1 AC-2: data/sessions.db; a store that cannot open turns off only the session board.
-    sessionBoardFeature = await startSessionBoardFeature({
+    sessionBoardSwitch = createSessionBoardSwitch({
+      gatewayLines: sessionGatewayLines,
+      enabled: () => sessionBoardSettingsOf(runtimeConfigStore.getEditableValues()).enabled,
+      changed: (feature) => {
+        sessionBoardFeature = feature;
+        sessionDesk = feature.ok ? feature.desk : undefined;
+        if (feature.ok) console.log('[SessionBoard] sessions.db opened');
+        else console.warn(`[SessionBoard] the session board is off: ${feature.reason}`);
+      },
       cwd: process.cwd(),
       sessions: readSessionBoardSources,
       screen: readSessionBoardScreen,
@@ -2013,16 +2030,12 @@ async function startServer(): Promise<void> {
       decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
     });
-    if (sessionBoardFeature.ok) {
-      const { poke } = sessionBoardFeature;
-      sessionDesk = sessionBoardFeature.desk;
-      workspaceService.onTabsRemoved(poke);
-      // FR-SBOARD-005 AC-1
-      workspaceService.onTabsRemoved(sessionDesk.tabsRemoved);
-      console.log('[SessionBoard] sessions.db opened');
-    } else {
-      console.warn(`[SessionBoard] the session board is off: ${sessionBoardFeature.reason}`);
-    }
+    workspaceService.onTabsRemoved(() => { if (sessionBoardFeature.ok) sessionBoardFeature.poke(); });
+    // FR-SBOARD-005 AC-1
+    workspaceService.onTabsRemoved((sessionKeys) => sessionDesk?.tabsRemoved(sessionKeys));
+    // FR-SBOARD-024 AC-6: also while the board is off.
+    workspaceService.onTabsRemoved((sessionKeys) => sessionKeys.forEach((key) => sessionGatewayLines.drop(key)));
+    await sessionBoardSwitch.follow();
     // FR-USAGE-005: polls local usage files; FR-USAGE-006 AC-4: alert secrets go through the config cipher.
     const usageSources = createUsageSources({
       // @req FR-USAGE-005 AC-5 FR-USAGE-008: the WSL folder is the default distribution's home unless
@@ -2070,7 +2083,7 @@ async function startServer(): Promise<void> {
         broadcast: (event, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(event, data),
       }),
       // FR-SBOARD-005 AC-2
-      onTabReplaced: sessionDesk?.inheritTab,
+      onTabReplaced: (oldTabId, newTabId) => sessionDesk?.inheritTab(oldTabId, newTabId),
       // FR-AITUI-019 AC-1: read on every manual save, so a changed retention applies at the next save.
       retention: () => sessionSaveSettings.snapshotRetention,
       listProcesses,
@@ -2549,14 +2562,14 @@ async function startServer(): Promise<void> {
       leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
       // @req FR-SBOARD-020 AC-1 AC-2
       handedOver: ({ from, ...handoff }) => {
-        if (!sessionBoardFeature?.ok) return;
+        if (!sessionBoardFeature.ok) return;
         const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === from.key);
         sessionBoardFeature.handedOver({ ...handoff, from: { ...from, name: tab?.name ?? from.name } });
       },
       // FR-MCP-031: message.send with to: "lead" | "coordinator".
       findRoleRecipient: memoryFeature?.ok ? memoryFeature.findRoleRecipient : undefined,
       // FR-SBOARD-006..FR-SBOARD-011: reports, inbox, progress, missions and the board.
-      sessionBoard: sessionDesk?.agents,
+      sessionBoard: openAgentDesk,
       workspaceControl: createWorkspaceServiceMcpControl({
         workspaceService,
         sessionManager,

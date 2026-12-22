@@ -169,3 +169,8 @@ test('FR-DEC-009 AC-4 FR-UIDS-023 AC-8: the drawer shows a Decision requests ite
   const app = read('App.tsx');
   assert.match(app, /<MobileDrawerMenu[\s\S]*?onOpenDecisionList=\{openDecisionListFromFeed\}[\s\S]*?decisionPendingCount=\{decisionHeader\.pending\}/);
 });
+
+test('FR-SBOARD-024 AC-7 App gives the drawer no session board entry while the board is switched off', () => {
+  assert.equal(read('App.tsx').includes('onOpenSessionBoard={sessionBoardDisabled ? undefined : openSessionBoard}'), true);
+  assert.equal(buildMobileDrawerMenuGroups({ closeDrawer: () => {}, onOpenSessionBoard: undefined, sessionBoardCount: 2 }).length, 0);
+});

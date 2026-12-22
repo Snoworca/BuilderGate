@@ -141,3 +141,44 @@ test('FR-MEM-029 AC-1/AC-2: a saved change is broadcast as memory:changed with i
     assert.equal(JSON.stringify(events), JSON.stringify([{ type: 'memory:changed', data: { kind: 'added', ids: [1] } }]));
   });
 });
+
+test('FR-MEM-034 AC-5: {all: true} deletes everything and answers the count; any other use of all is 400 and deletes nothing', async () => {
+  await withItems(async (req, broadcasts) => {
+    await req('POST', '/api/memory/items', { content: 'one', scope: 'global' });
+    await req('POST', '/api/memory/items', { content: 'two', scope: 'workspace', workspaceId: 'w1' });
+    for (const body of [{ all: true, ids: [1] }, { all: false, ids: [1] }, { all: false }, { all: 'true' }, { all: 1 }, { all: null }, {}]) {
+      const refused = await req('DELETE', '/api/memory/items', body);
+      assert.equal(refused.status, 400, JSON.stringify(body));
+      assert.equal(refused.json.error.code, 'VALIDATION_ERROR');
+    }
+    assert.equal((await req('GET', '/api/memory/items')).json.total, 2);
+    broadcasts.length = 0;
+    const removed = await req('DELETE', '/api/memory/items', { all: true });
+    assert.equal(removed.status, 200);
+    assert.equal(JSON.stringify(removed.json), JSON.stringify({ removedCount: 2 }));
+    assert.equal((await req('GET', '/api/memory/items')).json.total, 0);
+    assert.equal(JSON.stringify(broadcasts.filter(({ type }) => type === 'memory:changed')), JSON.stringify([{ type: 'memory:changed', data: { kind: 'removed', ids: [1, 2] } }]));
+  });
+});
+
+test('FR-MEM-034 AC-1: with memory.enabled off the user still deletes everything', async () => {
+  await withItems(async (req) => {
+    await req('POST', '/api/memory/items', { content: 'one', scope: 'global' });
+    assert.equal((await req('DELETE', '/api/memory/items', { all: true })).json.removedCount, 1);
+  }, false);
+});
+
+test('FR-MEM-034 AC-5: deleting everything without a sign-in is 401 and deletes nothing', async () => {
+  const auth = new AuthService({ password: 'unused-password', durationMs: 60000, jwtSecret: 'memory-routes-auth-jwt-secret' }, new CryptoService('memory-routes-auth-test'));
+  let deletions = 0;
+  const store = { removeAllByUser: () => { deletions += 1; return { ok: true, removedCount: 1 }; } };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/memory', createAuthMiddleware(() => auth), createMemoryRoutes(() => unavailableSearchStatus('unused', new Date(0)), store as never));
+  await serve(app, async (req) => {
+    assert.equal((await req('DELETE', '/api/memory/items', { all: true })).status, 401);
+    assert.equal(deletions, 0);
+    assert.equal((await req('DELETE', '/api/memory/items', { all: true }, `Bearer ${auth.issueToken().token}`)).status, 200);
+    assert.equal(deletions, 1);
+  });
+});

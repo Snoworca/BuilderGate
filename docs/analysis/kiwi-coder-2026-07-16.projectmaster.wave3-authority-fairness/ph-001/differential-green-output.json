@@ -3,8 +3,8 @@
   "requirementId": "OBS-BGSTAB-005",
   "fixtureId": "observer-disabled-vs-observe-actual-consumer-corpus",
   "runtimeProjection": {
-    "disabledSha256": "a8e753ad6c285360eca7888ee537cdc8c331aeaccfa08da38ad0669603572b73",
-    "observedSha256": "a8e753ad6c285360eca7888ee537cdc8c331aeaccfa08da38ad0669603572b73",
+    "disabledSha256": "5b103dfb5fafd1f37f693b9a2d06d9bfaebce9e171cee096f6331a94377e0f2f",
+    "observedSha256": "5b103dfb5fafd1f37f693b9a2d06d9bfaebce9e171cee096f6331a94377e0f2f",
     "byteForByteEqual": true
   },
   "actualConsumers": {
