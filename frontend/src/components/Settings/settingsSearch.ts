@@ -73,7 +73,8 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
   usage: {
     title: 'usage.dialog.title',
     labels: [
-      'usage.form.showInSidebar', 'usage.form.refreshSeconds', 'usage.form.claudeCollection', 'usage.form.threshold',
+      'usage.form.showInSidebar', 'usage.form.refreshSeconds', 'usage.form.claudeCollection', 'usage.form.claudeCompactHook',
+      'usage.form.threshold',
       'usage.channel.googleChat', 'usage.channel.telegram', 'usage.channel.webhookUrl', 'usage.channel.botToken',
       'usage.channel.chatId',
     ],

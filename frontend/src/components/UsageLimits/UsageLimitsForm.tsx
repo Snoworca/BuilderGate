@@ -111,6 +111,14 @@ export function UsageLimitsForm({ onSaved, onCancel }: { onSaved?: (state: Usage
       {state.claudeCollection.filter((dir) => dir.error).map((dir) => (
         <p key={dir.configDir} className="usage-error">{t('usage.form.claudeDirFailed', { where: t(SOURCE_KEYS[dir.source]), error: dir.error ?? '' })}</p>
       ))}
+      {/* @req FR-SBOARD-013 AC-5 */}
+      <Switch checked={form.claudeCompactHook} onChange={(e) => patch({ claudeCompactHook: e.target.checked })}>{t('usage.form.claudeCompactHook')}</Switch>
+      <p className="usage-help">{t('usage.form.claudeCompactHookHelp')}</p>
+      {state.claudeCompactHook.map((dir) => {
+        const where = t(SOURCE_KEYS[dir.source]);
+        if (dir.error) return <p key={dir.configDir} className="usage-error">{t('usage.form.claudeDirFailed', { where, error: dir.error })}</p>;
+        return <p key={dir.configDir} className="usage-help">{t(dir.installed ? 'usage.form.compactHookInstalled' : 'usage.form.compactHookRemoved', { where })}</p>;
+      })}
 
       {state.accounts.length > 0 && (
         <>
