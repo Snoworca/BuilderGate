@@ -48,6 +48,8 @@ function CallRow({ call }: { call: ExternalApiCall }) {
     <div className="external-api-call" data-external-call={call.kind}>
       <div className="mcp-control-item-title">
         <Chip tone={ok ? 'ok' : 'danger'}>{ok ? call.status : `${call.status} ${call.code}`}</Chip>
+        {/* @req OBS-MCP-002 AC-4 */}
+        {call.count !== undefined && <span>{tn('externalApi.calls.times', call.count)}</span>}
         <strong>{t(KIND_LABELS[call.kind])}</strong>
         {call.session && <span>{call.session.name}</span>}
         {call.byLead && <Chip>{t('externalApi.calls.byLead')}</Chip>}

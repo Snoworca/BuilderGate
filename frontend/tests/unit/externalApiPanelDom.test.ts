@@ -303,3 +303,25 @@ test('FR-MCP-036 AC-3: a list that cannot be read says why and offers no new tok
   assert.equal(screen().includes('store is off'), true);
   assert.equal(button(t('externalApi.tokens.new')) === undefined, true);
 });
+
+test('FR-MCP-036 AC-7: a token that arrives while another view is open brings the token view back and is shown', async () => {
+  let release = () => undefined as void;
+  answerIssue = new Promise((resolve) => { release = resolve; });
+  await openTab();
+  await issue();
+  await press(t('externalApi.view.guide'));
+  release();
+  await settle();
+  assert.equal($$('[data-testid="external-api-secret"]')[0]?.textContent, SECRET);
+  assert.equal(button(t('externalApi.view.tokens'))!.getAttribute('aria-pressed'), 'true');
+});
+
+test('OBS-MCP-002 AC-4: a row that stands for several refusals says how many', async () => {
+  const refused = { at: '2026-12-22T01:00:00.000Z', tokenId: 'a', tokenName: 'token-a', kind: 'list' as const, status: 401, code: 'TOKEN_REVOKED', sourceIp: '10.0.0.9' };
+  calls = [{ ...refused, count: 1500 }, refused];
+  await openTab();
+  await press(t('externalApi.view.calls'));
+  const rows = $$('[data-external-call]').map((one) => one.textContent!);
+  assert.equal(rows.map((row) => row.includes('times')).join(), 'true,false');
+  assert.equal(rows[0].includes('1500 times'), true);
+});
