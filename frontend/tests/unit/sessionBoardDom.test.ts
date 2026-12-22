@@ -15,7 +15,7 @@ mock.module('../../src/contexts/WebSocketContext.tsx', {
     useWebSocketState: () => ({ status, clientId: null }),
     useWebSocketActions: () => ({
       registerAppEventHandler: (type: string, handler: () => void) => {
-        assert.equal(type, 'session-board:changed');
+        if (type !== 'session-board:changed') return () => {};
         handlers.add(handler);
         return () => { handlers.delete(handler); };
       },

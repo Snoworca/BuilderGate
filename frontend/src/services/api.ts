@@ -3,6 +3,7 @@
  * Phase 7: Frontend Security - Auth API added
  */
 import type { WaitingSessions } from '../components/SessionBoard/sessionBoardModel.ts';
+import type { WorkTimeline } from '../components/SessionBoard/workTimelineModel.ts';
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
@@ -1207,6 +1208,14 @@ export const sessionBoardApi = {
   /** The sessions that need the user's hand; null on a server whose session board is off (503). */
   waiting: async (): Promise<WaitingSessions | null> => {
     const res = await authFetch(`${API_BASE}/session-board/waiting`, { headers: getAuthHeaders() });
+    if (res.status === 503) return null;
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  // @req FR-SBOARD-013 AC-1 AC-6
+  /** The pieces of work since `from` (ISO 8601); null like waiting. */
+  timeline: async (from: string): Promise<WorkTimeline | null> => {
+    const res = await authFetch(`${API_BASE}/session-board/timeline?from=${encodeURIComponent(from)}`, { headers: getAuthHeaders() });
     if (res.status === 503) return null;
     if (!res.ok) throw await parseError(res);
     return res.json();

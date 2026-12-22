@@ -29,6 +29,7 @@ export interface SessionObservation {
   decisions: readonly PendingDecision[];
   repo: string | null;
   issue: number | null;
+  branch: string | null;
 }
 
 export interface WaitingSession {
@@ -53,6 +54,7 @@ interface OpenSpan {
   resetsAt: string | null;
   repo: string | null;
   issue: number | null;
+  branch: string | null;
 }
 
 const NEEDS_HAND: ReadonlySet<SessionState> = new Set(['waiting_input', 'decision_pending', 'limited', 'failed']);
@@ -141,24 +143,37 @@ export class SessionStateLog {
   private look(seen: SessionObservation, at: string): void {
     const next = classifySession(seen);
     const span = this.open.get(seen.sessionKey);
-    // @req FR-SBOARD-002 AC-5: a value not found this time does not take away the one already known.
+    // @req FR-SBOARD-002 AC-5
+    // @req DR-SBOARD-010 AC-4: a value not found this time does not take away the one already known.
     const otherWork = span !== undefined
-      && ((span.issue !== null && seen.issue !== null && span.issue !== seen.issue) || (span.repo !== null && seen.repo !== null && span.repo !== seen.repo));
+      && (['issue', 'repo', 'branch'] as const).some((field) => span[field] !== null && seen[field] !== null && span[field] !== seen[field]);
     if (span && span.state === next.state && !otherWork) {
       const issue = span.issue ?? seen.issue;
       const repo = span.repo ?? seen.repo;
-      if (issue === span.issue && repo === span.repo && next.reason === span.reason) return;
+      const branch = span.branch ?? seen.branch;
+      if (issue === span.issue && repo === span.repo && branch === span.branch && next.reason === span.reason) return;
       const resetsAt = next.reason === span.reason ? span.resetsAt : this.resetsAt(seen.sessionKey, next, at);
-      this.db.prepare('UPDATE session_state_spans SET reason = ?, resets_at = ?, repo = ?, issue = ? WHERE id = ?').run(next.reason, resetsAt, repo, issue, span.id);
-      this.open.set(seen.sessionKey, { ...span, reason: next.reason, resetsAt, repo, issue });
+      this.db.prepare('UPDATE session_state_spans SET reason = ?, resets_at = ?, repo = ?, issue = ?, branch = ? WHERE id = ?').run(next.reason, resetsAt, repo, issue, branch, span.id);
+      this.open.set(seen.sessionKey, { ...span, reason: next.reason, resetsAt, repo, issue, branch });
       return;
     }
     if (span) this.end(seen.sessionKey, span, at, 'changed');
+    const { repo, issue, branch } = this.workOf(seen, span, otherWork);
     const resetsAt = this.resetsAt(seen.sessionKey, next, at);
     const { lastInsertRowid } = this.db.prepare(`INSERT INTO session_state_spans
-      (session_key, tab_name, workspace_id, state, reason, resets_at, repo, issue, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(seen.sessionKey, seen.name, seen.workspaceId, next.state, next.reason, resetsAt, seen.repo, seen.issue, at);
-    this.open.set(seen.sessionKey, { id: Number(lastInsertRowid), ...next, resetsAt, repo: seen.repo, issue: seen.issue });
+      (session_key, tab_name, workspace_id, workspace_name, state, reason, resets_at, repo, issue, branch, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(seen.sessionKey, seen.name, seen.workspaceId, seen.workspaceName, next.state, next.reason, resetsAt, repo, issue, branch, at);
+    this.open.set(seen.sessionKey, { id: Number(lastInsertRowid), ...next, resetsAt, repo, issue, branch });
+  }
+
+  // @req DR-SBOARD-010 AC-4
+  /** The work of a new stretch. A folder that could not be read, or a head detached by a rebase, is still on the work before it. */
+  private workOf(seen: SessionObservation, before: OpenSpan | undefined, otherWork: boolean): Pick<OpenSpan, 'repo' | 'issue' | 'branch'> {
+    const { repo, issue, branch } = seen;
+    if (!before) return { repo, issue, branch };
+    if (otherWork) return { repo: repo ?? before.repo, issue, branch };
+    const unread = (repo === null && before.repo !== null) || (branch === null && before.branch !== null);
+    return unread ? { repo: repo ?? before.repo, issue: issue ?? before.issue, branch: branch ?? before.branch } : { repo, issue, branch };
   }
 
   // @req FR-SBOARD-004 AC-3
@@ -191,16 +206,19 @@ export class SessionStateLog {
   /** After a rolled back look, the open stretches are again what the file says. */
   private reload(): void {
     this.open.clear();
-    const rows = this.db.prepare('SELECT id, session_key, state, reason, resets_at AS resetsAt, repo, issue FROM session_state_spans WHERE ended_at IS NULL').all() as Array<{
-      id: number; session_key: string; state: SessionState; reason: string | null; resetsAt: string | null; repo: string | null; issue: number | null;
+    const rows = this.db.prepare('SELECT id, session_key, state, reason, resets_at AS resetsAt, repo, issue, branch FROM session_state_spans WHERE ended_at IS NULL').all() as Array<{
+      id: number; session_key: string; state: SessionState; reason: string | null; resetsAt: string | null; repo: string | null; issue: number | null; branch: string | null;
     }>;
     for (const { session_key, ...row } of rows) this.open.set(session_key, row);
   }
 
   // @req DR-SBOARD-001 AC-4
+  // @req DR-SBOARD-010 AC-3
   private prune(nowMs: number): void {
     if (nowMs - this.prunedAt < DAY_MS) return;
-    this.db.prepare('DELETE FROM session_state_spans WHERE ended_at < ?').run(new Date(nowMs - KEEP_DAYS * DAY_MS).toISOString());
+    const before = new Date(nowMs - KEEP_DAYS * DAY_MS).toISOString();
+    this.db.prepare('DELETE FROM session_state_spans WHERE ended_at < ?').run(before);
+    this.db.prepare('DELETE FROM session_handoffs WHERE at < ?').run(before);
     this.prunedAt = nowMs;
   }
 

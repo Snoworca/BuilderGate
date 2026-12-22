@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T08:10:23.652Z",
+  "generatedAt": "2026-12-22T10:25:43.127Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "17ac44fc83566ec1f8875c42856460beb096d3ff4c84012ce8b9af90e91657e6",
+    "value": "c6e03520fcd5aa94b32dbc0df0581c4c4f18526516c69f5e5bbe6008dcc843f9",
     "files": [
       {
         "path": "docs/spec/00.index.md",
         "sha256": "85b3c241084b0924e4cf5f57c4fa10024ebb1408576cad3e9a4ab68422901d38",
         "size": 22129,
-        "mtimeMs": 1797908248859.2922
+        "mtimeMs": 1797927025393.1494
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -134,9 +134,9 @@
       },
       {
         "path": "docs/spec/57.session-board.srs.md",
-        "sha256": "4423ed7530f1e36004c127859ad7eb3fc87e6e418b64a4eaf60c3b166ca0de0b",
-        "size": 15796,
-        "mtimeMs": 1797926803913.1643
+        "sha256": "58dda524b10465fa20739fe37681d3327680acb77a75f92e6f5bbd27c05c7d71",
+        "size": 28545,
+        "mtimeMs": 1797935142976.2773
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -167,7 +167,7 @@
       "MEM": 28,
       "DEC": 24,
       "WG": 3,
-      "SBOARD": 4
+      "SBOARD": 13
     },
     "constraint": {
       "ARCH": 1,
@@ -232,7 +232,7 @@
     "data": {
       "MEM": 2,
       "DEC": 1,
-      "SBOARD": 1
+      "SBOARD": 10
     }
   },
   "lock": {
