@@ -480,7 +480,7 @@ test('FR-SBOARD-024 AC-6 a line the gateway kept back is typed as the whole repo
     desk.stop();
     bench.db.exec('DROP TABLE session_reports');
     assert.equal(gatewayLines.textNow('LEAD', notice.text!), `${TAG} ${LONG}`);
-    gatewayLines.done('LEAD', notice.text!, 'typed');
+    gatewayLines.done('LEAD', notice.text!);
     assert.equal(gatewayLines.textNow('LEAD', notice.text!), notice.text, 'forgotten once it is typed');
     assert.equal(gatewayLines.textNow('LEAD', read.text!), null);
     assert.equal(gatewayLines.textNow('LEAD', batch), `${TAG} one\n\n${TAG} ${LONG}`);

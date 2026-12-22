@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { loadSqlite } from '../../utils/nodeSqlite.js';
 import { createSessionBoardRoutes } from '../../routes/sessionBoardRoutes.js';
 import { SESSION_BOARD_SCHEMA_VERSION } from './sessionBoardDatabase.js';
-import { SESSION_BOARD_CHANGED_EVENT, SESSION_TIMELINE_CHANGED_EVENT, startSessionBoardFeature, type SessionBoardSource } from './sessionBoardFeature.js';
+import { SESSION_BOARD_CHANGED_EVENT, SESSION_BOARD_OFF, SESSION_TIMELINE_CHANGED_EVENT, startSessionBoardFeature, type SessionBoardSource } from './sessionBoardFeature.js';
 import { QUIET_PORTS } from './testDesk.js';
 
 const source = (over: Partial<SessionBoardSource> = {}): SessionBoardSource => ({
@@ -74,6 +74,13 @@ test('DR-SBOARD-001 AC-2 FR-SBOARD-003 AC-5 a store that cannot open turns off o
     assert.equal(status, 503);
     assert.equal(body.error.code, 'SESSION_BOARD_UNAVAILABLE');
   });
+});
+
+test('FR-SBOARD-024 AC-3 while the board is switched off the waiting sessions and the timeline answer 503 SESSION_BOARD_DISABLED', async () => {
+  for (const route of ['waiting', 'timeline?from=2026-12-22T00:00:00Z', 'timeline']) {
+    const { status, body } = await get(() => SESSION_BOARD_OFF, route);
+    assert.equal(`${status} ${body.error.code}`, '503 SESSION_BOARD_DISABLED', route);
+  }
 });
 
 test('DR-SBOARD-001 AC-2 a file that opens but cannot be written turns off only the board', async () => {
@@ -197,10 +204,10 @@ test('FR-SBOARD-005 AC-1 AC-2 IR-SBOARD-001 AC-1 AC-4 index.ts gives the desk to
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   for (const line of [
     'tabs: () => workspaceService.getState().tabs,',
-    'workspaceService.onTabsRemoved(sessionDesk.tabsRemoved);',
-    'onTabReplaced: sessionDesk?.inheritTab,',
-    "app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(sessionDesk));",
-    "app.use('/api/projects', authMiddleware, createProjectRoutes(sessionDesk));",
+    'workspaceService.onTabsRemoved((sessionKeys) => sessionDesk?.tabsRemoved(sessionKeys));',
+    'onTabReplaced: (oldTabId, newTabId) => sessionDesk?.inheritTab(oldTabId, newTabId),',
+    "app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(openSessionDesk));",
+    "app.use('/api/projects', authMiddleware, createProjectRoutes(openSessionDesk));",
   ]) assert.equal(index.includes(line), true, line);
 });
 
@@ -234,7 +241,7 @@ test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 the timeline is served over RES
     const feature = await startSessionBoardFeature({
       cwd, sessions: () => [source()], tabs: () => [], onTabCwdChanged: () => {}, agents: QUIET_PORTS, decisions: () => new Map(), broadcast: (type) => { sent.push(type); }, screen: async () => null,
       lookup: async () => ({ repo: '/r', branch: 'fix/418' }), pokeDelayMs: 0, scheduler: { every: () => ({ stop() {} }) }, now: () => new Date(ms),
-      merges: (onNews) => { news = onNews; return { known: () => [], ask: (repos) => { asked.push([...repos]); }, settled: async () => {} }; },
+      merges: (onNews) => { news = onNews; return { known: () => [], ask: (repos) => { asked.push([...repos]); }, settled: async () => {}, stop: () => {} }; },
     });
     assert.ok(feature.ok);
     await settle();
@@ -250,10 +257,22 @@ test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 the timeline is served over RES
     assert.deepEqual(sent, [SESSION_TIMELINE_CHANGED_EVENT]);
     assert.equal((await get(() => feature, 'timeline?from=yesterday')).status, 400);
     assert.equal((await get(() => feature, 'timeline')).status, 400);
-    assert.equal((await get(() => undefined, 'timeline?from=2026-12-22T00:00:00Z')).status, 503);
     await feature.close();
     feature.handedOver({ from: { key: 'L', name: 'Lead' }, to: 'A', via: 'tab' });
     news();
     assert.equal(sent.length, 1);
   });
+});
+
+test('FR-SBOARD-024 AC-1 AC-2 AC-6 index.ts follows the setting at the start and at each save, and asks for the board at each use', () => {
+  const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
+  for (const line of [
+    'onSessionBoardSettings: () => { void sessionBoardSwitch?.follow(); },',
+    'enabled: () => sessionBoardSettingsOf(runtimeConfigStore.getEditableValues()).enabled,',
+    'await sessionBoardSwitch.follow();',
+    'workspaceService.onTabsRemoved((sessionKeys) => sessionKeys.forEach((key) => sessionGatewayLines.drop(key)));',
+    'sessionDesk = feature.ok ? feature.desk : undefined;',
+    'sessionBoardSwitch.stop(),',
+  ]) assert.equal(index.includes(line), true, line);
+  assert.equal(index.split('startSessionBoardFeature').length, 1, 'only the switch opens the board');
 });

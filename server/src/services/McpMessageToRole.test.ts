@@ -45,7 +45,7 @@ async function withSend(body: (h: {
   const service = createMcpToolService({
     listSessions: () => SESSIONS,
     deliverMessage: (delivery: Rec) => { delivered.push(delivery); return { ok: true, status: 'delivered' }; },
-    sessionBoard: { takeMessage: ({ recipient }: Rec) => { stored.push(recipient); return undefined; } } as never,
+    sessionBoard: () => ({ takeMessage: ({ recipient }: Rec) => { stored.push(recipient); return undefined; } }) as never,
     ...(options.peerLinks ? { peerLinks: options.peerLinks as never } : {}),
     ...(options.registry === false ? {} : { findRoleRecipient: createRoleRecipientFinder({ roles, tabOf, workspaces: () => WORKSPACES, supervisorOf: options.supervisorOf ?? (() => null) }) }),
   }) as { callTool: (r: unknown) => Promise<Rec>; listTools: () => Rec; getInstructions: () => string };
