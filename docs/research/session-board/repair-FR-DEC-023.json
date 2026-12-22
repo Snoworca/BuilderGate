@@ -1,0 +1,1764 @@
+{
+  "duplicateId": "FR-DEC-023",
+  "keep": {
+    "filePath": "docs/spec/55.decision-request.srs.md",
+    "headingLine": 3868,
+    "blockHash": "ccd86d8be3bb403d0c770d9db8cb4671027106450b2a8fe872d6d42dc5e25c6f"
+  },
+  "rename": {
+    "filePath": "docs/spec/55.decision-request.srs.md",
+    "headingLine": 3455,
+    "blockHash": "1dc1ea4f3eb42b1e70dc0ed8e502554217970f4f836b9df3200a8e535259b90c"
+  },
+  "replacementId": "FR-DEC-026",
+  "referenceEdits": [
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 36,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 42,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 110,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 229,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 293,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 334,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 353,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 424,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 433,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 534,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 1142,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3521,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3522,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3523,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3524,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3525,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3526,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3527,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3528,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3529,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3530,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3531,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3532,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3533,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3534,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3535,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3536,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3537,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3538,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3539,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3540,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3541,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3542,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3543,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3544,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3545,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3546,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3547,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3548,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3549,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3550,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3551,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3552,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3553,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3554,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3555,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3556,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3557,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3558,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3559,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3560,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3561,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3562,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3563,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3564,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3565,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3566,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3567,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3568,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3569,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3570,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3571,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3572,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3573,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3574,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3575,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3576,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3577,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3578,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3579,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3580,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3581,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3582,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3583,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3602,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3603,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3604,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3605,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3606,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3607,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3608,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3609,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3610,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3611,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3612,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3613,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3614,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3615,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3616,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3617,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3618,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3619,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3620,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3621,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3622,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3623,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3624,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3625,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3626,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3627,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3628,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3629,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3630,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3631,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3632,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3633,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3634,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3635,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3636,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3637,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3638,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3639,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3640,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3641,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3642,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3643,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3644,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3645,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3646,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3647,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3648,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3649,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3650,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3651,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3652,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3653,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3654,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3655,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3656,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3657,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3658,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3659,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3764,
+      "from": "FR-DEC-023",
+      "to": "FR-DEC-026",
+      "occurrence": "all"
+    }
+  ],
+  "keepReferences": [],
+  "touchedFiles": [
+    "docs/spec/55.decision-request.srs.md"
+  ],
+  "operations": [
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3455,
+      "original": "### FR-DEC-023 — Agents revise a pending decision request in place, keeping the draft and showing the user what changed",
+      "replacement": "### FR-DEC-026 — Agents revise a pending decision request in place, keeping the draft and showing the user what changed"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 36,
+      "original": "- [2026-12-14] 결정 요청 개선(docs/prd/2026-12-14.decision-improvements.prd.md): 결정을 반영했다는 표시(buildergate.decision.ack, FR-DEC-025), 대기 중인 요청의 본문 고치기와 변경 기록(buildergate.decision.revise, FR-DEC-023), 요청과 설명 대화의 내용 검색(buildergate.decision.search, FR-DEC-024)",
+      "replacement": "- [2026-12-14] 결정 요청 개선(docs/prd/2026-12-14.decision-improvements.prd.md): 결정을 반영했다는 표시(buildergate.decision.ack, FR-DEC-025), 대기 중인 요청의 본문 고치기와 변경 기록(buildergate.decision.revise, FR-DEC-026), 요청과 설명 대화의 내용 검색(buildergate.decision.search, FR-DEC-024)"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 42,
+      "original": "- 에이전트가 사용자 대신 결정하는 도구, 올린 요청을 아무 상태에서나 고치는 범용 도구(decision.update)(PRD-45). [2026-12-14] 대기 중인 요청의 본문을 요청한 세션만 고치는 buildergate.decision.revise(FR-DEC-023)는 이 제외에 들지 않고 범위 안이다(docs/prd/2026-12-14.decision-improvements.prd.md#PRD-19)",
+      "replacement": "- 에이전트가 사용자 대신 결정하는 도구, 올린 요청을 아무 상태에서나 고치는 범용 도구(decision.update)(PRD-45). [2026-12-14] 대기 중인 요청의 본문을 요청한 세션만 고치는 buildergate.decision.revise(FR-DEC-026)는 이 제외에 들지 않고 범위 안이다(docs/prd/2026-12-14.decision-improvements.prd.md#PRD-19)"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 110,
+      "original": "- [x] AC-4: WHEN a request is registered or revised THE SYSTEM SHALL store its current JSON body verbatim in decision_requests.request_json with its sha256 in doc_hash, in the same transaction as its row, keep every earlier body verbatim in decision_request_versions (FR-DEC-023), read the items from that JSON rather than splitting them into columns, and write no file under data/decisions/<id>/.",
+      "replacement": "- [x] AC-4: WHEN a request is registered or revised THE SYSTEM SHALL store its current JSON body verbatim in decision_requests.request_json with its sha256 in doc_hash, in the same transaction as its row, keep every earlier body verbatim in decision_request_versions (FR-DEC-026), read the items from that JSON rather than splitting them into columns, and write no file under data/decisions/<id>/."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 229,
+      "original": "- [2026-12-14] note on the fill for AC-12, AC-13 above: from FR-DEC-023, buildergate.decision.revise may change the body of a pending request, and each change is stored as a request version with a new doc_hash, so a result exported before a revise is another document and is refused as stale",
+      "replacement": "- [2026-12-14] note on the fill for AC-12, AC-13 above: from FR-DEC-026, buildergate.decision.revise may change the body of a pending request, and each change is stored as a request version with a new doc_hash, so a result exported before a revise is another document and is refused as stale"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 293,
+      "original": "| 2026-12-14 | Rationale note added: from FR-DEC-023, buildergate.decision.revise may change the body of a pending request, each change stored as a version with a new doc_hash, so an earlier export is refused as stale | kiwi-srs iteration 1 review F-004: the Rationale premise that a request body never changes after registration no longer holds |",
+      "replacement": "| 2026-12-14 | Rationale note added: from FR-DEC-026, buildergate.decision.revise may change the body of a pending request, each change stored as a version with a new doc_hash, so an earlier export is refused as stale | kiwi-srs iteration 1 review F-004: the Rationale premise that a request body never changes after registration no longer holds |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 334,
+      "original": "- [x] AC-5: WHEN a decision request is registered, drafted, submitted, cancelled, dismissed, superseded, marked as applied (FR-DEC-025), revised (FR-DEC-023) or changes delivery state THE SYSTEM SHALL broadcast decisions:changed with the id and a small pending summary by calling broadcastAll on app.get('wsRouter') from server/src/index.ts.",
+      "replacement": "- [x] AC-5: WHEN a decision request is registered, drafted, submitted, cancelled, dismissed, superseded, marked as applied (FR-DEC-025), revised (FR-DEC-026) or changes delivery state THE SYSTEM SHALL broadcast decisions:changed with the id and a small pending summary by calling broadcastAll on app.get('wsRouter') from server/src/index.ts."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 353,
+      "original": "| VE-11 | test | server/src/services/decision/decisionChangedBroadcast.test.ts:40 | AC-5 | IR-DEC-001 AC-5 superseded, ack (FR-DEC-025) and revise (FR-DEC-023) broadcast decisions:changed with id and pending count, refusals broadcast nothing; each case proved by a reverted mutation; decision suites 524/524 and tsc exit 0 (lane wave-4); other causes in decisionFeature.test.ts |",
+      "replacement": "| VE-11 | test | server/src/services/decision/decisionChangedBroadcast.test.ts:40 | AC-5 | IR-DEC-001 AC-5 superseded, ack (FR-DEC-025) and revise (FR-DEC-026) broadcast decisions:changed with id and pending count, refusals broadcast nothing; each case proved by a reverted mutation; decision suites 524/524 and tsc exit 0 (lane wave-4); other causes in decisionFeature.test.ts |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 424,
+      "original": "- [x] AC-1: WHEN an MCP client lists tools THE SYSTEM SHALL list buildergate.decision.request, buildergate.decision.get, buildergate.decision.list, buildergate.decision.cancel, buildergate.decision.guide, buildergate.decision.ack (FR-DEC-025), buildergate.decision.revise (FR-DEC-023) and buildergate.decision.search (FR-DEC-024) from McpDecisionTools.ts, each input schema having additionalProperties false.",
+      "replacement": "- [x] AC-1: WHEN an MCP client lists tools THE SYSTEM SHALL list buildergate.decision.request, buildergate.decision.get, buildergate.decision.list, buildergate.decision.cancel, buildergate.decision.guide, buildergate.decision.ack (FR-DEC-025), buildergate.decision.revise (FR-DEC-026) and buildergate.decision.search (FR-DEC-024) from McpDecisionTools.ts, each input schema having additionalProperties false."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 433,
+      "original": "- [x] AC-10: WHEN the MCP tool list is read THE SYSTEM SHALL include no tool that waits for the user's answer and no tool that decides for the user, and the only tool that changes the request body (items, options, background) SHALL be buildergate.decision.revise, which edits a pending request for its requester session only (FR-DEC-023), with no decision.update.",
+      "replacement": "- [x] AC-10: WHEN the MCP tool list is read THE SYSTEM SHALL include no tool that waits for the user's answer and no tool that decides for the user, and the only tool that changes the request body (items, options, background) SHALL be buildergate.decision.revise, which edits a pending request for its requester session only (FR-DEC-026), with no decision.update."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 534,
+      "original": "- [x] AC-1: WHEN a session-bound caller calls decision.get with an id THE SYSTEM SHALL return the original request parsed from request_json with its followUp, status, revision, requestVersion with the changes after the seen version (FR-DEC-023 AC-11), answers with via, the overall note, explanations with their answer bodies, delivery state, delivered text, appliedAt and appliedNote (FR-DEC-025 AC-8) and urlPath, whichever session registered it, decision.get being the only route back to the original since no file path exists.",
+      "replacement": "- [x] AC-1: WHEN a session-bound caller calls decision.get with an id THE SYSTEM SHALL return the original request parsed from request_json with its followUp, status, revision, requestVersion with the changes after the seen version (FR-DEC-026 AC-11), answers with via, the overall note, explanations with their answer bodies, delivery state, delivered text, appliedAt and appliedNote (FR-DEC-025 AC-8) and urlPath, whichever session registered it, decision.get being the only route back to the original since no file path exists."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 1142,
+      "original": "- [x] AC-1: WHEN a decision is submitted THE SYSTEM SHALL build the result text from a header with the DR id, each item title with the chosen options' key and label, own text, notes, deferred items marked undecided and not to be acted on, recommended-fill marks, the overall note and a count line of explanation requests, then the followUp of the request as its own line when it has one, then one line with how many times the request was revised and its last reason when requestVersion is above 1 (FR-DEC-023), then one short line telling the agent to call buildergate.decision.ack after applying the decision (FR-DEC-025), and last one line naming buildergate.decision.get {\"id\":\"DR-<n>\"} as the way to re-read the original, with no file path and the frame strings of the new lines taken from the ko and en table of AC-2.",
+      "replacement": "- [x] AC-1: WHEN a decision is submitted THE SYSTEM SHALL build the result text from a header with the DR id, each item title with the chosen options' key and label, own text, notes, deferred items marked undecided and not to be acted on, recommended-fill marks, the overall note and a count line of explanation requests, then the followUp of the request as its own line when it has one, then one line with how many times the request was revised and its last reason when requestVersion is above 1 (FR-DEC-026), then one short line telling the agent to call buildergate.decision.ack after applying the decision (FR-DEC-025), and last one line naming buildergate.decision.get {\"id\":\"DR-<n>\"} as the way to re-read the original, with no file path and the frame strings of the new lines taken from the ko and en table of AC-2."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3521,
+      "original": "| VE-1 | test | server/src/services/decision/DecisionServiceRevise.test.ts:85 | AC-2 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-1 | test | server/src/services/decision/DecisionServiceRevise.test.ts:85 | AC-2 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3522,
+      "original": "| VE-2 | test | server/src/services/decision/DecisionServiceRevise.test.ts:98 | AC-1 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-2 | test | server/src/services/decision/DecisionServiceRevise.test.ts:98 | AC-1 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3523,
+      "original": "| VE-3 | test | server/src/services/decision/DecisionServiceRevise.test.ts:122 | AC-1 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-3 | test | server/src/services/decision/DecisionServiceRevise.test.ts:122 | AC-1 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3524,
+      "original": "| VE-4 | test | server/src/services/decision/DecisionServiceRevise.test.ts:139 | AC-3 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-4 | test | server/src/services/decision/DecisionServiceRevise.test.ts:139 | AC-3 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3525,
+      "original": "| VE-5 | test | server/src/services/decision/DecisionServiceRevise.test.ts:150 | AC-3 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-5 | test | server/src/services/decision/DecisionServiceRevise.test.ts:150 | AC-3 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3526,
+      "original": "| VE-6 | test | server/src/services/decision/DecisionServiceRevise.test.ts:169 | AC-4 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-6 | test | server/src/services/decision/DecisionServiceRevise.test.ts:169 | AC-4 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3527,
+      "original": "| VE-7 | test | server/src/services/decision/DecisionServiceRevise.test.ts:180 | AC-4 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-7 | test | server/src/services/decision/DecisionServiceRevise.test.ts:180 | AC-4 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3528,
+      "original": "| VE-8 | test | server/src/services/decision/DecisionServiceRevise.test.ts:193 | AC-5 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-8 | test | server/src/services/decision/DecisionServiceRevise.test.ts:193 | AC-5 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3529,
+      "original": "| VE-9 | test | server/src/services/decision/DecisionServiceRevise.test.ts:215 | AC-5 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-9 | test | server/src/services/decision/DecisionServiceRevise.test.ts:215 | AC-5 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3530,
+      "original": "| VE-10 | test | server/src/services/decision/DecisionServiceRevise.test.ts:242 | AC-6 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-10 | test | server/src/services/decision/DecisionServiceRevise.test.ts:242 | AC-6 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3531,
+      "original": "| VE-11 | test | server/src/services/decision/DecisionServiceRevise.test.ts:264 | AC-7 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-11 | test | server/src/services/decision/DecisionServiceRevise.test.ts:264 | AC-7 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3532,
+      "original": "| VE-12 | test | server/src/services/decision/DecisionServiceRevise.test.ts:276 | AC-7 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-12 | test | server/src/services/decision/DecisionServiceRevise.test.ts:276 | AC-7 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3533,
+      "original": "| VE-13 | test | server/src/services/decision/DecisionServiceRevise.test.ts:294 | AC-8 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-13 | test | server/src/services/decision/DecisionServiceRevise.test.ts:294 | AC-8 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3534,
+      "original": "| VE-14 | test | server/src/services/decision/DecisionServiceRevise.test.ts:314 | AC-9 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-14 | test | server/src/services/decision/DecisionServiceRevise.test.ts:314 | AC-9 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3535,
+      "original": "| VE-15 | test | server/src/services/decision/DecisionServiceRevise.test.ts:328 | AC-10 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-15 | test | server/src/services/decision/DecisionServiceRevise.test.ts:328 | AC-10 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3536,
+      "original": "| VE-16 | test | server/src/services/decision/DecisionServiceRevise.test.ts:349 | AC-11 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-16 | test | server/src/services/decision/DecisionServiceRevise.test.ts:349 | AC-11 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3537,
+      "original": "| VE-17 | test | server/src/services/decision/DecisionServiceRevise.test.ts:373 | AC-13 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-17 | test | server/src/services/decision/DecisionServiceRevise.test.ts:373 | AC-13 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3538,
+      "original": "| VE-18 | test | server/src/services/decision/DecisionServiceRevise.test.ts:391 | AC-13 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-18 | test | server/src/services/decision/DecisionServiceRevise.test.ts:391 | AC-13 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3539,
+      "original": "| VE-19 | test | server/src/services/decision/DecisionServiceRevise.test.ts:406 | AC-14 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-19 | test | server/src/services/decision/DecisionServiceRevise.test.ts:406 | AC-14 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3540,
+      "original": "| VE-20 | test | server/src/services/decision/DecisionServiceRevise.test.ts:422 | AC-14 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-20 | test | server/src/services/decision/DecisionServiceRevise.test.ts:422 | AC-14 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3541,
+      "original": "| VE-21 | test | server/src/services/decision/DecisionServiceRevise.test.ts:433 | AC-14 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-21 | test | server/src/services/decision/DecisionServiceRevise.test.ts:433 | AC-14 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3542,
+      "original": "| VE-22 | test | server/src/services/decision/DecisionServiceRevise.test.ts:446 | AC-15 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-22 | test | server/src/services/decision/DecisionServiceRevise.test.ts:446 | AC-15 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3543,
+      "original": "| VE-23 | test | server/src/services/decision/DecisionServiceRevise.test.ts:480 | AC-11 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-23 | test | server/src/services/decision/DecisionServiceRevise.test.ts:480 | AC-11 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3544,
+      "original": "| VE-24 | test | server/src/services/decision/DecisionServiceRevise.test.ts:480 | AC-13 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-24 | test | server/src/services/decision/DecisionServiceRevise.test.ts:480 | AC-13 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3545,
+      "original": "| VE-25 | test | server/src/services/decision/DecisionServiceRevise.test.ts:480 | AC-15 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-25 | test | server/src/services/decision/DecisionServiceRevise.test.ts:480 | AC-15 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3546,
+      "original": "| VE-26 | test | server/src/services/decision/DecisionServiceRevise.test.ts:499 | AC-14 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-26 | test | server/src/services/decision/DecisionServiceRevise.test.ts:499 | AC-14 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3547,
+      "original": "| VE-27 | test | server/src/services/decision/DecisionServiceRevise.test.ts:512 | AC-6 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-27 | test | server/src/services/decision/DecisionServiceRevise.test.ts:512 | AC-6 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3548,
+      "original": "| VE-28 | test | server/src/services/decision/DecisionServiceRevise.test.ts:523 | AC-11 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-28 | test | server/src/services/decision/DecisionServiceRevise.test.ts:523 | AC-11 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3549,
+      "original": "| VE-29 | test | server/src/services/decision/DecisionServiceRevise.test.ts:535 | AC-6 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-29 | test | server/src/services/decision/DecisionServiceRevise.test.ts:535 | AC-6 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3550,
+      "original": "| VE-30 | test | server/src/services/decision/DecisionServiceRevise.test.ts:535 | AC-7 | FR-DEC-023 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-30 | test | server/src/services/decision/DecisionServiceRevise.test.ts:535 | AC-7 | FR-DEC-026 DecisionServiceRevise.test.ts 27/27 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3551,
+      "original": "| VE-31 | test | server/src/services/McpDecisionTools.test.ts:2434 | AC-1 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-31 | test | server/src/services/McpDecisionTools.test.ts:2434 | AC-1 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3552,
+      "original": "| VE-32 | test | server/src/services/McpDecisionTools.test.ts:2434 | AC-2 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-32 | test | server/src/services/McpDecisionTools.test.ts:2434 | AC-2 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3553,
+      "original": "| VE-33 | test | server/src/services/McpDecisionTools.test.ts:2449 | AC-3 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-33 | test | server/src/services/McpDecisionTools.test.ts:2449 | AC-3 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3554,
+      "original": "| VE-34 | test | server/src/services/McpDecisionTools.test.ts:2464 | AC-5 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-34 | test | server/src/services/McpDecisionTools.test.ts:2464 | AC-5 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3555,
+      "original": "| VE-35 | test | server/src/services/McpDecisionTools.test.ts:2464 | AC-9 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-35 | test | server/src/services/McpDecisionTools.test.ts:2464 | AC-9 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3556,
+      "original": "| VE-36 | test | server/src/services/McpDecisionTools.test.ts:2481 | AC-11 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-36 | test | server/src/services/McpDecisionTools.test.ts:2481 | AC-11 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3557,
+      "original": "| VE-37 | test | server/src/services/McpDecisionTools.test.ts:2481 | AC-15 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-37 | test | server/src/services/McpDecisionTools.test.ts:2481 | AC-15 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3558,
+      "original": "| VE-38 | test | server/src/services/McpDecisionTools.test.ts:2499 | AC-1 | FR-DEC-023 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-38 | test | server/src/services/McpDecisionTools.test.ts:2499 | AC-1 | FR-DEC-026 McpDecisionTools.test.ts 105/105 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3559,
+      "original": "| VE-39 | test | server/src/services/decision/decisionDatabase.test.ts:870 | AC-1 | FR-DEC-023 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-39 | test | server/src/services/decision/decisionDatabase.test.ts:870 | AC-1 | FR-DEC-026 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3560,
+      "original": "| VE-40 | test | server/src/services/decision/decisionDatabase.test.ts:870 | AC-2 | FR-DEC-023 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-40 | test | server/src/services/decision/decisionDatabase.test.ts:870 | AC-2 | FR-DEC-026 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3561,
+      "original": "| VE-41 | test | server/src/services/decision/decisionDatabase.test.ts:889 | AC-2 | FR-DEC-023 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-41 | test | server/src/services/decision/decisionDatabase.test.ts:889 | AC-2 | FR-DEC-026 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3562,
+      "original": "| VE-42 | test | server/src/services/decision/decisionDatabase.test.ts:889 | AC-15 | FR-DEC-023 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-42 | test | server/src/services/decision/decisionDatabase.test.ts:889 | AC-15 | FR-DEC-026 decisionDatabase.test.ts 41/41 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3563,
+      "original": "| VE-43 | test | frontend/tests/unit/decisionRevise.test.ts:193 | AC-12 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-43 | test | frontend/tests/unit/decisionRevise.test.ts:193 | AC-12 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3564,
+      "original": "| VE-44 | test | frontend/tests/unit/decisionRevise.test.ts:205 | AC-12 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-44 | test | frontend/tests/unit/decisionRevise.test.ts:205 | AC-12 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3565,
+      "original": "| VE-45 | test | frontend/tests/unit/decisionRevise.test.ts:218 | AC-16 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-45 | test | frontend/tests/unit/decisionRevise.test.ts:218 | AC-16 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3566,
+      "original": "| VE-46 | test | frontend/tests/unit/decisionRevise.test.ts:228 | AC-16 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-46 | test | frontend/tests/unit/decisionRevise.test.ts:228 | AC-16 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3567,
+      "original": "| VE-47 | test | frontend/tests/unit/decisionRevise.test.ts:238 | AC-12 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-47 | test | frontend/tests/unit/decisionRevise.test.ts:238 | AC-12 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3568,
+      "original": "| VE-48 | test | frontend/tests/unit/decisionRevise.test.ts:259 | AC-12 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-48 | test | frontend/tests/unit/decisionRevise.test.ts:259 | AC-12 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3569,
+      "original": "| VE-49 | test | frontend/tests/unit/decisionRevise.test.ts:278 | AC-12 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-49 | test | frontend/tests/unit/decisionRevise.test.ts:278 | AC-12 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3570,
+      "original": "| VE-50 | test | frontend/tests/unit/decisionRevise.test.ts:289 | AC-13 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-50 | test | frontend/tests/unit/decisionRevise.test.ts:289 | AC-13 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3571,
+      "original": "| VE-51 | test | frontend/tests/unit/decisionRevise.test.ts:303 | AC-13 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-51 | test | frontend/tests/unit/decisionRevise.test.ts:303 | AC-13 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3572,
+      "original": "| VE-52 | test | frontend/tests/unit/decisionRevise.test.ts:314 | AC-13 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-52 | test | frontend/tests/unit/decisionRevise.test.ts:314 | AC-13 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3573,
+      "original": "| VE-53 | test | frontend/tests/unit/decisionRevise.test.ts:314 | AC-14 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-53 | test | frontend/tests/unit/decisionRevise.test.ts:314 | AC-14 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3574,
+      "original": "| VE-54 | test | frontend/tests/unit/decisionRevise.test.ts:328 | AC-10 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-54 | test | frontend/tests/unit/decisionRevise.test.ts:328 | AC-10 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3575,
+      "original": "| VE-55 | test | frontend/tests/unit/decisionRevise.test.ts:346 | AC-10 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-55 | test | frontend/tests/unit/decisionRevise.test.ts:346 | AC-10 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3576,
+      "original": "| VE-56 | test | frontend/tests/unit/decisionRevise.test.ts:375 | AC-15 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-56 | test | frontend/tests/unit/decisionRevise.test.ts:375 | AC-15 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3577,
+      "original": "| VE-57 | test | frontend/tests/unit/decisionRevise.test.ts:396 | AC-15 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-57 | test | frontend/tests/unit/decisionRevise.test.ts:396 | AC-15 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3578,
+      "original": "| VE-58 | test | frontend/tests/unit/decisionRevise.test.ts:405 | AC-10 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-58 | test | frontend/tests/unit/decisionRevise.test.ts:405 | AC-10 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3579,
+      "original": "| VE-59 | test | frontend/tests/unit/decisionRevise.test.ts:424 | AC-16 | FR-DEC-023 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |",
+      "replacement": "| VE-59 | test | frontend/tests/unit/decisionRevise.test.ts:424 | AC-16 | FR-DEC-026 decisionRevise.test.ts 16/16 pass; lane verify.sh exit 0 (lane w3s3l1) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3580,
+      "original": "| VE-60 | test | frontend/tests/unit/decisionApiRevise.test.ts:38 | AC-13 | FR-DEC-023 AC-13 decisionApi.explanation.markRead sends requestVersion (and answeredThrough when given) to POST /api/decisions/:id/explanations/read; window confirm and Decide send the shown version (decisionRevise.test.ts); server stores seen_request_version (DecisionServiceRevise.test.ts); lane verify.sh exit 0 |",
+      "replacement": "| VE-60 | test | frontend/tests/unit/decisionApiRevise.test.ts:38 | AC-13 | FR-DEC-026 AC-13 decisionApi.explanation.markRead sends requestVersion (and answeredThrough when given) to POST /api/decisions/:id/explanations/read; window confirm and Decide send the shown version (decisionRevise.test.ts); server stores seen_request_version (DecisionServiceRevise.test.ts); lane verify.sh exit 0 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3581,
+      "original": "| VE-61 | test | server/src/services/decision/DecisionServiceRevise.test.ts:569 | AC-14 | FR-DEC-023 AC-14 Decide and Decide again without requestVersion refused with DECISION_ANSWER_INVALID deciding nothing; REST submit without it answers 400 (line 584); stale version refused with DECISION_STATE_CONFLICT; draft saves unchecked; existing tests now send the current version; lane verify.sh exit 0 |",
+      "replacement": "| VE-61 | test | server/src/services/decision/DecisionServiceRevise.test.ts:569 | AC-14 | FR-DEC-026 AC-14 Decide and Decide again without requestVersion refused with DECISION_ANSWER_INVALID deciding nothing; REST submit without it answers 400 (line 584); stale version refused with DECISION_STATE_CONFLICT; draft saves unchecked; existing tests now send the current version; lane verify.sh exit 0 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3582,
+      "original": "| VE-62 | test | frontend/tests/unit/decisionApiRevise.test.ts:54 | AC-15 | FR-DEC-023 AC-15 decisionApi.get appends includeVersions=1 when the change history asks for versions and not otherwise; server and window history fold covered in DecisionServiceRevise.test.ts and decisionRevise.test.ts; lane verify.sh exit 0 |",
+      "replacement": "| VE-62 | test | frontend/tests/unit/decisionApiRevise.test.ts:54 | AC-15 | FR-DEC-026 AC-15 decisionApi.get appends includeVersions=1 when the change history asks for versions and not otherwise; server and window history fold covered in DecisionServiceRevise.test.ts and decisionRevise.test.ts; lane verify.sh exit 0 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3583,
+      "original": "| VE-63 | test | frontend/tests/unit/decisionRevise.test.ts:496 | AC-16 | FR-DEC-023 AC-16 explanation answer card has a head with author and an unread badge in the AC-12 badge-and-tint style, no left strip (CSS checks at lines 218, 447, 512); item cards and list rows parted by 1px var(--line) (line 218, 228); lane verify.sh exit 0 |",
+      "replacement": "| VE-63 | test | frontend/tests/unit/decisionRevise.test.ts:496 | AC-16 | FR-DEC-026 AC-16 explanation answer card has a head with author and an unread badge in the AC-12 badge-and-tint style, no left strip (CSS checks at lines 218, 447, 512); item cards and list rows parted by 1px var(--line) (line 218, 228); lane verify.sh exit 0 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3602,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:159 | implements | FR-DEC-023 AC-1 AC-2 AC-13 AC-15 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:159 | implements | FR-DEC-026 AC-1 AC-2 AC-13 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3603,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:254 | implements | FR-DEC-023 AC-1 AC-2 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:254 | implements | FR-DEC-026 AC-1 AC-2 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3604,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:370 | implements | FR-DEC-023 AC-2 AC-13 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:370 | implements | FR-DEC-026 AC-2 AC-13 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3605,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:377 | implements | FR-DEC-023 AC-11 AC-15 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:377 | implements | FR-DEC-026 AC-11 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3606,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:388 | implements | FR-DEC-023 AC-11 AC-15 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:388 | implements | FR-DEC-026 AC-11 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3607,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:402 | implements | FR-DEC-023 AC-1 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:402 | implements | FR-DEC-026 AC-1 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3608,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:413 | implements | FR-DEC-023 AC-1 AC-3 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:413 | implements | FR-DEC-026 AC-1 AC-3 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3609,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:434 | implements | FR-DEC-023 AC-13 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:434 | implements | FR-DEC-026 AC-13 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3610,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:899 | implements | FR-DEC-023 AC-5 AC-7 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:899 | implements | FR-DEC-026 AC-5 AC-7 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3611,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:903 | implements | FR-DEC-023 AC-5 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:903 | implements | FR-DEC-026 AC-5 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3612,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:916 | implements | FR-DEC-023 AC-1 AC-7 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:916 | implements | FR-DEC-026 AC-1 AC-7 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3613,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:922 | implements | FR-DEC-023 AC-5 AC-6 AC-7 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:922 | implements | FR-DEC-026 AC-5 AC-6 AC-7 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3614,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:972 | implements | FR-DEC-023 AC-6 AC-7 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:972 | implements | FR-DEC-026 AC-6 AC-7 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3615,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:1002 | implements | FR-DEC-023 AC-11 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:1002 | implements | FR-DEC-026 AC-11 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3616,
+      "original": "| Code | server/src/services/decision/decisionRequestValidation.ts:1022 | implements | FR-DEC-023 AC-11 |",
+      "replacement": "| Code | server/src/services/decision/decisionRequestValidation.ts:1022 | implements | FR-DEC-026 AC-11 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3617,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:243 | implements | FR-DEC-023 AC-15 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:243 | implements | FR-DEC-026 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3618,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:253 | implements | FR-DEC-023 AC-1 AC-5 AC-9 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:253 | implements | FR-DEC-026 AC-1 AC-5 AC-9 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3619,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:261 | implements | FR-DEC-023 AC-1 AC-3 AC-5 AC-8 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:261 | implements | FR-DEC-026 AC-1 AC-3 AC-5 AC-8 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3620,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:576 | implements | FR-DEC-023 AC-9 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:576 | implements | FR-DEC-026 AC-9 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3621,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:585 | implements | FR-DEC-023 AC-9 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:585 | implements | FR-DEC-026 AC-9 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3622,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:589 | implements | FR-DEC-023 AC-14 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:589 | implements | FR-DEC-026 AC-14 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3623,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:670 | implements | FR-DEC-023 AC-15 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:670 | implements | FR-DEC-026 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3624,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:893 | implements | FR-DEC-023 AC-13 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:893 | implements | FR-DEC-026 AC-13 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3625,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:1211 | implements | FR-DEC-023 AC-14 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:1211 | implements | FR-DEC-026 AC-14 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3626,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:1454 | implements | FR-DEC-023 AC-14 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:1454 | implements | FR-DEC-026 AC-14 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3627,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:1469 | implements | FR-DEC-023 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9 AC-10 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:1469 | implements | FR-DEC-026 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9 AC-10 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3628,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:1503 | implements | FR-DEC-023 AC-1 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:1503 | implements | FR-DEC-026 AC-1 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3629,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:1816 | implements | FR-DEC-023 AC-2 AC-11 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:1816 | implements | FR-DEC-026 AC-2 AC-11 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3630,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:71 | implements | FR-DEC-023 AC-1 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:71 | implements | FR-DEC-026 AC-1 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3631,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:163 | implements | FR-DEC-023 AC-15 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:163 | implements | FR-DEC-026 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3632,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:232 | implements | FR-DEC-023 AC-1 AC-5 AC-9 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:232 | implements | FR-DEC-026 AC-1 AC-5 AC-9 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3633,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:279 | implements | FR-DEC-023 AC-1 AC-10 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:279 | implements | FR-DEC-026 AC-1 AC-10 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3634,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:314 | implements | FR-DEC-023 AC-1 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:314 | implements | FR-DEC-026 AC-1 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3635,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:420 | implements | FR-DEC-023 AC-2 AC-11 AC-15 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:420 | implements | FR-DEC-026 AC-2 AC-11 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3636,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:673 | implements | FR-DEC-023 AC-1 AC-3 AC-5 AC-9 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:673 | implements | FR-DEC-026 AC-1 AC-3 AC-5 AC-9 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3637,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:695 | implements | FR-DEC-023 AC-1 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:695 | implements | FR-DEC-026 AC-1 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3638,
+      "original": "| Code | server/src/routes/decisionRoutes.ts:67 | implements | FR-DEC-023 AC-14 |",
+      "replacement": "| Code | server/src/routes/decisionRoutes.ts:67 | implements | FR-DEC-026 AC-14 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3639,
+      "original": "| Code | server/src/routes/decisionRoutes.ts:181 | implements | FR-DEC-023 AC-11 AC-15 |",
+      "replacement": "| Code | server/src/routes/decisionRoutes.ts:181 | implements | FR-DEC-026 AC-11 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3640,
+      "original": "| Code | server/src/routes/decisionRoutes.ts:266 | implements | FR-DEC-023 AC-13 |",
+      "replacement": "| Code | server/src/routes/decisionRoutes.ts:266 | implements | FR-DEC-026 AC-13 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3641,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:402 | implements | FR-DEC-023 AC-10 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:402 | implements | FR-DEC-026 AC-10 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3642,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:700 | implements | FR-DEC-023 AC-13 AC-14 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:700 | implements | FR-DEC-026 AC-13 AC-14 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3643,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:993 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:993 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3644,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1005 | implements | FR-DEC-023 AC-13 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1005 | implements | FR-DEC-026 AC-13 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3645,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1017 | implements | FR-DEC-023 AC-15 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1017 | implements | FR-DEC-026 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3646,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1211 | implements | FR-DEC-023 AC-12 AC-13 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1211 | implements | FR-DEC-026 AC-12 AC-13 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3647,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1218 | implements | FR-DEC-023 AC-15 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1218 | implements | FR-DEC-026 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3648,
+      "original": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1287 | implements | FR-DEC-023 AC-16 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionWindow.tsx:1287 | implements | FR-DEC-026 AC-16 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3649,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:57 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:57 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3650,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:71 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:71 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3651,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:79 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:79 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3652,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:88 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:88 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3653,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:108 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:108 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3654,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:137 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:137 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3655,
+      "original": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:217 | implements | FR-DEC-023 AC-12 |",
+      "replacement": "| Code | frontend/src/components/decision/DecisionItemCard.tsx:217 | implements | FR-DEC-026 AC-12 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3656,
+      "original": "| Code | frontend/src/components/decision/decisionModel.ts:69 | implements | FR-DEC-023 AC-11 |",
+      "replacement": "| Code | frontend/src/components/decision/decisionModel.ts:69 | implements | FR-DEC-026 AC-11 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3657,
+      "original": "| Code | frontend/src/components/decision/decisionModel.ts:80 | implements | FR-DEC-023 AC-15 |",
+      "replacement": "| Code | frontend/src/components/decision/decisionModel.ts:80 | implements | FR-DEC-026 AC-15 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3658,
+      "original": "| Code | frontend/src/components/decision/decisionModel.ts:650 | implements | FR-DEC-023 AC-10 |",
+      "replacement": "| Code | frontend/src/components/decision/decisionModel.ts:650 | implements | FR-DEC-026 AC-10 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3659,
+      "original": "| Code | frontend/src/components/decision/decisionModel.ts:661 | implements | FR-DEC-023 AC-10 |",
+      "replacement": "| Code | frontend/src/components/decision/decisionModel.ts:661 | implements | FR-DEC-026 AC-10 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3764,
+      "original": "| Requirement | FR-DEC-023 | depends_on | revise rewrites the search parts; schema version 7 builds on version 6 |",
+      "replacement": "| Requirement | FR-DEC-026 | depends_on | revise rewrites the search parts; schema version 7 builds on version 6 |"
+    }
+  ],
+  "ambiguousReferences": [],
+  "keptReferences": [],
+  "remainingReferences": [],
+  "pendingDuplicateGroups": [
+    "FR-DEC-024"
+  ],
+  "written": false
+}
