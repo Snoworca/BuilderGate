@@ -47,10 +47,14 @@ export interface TelegramDecisionState {
   offset: number;
   messages: Record<string, TelegramSentMessage>;
   prompt: TelegramPrompt | null;
+  /** Requests being sent or sent without an answer, each with the newest message number known before its first send. */
+  unanswered: Record<string, number>;
+  /** The newest message number seen in the chat. */
+  newest: number;
 }
 
 const EMPTY: TelegramDecisionState = {
-  version: 1, enabled: false, botToken: null, chatId: '', lang: null, since: null, offset: 0, messages: {}, prompt: null,
+  version: 1, enabled: false, botToken: null, chatId: '', lang: null, since: null, offset: 0, messages: {}, prompt: null, unanswered: {}, newest: 0,
 };
 
 /** Closed messages past this are forgotten, oldest first; a pending request is never forgotten. */

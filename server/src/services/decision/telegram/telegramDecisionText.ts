@@ -42,6 +42,7 @@ export interface TelegramDecisionText {
   promptAnswerHint: string;
   explanationArrived: (id: string, no: number, title: string) => string;
   unusable: string;
+  sentAgain: string;
   questionWaiting: string;
   missing: (itemNos: readonly number[]) => string;
   tooMany: (max: number) => string;
@@ -103,6 +104,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     promptAnswerHint: 'Your answer',
     explanationArrived: (id, no, title) => `💬 The explanation for ${id}, question ${no} "${title}" has arrived. Tap the message above to go to it.`,
     unusable: 'This button can no longer be used.',
+    sentAgain: 'This request was sent twice. Please use its other message.',
     questionWaiting: 'The explanation for this question has not arrived yet. You can ask again when it does.',
     missing: (itemNos) => `Not answered yet: ${itemNos.join(', ')}`,
     tooMany: (max) => `You can choose up to ${max}. Tap a chosen one to clear it first.`,
@@ -168,6 +170,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     promptAnswerHint: '직접 쓰는 답',
     explanationArrived: (id, no, title) => `💬 ${id}의 ${no}번 「${title}」 설명이 왔습니다. 위 메시지를 누르면 이동합니다.`,
     unusable: '이 버튼은 이제 쓸 수 없습니다.',
+    sentAgain: '같은 요청이 두 번 전송되어 이 메시지를 지웠습니다. 남은 메시지에서 답해 주세요.',
     questionWaiting: '이 질문의 설명이 아직 오지 않았습니다. 설명이 오면 이어서 물어보실 수 있습니다.',
     missing: (itemNos) => `아직 답하지 않은 질문이 있습니다: ${itemNos.join(', ')}번`,
     tooMany: (max) => `${max}개까지 고를 수 있습니다. 고른 것을 한 번 더 눌러 먼저 빼 주세요.`,

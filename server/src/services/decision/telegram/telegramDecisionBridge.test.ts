@@ -34,6 +34,8 @@ function fakeTelegram() {
   const messages = new Map<number, string>();
   const updates: Array<Record<string, any>> = [];
   const failures: Array<{ method: string; result: TelegramResult<never> }> = [];
+  const rich = new Set<number>();
+  let lost = 0;
   let nextMessage = 100;
   let nextUpdate = 1;
   let wake: (() => void) | null = null;
@@ -41,6 +43,8 @@ function fakeTelegram() {
   const push = (update: Record<string, unknown>) => { updates.push({ update_id: nextUpdate++, ...update }); wake?.(); };
   return {
     calls, messages, of, updates,
+    /** The next request message arrives, but its answer does not. */
+    loseAnswer: () => { lost += 1; },
     fail: (method: string, result: TelegramResult<never>) => { failures.push({ method, result }); },
     press: (data: string, messageId: number, from = CHAT, chat = from) => push({ callback_query: { id: `cb${nextUpdate}`, from: { id: Number(from) }, message: { message_id: messageId, chat: { id: Number(chat) } }, data } }),
     say: (text: string, options: { from?: string; replyTo?: number } = {}) => {
@@ -66,7 +70,16 @@ function fakeTelegram() {
         if (method === 'sendRichMessage' || method === 'sendMessage') {
           const id = nextMessage++;
           messages.set(id, request.rich_message?.markdown ?? request.text);
+          if (request.rich_message) rich.add(id);
+          if (request.rich_message && lost > 0) { lost -= 1; return { ok: false, status: 0, error: 'timed out' }; }
           return { ok: true, result: { message_id: id } };
+        }
+        if (method === 'forwardMessage') {
+          const original = messages.get(request.message_id);
+          if (original === undefined) return { ok: false, status: 400, error: 'Bad Request: message to forward not found' };
+          const id = nextMessage++;
+          messages.set(id, original);
+          return { ok: true, result: { message_id: id, ...(rich.has(request.message_id) ? { rich_message: { blocks: [{ text: original }] } } : { text: original }) } };
         }
         if (method === 'editMessageText') messages.set(request.message_id, request.rich_message.markdown);
         if (method === 'deleteMessage') messages.delete(request.message_id);
@@ -530,4 +543,71 @@ test('FR-DEC-024 AC-6: the state file is written only when it changes, and a mes
   await h.press(`${id}:p0:1`, h.sentId());
   const stored = JSON.parse(readFileSync(h.file, 'utf8')).messages[id];
   assert.deepEqual([stored.lost, stored.closed], [true, true]);
+});
+
+test('FR-DEC-024 AC-9: a request sent again after a lost answer leaves one message and touches no other', async (t) => {
+  const h = await harness(t);
+  h.telegram.loseAnswer();
+  const id = await h.register();
+  const [first] = [...h.telegram.messages.keys()];
+  const words = h.telegram.say(`about ${id}`);
+  await h.settle();
+  await h.advance(15_000);
+  assert.equal(h.telegram.of('sendRichMessage').length, 2);
+  assert.equal(h.telegram.messages.has(first), false, 'the earlier copy is gone');
+  assert.equal(h.telegram.messages.size, 2, 'the request and the words of the user');
+  assert.equal(h.telegram.messages.get(words), `about ${id}`);
+  const kept = [...h.telegram.messages.keys()].find((key) => key !== words) as number;
+  await h.press(`${id}:p0:1`, kept);
+  assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['a']);
+});
+
+test('FR-DEC-024 AC-9: the message of another request is not taken for the copy, and an unreachable Telegram leaves nothing to look for', async (t) => {
+  const h = await harness(t);
+  h.telegram.say('/start');
+  await h.settle();
+  h.telegram.fail('sendRichMessage', { ok: false, status: 0, error: 'offline' });
+  const id = await h.register();
+  const other = await h.register({ title: 'Second' });
+  await h.advance(15_000);
+  assert.equal(h.telegram.messages.size, 3);
+  assert.ok([...h.telegram.messages.values()].some((text) => text.includes(id)));
+  assert.ok([...h.telegram.messages.values()].some((text) => text.includes(other)));
+  assert.equal(h.telegram.of('forwardMessage').length, 0);
+});
+
+test('FR-DEC-024 AC-9: the copy is still found after a restart', async (t) => {
+  const h = await harness(t);
+  h.telegram.loseAnswer();
+  await h.register();
+  await h.restart();
+  await h.settle();
+  assert.equal(h.telegram.of('sendRichMessage').length, 2);
+  assert.equal(h.telegram.messages.size, 1);
+});
+
+test('FR-DEC-024 AC-10: a button pressed on a message whose answer was lost makes it the message of the request', async (t) => {
+  const h = await harness(t);
+  h.telegram.loseAnswer();
+  const id = await h.register();
+  const [first] = [...h.telegram.messages.keys()];
+  await h.press(`${id}:p0:1`, first);
+  assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['a']);
+  await h.advance(15_000);
+  assert.equal(h.telegram.of('sendRichMessage').length, 1, 'not sent again');
+  assert.match(h.telegram.messages.get(first) ?? '', /✓/);
+});
+
+test('FR-DEC-024 AC-10: a copy that was not found is deleted at its first button', async (t) => {
+  const h = await harness(t);
+  h.telegram.loseAnswer();
+  h.telegram.fail('forwardMessage', { ok: false, status: 0, error: 'timed out' });
+  const id = await h.register();
+  const [first] = [...h.telegram.messages.keys()];
+  await h.advance(15_000);
+  assert.equal(h.telegram.messages.has(first), true);
+  await h.press(`${id}:p0:1`, first);
+  assert.equal(h.telegram.messages.has(first), false);
+  assert.equal(h.draft(id, 1), undefined, 'the button itself does nothing');
+  assert.match(h.telegram.of('answerCallbackQuery').at(-1)?.body.text, /other message/);
 });

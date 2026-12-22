@@ -100,3 +100,29 @@ test('FR-AITUI-011 AC-3/AC-4: codex resume <id> is detected, and its launch line
     h.cleanup();
   }
 });
+
+test('FR-MSG-004 AC-17: an agent started by a long command line is detected and its launch line is kept whole', async () => {
+  for (const length of [600, 5_000, 32_000]) {
+    const h = createHarness();
+    try {
+      const line = `claude --model opus '${'x'.repeat(length)}'`;
+      await launch(h, line);
+      assert.equal(h.runtime()?.foregroundAppId, 'claude', `${length} characters`);
+      assert.equal(h.runtime()?.launchCommand, line);
+    } finally {
+      h.cleanup();
+    }
+  }
+});
+
+test('FR-MSG-004 AC-17 boundary: a line past the limit keeps its start, and one that only ends in an agent name is no agent', async () => {
+  const h = createHarness();
+  try {
+    await launch(h, `echo ${'x'.repeat(40_000)} claude`);
+    assert.equal(h.runtime()?.foregroundAppId ?? null, null);
+    await launch(h, `claude ${'x'.repeat(40_000)}`);
+    assert.equal(h.runtime()?.foregroundAppId, 'claude');
+  } finally {
+    h.cleanup();
+  }
+});
