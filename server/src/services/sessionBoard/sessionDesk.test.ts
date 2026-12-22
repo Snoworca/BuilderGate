@@ -196,6 +196,17 @@ test('IR-SBOARD-001 AC-5 only changed rows are sent, a check without a change se
   });
 });
 
+test('IR-SBOARD-001 AC-5 a renamed project is sent with the open sessions that show its name', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withDesk(({ desk, sent, write }) => {
+    write('A', USER, { project: 'P' });
+    t.mock.timers.tick(250);
+    desk.updateProject(desk.projects()[0].id, { name: 'Q' });
+    t.mock.timers.tick(250);
+    assert.equal(`${sent[1].data.projects[0].name} ${sent[1].data.sessions[0].project.name}`, 'Q Q');
+  });
+});
+
 test('IR-SBOARD-001 AC-6 what the desk answers for agents carries no trace of the user memo', async () => {
   await withDesk(({ desk, write }) => {
     write('A', USER, { goal: 'g', userMemo: 'private words' });

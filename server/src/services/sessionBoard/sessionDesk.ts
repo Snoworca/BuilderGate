@@ -3,7 +3,7 @@
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { createDeltaBroadcaster } from './deltaBroadcaster.js';
 import type { SessionBoardScheduler } from './sessionBoardFeature.js';
-import { emptyMeta, SessionMetaStore, type DeskTab, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
+import { emptyMeta, SessionMetaStore, type DeskTab, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
 
 const RECONCILE_EVERY_MS = 60_000;
 const PURGE_EVERY_MS = 3_600_000;
@@ -28,6 +28,9 @@ export interface SessionDesk {
   /** With the user memo: for the signed-in user only. Closed sessions are included. */
   browserList(): SessionMeta[];
   write(sessionKey: string, writer: MetaWriter, changes: MetaChanges): MetaWriteResult;
+  projects(): Project[];
+  createProject(changes: ProjectChanges): ProjectResult;
+  updateProject(id: number, changes: ProjectChanges): ProjectResult;
   inheritTab(oldTabId: string, newTabId: string): void;
   tabsRemoved(sessionKeys: readonly string[]): void;
   stop(): void;
@@ -110,6 +113,18 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
     write: (sessionKey, writer, changes) => {
       const result = store.write(sessionKey, openTabs().get(sessionKey), writer, changes);
       if (result.ok) tell([sessionKey], result.createdProject ? [result.createdProject] : []);
+      return result;
+    },
+    projects: () => store.projects(),
+    createProject: (changes) => {
+      const result = store.createProject(changes);
+      if (result.ok) tell([], [result.project]);
+      return result;
+    },
+    updateProject: (id, changes) => {
+      const result = store.updateProject(id, changes);
+      // A session row shows the name of its project, so a new name changes those rows too.
+      if (result.ok) tell(changes.name === undefined ? [] : store.openKeysOfProject(id), [result.project]);
       return result;
     },
     // @req FR-SBOARD-005 AC-2

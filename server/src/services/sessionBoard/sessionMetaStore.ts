@@ -58,6 +58,15 @@ export interface Project {
   updatedAt: string;
 }
 
+export interface ProjectChanges {
+  name?: string;
+  /** null clears it. */
+  rootPath?: string | null;
+}
+
+export type ProjectRefusal = 'INVALID_VALUE' | 'PROJECT_NOT_FOUND' | 'PROJECT_NAME_TAKEN';
+export type ProjectResult = { ok: true; project: Project } | { ok: false; code: ProjectRefusal };
+
 export type MetaWriteResult =
   | { ok: true; createdProject: Project | null }
   | { ok: false; code: 'SESSION_META_NOT_FOUND'; field?: undefined }
@@ -76,6 +85,9 @@ const RANK: Record<WriteSource, number> = { user: 4, supervisor: 3, self: 2, sys
 const SET_BY: Record<Exclude<WriteSource, 'system'>, WriteRefusal> = { user: 'FIELD_SET_BY_USER', supervisor: 'FIELD_SET_BY_SUPERVISOR', self: 'FIELD_SET_BY_SELF' };
 const SELF_WRITABLE: ReadonlySet<MetaField> = new Set(['project', 'progress', 'agentNote']);
 const PROGRESS_STATES: ReadonlySet<unknown> = new Set(['in_progress', 'blocked', 'review', 'done']);
+
+const PROJECT_NAME_LIMIT = 80;
+const ROOT_PATH_LIMIT = 4_096;
 
 const DAY_MS = 86_400_000;
 const CLOSED_SESSION_DAYS = 90;
@@ -114,6 +126,8 @@ function note(value: unknown, limit: number): string | null | undefined {
   return value.trim() === '' ? null : value;
 }
 
+const rootPathOf = (value: unknown) => (value === null ? null : label(value, ROOT_PATH_LIMIT));
+
 function progress(value: unknown): MetaChanges['progress'] | undefined {
   const { state, summary } = (value ?? {}) as Record<string, unknown>;
   const text = label(summary, 200);
@@ -122,7 +136,7 @@ function progress(value: unknown): MetaChanges['progress'] | undefined {
 
 // @req DR-SBOARD-002 AC-3 AC-4
 const CLEAN: Record<MetaField, (value: unknown) => unknown> = {
-  project: (value) => label(value, 80),
+  project: (value) => label(value, PROJECT_NAME_LIMIT),
   duty: (value) => label(value, 40),
   goal: (value) => label(value, 500),
   progress,
@@ -314,6 +328,38 @@ export class SessionMetaStore {
         ) AS place FROM session_reports) WHERE place > ?)`).run(REPORT_ROWS_PER_RECIPIENT);
       this.db.prepare('DELETE FROM lead_input_hourly WHERE hour_start < ?').run(before(LEAD_INPUT_DAYS));
     });
+  }
+
+  openKeysOfProject(id: number): string[] {
+    return (this.db.prepare('SELECT session_key FROM session_meta WHERE project_id = ? AND closed_at IS NULL').all(id) as Array<{ session_key: string }>).map((row) => row.session_key);
+  }
+
+  projects(): Project[] {
+    return this.db.prepare(`${SELECT_PROJECT} ORDER BY name_key`).all() as Project[];
+  }
+
+  // @req IR-SBOARD-001 AC-3
+  createProject(changes: ProjectChanges): ProjectResult {
+    const name = label(changes.name, PROJECT_NAME_LIMIT);
+    const rootPath = rootPathOf(changes.rootPath ?? null);
+    if (name === undefined || rootPath === undefined) return { ok: false, code: 'INVALID_VALUE' };
+    if (this.projectByKey(projectNameKey(name))) return { ok: false, code: 'PROJECT_NAME_TAKEN' };
+    return { ok: true, project: this.insertProject(name, rootPath, this.now().toISOString()) };
+  }
+
+  // @req IR-SBOARD-001 AC-3
+  updateProject(id: number, changes: ProjectChanges): ProjectResult {
+    const known = this.db.prepare(`${SELECT_PROJECT} WHERE id = ?`).get(id) as Project | undefined;
+    if (!known) return { ok: false, code: 'PROJECT_NOT_FOUND' };
+    const name = changes.name === undefined ? known.name : label(changes.name, PROJECT_NAME_LIMIT);
+    const rootPath = changes.rootPath === undefined ? known.rootPath : rootPathOf(changes.rootPath);
+    if (name === undefined || rootPath === undefined) return { ok: false, code: 'INVALID_VALUE' };
+    const nameKey = projectNameKey(name);
+    const holder = this.projectByKey(nameKey);
+    if (holder && holder.id !== id) return { ok: false, code: 'PROJECT_NAME_TAKEN' };
+    const updatedAt = this.now().toISOString();
+    this.db.prepare('UPDATE projects SET name = ?, name_key = ?, root_path = ?, updated_at = ? WHERE id = ?').run(name, nameKey, rootPath, updatedAt, id);
+    return { ok: true, project: { ...known, name, rootPath, updatedAt } };
   }
 
   private columnsOf(values: Partial<Record<MetaField, unknown>>, source: WriteSource, at: string) {

@@ -51,6 +51,8 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { startSessionBoardFeature, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { isAgentSession } from './services/sessionBoard/agentPresence.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
+import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
+import { createProjectRoutes, createSessionMetaRoutes } from './routes/sessionMetaRoutes.js';
 import { ScreenActivity } from './services/decision/telegram/screenActivity.js';
 import { createTelegramBotApi } from './services/decision/telegram/telegramBotApi.js';
 import { TelegramDecisionBridge } from './services/decision/telegram/TelegramDecisionBridge.js';
@@ -306,6 +308,8 @@ let memoryFeature: MemoryFeature | undefined;
 let decisionFeature: DecisionFeature | undefined;
 // DR-SBOARD-001: undefined until started; ok:false while sessions.db cannot be opened.
 let sessionBoardFeature: SessionBoardFeature | undefined;
+/** The session fields and projects; undefined while the session board is off. */
+let sessionDesk: SessionDesk | undefined;
 let telegramDecisionBridge: TelegramDecisionBridge;
 const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
@@ -1220,6 +1224,9 @@ function setupRoutes(): void {
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
   // FR-SBOARD-003: the sessions that need the user's hand; 503 while sessions.db is off.
   app.use('/api/session-board', authMiddleware, createSessionBoardRoutes(() => sessionBoardFeature));
+  // IR-SBOARD-001: the session fields and projects, set by the signed-in user.
+  app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(sessionDesk));
+  app.use('/api/projects', authMiddleware, createProjectRoutes(sessionDesk));
   // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
   app.use('/api/telemetry/input-latency', authMiddleware, createInputLatencyRoutes({ log: line => console.log(line), logEnabled: inputLatencyLogSetting }));
   // FR-MEM-014 AC-3, FR-MEM-025 AC-11: the registry and the context menu's set and clear, signed-in browsers only.
@@ -1946,12 +1953,16 @@ async function startServer(): Promise<void> {
     sessionBoardFeature = await startSessionBoardFeature({
       cwd: process.cwd(),
       sessions: readSessionBoardSources,
+      tabs: () => workspaceService.getState().tabs,
       decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
     });
     if (sessionBoardFeature.ok) {
       const { poke } = sessionBoardFeature;
+      sessionDesk = sessionBoardFeature.desk;
       workspaceService.onTabsRemoved(poke);
+      // FR-SBOARD-005 AC-1
+      workspaceService.onTabsRemoved(sessionDesk.tabsRemoved);
       console.log('[SessionBoard] sessions.db opened');
     } else {
       console.warn(`[SessionBoard] the session board is off: ${sessionBoardFeature.reason}`);
@@ -2000,6 +2011,8 @@ async function startServer(): Promise<void> {
         addTab: (workspaceId, name, cwd) => workspaceService.addTab(workspaceId, undefined, name, cwd),
         broadcast: (event, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(event, data),
       }),
+      // FR-SBOARD-005 AC-2
+      onTabReplaced: sessionDesk?.inheritTab,
       // FR-AITUI-019 AC-1: read on every manual save, so a changed retention applies at the next save.
       retention: () => sessionSaveSettings.snapshotRetention,
       listProcesses,
