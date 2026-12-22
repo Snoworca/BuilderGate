@@ -39,19 +39,36 @@ const mixed = [
 ];
 const mixedIds = (view: Parameters<typeof todoRows>[1]) => todoRows(mixed, view).map((row) => `${row.item.id}@${row.depth}`).join(' ');
 
-test('FR-TODO-003 AC-14: hiding done keeps an entry in progress and every row above it, and nothing else under a done row', () => {
-  assert.equal(mixedIds({ hideDone: true, categoryShowDone: {} }), '1@1 2@2 3@3 6@1 7@2 8@3');
+test('FR-TODO-003 AC-14: hiding done keeps an entry in progress, every row above it and what is not done under those', () => {
+  assert.equal(mixedIds({ hideDone: true, categoryShowDone: {} }), '1@1 2@2 3@3 4@3 6@1 7@2 8@3 9@2');
 });
 
 test('FR-TODO-003 AC-14: the icon of a category keeps the same rows as the top toggle', () => {
-  assert.equal(mixedIds({ hideDone: false, categoryShowDone: { 1: false } }), '1@1 2@2 3@3 6@1 7@2 8@3 9@2 10@2 11@1 12@2');
-  assert.equal(mixedIds({ hideDone: true, categoryShowDone: { 6: true } }), '1@1 2@2 3@3 6@1 7@2 8@3 9@2 10@2', 'a kept category shows its done entries again');
+  assert.equal(mixedIds({ hideDone: false, categoryShowDone: { 1: false } }), '1@1 2@2 3@3 4@3 6@1 7@2 8@3 9@2 10@2 11@1 12@2');
+  assert.equal(mixedIds({ hideDone: true, categoryShowDone: { 6: true } }), '1@1 2@2 3@3 4@3 6@1 7@2 8@3 9@2 10@2', 'a kept category shows its done entries again');
 });
 
 test('FR-TODO-003 AC-14: an entry in progress keeps the open entries under it; folding still hides what is under a kept row', () => {
   const list = [doing(item(1, null)), item(2, 1), item(3, 1, true)];
   assert.deepEqual(todoRows(list, { hideDone: true, categoryShowDone: {} }).map((row) => row.item.id), [1, 2]);
   assert.equal(mixedIds({ hideDone: true, categoryShowDone: {}, collapsed: { 2: true, 6: true } }), '1@1 2@2 6@1');
+});
+
+test('FR-TODO-003 AC-14: an entry added under, or dragged into, a kept done row shows there, with either toggle', () => {
+  const views = [{ hideDone: true, categoryShowDone: {} }, { hideDone: true, categoryShowDone: { 1: false, 6: false } }];
+  for (const parentId of [2, 6]) {
+    for (const view of views) {
+      const added = todoRows([...mixed, item(20, parentId)], view).map((row) => row.item.id);
+      assert.equal(added.includes(20), true, `added under ${parentId}`);
+    }
+    const loose = [...mixed, item(21, 1)];
+    const move = todoDropMove(loose, 21, parentId, 'inside');
+    assert.equal(move?.parentId, parentId);
+    const dropped = loose.map((entry) => (entry.id === 21 ? { ...entry, parentId } : entry));
+    for (const view of views) assert.equal(todoRows(dropped, view).some((row) => row.item.id === 21), true, `dropped into ${parentId}`);
+  }
+  const byIcon = todoRows([...mixed, item(20, 2)], { hideDone: false, categoryShowDone: { 1: false } });
+  assert.equal(byIcon.some((row) => row.item.id === 20), true, 'only the icon of the category hides done');
 });
 
 test('FR-TODO-001 AC-3: children may be added down to the third level only', () => {

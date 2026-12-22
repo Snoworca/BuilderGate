@@ -4,7 +4,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore, view, type View } from './todoDomHarness.ts';
+import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore, type, view, type View } from './todoDomHarness.ts';
 
 test.afterEach(cleanup);
 
@@ -151,7 +151,7 @@ test('FR-TODO-003 AC-14: a done row kept for the entry in progress under it look
   const shown = () => Array.from(document.querySelectorAll('.todo-row__id')).map((id) => id.textContent).join(' ');
   todoPanelStore.setHideDone(true);
   await settle();
-  assert.equal(shown(), '#1 #3 #4');
+  assert.equal(shown(), '#1 #3 #4 #5');
   assert.equal(rowOf(3).classList.contains('is-done'), true);
   assert.equal(stateName(3), DONE);
   await fire(rowOf(3), 'contextmenu');
@@ -162,6 +162,21 @@ test('FR-TODO-003 AC-14: a done row kept for the entry in progress under it look
   assert.equal(shown(), '#1 #3');
   assert.equal(rowOf(3).querySelector('.todo-row__folded')?.textContent, '+3');
   assert.equal(rowOf(3).querySelector('.todo-row__under')?.textContent, '1');
+});
+
+test('FR-TODO-003 AC-14: a sub-entry added under a kept done row stays on screen', async (t) => {
+  t.after(() => todoPanelStore.setHideDone(false));
+  await renderTodo([entry(1, null, 'A'), entry(3, 1, 'kept', { done: true }), entry(4, 3, 'going', { inProgress: true })]);
+  todoPanelStore.setHideDone(true);
+  await settle();
+  await fire(rowOf(3), 'contextmenu');
+  await click(menuItem('Add sub-entry'));
+  const field = document.querySelector('.todo-row--new textarea');
+  await type(field, 'new work');
+  await key(field, 'Enter');
+  assert.deepEqual(server.added, ['new work']);
+  await broadcast([...server.items, entry(99, 3, 'new work')]);
+  assert.equal(rowOf(99).querySelector('.todo-row__title')?.textContent, 'new work');
 });
 
 // jsdom does no layout: a window that is moved by its transform is reported where the transform puts it.
