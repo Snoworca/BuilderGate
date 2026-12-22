@@ -1,6 +1,7 @@
 // FR-MSG-007: buildergate.room.* for session-bound agents, through McpToolService.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MCP_BOARD_INSTRUCTIONS } from './McpBoardTools.js';
 import { createMcpToolService } from './McpToolService.js';
 import { getDefaultMcpSessionScopes } from './McpSecurityContract.js';
 import { FakeNetwork, type FakeServer } from './messenger/testHarness.js';
@@ -155,7 +156,9 @@ test('FR-MSG-037 AC-1 FR-MSG-038 AC-8: room.send takes files (at most 10) and ro
 test('FR-MSG-038 AC-8: MCP_SERVER_INSTRUCTIONS stays as it was and within 4,096 characters', () => {
   const instructions = (createMcpToolService({} as never) as unknown as { getInstructions: () => string }).getInstructions();
   assert.equal(instructions.length <= 4_096, true, String(instructions.length));
-  assert.equal(createHash('sha256').update(instructions).digest('hex'), 'a2c653b04f6af1df705710677068f7acad83d36e9337d85c62b8b2492347b6d4');
+  // FR-SBOARD-012 AC-1 added its own part at the end; the rest stays.
+  const before = instructions.replace(` ${MCP_BOARD_INSTRUCTIONS}`, '');
+  assert.equal(createHash('sha256').update(before).digest('hex'), 'a2c653b04f6af1df705710677068f7acad83d36e9337d85c62b8b2492347b6d4');
 });
 
 test('FR-MSG-037 AC-1: eleven files are refused TOO_MANY_FILES before any is read', async () => {

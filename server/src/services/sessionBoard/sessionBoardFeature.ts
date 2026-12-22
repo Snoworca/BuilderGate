@@ -1,9 +1,9 @@
 // The session board assembly: opens sessions.db, looks at the sessions on a slow tick and whenever something that
 // decides a state changes, and tells the browsers when the list of waiting sessions changed.
+import type { AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { FailureReports } from './failureReports.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
-import type { DeskTab } from './sessionMetaStore.js';
 import { SessionStateLog, type PendingDecision, type SessionObservation, type WaitingSession } from './sessionStateLog.js';
 import { createWorkLookup, issueNumberOf, type WorkLookup } from './workKey.js';
 
@@ -33,7 +33,8 @@ export interface SessionBoardFeatureDeps {
   cwd: string;
   sessions: () => readonly SessionBoardSource[];
   /** The open tabs as the workspace service holds them now, for the session fields. */
-  tabs: () => readonly DeskTab[];
+  tabs: () => readonly OpenTab[];
+  agents: AgentDeskPorts;
   /** The pending decision requests of each session, by sessionKey. */
   decisions: () => ReadonlyMap<string, readonly PendingDecision[]>;
   broadcast: (type: string, data: object) => void;
@@ -69,7 +70,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   try {
     log = new SessionStateLog(db, deps.now);
     // @req DR-SBOARD-002 AC-2
-    desk = createSessionDesk({ db, tabs: deps.tabs, broadcast: deps.broadcast, scheduler, now: deps.now });
+    desk = createSessionDesk({ db, tabs: deps.tabs, waiting: () => log.waiting(), ports: deps.agents, broadcast: deps.broadcast, scheduler, now: deps.now });
   } catch (error) {
     db.close();
     return { ok: false, reason: `sessions.db could not be used: ${error instanceof Error ? error.message : String(error)}` };

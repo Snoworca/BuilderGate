@@ -5,6 +5,7 @@ import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { openSessionBoardDatabase } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
 import type { DeskTab, MetaChanges, MetaWriter } from './sessionMetaStore.js';
+import { QUIET_PORTS } from './testDesk.js';
 
 const AT = '2026-12-20T00:00:00.000Z';
 const USER: MetaWriter = { source: 'user', sessionKey: null };
@@ -29,7 +30,7 @@ async function withDesk(run: (bench: Bench) => void) {
   const sent: Bench['sent'] = [];
   const tabs: DeskTab[] = [{ id: 't-a', sessionKey: 'A', workspaceId: 'w1', lastCwd: '/a' }];
   const desk = createSessionDesk({
-    db, tabs: () => tabs, now: () => new Date(AT),
+    db, tabs: () => tabs, waiting: () => [], ports: QUIET_PORTS, now: () => new Date(AT),
     broadcast: (type, data) => { sent.push({ type, data }); },
     scheduler: { every: (ms, tick) => { ticks.set(ms, tick); return { stop: () => { ticks.delete(ms); } }; } },
   });

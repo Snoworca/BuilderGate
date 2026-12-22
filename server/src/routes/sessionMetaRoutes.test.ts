@@ -7,6 +7,7 @@ import type { SqliteDatabase } from '../utils/nodeSqlite.js';
 import { openSessionBoardDatabase } from '../services/sessionBoard/sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from '../services/sessionBoard/sessionDesk.js';
 import type { DeskTab } from '../services/sessionBoard/sessionMetaStore.js';
+import { QUIET_PORTS } from '../services/sessionBoard/testDesk.js';
 import { createProjectRoutes, createSessionMetaRoutes } from './sessionMetaRoutes.js';
 
 type Call = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
@@ -32,7 +33,7 @@ async function withDesk(run: (call: Call, desk: SessionDesk, tabs: DeskTab[]) =>
   assert.equal(opened.ok, true);
   const { db } = opened as { db: SqliteDatabase };
   const tabs: DeskTab[] = [{ id: 't-a', sessionKey: 'A', workspaceId: 'w1', lastCwd: '/a' }, { id: 't-b', sessionKey: 'B', workspaceId: 'w2' }];
-  const desk = createSessionDesk({ db, tabs: () => tabs, broadcast: () => {}, scheduler: { every: () => ({ stop() {} }) } });
+  const desk = createSessionDesk({ db, tabs: () => tabs, waiting: () => [], ports: QUIET_PORTS, broadcast: () => {}, scheduler: { every: () => ({ stop() {} }) } });
   try {
     await withServer(desk, (call) => run(call, desk, tabs));
   } finally {
