@@ -3,6 +3,7 @@
 // @req FR-SBOARD-016 AC-1 AC-2 AC-3 AC-5
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
+import { useLastKnown } from '../../hooks/useLastKnown.ts';
 import { Icon } from '../common/Icon.tsx';
 import { IconButton } from '../common/IconButton';
 import { SessionClosedNote } from '../SessionMeta/SessionClosedNote.tsx';
@@ -40,10 +41,15 @@ interface EditorProps extends PaneProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-export function SessionEditorPane({ row, closedMeanwhile, names, onDirtyChange, ...pane }: EditorProps & { row: SessionRow; closedMeanwhile: boolean; names: ReadonlyMap<string, string> }) {
-  const { sessionKey, meta } = row;
+/** `live` is missing once the session closed; `chosen` is the row as it was when it was chosen. */
+export function SessionEditorPane({ live, chosen, names, onDirtyChange, ...pane }: EditorProps & { live: SessionRow | undefined; chosen: SessionRow; names: ReadonlyMap<string, string> }) {
+  const { sessionKey } = chosen;
+  const closedMeanwhile = live === undefined;
+  // @req FR-SBOARD-016 AC-7: the fields can be gone before the tab is, or without it when the board turned off.
+  const meta = useLastKnown(live?.meta) ?? chosen.meta;
+  const name = useLastKnown(live?.name) ?? chosen.name;
   return (
-    <PaneFrame title={row.name} {...pane}>
+    <PaneFrame title={name} {...pane}>
       <SessionMetaForm
         meta={meta}
         locked={closedMeanwhile}
@@ -89,9 +95,10 @@ interface Failure {
   reason: string;
 }
 
-export function BulkEditorPane({ rows, onDeselect, onSaved, onDirtyChange, ...pane }: EditorProps & {
+export function BulkEditorPane({ rows, onDeselect, onSaving, onSaved, onDirtyChange, ...pane }: EditorProps & {
   rows: readonly SessionRow[];
   onDeselect: () => void;
+  onSaving: (saving: boolean) => void;
   /** The sessions still to be saved. */
   onSaved: (failed: ReadonlySet<string>) => void;
 }) {
@@ -99,7 +106,9 @@ export function BulkEditorPane({ rows, onDeselect, onSaved, onDirtyChange, ...pa
   const again = last.failures.length > 0;
 
   const save = async (changes: SessionMetaChanges) => {
+    onSaving(true);
     const answers = await Promise.all(rows.map(async (row) => ({ row, answer: await saveSessionMeta(row.sessionKey, changes) })));
+    onSaving(false);
     const failed = answers.flatMap(({ row, answer }) => (answer.ok ? [] : [{ row, reason: answer.refusal.message }]));
     setLast({ total: rows.length, failures: failed.map(({ row, reason }) => ({ name: row.name, reason })) });
     if (failed.length === 0) return { ok: true as const };
