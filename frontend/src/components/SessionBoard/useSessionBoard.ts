@@ -1,8 +1,9 @@
 // FR-SBOARD-003 AC-3 AC-5: the waiting sessions, read on every socket connect and after each session-board:changed.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useWebSocketActions, useWebSocketState } from '../../contexts/WebSocketContext';
 import { sessionBoardApi } from '../../services/api';
-import type { WaitingSession } from './sessionBoardModel.ts';
+import { sessionMetaStore } from '../SessionMeta/sessionMetaStore.ts';
+import { boardSessions, handCount, type BoardSources, type WaitingSession } from './sessionBoardModel.ts';
 
 export const SESSION_BOARD_CHANGED_EVENT = 'session-board:changed';
 
@@ -42,4 +43,11 @@ export function useSessionBoard(): SessionBoardState {
   }, [status, reload]);
   useEffect(() => registerAppEventHandler(SESSION_BOARD_CHANGED_EVENT, reload), [registerAppEventHandler, reload]);
   return { ...state, reload };
+}
+
+// @req FR-SBOARD-014 AC-1
+/** How many sessions need the user. A number, so App draws again only when it changes and not with every report. */
+export function useHandCount(waiting: readonly WaitingSession[], tabs: BoardSources['tabs']): number {
+  const count = () => handCount(boardSessions({ tabs, workspaces: [], metas: sessionMetaStore.get().sessions, waiting }));
+  return useSyncExternalStore(sessionMetaStore.subscribe, count, count);
 }
