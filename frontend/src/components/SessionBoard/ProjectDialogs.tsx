@@ -105,7 +105,12 @@ export function MergeProjectDialog({ project, into, onClose }: { project: Projec
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // No event says that a session closed, so the counts are read now and the button waits for them.
-  useEffect(() => { void reloadProjects().then(() => setCounted(true)); }, []);
+  useEffect(() => {
+    void reloadProjects().then((read) => {
+      setCounted(read);
+      if (!read) setError(t('sessionBoard.merge.countFailed'));
+    });
+  }, []);
 
   const { openSessions: open, closedSessions: closed } = projects.find(({ id }) => id === project.id) ?? { openSessions: 0, closedSessions: 0 };
   const choices = projects.filter(({ id }) => id !== project.id);

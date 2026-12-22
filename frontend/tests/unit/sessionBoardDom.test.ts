@@ -34,6 +34,7 @@ let projects: unknown[] = [];
 /** The writes that were asked for; `write` answers them. */
 const writes: string[] = [];
 let projectReads = 0;
+let readProjects: () => Answer = () => good(projects);
 let write: () => Answer | Promise<Answer> = () => good({});
 let listMetas: () => Answer = () => good(metas);
 const written = (name: string) => async (...args: unknown[]) => { writes.push([name, ...args.map((arg) => JSON.stringify(arg))].join(' ')); return write(); };
@@ -42,7 +43,7 @@ mock.module('../../src/services/api.ts', {
     sessionBoardApi: { waiting: () => answer() },
     sessionMetaApi: {
       list: async () => listMetas(),
-      projects: async () => { projectReads += 1; return good(projects); },
+      projects: async () => { projectReads += 1; return readProjects(); },
       update: written('update'), renameProject: written('rename'), mergeProject: written('merge'),
     },
   },
@@ -112,6 +113,7 @@ test.afterEach(async () => {
   projects = [];
   writes.length = 0;
   projectReads = 0;
+  readProjects = () => good(projects);
   write = () => good({});
   listMetas = () => good(metas);
   went.length = 0;
@@ -465,6 +467,16 @@ test('FR-SBOARD-018 AC-5 merging shows the counts of now, asks before it moves a
   assert.deepEqual(writes, ['merge 1 2', 'merge 1 2']);
   assert.equal(dialog() === null, true);
   assert.deepEqual(groups(), [`${HAND}: `, 'site: tab-A,tab-B']);
+});
+
+test('FR-SBOARD-018 AC-5 without the counts of now there is no way to merge, and the dialog says so', async () => {
+  await twoProjects();
+  readProjects = () => refusal('INTERNAL_ERROR');
+  await openGroupMenu('web');
+  await press(menuItem(en['sessionBoard.group.merge']));
+  const dialog = document.querySelector<HTMLElement>('.session-board-dialog');
+  assert.ok(dialog?.querySelector('[role="alert"]')?.textContent?.includes(en['sessionBoard.merge.countFailed']));
+  assert.equal(dialog?.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled, true);
 });
 
 test('FR-SBOARD-018 AC-5 with one project there is nothing to merge into', async () => {

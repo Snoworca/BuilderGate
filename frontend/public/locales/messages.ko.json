@@ -3128,6 +3128,7 @@
   "sessionBoard.merge.count.other": "세션 {count}개를 옮깁니다",
   "sessionBoard.merge.counts": "열린 세션 {open}개 · 닫힌 세션 {closed}개",
   "sessionBoard.merge.note": "합치면 「{from}」 프로젝트는 없어집니다. 그 저장소에서 새로 여는 세션도 「{into}」 프로젝트에 들어갑니다. 되돌릴 수 없습니다.",
+  "sessionBoard.merge.countFailed": "옮길 세션 수를 읽지 못했습니다. 닫았다가 다시 시도하세요.",
   "sessionBoard.merge.submit.other": "세션 {count}개 옮기고 합치기",
   "sessionMeta.progress.in_progress": "진행 중",
   "sessionMeta.progress.blocked": "막힘",

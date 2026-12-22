@@ -3214,6 +3214,7 @@
   "sessionBoard.merge.count.other": "Moves {count} sessions",
   "sessionBoard.merge.counts": "{open} open · {closed} closed",
   "sessionBoard.merge.note": "The project “{from}” goes away. New sessions of its repository go to “{into}” too. This cannot be undone.",
+  "sessionBoard.merge.countFailed": "Could not read how many sessions move. Close this and try again.",
   "sessionBoard.merge.submit.one": "Move {count} session and merge",
   "sessionBoard.merge.submit.other": "Move {count} sessions and merge",
   "sessionMeta.progress.in_progress": "In progress",

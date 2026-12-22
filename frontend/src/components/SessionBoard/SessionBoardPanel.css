@@ -282,6 +282,7 @@
   margin: 0 var(--sp-3) 9px;
 }
 
+.session-board-dialog .ui-dialog-body { padding-block: var(--sp-4); }
 .session-board-dialog__link {
   padding: 0;
   border: none;
@@ -293,7 +294,6 @@
   cursor: pointer;
 }
 .session-board-dialog__count {
-  margin: var(--sp-3) 0;
   padding: var(--sp-3);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -301,7 +301,7 @@
 }
 .session-board-dialog__count strong { display: block; color: var(--fg-strong); font-size: var(--fs-lg); }
 .session-board-dialog__count span { color: var(--fg-muted); }
-.session-board-dialog__note { margin: 0; color: var(--fg-muted); }
+.session-board-dialog__note { margin: 0; color: var(--fg-muted); font-size: var(--fs-sm); line-height: 1.5; }
 
 /* Touch: taller controls, and small chips with a press area larger than they look. */
 .session-board--mobile .session-board__search input { height: var(--ctl-touch); font-size: 16px; }
@@ -310,6 +310,7 @@
   position: relative;
   flex: 1 1 auto;
   height: 34px;
+  min-height: 0;
   padding: 0 4px;
   font-size: var(--fs-xs);
 }
@@ -317,7 +318,7 @@
 .session-board--mobile .session-board__group-head { height: var(--ctl-touch); padding-right: 0; }
 .session-board--mobile .session-board__group-menu { width: var(--ctl-touch); height: var(--ctl-touch); }
 .session-board--mobile .session-board__go { padding-top: 11px; }
-.session-board--mobile button.session-progress-chip { height: 32px; padding: 0 11px; }
+.session-board--mobile button.session-progress-chip { height: 32px; min-height: 0; padding: 0 11px; }
 .session-board--mobile button.session-progress-chip::after { position: absolute; inset: -6px; content: ''; }
 .session-board--mobile .session-board__decision { min-height: var(--ctl-touch); }
 
