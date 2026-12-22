@@ -839,3 +839,17 @@ test('FR-DEC-008 AC-8: the decisions button brings the open list in front of the
     for (const id of store.openDecisionIds()) store.closeDecision(id);
   }
 });
+
+test('FR-DEC-008 AC-9: every row shows its request id as a pill before the title', async () => {
+  const { container, cleanup } = await render(h(DecisionList, { rows, workspaceId: null, client: fakeListClient(), nowMs: NOW }));
+  try {
+    for (const source of rows) {
+      const title = rowEl(container, source.id)?.querySelector('.decision-list-title');
+      const pill = title?.querySelector('.ui-chip.decision-list-id');
+      assert.equal(pill?.textContent, source.id, 'the row of ' + source.id + ' names its id');
+      assert.equal(title?.firstElementChild === pill, true, 'the pill stands before the title text');
+    }
+  } finally {
+    await cleanup();
+  }
+});
