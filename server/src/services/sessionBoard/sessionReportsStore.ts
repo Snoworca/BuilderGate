@@ -38,6 +38,11 @@ export interface InboxReport {
   handledAt: string | null;
 }
 
+export interface WholeReport extends InboxReport {
+  body: string;
+  handledNote: string | null;
+}
+
 export interface Inbox {
   reports: InboxReport[];
   unreadCount: number;
@@ -104,11 +109,11 @@ export class SessionReportsStore {
   }
 
   // @req FR-SBOARD-007 AC-2 AC-4
-  read(owner: InboxOwner, id: number): (InboxReport & { body: string }) | undefined {
+  read(owner: InboxOwner, id: number): WholeReport | undefined {
     this.db.prepare(`UPDATE session_reports SET read_at = ? WHERE id = ? AND read_at IS NULL AND ${VISIBLE}`)
       .run(this.now().toISOString(), id, ...ownerValues(owner));
     const row = this.db.prepare(`SELECT * FROM session_reports WHERE id = ? AND ${VISIBLE}`).get(id, ...ownerValues(owner)) as Record<string, unknown> | undefined;
-    return row && { ...reportOf(row), body: String(row.body) };
+    return row && { ...reportOf(row), body: String(row.body), handledNote: row.handled_note as string | null };
   }
 
   // @req FR-SBOARD-007 AC-3 AC-4

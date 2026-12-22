@@ -4,13 +4,12 @@ import type { HeldLines } from '../mainConversationDelivery.js';
 import { LeadInputMetrics, SEVERAL_SENDERS, type LeadInput } from './leadInputMetrics.js';
 import { isShort, ReportQueue, reportForm, type InputOutcome, type ReportInput } from './reportRouting.js';
 import type { AgentSessionMeta } from './sessionDesk.js';
-import type { DeskTab, MetaChanges, MetaWriter, MetaWriteResult, ProgressState, WriteRefusal } from './sessionMetaStore.js';
-import { oneLine, reportName, SessionReportsStore, type Inbox, type InboxOwner, type InboxReport, type ReportRole, type ReportStatus } from './sessionReportsStore.js';
+import { FIELD_LIMITS, type DeskTab, type MetaChanges, type MetaWriter, type MetaWriteResult, type ProgressState, type WriteRefusal } from './sessionMetaStore.js';
+import { oneLine, reportName, SessionReportsStore, type Inbox, type InboxOwner, type ReportRole, type ReportStatus, type WholeReport } from './sessionReportsStore.js';
 import type { WaitingSession } from './sessionStateLog.js';
 
 export const REPORT_CHECK_EVERY_MS = 2_000;
 const MESSAGE_SUMMARY_LENGTH = 120;
-const PROGRESS_SUMMARY_LENGTH = 200;
 
 /** An open tab with what the board shows of it. */
 export interface OpenTab extends DeskTab {
@@ -126,7 +125,7 @@ export interface AgentDesk {
   takeMessage(message: AgentMessage): TakenMessage | undefined;
   setProgress(caller: string, tag: string | undefined, progress: { state: ProgressState; summary: string; detail?: string }): Promise<ProgressResult>;
   listReports(caller: string, status: ReportStatus, limit: number): Inbox;
-  readReport(caller: string, id: number): (InboxReport & { body: string }) | undefined;
+  readReport(caller: string, id: number): WholeReport | undefined;
   markReports(caller: string, ids: readonly number[], as: 'read' | 'handled', note: string | null): Array<{ id: string; result: 'ok' | 'REPORT_NOT_FOUND' }>;
   mission(sessionKey: string): Mission;
   assign(caller: string, target: string, fields: MissionFields): AssignResult;
@@ -294,7 +293,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
       const lead = roles.leadSessionKey();
       if (supervisor.kind === 'role' && state === 'blocked' && lead !== null && lead !== caller && deps.tabs().has(lead)) supervisor = { kind: 'session', sessionKey: lead, via: 'lead' };
       const prompt = detail ? `${summary.trim()}\n\n${detail}` : summary.trim();
-      const report = { sender: ref(caller), kind: 'progress' as const, state, summary: oneLine(summary.trim(), PROGRESS_SUMMARY_LENGTH), body: prompt };
+      const report = { sender: ref(caller), kind: 'progress' as const, state, summary: oneLine(summary.trim(), FIELD_LIMITS.progress), body: prompt };
       if (supervisor.kind !== 'session') {
         const shared = supervisor.kind === 'role' ? supervisor : null;
         const id = reports.add({ ...report, recipient: null, role: shared && shared.role, workspaceId: shared && shared.workspaceId, delivery: 'stored' });

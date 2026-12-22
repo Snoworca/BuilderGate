@@ -1,9 +1,14 @@
 // FR-SBOARD-004: what each session is for, over sessions.db. Decides who may write a field and keeps who changed what.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { codePoints } from './sessionReportsStore.js';
+
+export const PROGRESS_STATES = ['in_progress', 'blocked', 'review', 'done'] as const;
+/** The most code points each field takes; for progress, its summary. */
+export const FIELD_LIMITS = { project: 80, duty: 40, goal: 500, progress: 200, agentNote: 200, userMemo: 2_000 } as const;
 
 export type WriteSource = 'user' | 'supervisor' | 'self' | 'system';
 export type MetaField = 'project' | 'duty' | 'goal' | 'progress' | 'agentNote' | 'userMemo';
-export type ProgressState = 'in_progress' | 'blocked' | 'review' | 'done';
+export type ProgressState = typeof PROGRESS_STATES[number];
 export type WriteRefusal = 'FIELD_SET_BY_USER' | 'FIELD_SET_BY_SUPERVISOR' | 'FIELD_SET_BY_SELF' | 'FIELD_NOT_SELF_WRITABLE';
 
 /** An open tab, as the workspace service keeps it. */
@@ -84,9 +89,7 @@ const VALUE_COLUMNS: Record<MetaField, readonly string[]> = {
 const RANK: Record<WriteSource, number> = { user: 4, supervisor: 3, self: 2, system: 1 };
 const SET_BY: Record<Exclude<WriteSource, 'system'>, WriteRefusal> = { user: 'FIELD_SET_BY_USER', supervisor: 'FIELD_SET_BY_SUPERVISOR', self: 'FIELD_SET_BY_SELF' };
 const SELF_WRITABLE: ReadonlySet<MetaField> = new Set(['project', 'progress', 'agentNote']);
-const PROGRESS_STATES: ReadonlySet<unknown> = new Set(['in_progress', 'blocked', 'review', 'done']);
 
-const PROJECT_NAME_LIMIT = 80;
 const ROOT_PATH_LIMIT = 4_096;
 
 const DAY_MS = 86_400_000;
@@ -111,7 +114,7 @@ export function checkFieldWrite(field: MetaField, currentSource: WriteSource | n
   return null;
 }
 
-const codePoints = (text: string) => [...text].length;
+export const isProgressState = (value: unknown): value is ProgressState => (PROGRESS_STATES as readonly unknown[]).includes(value);
 
 /** The trimmed text, or undefined when it is not one of 1 to `limit` code points. */
 function label(value: unknown, limit: number): string | undefined {
@@ -130,18 +133,18 @@ const rootPathOf = (value: unknown) => (value === null ? null : label(value, ROO
 
 function progress(value: unknown): MetaChanges['progress'] | undefined {
   const { state, summary } = (value ?? {}) as Record<string, unknown>;
-  const text = label(summary, 200);
-  return PROGRESS_STATES.has(state) && text !== undefined ? { state: state as ProgressState, summary: text } : undefined;
+  const text = label(summary, FIELD_LIMITS.progress);
+  return isProgressState(state) && text !== undefined ? { state, summary: text } : undefined;
 }
 
 // @req DR-SBOARD-002 AC-3 AC-4
 const CLEAN: Record<MetaField, (value: unknown) => unknown> = {
-  project: (value) => label(value, PROJECT_NAME_LIMIT),
-  duty: (value) => label(value, 40),
-  goal: (value) => label(value, 500),
+  project: (value) => label(value, FIELD_LIMITS.project),
+  duty: (value) => label(value, FIELD_LIMITS.duty),
+  goal: (value) => label(value, FIELD_LIMITS.goal),
   progress,
-  agentNote: (value) => note(value, 200),
-  userMemo: (value) => note(value, 2_000),
+  agentNote: (value) => note(value, FIELD_LIMITS.agentNote),
+  userMemo: (value) => note(value, FIELD_LIMITS.userMemo),
 };
 
 // @req DR-SBOARD-002 AC-3
@@ -352,7 +355,7 @@ export class SessionMetaStore {
 
   // @req IR-SBOARD-001 AC-3
   createProject(changes: ProjectChanges): ProjectResult {
-    const name = label(changes.name, PROJECT_NAME_LIMIT);
+    const name = label(changes.name, FIELD_LIMITS.project);
     const rootPath = rootPathOf(changes.rootPath ?? null);
     if (name === undefined || rootPath === undefined) return { ok: false, code: 'INVALID_VALUE' };
     if (this.projectByKey(projectNameKey(name))) return { ok: false, code: 'PROJECT_NAME_TAKEN' };
@@ -363,7 +366,7 @@ export class SessionMetaStore {
   updateProject(id: number, changes: ProjectChanges): ProjectResult {
     const known = this.db.prepare(`${SELECT_PROJECT} WHERE id = ?`).get(id) as Project | undefined;
     if (!known) return { ok: false, code: 'PROJECT_NOT_FOUND' };
-    const name = changes.name === undefined ? known.name : label(changes.name, PROJECT_NAME_LIMIT);
+    const name = changes.name === undefined ? known.name : label(changes.name, FIELD_LIMITS.project);
     const rootPath = changes.rootPath === undefined ? known.rootPath : rootPathOf(changes.rootPath);
     if (name === undefined || rootPath === undefined) return { ok: false, code: 'INVALID_VALUE' };
     const nameKey = projectNameKey(name);
