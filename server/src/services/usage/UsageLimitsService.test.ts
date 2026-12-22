@@ -578,3 +578,36 @@ test('FR-SBOARD-013 AC-5: without an installer the hook cannot be turned on', as
     h.done();
   }
 });
+
+test('FR-SBOARD-013 AC-7: saving off again after a failed removal tries it again, also after a restart, until it worked', async () => {
+  const calls: boolean[] = [];
+  let error: string | undefined;
+  const setClaudeCompactHook = async (on: boolean) => {
+    calls.push(on);
+    return [{ configDir: 'C:/u/.claude', source: 'windows' as const, installed: on, ...(error ? { error } : {}) }];
+  };
+  const h = harness(() => [], { setClaudeCompactHook });
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ claudeCompactHook: true });
+    error = 'EPERM';
+    await h.service.updateSettings({ claudeCompactHook: false });
+    await h.service.updateSettings({ claudeCompactHook: false });
+    assert.equal(calls.join(), 'true,false,false');
+
+    const restarted = harness(() => [], { setClaudeCompactHook, dataPath: path.join(h.dir, 'usage-limits.json') });
+    try {
+      await restarted.service.initialize();
+      error = undefined;
+      await restarted.service.updateSettings({ claudeCompactHook: false });
+      assert.equal(calls.length, 4);
+      assert.equal((await restarted.service.getState()).claudeCompactHook[0]?.error, undefined);
+      await restarted.service.updateSettings({ claudeCompactHook: false });
+      assert.equal(calls.length, 4, 'it is removed now');
+    } finally {
+      restarted.done();
+    }
+  } finally {
+    h.done();
+  }
+});

@@ -74,6 +74,8 @@ interface StoredSettings {
   refreshSeconds: number;
   claudeCollection: boolean;
   claudeCompactHook: boolean;
+  /** The hook is off, but a folder still has it because its removal failed. */
+  compactHookLeft: boolean;
   nicknames: Record<string, string>;
   hidden: string[];
   alerts: {
@@ -133,6 +135,7 @@ function defaults(): StoredSettings {
     claudeCollection: false,
     // @req FR-SBOARD-013 AC-1
     claudeCompactHook: false,
+    compactHookLeft: false,
     nicknames: {},
     hidden: [],
     alerts: {
@@ -318,14 +321,15 @@ export class UsageLimitsService {
     if (input.claudeCompactHook !== undefined) await this.setCompactHook(Boolean(input.claudeCompactHook));
   }
 
-  // @req FR-SBOARD-013 AC-2 AC-3 AC-5
+  // @req FR-SBOARD-013 AC-2 AC-3 AC-5 AC-7
   private async setCompactHook(on: boolean): Promise<void> {
-    if (on === this.settings.claudeCompactHook) return;
+    if (on === this.settings.claudeCompactHook && (on || !this.settings.compactHookLeft)) return;
     if (!this.deps.setClaudeCompactHook) throw new UsageSettingsError('claudeCompactHook');
     const results = await this.deps.setClaudeCompactHook(on);
     this.compactHookResults = results;
     if (on && results.length > 0 && results.every((dir) => dir.error)) throw new UsageSettingsError('claudeCompactHook');
     this.settings.claudeCompactHook = on;
+    this.settings.compactHookLeft = !on && results.some((dir) => dir.error);
     await this.persist();
   }
 
