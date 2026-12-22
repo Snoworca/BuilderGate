@@ -8,7 +8,7 @@ import { t } from '../../src/i18n/i18n.ts';
 import { createTodoPanelStore, TODO_PANEL_DEFAULT_FONT_SIZE, TODO_PANEL_MAX_FONT_SIZE, TODO_PANEL_MIN_FONT_SIZE, TODO_PANEL_DEFAULT_WIDTH, TODO_PANEL_MAX_WIDTH, TODO_PANEL_MIN_WIDTH } from '../../src/components/Todo/todoPanelStore.ts';
 
 function item(id: number, parentId: number | null, done = false): TodoItem {
-  return { id, parentId, title: `t${id}`, detail: '', done, createdAt: '', updatedAt: '' };
+  return { id, parentId, title: `t${id}`, detail: '', done, inProgress: false, createdAt: '', updatedAt: '' };
 }
 
 // 1 (category) > 2 (item, done) > 4 (sub) ; 1 > 5 ; 3 (category, done) > 6
@@ -134,11 +134,16 @@ test('FR-TODO-002 AC-5: the font size steps within its range and is kept', () =>
   assert.equal(createTodoPanelStore(storage).getState().fontSize, TODO_PANEL_MIN_FONT_SIZE + 2);
 });
 
-test('FR-TODO-002 AC-5 / FR-TODO-003 AC-7/AC-8: the panel draws the font buttons, the author label and both add buttons', () => {
+test('FR-TODO-002 AC-5 / FR-TODO-003 AC-7/AC-8: the panel draws the font buttons and the author label; the row menu has both add entries', () => {
   const source = readFileSync(new URL('../../src/components/Todo/TodoPanel.tsx', import.meta.url), 'utf-8');
-  for (const glyph of ['text-larger', 'text-smaller', 'add-sibling', 'add-child'] as const) {
+  for (const glyph of ['text-larger', 'text-smaller'] as const) {
     assert.ok(isIconName(glyph), `${glyph} glyph`);
     assert.ok(source.includes(`name="${glyph}"`), `${glyph} drawn`);
+  }
+  const menu = readFileSync(new URL('../../src/components/Todo/todoRowMenu.ts', import.meta.url), 'utf-8');
+  for (const glyph of ['add-sibling', 'add-child'] as const) {
+    assert.ok(isIconName(glyph), `${glyph} glyph`);
+    assert.ok(menu.includes(`icon: '${glyph}'`), `${glyph} in the row menu`);
   }
   assert.match(source, /changeFontSize\(1\)/);
   assert.match(source, /changeFontSize\(-1\)/);
@@ -190,11 +195,12 @@ test('FR-TODO-006 AC-3/AC-4: a drop becomes a move; drops into itself or past th
   assert.equal(todoDropMove(list, 2, 5, 'before'), null);
 });
 
-test('FR-TODO-006 AC-2/AC-3: the panel draws up/down buttons and makes rows draggable', () => {
+test('FR-TODO-006 AC-2/AC-3: the row menu has up and down, and rows are draggable', () => {
   const source = readFileSync(new URL('../../src/components/Todo/TodoPanel.tsx', import.meta.url), 'utf-8');
+  const menu = readFileSync(new URL('../../src/components/Todo/todoRowMenu.ts', import.meta.url), 'utf-8');
   for (const glyph of ['arrow-up', 'arrow-down'] as const) {
     assert.ok(isIconName(glyph), `${glyph} glyph`);
-    assert.ok(source.includes(`name="${glyph}"`), `${glyph} drawn`);
+    assert.ok(menu.includes(`icon: '${glyph}'`), `${glyph} in the row menu`);
   }
   assert.match(source, /draggable/);
   assert.match(source, /onDrop=/);

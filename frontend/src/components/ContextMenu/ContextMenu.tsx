@@ -51,6 +51,8 @@ export interface ContextMenuActionItem {
 
 export interface ContextMenuSeparatorItem {
   separator: true;
+  /** Names the entries that follow; drawn in place of the line. @req FR-TODO-010 AC-4 */
+  heading?: string;
 }
 
 export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparatorItem;
@@ -428,6 +430,11 @@ function MenuItemRow({ item, onClose, onNavigateBack }: MenuItemRowProps) {
   );
 }
 
+function MenuSeparator({ heading }: { heading?: string }) {
+  if (heading === undefined) return <div className="context-menu-separator" role="separator" />;
+  return <div className="context-menu-group" role="presentation">{heading}</div>;
+}
+
 // ---------------------------------------------------------------------------
 // Menu item list (handles separators)
 // ---------------------------------------------------------------------------
@@ -443,7 +450,7 @@ function MenuItemList({ items, onClose, onNavigateBack }: MenuItemListProps) {
     <>
       {items.map((item, index) => {
         if (item.separator) {
-          return <div key={index} className="context-menu-separator" role="separator" />;
+          return <MenuSeparator key={index} heading={item.heading} />;
         }
         return <MenuItemRow key={index} item={item} onClose={onClose} onNavigateBack={onNavigateBack} />;
       })}
@@ -753,7 +760,7 @@ function MobileContextMenuDialog({
         <div className="context-menu-dialog-list">
           {currentPage.items.map((item, index) => {
             if (item.separator) {
-              return <div key={index} className="context-menu-separator" role="separator" />;
+              return <MenuSeparator key={index} heading={item.heading} />;
             }
 
             const hasChildren = item.children && item.children.length > 0;

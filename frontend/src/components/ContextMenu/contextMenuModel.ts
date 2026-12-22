@@ -36,7 +36,12 @@ function normalizeLevel(
 
   for (const item of items) {
     if (item.separator) {
-      if (output.length > 0 && !output[output.length - 1].separator) {
+      const last = output[output.length - 1];
+      if (item.heading !== undefined) {
+        // @req FR-TODO-010 AC-4: a heading may come first or follow a line; one with nothing under it goes.
+        if (last?.separator && last.heading !== undefined) output.pop();
+        output.push(item);
+      } else if (last && !last.separator) {
         output.push(item);
       }
       continue;

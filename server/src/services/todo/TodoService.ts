@@ -16,6 +16,8 @@ export interface TodoItem {
   title: string;
   detail: string;
   done: boolean;
+  /** FR-TODO-010: being worked on; never true together with done. */
+  inProgress: boolean;
   author: TodoAuthor;
   createdAt: string;
   updatedAt: string;
@@ -33,6 +35,7 @@ export interface TodoUpdateInput {
   title?: string;
   detail?: string;
   done?: boolean;
+  inProgress?: boolean;
 }
 
 /** FR-TODO-006: the new parent (null: a category), and the sibling to go before (null: the end). */
@@ -41,11 +44,11 @@ export interface TodoMoveInput {
   beforeId: number | null;
 }
 
-export type TodoValidationReason = 'title' | 'detail' | 'depth' | 'done' | 'position';
+export type TodoValidationReason = 'title' | 'detail' | 'depth' | 'done' | 'inProgress' | 'position';
 
 export class TodoValidationError extends Error {
-  constructor(readonly reason: TodoValidationReason) {
-    super(`invalid to-do ${reason}`);
+  constructor(readonly reason: TodoValidationReason, message = `invalid to-do ${reason}`) {
+    super(message);
     this.name = 'TodoValidationError';
   }
 }
@@ -59,7 +62,8 @@ export class TodoNotFoundError extends Error {
 
 /** AC-3: category, item, sub-item. */
 export const TODO_MAX_DEPTH = 3;
-export const TODO_TITLE_MAX = 200;
+/** Addresses of links in the title included. @req FR-TODO-011 AC-6 */
+export const TODO_TITLE_MAX = 500;
 export const TODO_DETAIL_MAX = 20_000;
 
 interface TodoFile {
@@ -122,6 +126,7 @@ export class TodoService {
       title: validTitle(input.title),
       detail: validDetail(input.detail ?? ''),
       done: false,
+      inProgress: false,
       author: input.author ?? { kind: 'user' },
       createdAt: at,
       updatedAt: at,
@@ -133,12 +138,11 @@ export class TodoService {
 
   async update(id: number, input: TodoUpdateInput): Promise<TodoItem> {
     const current = this.find(id);
-    if (input.done !== undefined && typeof input.done !== 'boolean') throw new TodoValidationError('done');
     const next: TodoItem = {
       ...current,
       ...(input.title !== undefined ? { title: validTitle(input.title) } : {}),
       ...(input.detail !== undefined ? { detail: validDetail(input.detail) } : {}),
-      ...(input.done !== undefined ? { done: input.done } : {}),
+      ...validState(current, input),
       updatedAt: this.now().toISOString(),
     };
     this.file = { ...this.file, items: this.file.items.map((item) => (item.id === id ? next : item)) };
@@ -265,7 +269,12 @@ export class TodoService {
     }
     const parsed = JSON.parse(raw) as Partial<TodoFile>;
     // An entry saved before AC-7 has no author; the panel was the only way to add one then.
-    const items = (Array.isArray(parsed.items) ? parsed.items : []).map((item) => ({ ...item, author: item.author ?? { kind: 'user' as const } }));
+    const items = (Array.isArray(parsed.items) ? parsed.items : []).map((item) => ({
+      ...item,
+      // @req FR-TODO-010 AC-1: an older server saves neither the field nor the rule that done clears it.
+      inProgress: item.inProgress === true && !item.done,
+      author: item.author ?? { kind: 'user' as const },
+    }));
     const highest = items.reduce((max, item) => Math.max(max, item.id), 0);
     return { version: 1, nextId: Math.max(Number(parsed.nextId) || 1, highest + 1), items };
   }
@@ -273,8 +282,19 @@ export class TodoService {
 
 function validTitle(value: unknown): string {
   const title = typeof value === 'string' ? value.trim() : '';
-  if (!title || title.length > TODO_TITLE_MAX) throw new TodoValidationError('title');
+  if (!title) throw new TodoValidationError('title');
+  if (title.length > TODO_TITLE_MAX) throw new TodoValidationError('title', `to-do title is longer than ${TODO_TITLE_MAX} characters`);
   return title;
+}
+
+// @req FR-TODO-010 AC-2
+function validState(current: TodoItem, { done, inProgress }: TodoUpdateInput): Pick<TodoItem, 'done' | 'inProgress'> {
+  if (done !== undefined && typeof done !== 'boolean') throw new TodoValidationError('done');
+  if (inProgress !== undefined && typeof inProgress !== 'boolean') throw new TodoValidationError('inProgress');
+  if (done && inProgress) throw new TodoValidationError('inProgress');
+  if (done) return { done: true, inProgress: false };
+  if (inProgress) return { done: false, inProgress: true };
+  return { done: done ?? current.done, inProgress: inProgress ?? current.inProgress };
 }
 
 function validDetail(value: unknown): string {

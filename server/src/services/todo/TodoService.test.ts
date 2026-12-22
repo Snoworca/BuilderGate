@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -256,6 +256,116 @@ test('FR-TODO-006 AC-4: a move into itself, below three levels, or before a non-
     // AC-5: an accepted move is announced.
     await service.move(a1x.id, { parentId: b1.id, beforeId: null });
     assert.equal(changes, before + 1);
+  } finally {
+    cleanup();
+  }
+});
+
+// FR-TODO-010: whether an entry is being worked on, beside done.
+
+const flags = (item: { done: boolean; inProgress: boolean } | undefined) => ({ done: item?.done, inProgress: item?.inProgress });
+
+test('FR-TODO-010 AC-1: inProgress is kept across a restart; an entry saved without it, or as done too, reads as not in progress', async () => {
+  const { service, dataPath, cleanup } = tempService();
+  try {
+    await service.initialize();
+    const a = await service.add({ title: 'Started' });
+    assert.deepEqual(flags(a), { done: false, inProgress: false });
+    await service.update(a.id, { inProgress: true });
+    await service.flush();
+    const saved = JSON.parse(readFileSync(dataPath, 'utf-8'));
+    const { inProgress: _dropped, ...old } = saved.items[0];
+    saved.items.push({ ...old, id: 2 }, { ...old, id: 3, done: true, inProgress: true });
+    writeFileSync(dataPath, JSON.stringify(saved));
+    const again = new TodoService({ dataPath });
+    await again.initialize();
+    assert.deepEqual(again.list().map(flags), [
+      { done: false, inProgress: true },
+      { done: false, inProgress: false },
+      { done: true, inProgress: false },
+    ]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('FR-TODO-010 AC-2: starting reopens a done entry, done stops it, reopening does not start it', async () => {
+  const { service, cleanup } = tempService();
+  try {
+    await service.initialize();
+    const { id } = await service.add({ title: 'A' });
+    const after = async (input: Parameters<TodoService['update']>[1]) => flags(await service.update(id, input));
+    await service.update(id, { done: true });
+    assert.deepEqual(await after({ inProgress: true }), { done: false, inProgress: true });
+    assert.deepEqual(await after({ title: 'B' }), { done: false, inProgress: true });
+    assert.deepEqual(await after({ done: true }), { done: true, inProgress: false });
+    assert.deepEqual(await after({ inProgress: false }), { done: true, inProgress: false });
+    assert.deepEqual(await after({ done: false }), { done: false, inProgress: false });
+    assert.deepEqual(await after({ done: false, inProgress: true }), { done: false, inProgress: true });
+    assert.deepEqual(await after({ inProgress: false }), { done: false, inProgress: false });
+  } finally {
+    cleanup();
+  }
+});
+
+test('FR-TODO-010 AC-2: done and inProgress together, or a value that is not a boolean, change nothing', async () => {
+  let changes = 0;
+  const { service, cleanup } = tempService(() => { changes += 1; });
+  try {
+    await service.initialize();
+    const { id } = await service.add({ title: 'A' });
+    const refused = (error: unknown) => error instanceof TodoValidationError && error.reason === 'inProgress';
+    await assert.rejects(service.update(id, { title: 'B', done: true, inProgress: true }), refused);
+    for (const value of ['true', 1, null]) await assert.rejects(service.update(id, { inProgress: value as unknown as boolean }), refused);
+    assert.deepEqual(flags(service.list()[0]), { done: false, inProgress: false });
+    assert.equal(service.list()[0]?.title, 'A');
+    assert.equal(changes, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test('FR-TODO-010 AC-2: a parent and its child do not change each other', async () => {
+  const { service, cleanup } = tempService();
+  try {
+    await service.initialize();
+    const parent = await service.add({ title: 'P' });
+    const child = await service.add({ parentId: parent.id, title: 'C' });
+    await service.update(child.id, { inProgress: true });
+    assert.deepEqual(service.list().map((item) => item.inProgress), [false, true]);
+    await service.update(parent.id, { done: true });
+    assert.deepEqual(service.list().map(flags), [{ done: true, inProgress: false }, { done: false, inProgress: true }]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('FR-TODO-010 AC-8: a change of inProgress is announced to the browsers, which then read the new value', async () => {
+  const seen: unknown[] = [];
+  const { service, cleanup } = tempService(() => { seen.push(service.list()[0]?.inProgress); });
+  try {
+    await service.initialize();
+    const { id } = await service.add({ title: 'A' });
+    await service.update(id, { inProgress: true });
+    await service.update(id, { inProgress: false });
+    assert.deepEqual(seen, [false, true, false]);
+  } finally {
+    cleanup();
+  }
+});
+
+test('FR-TODO-011 AC-6: a title of 500 characters is kept whole; a longer one is refused with the limit, and nothing changes', async () => {
+  const { service, cleanup } = tempService();
+  try {
+    await service.initialize();
+    const link = '[#473](https://github.com/Snoworca/BuilderGate/issues/473)';
+    const longest = link.padEnd(500, 'a');
+    const a = await service.add({ title: longest });
+    assert.equal(a.title, longest);
+    const refused = (error: unknown) => error instanceof TodoValidationError && error.reason === 'title' && error.message.includes('500');
+    await assert.rejects(service.add({ title: `${longest}a` }), refused);
+    await assert.rejects(service.update(a.id, { title: `${longest}a` }), refused);
+    assert.deepEqual(service.list().map((item) => item.title), [longest]);
   } finally {
     cleanup();
   }

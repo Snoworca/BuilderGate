@@ -1,7 +1,7 @@
 // The to-do panel's rows: the server's flat list as a tree, with completed entries shown or hidden
 // for the whole list and per category, and what is under a folded entry left out.
-// @req FR-TODO-001 FR-TODO-003 FR-TODO-006 FR-TODO-008
-import { t } from '../../i18n/i18n.ts';
+// @req FR-TODO-001 FR-TODO-003 FR-TODO-006 FR-TODO-008 FR-TODO-010
+import { t, type MessageKey } from '../../i18n/i18n.ts';
 
 /** FR-TODO-001 AC-7: who added an entry. */
 export type TodoAuthor =
@@ -15,6 +15,8 @@ export interface TodoItem {
   title: string;
   detail: string;
   done: boolean;
+  /** FR-TODO-010 AC-1: being worked on. Never together with `done`. */
+  inProgress: boolean;
   author?: TodoAuthor;
   createdAt: string;
   updatedAt: string;
@@ -23,10 +25,37 @@ export interface TodoItem {
 /** FR-TODO-001 AC-3: category, item, sub-item. */
 export const TODO_MAX_DEPTH = 3;
 /** The server's limits (TodoService). */
-export const TODO_TITLE_MAX = 200;
+export const TODO_TITLE_MAX = 500;
 export const TODO_DETAIL_MAX = 20_000;
 
 export type TodoDepth = 1 | 2 | 3;
+
+// @req FR-TODO-010 AC-3 AC-4
+export type TodoState = 'open' | 'doing' | 'done';
+/** The order a press on the mark goes through; from the last back to the first. */
+export const TODO_STATES: readonly TodoState[] = ['open', 'doing', 'done'];
+
+/** Read with t() where it is shown. */
+export const TODO_STATE_NAMES = { open: 'todo.state.open', doing: 'todo.state.doing', done: 'todo.state.done' } as const satisfies Record<TodoState, MessageKey>;
+
+export function todoStateOf(item: Pick<TodoItem, 'done' | 'inProgress'>): TodoState {
+  if (item.done) return 'done';
+  return item.inProgress ? 'doing' : 'open';
+}
+
+export function nextTodoState(state: TodoState): TodoState {
+  return TODO_STATES[(TODO_STATES.indexOf(state) + 1) % TODO_STATES.length];
+}
+
+export function withTodoState(item: TodoItem, state: TodoState): TodoItem {
+  return { ...item, done: state === 'done', inProgress: state === 'doing' };
+}
+
+/** The update that puts an entry into `state`, whatever state the server has it in. */
+export function todoStateUpdate(state: TodoState): { done?: boolean; inProgress?: boolean } {
+  if (state === 'open') return { done: false, inProgress: false };
+  return state === 'doing' ? { inProgress: true } : { done: true };
+}
 
 export interface TodoRow {
   item: TodoItem;
@@ -117,6 +146,12 @@ export function todoDropMove(items: readonly TodoItem[], dragId: number, targetI
 export function todoDescendantCount(items: readonly TodoItem[], id: number): number {
   const under = items.filter((entry) => entry.parentId === id);
   return under.reduce((count, entry) => count + todoDescendantCount(items, entry.id), under.length);
+}
+
+// @req FR-TODO-010 AC-6
+export function todoDoingUnder(items: readonly TodoItem[], id: number): number {
+  return items.filter((entry) => entry.parentId === id)
+    .reduce((count, entry) => count + (todoStateOf(entry) === 'doing' ? 1 : 0) + todoDoingUnder(items, entry.id), 0);
 }
 
 /** FR-TODO-007 AC-9: the save takes away a detail that was there. */

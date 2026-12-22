@@ -391,9 +391,9 @@ test('FR-TODO-009 AC-8: docked from the terminal by the shortcut or the menu, th
 test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entry being typed and the scroll position', async () => {
   await renderTodo();
   await click(panelOf(document)?.querySelector(`.side-dock-panel-header [aria-label="${en['todo.addCategory']}"]`));
-  const input = document.querySelector<HTMLInputElement>('.todo-row--new input');
+  const input = document.querySelector<HTMLTextAreaElement>('.todo-row--new textarea');
   assert.ok(input, 'the new-entry box is open');
-  const setValue = Object.getOwnPropertyDescriptor(view().HTMLInputElement.prototype, 'value')?.set;
+  const setValue = Object.getOwnPropertyDescriptor(view().HTMLTextAreaElement.prototype, 'value')?.set;
   await act(async () => {
     setValue?.call(input, 'half-typed');
     input.dispatchEvent(new (view().Event)('input', { bubbles: true }));
@@ -405,7 +405,7 @@ test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entr
   list.scrollTop = 40;
 
   const popup = await popOut();
-  const outInput = popup.win.document.querySelector<HTMLInputElement>('.todo-row--new input');
+  const outInput = popup.win.document.querySelector<HTMLTextAreaElement>('.todo-row--new textarea');
   assert.ok(outInput !== null && outInput === input, 'the same box went out, not a new one');
   assert.equal(outInput.value, 'half-typed');
   const outList = treeOf(popup.win.document);
@@ -413,7 +413,7 @@ test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entr
   assert.equal((outList as HTMLElement).scrollTop, 40, 'at the same scroll position');
 
   await click(popup.win.document.querySelector(DOCK));
-  const back = document.querySelector<HTMLInputElement>('.todo-row--new input');
+  const back = document.querySelector<HTMLTextAreaElement>('.todo-row--new textarea');
   assert.ok(back !== null && back === input, 'the same box came back');
   assert.equal(back.value, 'half-typed');
   assert.ok(treeOf(document) === list, 'the same list came back');

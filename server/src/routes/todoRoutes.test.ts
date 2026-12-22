@@ -86,3 +86,32 @@ test('FR-TODO-006: POST /:id/move reorders; a refused move is 400', async () => 
     assert.equal((await req('POST', '/api/todos/9/move', { parentId: null, beforeId: null })).status, 404);
   });
 });
+
+test('FR-TODO-010 AC-2: PATCH sets inProgress; a non-boolean, or done with inProgress, is 400 and changes nothing; done alone still works', async () => {
+  await withRoutes(async (req) => {
+    await req('POST', '/api/todos', { title: 'A' });
+    const started = await req('PATCH', '/api/todos/1', { inProgress: true });
+    assert.equal(started.status, 200);
+    assert.equal(started.json.todo.inProgress, true);
+    for (const inProgress of ['yes', 1, null]) assert.equal((await req('PATCH', '/api/todos/1', { inProgress })).status, 400);
+    assert.equal((await req('PATCH', '/api/todos/1', { done: true, inProgress: true })).status, 400);
+    const listed = (await req('GET', '/api/todos')).json.todos[0];
+    assert.equal(listed.inProgress, true);
+    assert.equal(listed.done, false);
+    const done = await req('PATCH', '/api/todos/1', { done: true });
+    assert.equal(done.json.todo.done, true);
+    assert.equal(done.json.todo.inProgress, false);
+  });
+});
+
+test('FR-TODO-011 AC-6: a title over 500 characters is 400 with the reason, and is not cut', async () => {
+  await withRoutes(async (req) => {
+    assert.equal((await req('POST', '/api/todos', { title: 'a'.repeat(500) })).status, 201);
+    for (const [method, url] of [['POST', '/api/todos'], ['PATCH', '/api/todos/1']]) {
+      const refused = await req(method, url, { title: 'b'.repeat(501) });
+      assert.equal(refused.status, 400, method);
+      assert.match(refused.json.error.message, /500/);
+    }
+    assert.deepEqual((await req('GET', '/api/todos')).json.todos.map((todo: { title: string }) => todo.title), ['a'.repeat(500)]);
+  });
+});
