@@ -1,0 +1,42 @@
+{
+  "run_id": "2026-12-22.BuilderGate.session-board",
+  "head": "b3a258952f2090d3a66ba9b528b277f0f6fba35d",
+  "command": "bash docs/research/session-board/waves/verify.sh",
+  "exit_code": 1,
+  "tests": 883,
+  "pass": 878,
+  "fail": 2,
+  "failing": [
+    {
+      "test": "PERF-BGSTAB-025 AC-1·AC-3·AC-4·AC-5: guarded sources make no synchronous process or fs call",
+      "cause": "SessionManager.ts existsSync, came in with the merge of main",
+      "base": "2026-12-22 v0.11.35 (ef977ae4) fails the same way"
+    },
+    {
+      "test": "FR-USAGE-002 AC-7: after an account switch, a first-seen session that started before the login is not recorded under the new account",
+      "cause": "the test switches the login within the 50 ms clock slack of the relay on an idle machine",
+      "base": "2026-12-22 v0.11.35 (ef977ae4) fails the same way"
+    }
+  ],
+  "steps_after_the_failure_run_by_hand": {
+    "frontend tsc -b": 0,
+    "i18nGuards + apiErrorMessages": "11 pass, 0 fail"
+  },
+  "release_pipeline": "exit 0",
+  "monolithic_runner": "exit 0",
+  "reviews": [
+    {
+      "range": "01e1b12d..7a76c514",
+      "blocking": 3,
+      "record": 6,
+      "fixed": 9
+    },
+    {
+      "range": "6394ae55 and 8ab258cc",
+      "blocking": 0,
+      "record": 9,
+      "fixed": 8,
+      "left": "sessions.db written by an unreleased build lacks resets_at"
+    }
+  ]
+}
