@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T09:38:15.017Z",
+  "generatedAt": "2026-12-22T09:50:53.770Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "56f16ccbfd289a67ef04271cf9daf1e319d20ee86e636378b193bfb4bd436209",
+    "value": "2ff983120bc417782c3f241b7a9411f8783cafb6c0efe8fb4331179263d46e04",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "237d89973440f21458d9f7168893352d09f50656df44e3da7409704bd2daaf25",
-        "size": 294728,
-        "mtimeMs": 1797930284843.1577
+        "sha256": "34ee3accf86b75c39d8fcb400d5cfbc9c4d3591cb62c00fa994e4e800efee56b",
+        "size": 311571,
+        "mtimeMs": 1797933040429.6104
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -134,9 +134,9 @@
       },
       {
         "path": "docs/spec/57.session-board.srs.md",
-        "sha256": "b5585a63d50bc05d2e02bf938d16794c92f2cb3b05adc621e00e6ac6a85d7810",
-        "size": 121137,
-        "mtimeMs": 1797932294797.4783
+        "sha256": "b75f2bdbccc1312504394e1e7f9371aabdb74c9856c83a1848b20508fbb4548e",
+        "size": 121437,
+        "mtimeMs": 1797933053381.643
       },
       {
         "path": "docs/spec/90.appendix.md",
