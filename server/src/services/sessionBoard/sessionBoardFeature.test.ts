@@ -232,16 +232,17 @@ test('FR-SBOARD-004 AC-1 AC-2 only the screens of stopped agents are read, and o
   });
 });
 
-test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 the timeline is served over REST, asks for merges only then, and tells of news', async () => {
+test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 FR-SBOARD-024 AC-2 the timeline is served over REST, asks for merges only then, tells of news, and stops with the board', async () => {
   await withCwd(async (cwd) => {
     const sent: string[] = [];
     const asked: string[][] = [];
     let news = () => {};
+    let stops = 0;
     let ms = Date.parse('2026-12-22T12:00:00.000Z');
     const feature = await startSessionBoardFeature({
       cwd, sessions: () => [source()], tabs: () => [], onTabCwdChanged: () => {}, agents: QUIET_PORTS, decisions: () => new Map(), broadcast: (type) => { sent.push(type); }, screen: async () => null,
       lookup: async () => ({ repo: '/r', branch: 'fix/418' }), pokeDelayMs: 0, scheduler: { every: () => ({ stop() {} }) }, now: () => new Date(ms),
-      merges: (onNews) => { news = onNews; return { known: () => [], ask: (repos) => { asked.push([...repos]); }, settled: async () => {}, stop: () => {} }; },
+      merges: (onNews) => { news = onNews; return { known: () => [], ask: (repos) => { asked.push([...repos]); }, settled: async () => {}, stop: () => { stops += 1; } }; },
     });
     assert.ok(feature.ok);
     await settle();
@@ -257,7 +258,9 @@ test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 the timeline is served over RES
     assert.deepEqual(sent, [SESSION_TIMELINE_CHANGED_EVENT]);
     assert.equal((await get(() => feature, 'timeline?from=yesterday')).status, 400);
     assert.equal((await get(() => feature, 'timeline')).status, 400);
+    assert.equal(stops, 0);
     await feature.close();
+    assert.equal(stops, 1, 'a closed board asks git for no more merges');
     feature.handedOver({ from: { key: 'L', name: 'Lead' }, to: 'A', via: 'tab' });
     news();
     assert.equal(sent.length, 1);

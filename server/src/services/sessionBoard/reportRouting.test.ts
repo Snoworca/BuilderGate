@@ -467,33 +467,34 @@ for (const [name, prompts, whole] of [
   });
 }
 
-/** A long message that was taken before the board is turned off and ends after it. */
-async function lateMessage(bench: TestDesk) {
+/** A long message that was taken before the board is turned off and ends as `outcome` after it. */
+async function lateMessage(bench: TestDesk, outcome: InputOutcome) {
   bench.roles.lead = 'LEAD';
   const taken = bench.agents.takeMessage(message({ prompt: LONG }))!;
-  await bench.desk.handOutReports();
-  return taken;
+  const turnedOff = bench.desk.handOutReports();
+  taken.settle(outcome);
+  await turnedOff;
+  return taken.text!;
 }
 
 test('FR-SBOARD-024 AC-6 a message refused just after the board is turned off is typed whole', async () => {
   await withTestDesk(async (bench) => {
-    (await lateMessage(bench)).settle('refused');
+    await lateMessage(bench, 'refused');
     assert.equal(bench.asked.join('|'), `${TAG} ${LONG}`);
   });
 });
 
 test('FR-SBOARD-024 AC-6 a notice typed just after the board is turned off names a tool that is gone, so the whole text follows it', async () => {
   await withTestDesk(async (bench) => {
-    (await lateMessage(bench)).settle('typed');
+    await lateMessage(bench, 'typed');
     assert.equal(bench.asked.join('|'), `${TAG} ${LONG}`);
   });
 });
 
 test('FR-SBOARD-024 AC-6 a message the gateway keeps back just after the board is turned off is typed whole later', async () => {
   await withTestDesk(async (bench) => {
-    const taken = await lateMessage(bench);
-    taken.settle('held');
-    assert.equal(bench.gatewayLines.textNow('LEAD', taken.text!), `${TAG} ${LONG}`);
+    const line = await lateMessage(bench, 'held');
+    assert.equal(bench.gatewayLines.textNow('LEAD', line), `${TAG} ${LONG}`);
   });
 });
 
@@ -512,7 +513,7 @@ test('FR-SBOARD-024 AC-6 a notice the gateway kept back is typed as the whole re
     taken.settle('held');
     await turnOff(bench);
     assert.equal(gatewayLines.textNow('LEAD', taken.text!), `${TAG} ${LONG}`);
-    gatewayLines.done('LEAD', taken.text!);
+    gatewayLines.done('LEAD', taken.text!, 'typed');
     assert.equal(gatewayLines.textNow('LEAD', taken.text!), taken.text, 'forgotten once it is typed');
   });
 });

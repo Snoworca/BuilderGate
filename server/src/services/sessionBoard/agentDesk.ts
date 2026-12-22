@@ -273,12 +273,9 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
     });
     const item: ReportInput = { id, recipient, sender, state: null, prompt, submit, ...reportForm(id, null, tag, prompt, raw) };
     const wait = queue.mustWait(recipient);
-    if (wait) queue.hold(item);
-    return {
-      id: reportName(id),
-      text: wait ? null : item.text,
-      settle: (outcome) => queue.settle(item, outcome),
-    };
+    if (!wait) return { id: reportName(id), text: item.text, settle: queue.start(item) };
+    queue.hold(item);
+    return { id: reportName(id), text: null, settle: () => 'held' };
   };
 
   return {
@@ -317,7 +314,10 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
       const item: ReportInput = { id, recipient, sender: caller, state, prompt, submit: true, ...reportForm(id, state, tag, prompt, raw) };
       let delivery: 'raw' | 'notice' | 'held' = 'held';
       if (state === 'blocked' ? queue.mustWaitBlocked(recipient) : queue.mustWait(recipient)) queue.hold(item);
-      else delivery = queue.settle(item, await deps.ports.deliver(recipient, item.text, true));
+      else {
+        const settle = queue.start(item);
+        delivery = settle(await deps.ports.deliver(recipient, item.text, true));
+      }
       return { ok: true, report: { id: reportName(id), delivery }, deliveredTo: { ...ref(recipient), via: supervisor.via } };
     },
 
