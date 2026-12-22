@@ -1,7 +1,7 @@
 // FR-SBOARD-001 AC-3, FR-SBOARD-003 AC-3 AC-5, DR-SBOARD-001 AC-2: when the board looks, whom it tells, and how it is off.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
@@ -38,7 +38,7 @@ test('FR-SBOARD-001 AC-3 FR-SBOARD-003 AC-1 AC-3 a poke looks at once, a waiting
     const sent: string[] = [];
     let period = 0;
     const feature = await startSessionBoardFeature({
-      cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: (type) => { sent.push(type); },
+      cwd, sessions: () => sessions, tabs: () => [], decisions: () => new Map(), broadcast: (type) => { sent.push(type); },
       lookup: async () => ({ repo: '/r', branch: 'main' }), pokeDelayMs: 0,
       scheduler: { every: (ms) => { period = ms; return { stop() {} }; } },
     });
@@ -66,7 +66,7 @@ test('DR-SBOARD-001 AC-2 FR-SBOARD-003 AC-5 a store that cannot open turns off o
   await withCwd(async (cwd) => {
     mkdirSync(path.join(cwd, 'data'));
     writeFileSync(path.join(cwd, 'data', 'sessions.db'), 'not a database, not a database, not a database');
-    const feature = await startSessionBoardFeature({ cwd, sessions: () => [], decisions: () => new Map(), broadcast: () => {} });
+    const feature = await startSessionBoardFeature({ cwd, sessions: () => [], tabs: () => [], decisions: () => new Map(), broadcast: () => {} });
     assert.equal(feature.ok, false);
     const { status, body } = await get(() => feature);
     assert.equal(status, 503);
@@ -76,7 +76,7 @@ test('DR-SBOARD-001 AC-2 FR-SBOARD-003 AC-5 a store that cannot open turns off o
 
 test('DR-SBOARD-001 AC-2 a file that opens but cannot be written turns off only the board', async () => {
   await withCwd(async (cwd) => {
-    const options = { cwd, sessions: () => [], decisions: () => new Map(), broadcast: () => {} };
+    const options = { cwd, sessions: () => [], tabs: () => [], decisions: () => new Map(), broadcast: () => {} };
     const first = await startSessionBoardFeature(options);
     assert.ok(first.ok);
     await first.close();
@@ -92,7 +92,7 @@ test('DR-SBOARD-001 AC-2 a file that opens but cannot be written turns off only 
 test('FR-SBOARD-001 AC-6 a reported failure waits until the session works again, and says only what that report said', async () => {
   await withCwd(async (cwd) => {
     let sessions = [source()];
-    const feature = await startSessionBoardFeature({ cwd, sessions: () => sessions, decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0 });
+    const feature = await startSessionBoardFeature({ cwd, sessions: () => sessions, tabs: () => [], decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0 });
     assert.ok(feature.ok);
     const look = async (over: Partial<SessionBoardSource>) => { sessions = [source(over)]; feature.poke(); await settle(); return feature.waiting().map((row) => [row.state, row.reason]); };
     feature.tabChanged('A', { agentStatus: 'failed', agentStatusDetail: 'build broke' });
@@ -110,7 +110,7 @@ test('FR-SBOARD-001 AC-6 a reported failure waits until the session works again,
 
 test('FR-SBOARD-001 AC-5 a write that fails while stopping is only logged', async () => {
   await withCwd(async (cwd) => {
-    const feature = await startSessionBoardFeature({ cwd, sessions: () => [source()], decisions: () => new Map(), broadcast: () => {}, lookup: async () => null });
+    const feature = await startSessionBoardFeature({ cwd, sessions: () => [source()], tabs: () => [], decisions: () => new Map(), broadcast: () => {}, lookup: async () => null });
     assert.ok(feature.ok);
     await settle();
     const sqlite = await loadSqlite();
@@ -126,7 +126,7 @@ test('FR-SBOARD-001 AC-3 a look that throws is logged and the next one still run
     let broken = true;
     const feature = await startSessionBoardFeature({
       cwd, sessions: () => { if (broken) throw new Error('boom'); return [source({ awaitingInput: true })]; },
-      decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0,
+      tabs: () => [], decisions: () => new Map(), broadcast: () => {}, lookup: async () => null, pokeDelayMs: 0,
     });
     assert.ok(feature.ok);
     await settle();
@@ -136,4 +136,68 @@ test('FR-SBOARD-001 AC-3 a look that throws is logged and the next one still run
     assert.equal(feature.waiting().length, 1);
     await feature.close();
   });
+});
+
+test('DR-SBOARD-002 AC-2 without a usable store there is no desk, and what the file held stays', async () => {
+  await withCwd(async (cwd) => {
+    const options = { cwd, sessions: () => [], tabs: () => [], decisions: () => new Map(), broadcast: () => {} };
+    const first = await startSessionBoardFeature(options);
+    assert.ok(first.ok);
+    await first.close();
+    const sqlite = await loadSqlite();
+    const file = path.join(cwd, 'data', 'sessions.db');
+    const db = new sqlite!.DatabaseSync(file);
+    db.exec('DROP TABLE session_meta');
+    db.close();
+    const second = await startSessionBoardFeature(options);
+    assert.equal(second.ok, false);
+    assert.equal('desk' in second, false);
+    const after = new sqlite!.DatabaseSync(file);
+    assert.equal((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 2);
+    after.close();
+  });
+});
+
+test('DR-SBOARD-002 AC-6 AC-7 the desk of the feature works on sessions.db alone, purges at the start and stops with it', async () => {
+  await withCwd(async (cwd) => {
+    mkdirSync(path.join(cwd, 'data'));
+    const workspaces = path.join(cwd, 'data', 'workspaces.json');
+    writeFileSync(workspaces, '{"state":"tab name only the workspaces know"}');
+    const options = {
+      cwd, sessions: () => [], tabs: () => [{ id: 't-a', sessionKey: 'A', workspaceId: 'w1' }], decisions: () => new Map(), broadcast: () => {},
+      scheduler: { every: (ms: number) => { periods.push(ms); return { stop: () => { periods.splice(periods.indexOf(ms), 1); } }; } },
+    };
+    const periods: number[] = [];
+    const first = await startSessionBoardFeature(options);
+    assert.ok(first.ok);
+    assert.equal([...periods].sort((a, b) => a - b).join(), '15000,60000,3600000');
+    assert.equal(first.desk.write('A', { source: 'user', sessionKey: null }, { goal: 'kept' }).ok, true);
+    await first.close();
+    assert.equal(periods.length, 0);
+    const sqlite = await loadSqlite();
+    const file = path.join(cwd, 'data', 'sessions.db');
+    const db = new sqlite!.DatabaseSync(file);
+    db.exec("INSERT INTO session_key_lineage VALUES ('x', 'y', 't', 't', 'restore', '2020-01-01T00:00:00.000Z')");
+    db.close();
+    const second = await startSessionBoardFeature(options);
+    assert.ok(second.ok);
+    assert.equal(second.desk.get('A')?.goal, 'kept');
+    await second.close();
+    const after = new sqlite!.DatabaseSync(file);
+    assert.equal((after.prepare('SELECT count(*) AS n FROM session_key_lineage').get() as { n: number }).n, 0);
+    after.close();
+    assert.equal(readFileSync(workspaces, 'utf8'), '{"state":"tab name only the workspaces know"}');
+    assert.equal(readFileSync(file).includes('only the workspaces know'), false);
+  });
+});
+
+test('FR-SBOARD-005 AC-1 AC-2 IR-SBOARD-001 AC-1 AC-4 index.ts gives the desk to the closed tabs, the restore and the routes', () => {
+  const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
+  for (const line of [
+    'tabs: () => workspaceService.getState().tabs,',
+    'workspaceService.onTabsRemoved(sessionDesk.tabsRemoved);',
+    'onTabReplaced: sessionDesk?.inheritTab,',
+    "app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(sessionDesk));",
+    "app.use('/api/projects', authMiddleware, createProjectRoutes(sessionDesk));",
+  ]) assert.equal(index.includes(line), true, line);
 });

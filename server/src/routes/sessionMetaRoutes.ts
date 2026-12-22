@@ -1,0 +1,100 @@
+// IR-SBOARD-001: the session fields and the projects over REST. Mounted behind authMiddleware: what is written here is
+// written by the user. The error codes are literals because the browser's code table is checked against this file.
+import { Router, type Request, type Response } from 'express';
+import type { SessionDesk } from '../services/sessionBoard/sessionDesk.js';
+import type { MetaChanges, ProjectChanges, ProjectRefusal } from '../services/sessionBoard/sessionMetaStore.js';
+
+type SessionMetaPort = Pick<SessionDesk, 'browserGet' | 'browserList' | 'write' | 'projects' | 'createProject' | 'updateProject'>;
+
+const META_FIELDS = ['project', 'duty', 'goal', 'userMemo'];
+const PROJECT_FIELDS = ['name', 'rootPath'];
+
+/** The body when it is an object with at least one field and only the offered ones. */
+function bodyOf(req: Request, offered: readonly string[]): Record<string, unknown> | undefined {
+  const body: unknown = req.body;
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
+  const given = Object.keys(body);
+  return given.length > 0 && given.every((name) => offered.includes(name)) ? body as Record<string, unknown> : undefined;
+}
+
+function invalid(res: Response, message: string): void {
+  res.status(400).json({ error: { code: 'SESSION_META_INVALID', message } });
+}
+
+function sessionNotFound(res: Response): void {
+  res.status(404).json({ error: { code: 'SESSION_META_NOT_FOUND', message: 'No open tab and no stored session has this sessionKey.' } });
+}
+
+// @req IR-SBOARD-001 AC-4
+function routerOver(port: SessionMetaPort | undefined): Router {
+  const router = Router();
+  router.use((_req, res, next) => {
+    if (port) next();
+    else res.status(503).json({ error: { code: 'SESSION_BOARD_UNAVAILABLE', message: 'sessions.db could not be opened on this server.' } });
+  });
+  return router;
+}
+
+// @req IR-SBOARD-001 AC-1 AC-2 AC-4
+export function createSessionMetaRoutes(port: SessionMetaPort | undefined): Router {
+  const router = routerOver(port);
+  if (!port) return router;
+
+  router.get('/', (req: Request, res: Response) => {
+    const { includeClosed, workspaceId, projectId } = req.query;
+    res.json({
+      sessions: port.browserList().filter((meta) => (includeClosed === '1' || meta.closedAt === null)
+        && (workspaceId === undefined || meta.workspaceId === workspaceId)
+        && (projectId === undefined || String(meta.project?.id) === projectId)),
+    });
+  });
+
+  router.get('/:sessionKey', (req: Request, res: Response) => {
+    const session = port.browserGet(String(req.params.sessionKey));
+    if (session) res.json({ session });
+    else sessionNotFound(res);
+  });
+
+  router.patch('/:sessionKey', (req: Request, res: Response) => {
+    const sessionKey = String(req.params.sessionKey);
+    const changes = bodyOf(req, META_FIELDS);
+    if (!changes) return invalid(res, `Send at least one of ${META_FIELDS.join(', ')} and nothing else.`);
+    // The store checks each value, so what is no text is refused there.
+    const result = port.write(sessionKey, { source: 'user', sessionKey: null }, changes as MetaChanges);
+    if (result.ok) res.json({ session: port.browserGet(sessionKey) });
+    else if (result.code === 'SESSION_META_NOT_FOUND') sessionNotFound(res);
+    else invalid(res, `${result.field} has a wrong type or length.`);
+  });
+  return router;
+}
+
+// @req IR-SBOARD-001 AC-3 AC-4
+export function createProjectRoutes(port: SessionMetaPort | undefined): Router {
+  const router = routerOver(port);
+  if (!port) return router;
+
+  const refuse = (res: Response, code: ProjectRefusal): void => {
+    if (code === 'PROJECT_NAME_TAKEN') res.status(409).json({ error: { code: 'PROJECT_NAME_TAKEN', message: 'Another project has this name.' } });
+    else if (code === 'PROJECT_NOT_FOUND') res.status(404).json({ error: { code: 'PROJECT_NOT_FOUND', message: 'No project has this id.' } });
+    else invalid(res, 'A project takes a name of 1 to 80 characters and a rootPath that is text or null.');
+  };
+
+  router.get('/', (_req: Request, res: Response) => {
+    res.json({ projects: port.projects() });
+  });
+
+  router.post('/', (req: Request, res: Response) => {
+    const result = port.createProject((bodyOf(req, PROJECT_FIELDS) ?? {}) as ProjectChanges);
+    if (result.ok) res.status(201).json({ project: result.project });
+    else refuse(res, result.code);
+  });
+
+  router.patch('/:id', (req: Request, res: Response) => {
+    const changes = bodyOf(req, PROJECT_FIELDS);
+    if (!changes) return refuse(res, 'INVALID_VALUE');
+    const result = port.updateProject(Number(req.params.id), changes as ProjectChanges);
+    if (result.ok) res.json({ project: result.project });
+    else refuse(res, result.code);
+  });
+  return router;
+}

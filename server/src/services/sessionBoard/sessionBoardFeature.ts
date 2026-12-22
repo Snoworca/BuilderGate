@@ -2,6 +2,8 @@
 // decides a state changes, and tells the browsers when the list of waiting sessions changed.
 import { FailureReports } from './failureReports.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
+import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
+import type { DeskTab } from './sessionMetaStore.js';
 import { SessionStateLog, type PendingDecision, type SessionObservation, type WaitingSession } from './sessionStateLog.js';
 import { createWorkLookup, issueNumberOf, type WorkLookup } from './workKey.js';
 
@@ -30,6 +32,8 @@ export interface SessionBoardFeatureDeps {
   /** The server working directory; sessions.db lives in its data/ folder. */
   cwd: string;
   sessions: () => readonly SessionBoardSource[];
+  /** The open tabs as the workspace service holds them now, for the session fields. */
+  tabs: () => readonly DeskTab[];
   /** The pending decision requests of each session, by sessionKey. */
   decisions: () => ReadonlyMap<string, readonly PendingDecision[]>;
   broadcast: (type: string, data: object) => void;
@@ -41,7 +45,7 @@ export interface SessionBoardFeatureDeps {
 }
 
 export type SessionBoardFeature =
-  | { ok: true; waiting: () => WaitingSession[]; poke: () => void; tabChanged: (sessionKey: string | undefined, changes: SessionBoardTabChanges) => void; close: () => Promise<void> }
+  | { ok: true; desk: SessionDesk; waiting: () => WaitingSession[]; poke: () => void; tabChanged: (sessionKey: string | undefined, changes: SessionBoardTabChanges) => void; close: () => Promise<void> }
   | { ok: false; reason: string };
 
 const INTERVAL_SCHEDULER: SessionBoardScheduler = {
@@ -61,8 +65,11 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   const { db } = opened;
   const { lookup = createWorkLookup(), scheduler = INTERVAL_SCHEDULER, pokeDelayMs = 200 } = deps;
   let log: SessionStateLog;
+  let desk: SessionDesk;
   try {
     log = new SessionStateLog(db, deps.now);
+    // @req DR-SBOARD-002 AC-2
+    desk = createSessionDesk({ db, tabs: deps.tabs, broadcast: deps.broadcast, scheduler, now: deps.now });
   } catch (error) {
     db.close();
     return { ok: false, reason: `sessions.db could not be used: ${error instanceof Error ? error.message : String(error)}` };
@@ -116,6 +123,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   look();
   return {
     ok: true,
+    desk,
     waiting: () => log.waiting(),
     poke,
     // @req FR-SBOARD-001 AC-3 AC-6
@@ -129,6 +137,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
     },
     close: async () => {
       closed = true;
+      desk.stop();
       ticks.stop();
       if (timer !== null) clearTimeout(timer);
       await looking;
