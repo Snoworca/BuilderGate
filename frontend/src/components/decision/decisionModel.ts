@@ -439,6 +439,27 @@ export function choicesFromAnswers(doc: DecisionDocument, answers: readonly Deci
   });
 }
 
+// @req FR-DEC-003 AC-10
+/**
+ * The choices after the server's draft was read again. known holds the newest answer read per item and is brought up
+ * to date. An item takes an answer newer than that unless it was changed here since: this screen's save then writes
+ * over it, as the last change wins on the server.
+ */
+export function choicesWithNewerDraft(doc: DecisionDocument, choices: readonly DecisionChoice[], known: Map<number, DecisionAnswerRecord>, draft: readonly DecisionAnswerRecord[]): readonly DecisionChoice[] {
+  const [before, now] = [[...known.values()], draft].map((answers) => choicesFromAnswers(doc, answers));
+  const asSaved = (item: DecisionDocItem, choice: DecisionChoice) => answerSignature([answerOf(item, choice)]);
+  let next = choices;
+  doc.items.forEach((item, index) => {
+    const row = draft.find((answer) => answer.itemNo === item.no);
+    const previous = known.get(item.no);
+    if (!row || (previous && row.updatedAt <= previous.updatedAt)) return;
+    known.set(item.no, row);
+    if (asSaved(item, choices[index]) !== asSaved(item, before[index]) || asSaved(item, now[index]) === asSaved(item, before[index])) return;
+    next = next.map((choice, at) => (at === index ? now[index] : choice));
+  });
+  return next;
+}
+
 /** Options chosen, Write my own counting only once something is written in it. */
 export const answeredCount = (choice: DecisionChoice): number =>
   choice.selected.length + (choice.other && choice.otherText.trim() !== '' ? 1 : 0);

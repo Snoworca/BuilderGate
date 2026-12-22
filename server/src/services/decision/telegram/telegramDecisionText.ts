@@ -1,0 +1,184 @@
+// FR-DEC-022 AC-6: the texts BuilderGate itself puts into Telegram, in the frame languages of the result text.
+import type { DecisionTerminalLang } from '../decisionTerminalText.js';
+
+export interface TelegramDecisionText {
+  meta: (id: string, items: number, asker: string) => string;
+  background: string;
+  references: string;
+  seeWindowHtml: string;
+  seeWindowMermaid: string;
+  shortened: string;
+  pros: string;
+  cons: string;
+  reason: string;
+  chooseUpTo: (min: number, max: number | null) => string;
+  ownAnswer: string;
+  textAnswer: string;
+  deferred: string;
+  noAnswer: string;
+  write: string;
+  askMore: string;
+  fillRest: string;
+  submit: string;
+  submitLeft: (left: number) => string;
+  progress: (answered: number, total: number) => string;
+  defaultQuestion: string;
+  questionDelivered: string;
+  questionSending: string;
+  questionFailed: string;
+  hold: Readonly<Record<string, string>>;
+  answeredIn: Readonly<Record<'telegram' | 'web', string>>;
+  delivered: string;
+  delivering: string;
+  recorded: string;
+  failed: (reason: string) => string;
+  failure: Readonly<Record<string, string>>;
+  cancelled: string;
+  dismissed: string;
+  superseded: (by: string | null) => string;
+  promptQuestion: (id: string, no: number, title: string) => string;
+  promptAnswer: (id: string, no: number, title: string) => string;
+  promptQuestionHint: string;
+  promptAnswerHint: string;
+  explanationArrived: (id: string, no: number, title: string) => string;
+  unusable: string;
+  questionWaiting: string;
+  missing: (itemNos: readonly number[]) => string;
+  tooMany: (max: number) => string;
+  refused: Readonly<Record<string, string>>;
+  refusedOther: string;
+  test: string;
+}
+
+export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, TelegramDecisionText>> = {
+  en: {
+    meta: (id, items, asker) => `${id} · ${items} ${items === 1 ? 'question' : 'questions'}${asker ? ` · ${asker}` : ''}`,
+    background: 'Background',
+    references: 'References',
+    seeWindowHtml: 'The background is a page. See it in the BuilderGate decision window.',
+    seeWindowMermaid: 'There is a diagram here. See it in the BuilderGate decision window.',
+    shortened: 'Too long for one message, so some of it was left out. The full text is in the BuilderGate decision window.',
+    pros: 'Pros: ',
+    cons: 'Cons: ',
+    reason: 'Why recommended: ',
+    chooseUpTo: (min, max) => (max === null ? (min > 1 ? `Choose at least ${min}.` : 'You can choose more than one.') : min > 1 ? `Choose ${min} to ${max}.` : `Choose up to ${max}.`),
+    ownAnswer: 'My own answer:',
+    textAnswer: 'My answer:',
+    deferred: 'Decide later',
+    noAnswer: 'no answer',
+    write: '✏️ Write my own',
+    askMore: '💬 Ask more',
+    fillRest: '★ Fill the rest with recommendations',
+    submit: 'Submit',
+    submitLeft: (left) => `Submit (${left} left)`,
+    progress: (answered, total) => `${answered} of ${total} answered.`,
+    defaultQuestion: 'Explain this item in more detail',
+    questionDelivered: 'The agent is writing the answer',
+    questionSending: 'Sending to the session',
+    questionFailed: 'It could not be sent to the session. See the BuilderGate decision window.',
+    hold: {
+      AGENT_NOT_FOREGROUND: 'Waiting: no agent is running in the session',
+      BRACKETED_PASTE_OFF: 'Waiting: the session input is not ready',
+      AWAITING_INPUT: 'Waiting: the session is waiting for another input',
+      REPLAY_PENDING: 'Waiting: the session screen is being restored',
+      SESSION_BUSY: 'Waiting: the agent is working; it goes in when the agent is done',
+      EXPLANATION_UNANSWERED: 'Waiting: the agent is answering an earlier question',
+    },
+    answeredIn: { telegram: 'Answered in Telegram.', web: 'Answered in BuilderGate.' },
+    delivered: 'The answer was sent to the session.',
+    delivering: 'Sending the answer to the session.',
+    recorded: 'The answer was recorded and not sent to the session.',
+    failed: (reason) => `The answer could not be sent: ${reason} You can send it again in BuilderGate.`,
+    failure: {
+      SESSION_GONE: 'the session is closed.',
+      PASTE_NOT_ACCEPTED: 'the terminal did not take it.',
+      INPUT_BUSY: 'the terminal input was busy.',
+    },
+    cancelled: 'The agent cancelled this request.',
+    dismissed: 'Closed in BuilderGate without an answer.',
+    superseded: (by) => (by ? `Replaced by a new request, ${by}.` : 'Replaced by a new request.'),
+    promptQuestion: (id, no, title) => `${id}, question ${no} "${title}": what would you like to know?`,
+    promptAnswer: (id, no, title) => `${id}, question ${no} "${title}": write your answer.`,
+    promptQuestionHint: 'Your question',
+    promptAnswerHint: 'Your answer',
+    explanationArrived: (id, no, title) => `💬 The explanation for ${id}, question ${no} "${title}" has arrived. Tap the message above to go to it.`,
+    unusable: 'This button can no longer be used.',
+    questionWaiting: 'The explanation for this question has not arrived yet. You can ask again when it does.',
+    missing: (itemNos) => `Not answered yet: ${itemNos.join(', ')}`,
+    tooMany: (max) => `You can choose up to ${max}. Tap a chosen one to clear it first.`,
+    refused: {
+      DECISION_TARGET_GONE: 'The session that asked is closed, so the question could not be sent.',
+      DECISION_QUESTION_TOO_LONG: 'The question is too long. Please write it shorter.',
+      DECISION_TEXT_TOO_LONG: 'The answer is longer than this question allows. Please write it shorter.',
+      DECISION_QUESTION_WAITING: 'The explanation for this question has not arrived yet.',
+      DECISION_STATE_CONFLICT: 'This request is already closed.',
+    },
+    refusedOther: 'It could not be saved. Please try again in the BuilderGate decision window.',
+    test: 'BuilderGate: decision requests will arrive in this chat.',
+  },
+  ko: {
+    meta: (id, items, asker) => `${id} · 질문 ${items}개${asker ? ` · ${asker}` : ''}`,
+    background: '배경',
+    references: '참고',
+    seeWindowHtml: '배경이 화면으로 작성되어 있습니다. BuilderGate 결정 창에서 보실 수 있습니다.',
+    seeWindowMermaid: '여기에 도표가 있습니다. BuilderGate 결정 창에서 보실 수 있습니다.',
+    shortened: '한 메시지에 담기에는 길어 일부를 줄였습니다. 전체 내용은 BuilderGate 결정 창에 있습니다.',
+    pros: '장점: ',
+    cons: '단점: ',
+    reason: '권고 이유: ',
+    chooseUpTo: (min, max) => (max === null ? (min > 1 ? `${min}개 이상 골라 주세요.` : '여러 개를 고를 수 있습니다.') : min > 1 ? `${min}개에서 ${max}개까지 골라 주세요.` : `${max}개까지 고를 수 있습니다.`),
+    ownAnswer: '직접 쓴 답:',
+    textAnswer: '쓴 답:',
+    deferred: '지금 정하지 않음',
+    noAnswer: '답하지 않음',
+    write: '✏️ 직접 쓰기',
+    askMore: '💬 더 물어보기',
+    fillRest: '★ 남은 것은 권고안으로',
+    submit: '제출',
+    submitLeft: (left) => `제출 (${left}개 남음)`,
+    progress: (answered, total) => `${total}개 가운데 ${answered}개에 답했습니다.`,
+    defaultQuestion: '이 항목을 더 자세히 설명해 주세요',
+    questionDelivered: '에이전트가 답을 쓰는 중',
+    questionSending: '세션에 전달하는 중',
+    questionFailed: '세션에 전달하지 못했습니다. BuilderGate 결정 창에서 확인해 주세요.',
+    hold: {
+      AGENT_NOT_FOREGROUND: '기다리는 중: 세션에 에이전트가 떠 있지 않습니다',
+      BRACKETED_PASTE_OFF: '기다리는 중: 세션 입력란이 준비되지 않았습니다',
+      AWAITING_INPUT: '기다리는 중: 세션이 다른 입력을 기다리고 있습니다',
+      REPLAY_PENDING: '기다리는 중: 세션 화면을 복구하고 있습니다',
+      SESSION_BUSY: '기다리는 중: 에이전트가 하던 일을 마치면 전달합니다',
+      EXPLANATION_UNANSWERED: '기다리는 중: 에이전트가 앞의 질문에 답하고 있습니다',
+    },
+    answeredIn: { telegram: 'Telegram에서 답했습니다.', web: 'BuilderGate에서 답했습니다.' },
+    delivered: '답을 세션에 전달했습니다.',
+    delivering: '답을 세션에 전달하는 중입니다.',
+    recorded: '세션에 넣지 않고 기록만 했습니다.',
+    failed: (reason) => `답을 전달하지 못했습니다: ${reason} BuilderGate에서 다시 보낼 수 있습니다.`,
+    failure: {
+      SESSION_GONE: '세션이 닫혔습니다.',
+      PASTE_NOT_ACCEPTED: '터미널이 입력을 받지 않았습니다.',
+      INPUT_BUSY: '터미널 입력이 바빴습니다.',
+    },
+    cancelled: '에이전트가 이 요청을 취소했습니다.',
+    dismissed: 'BuilderGate에서 답하지 않고 닫았습니다.',
+    superseded: (by) => (by ? `새 요청 ${by}(으)로 바뀌었습니다.` : '새 요청으로 바뀌었습니다.'),
+    promptQuestion: (id, no, title) => `${id}의 ${no}번 「${title}」에 대해 무엇이 궁금하세요?`,
+    promptAnswer: (id, no, title) => `${id}의 ${no}번 「${title}」의 답을 직접 써 주세요.`,
+    promptQuestionHint: '궁금한 점',
+    promptAnswerHint: '직접 쓰는 답',
+    explanationArrived: (id, no, title) => `💬 ${id}의 ${no}번 「${title}」 설명이 왔습니다. 위 메시지를 누르면 이동합니다.`,
+    unusable: '이 버튼은 이제 쓸 수 없습니다.',
+    questionWaiting: '이 질문의 설명이 아직 오지 않았습니다. 설명이 오면 이어서 물어보실 수 있습니다.',
+    missing: (itemNos) => `아직 답하지 않은 질문이 있습니다: ${itemNos.join(', ')}번`,
+    tooMany: (max) => `${max}개까지 고를 수 있습니다. 고른 것을 한 번 더 눌러 먼저 빼 주세요.`,
+    refused: {
+      DECISION_TARGET_GONE: '요청한 세션이 닫혀 질문을 전달할 수 없습니다.',
+      DECISION_QUESTION_TOO_LONG: '질문이 너무 깁니다. 조금 줄여서 다시 써 주세요.',
+      DECISION_TEXT_TOO_LONG: '이 질문에 쓸 수 있는 길이를 넘었습니다. 조금 줄여서 다시 써 주세요.',
+      DECISION_QUESTION_WAITING: '이 질문의 설명이 아직 오지 않았습니다.',
+      DECISION_STATE_CONFLICT: '이미 닫힌 결정 요청입니다.',
+    },
+    refusedOther: '저장하지 못했습니다. BuilderGate 결정 창에서 다시 시도해 주세요.',
+    test: 'BuilderGate 결정 요청이 이 대화로 옵니다.',
+  },
+};

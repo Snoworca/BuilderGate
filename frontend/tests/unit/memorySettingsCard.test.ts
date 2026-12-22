@@ -54,6 +54,8 @@ mock.module('../../src/services/api.ts', {
     sessionSnapshotApi: { getStatus: async () => ({ autoSave: null }) },
     authApi: { getTotpQr: async () => null },
     usageLimitsApi: { get: () => new Promise(() => {}) },
+    // IR-DEC-009 AC-4: the Telegram part of the decision card stays on its loading line too.
+    decisionTelegramApi: { get: () => new Promise(() => {}) },
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
     // The remote access card (FR-WG-001) stays on its loading line too.
     remoteAccessApi: { getStatus: () => new Promise(() => {}) },
