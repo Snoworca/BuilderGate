@@ -30,7 +30,7 @@ export interface MetaChanges {
   project?: string | null;
   duty?: string | null;
   goal?: string | null;
-  progress?: { state: ProgressState; summary: string } | null;
+  progress?: { state: ProgressState; summary?: string } | null;
   agentNote?: string | null;
   userMemo?: string | null;
   /** The sessionKey of the supervisor. It has no rank: the caller decides when it changes. */
@@ -53,6 +53,19 @@ export interface SessionMeta {
   createdAt: string | null;
   updatedAt: string | null;
   closedAt: string | null;
+}
+
+export type HistoryField = MetaField | 'supervisor';
+export type HistoryValue = string | { state: string; summary: string } | null;
+
+export interface HistoryRow {
+  id: number;
+  at: string;
+  field: HistoryField;
+  oldValue: HistoryValue;
+  newValue: HistoryValue;
+  source: WriteSource;
+  actorSessionKey: string | null;
 }
 
 export interface Project {
@@ -86,6 +99,7 @@ const STORED_NAME: Record<MetaField, string> = { project: 'project', duty: 'duty
 const VALUE_COLUMNS: Record<MetaField, readonly string[]> = {
   project: ['project_id'], duty: ['duty_label'], goal: ['goal'], progress: ['progress_state', 'progress_summary', 'progress_reported_at'], agentNote: ['agent_note'], userMemo: ['user_memo'],
 };
+const HISTORY_FIELD = Object.fromEntries([...FIELDS.map((field) => [STORED_NAME[field], field]), ['supervisor', 'supervisor']]) as Record<string, HistoryField>;
 const RANK: Record<WriteSource, number> = { user: 4, supervisor: 3, self: 2, system: 1 };
 const SET_BY: Record<Exclude<WriteSource, 'system'>, WriteRefusal> = { user: 'FIELD_SET_BY_USER', supervisor: 'FIELD_SET_BY_SUPERVISOR', self: 'FIELD_SET_BY_SELF' };
 const SELF_WRITABLE: ReadonlySet<MetaField> = new Set(['project', 'progress', 'agentNote']);
@@ -108,6 +122,8 @@ const SELECT_PROJECT = 'SELECT id, name, root_path AS rootPath, created_at AS cr
 // @req FR-SBOARD-004 AC-1 AC-2
 export function checkFieldWrite(field: MetaField, currentSource: WriteSource | null, writer: WriteSource): WriteRefusal | null {
   if (writer === 'self' && !SELF_WRITABLE.has(field)) return 'FIELD_NOT_SELF_WRITABLE';
+  // @req IR-SBOARD-002 AC-2: progress is a report that goes stale, so the next one always counts.
+  if (writer === 'self' && field === 'progress') return null;
   if (currentSource !== null && currentSource !== 'system' && RANK[writer] < RANK[currentSource]) return SET_BY[currentSource];
   // A session names its own project only while nobody else did.
   if (writer === 'self' && field === 'project' && currentSource === 'system') return 'FIELD_NOT_SELF_WRITABLE';
@@ -131,9 +147,10 @@ function note(value: unknown, limit: number): string | null | undefined {
 
 const rootPathOf = (value: unknown) => (value === null ? null : label(value, ROOT_PATH_LIMIT));
 
+// @req IR-SBOARD-002 AC-1
 function progress(value: unknown): MetaChanges['progress'] | undefined {
   const { state, summary } = (value ?? {}) as Record<string, unknown>;
-  const text = label(summary, FIELD_LIMITS.progress);
+  const text = summary === undefined ? '' : label(summary, FIELD_LIMITS.progress);
   return isProgressState(state) && text !== undefined ? { state, summary: text } : undefined;
 }
 
@@ -189,6 +206,13 @@ function historyValue(field: MetaField, meta: SessionMeta | undefined): string |
   return meta[field];
 }
 
+/** The reverse of historyValue. */
+function shownHistoryValue(field: HistoryField, stored: string | null): HistoryValue {
+  if (field !== 'progress' || stored === null) return stored;
+  const [state] = stored.split(': ', 1);
+  return { state, summary: stored.slice(state.length + 2) };
+}
+
 export class SessionMetaStore {
   constructor(private readonly db: SqliteDatabase, private readonly now: () => Date = () => new Date()) {}
 
@@ -242,6 +266,17 @@ export class SessionMetaStore {
       for (const field of FIELDS) record(STORED_NAME[field], historyValue(field, before), historyValue(field, after));
       record('supervisor', before?.supervisorSessionKey ?? null, after.supervisorSessionKey);
       return { ok: true, createdProject };
+    });
+  }
+
+  // @req IR-SBOARD-002 AC-3
+  /** The changes of a session older than `beforeId` (null: from the last one), newest first. */
+  history(sessionKey: string, beforeId: number | null, limit: number): HistoryRow[] {
+    const rows = this.db.prepare(`SELECT id, at, field, old_value AS oldValue, new_value AS newValue, source, actor_session_key AS actorSessionKey
+      FROM board_history WHERE session_key = ?1 AND (?2 IS NULL OR id < ?2) ORDER BY id DESC LIMIT ?3`).all(sessionKey, beforeId, limit);
+    return (rows as Array<HistoryRow & { field: string; oldValue: string | null; newValue: string | null }>).map((row) => {
+      const field = HISTORY_FIELD[row.field];
+      return { ...row, field, oldValue: shownHistoryValue(field, row.oldValue), newValue: shownHistoryValue(field, row.newValue) };
     });
   }
 

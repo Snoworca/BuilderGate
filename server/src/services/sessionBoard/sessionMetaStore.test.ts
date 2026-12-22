@@ -65,6 +65,17 @@ test('FR-SBOARD-004 AC-2 a session writes its progress, its note and a project n
   assert.equal(checkFieldWrite('project', 'system', 'self'), 'FIELD_NOT_SELF_WRITABLE');
 });
 
+test('IR-SBOARD-002 AC-2 a session reports over the progress the user set, not over the project, duty and goal', async () => {
+  await withStore((store) => {
+    outcome(store, USER, { project: 'P', duty: 'd', goal: 'g', progress: { state: 'blocked', summary: 'by hand' } });
+    assert.equal(outcome(store, SELF, { progress: { state: 'done', summary: 'by the agent' } }), 'ok');
+    assert.equal(`${store.get('A')?.progress?.state} ${store.get('A')?.sources.progress}`, 'done self');
+    assert.equal(outcome(store, SELF, { project: 'Q' }), 'FIELD_SET_BY_USER:project');
+    assert.equal(outcome(store, LEAD, { duty: 'e' }), 'FIELD_SET_BY_USER:duty');
+    assert.equal(outcome(store, LEAD, { goal: 'h' }), 'FIELD_SET_BY_USER:goal');
+  });
+});
+
 test('FR-SBOARD-004 AC-3 a call with one refused field stores nothing at all', async () => {
   await withStore((store, db) => {
     outcome(store, USER, { goal: 'kept' });

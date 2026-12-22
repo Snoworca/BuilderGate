@@ -100,6 +100,72 @@ test('IR-SBOARD-001 AC-2 FR-SBOARD-004 AC-7 PATCH refuses a wrong type or length
   });
 });
 
+test('IR-SBOARD-002 AC-1 PATCH sets and clears the progress as the user, and refuses a wrong state or length', async () => {
+  await withDesk(async (call, desk) => {
+    const said = (answer: { status: number; body: any }) => `${answer.status} ${answer.body.session.progress?.state} [${answer.body.session.progress?.summary}] ${answer.body.session.sources.progress}`;
+    assert.equal(said(await call('PATCH', '/api/session-meta/A', { progress: { state: 'blocked', summary: ' no key ' } })), '200 blocked [no key] user');
+    assert.equal(said(await call('PATCH', '/api/session-meta/A', { progress: { state: 'done' } })), '200 done [] user');
+    for (const progress of [{}, 'done', { state: 'started' }, { state: 'done', summary: 5 }, { state: 'done', summary: null }, { state: 'done', summary: 'x'.repeat(201) }]) {
+      const refused = await call('PATCH', '/api/session-meta/A', { progress });
+      assert.equal(`${refused.status} ${refused.body.error?.code}`, '400 SESSION_META_INVALID', JSON.stringify(progress).slice(0, 60));
+    }
+    assert.equal(desk.browserGet('A')?.progress?.state, 'done');
+    assert.equal(said(await call('PATCH', '/api/session-meta/A', { progress: null })), '200 undefined [undefined] null');
+  });
+});
+
+test('IR-SBOARD-002 AC-4 a field the user cleared is taken again by an agent', async () => {
+  await withDesk(async (call, desk) => {
+    await call('PATCH', '/api/session-meta/A', { project: 'P', duty: 'd', goal: 'g' });
+    const cleared = await call('PATCH', '/api/session-meta/A', { project: null, duty: null, goal: null });
+    const { project, duty, goal, sources } = cleared.body.session;
+    assert.equal([project, duty, goal, sources.project, sources.duty, sources.goal].map(String).join(), 'null,null,null,null,null,null');
+    assert.equal(desk.write('A', { source: 'supervisor', sessionKey: 'B' }, { project: 'Q', duty: 'e', goal: 'h' }).ok, true);
+  });
+});
+
+test('IR-SBOARD-002 AC-3 the history comes newest first, 50 at a time, with who changed what', async () => {
+  await withDesk(async (call, desk, tabs) => {
+    (tabs[1] as { name?: string }).name = 'boss';
+    const none = await call('GET', '/api/session-meta/A/history');
+    assert.equal(`${none.status} ${none.body.entries.length} ${none.body.nextCursor}`, '200 0 null', 'an open session nobody wrote about');
+    for (let i = 1; i <= 46; i += 1) await call('PATCH', '/api/session-meta/A', { goal: `g${i}` });
+    await call('PATCH', '/api/session-meta/A', { project: 'One', userMemo: 'memo' });
+    await call('PATCH', '/api/session-meta/A', { progress: { state: 'blocked', summary: 'a: b' } });
+    desk.write('A', { source: 'self', sessionKey: 'A' }, { progress: { state: 'done', summary: 's' }, agentNote: 'n' });
+    desk.write('A', { source: 'supervisor', sessionKey: 'B' }, { supervisor: 'B' });
+    desk.write('A', { source: 'supervisor', sessionKey: 'gone' }, { duty: 'd' });
+    const first = await call('GET', '/api/session-meta/A/history');
+    assert.equal(`${first.status} ${first.body.entries.length}`, '200 50');
+    const lines = first.body.entries.map((entry: any) => [entry.field, JSON.stringify(entry.oldValue), JSON.stringify(entry.newValue), entry.source, entry.actor && `${entry.actor.sessionKey}=${entry.actor.alias}`].join('|'));
+    assert.equal(lines.slice(0, 8).join('\n'), [
+      'duty|null|"d"|supervisor|gone=gone',
+      'supervisor|null|"B"|supervisor|B=boss',
+      'agentNote|null|"n"|self|A=A',
+      'progress|{"state":"blocked","summary":"a: b"}|{"state":"done","summary":"s"}|self|A=A',
+      'progress|null|{"state":"blocked","summary":"a: b"}|user|',
+      'userMemo|null|"memo"|user|',
+      'project|null|"One"|user|',
+      'goal|"g45"|"g46"|user|',
+    ].join('\n'));
+    assert.equal(first.body.entries.every((entry: any) => typeof entry.id === 'number' && Date.parse(entry.at) > 0), true);
+    const second = await call('GET', `/api/session-meta/A/history?cursor=${encodeURIComponent(first.body.nextCursor)}`);
+    assert.equal(`${second.body.entries.map((entry: any) => entry.newValue).join()} ${second.body.nextCursor}`, 'g3,g2,g1 null');
+    assert.equal((await call('GET', '/api/session-meta/B/history')).body.entries.length, 0, 'the history of that session only');
+  });
+});
+
+test('IR-SBOARD-002 AC-3 the history of an unknown session is 404, a cursor nobody gave out 400', async () => {
+  await withDesk(async (call) => {
+    const missing = await call('GET', '/api/session-meta/nobody/history');
+    assert.equal(`${missing.status} ${missing.body.error?.code}`, '404 SESSION_META_NOT_FOUND');
+    for (const query of ['cursor=x', 'cursor=', 'cursor=1&cursor=2']) {
+      const refused = await call('GET', `/api/session-meta/A/history?${query}`);
+      assert.equal(`${refused.status} ${refused.body.error?.code}`, '400 SESSION_META_INVALID', query);
+    }
+  });
+});
+
 test('IR-SBOARD-001 AC-3 projects are listed, created and changed; a name in use and an unknown id are refused', async () => {
   await withDesk(async (call) => {
     const created = await call('POST', '/api/projects', { name: ' Board ', rootPath: '/repo' });
@@ -130,7 +196,7 @@ test('IR-SBOARD-001 AC-3 projects are listed, created and changed; a name in use
 test('IR-SBOARD-001 AC-4 every call answers 503 while the session board is off', async () => {
   await withServer(undefined, async (call) => {
     for (const [method, path, body] of [
-      ['GET', '/api/session-meta'], ['GET', '/api/session-meta/A'], ['PATCH', '/api/session-meta/A', { goal: 'g' }],
+      ['GET', '/api/session-meta'], ['GET', '/api/session-meta/A'], ['PATCH', '/api/session-meta/A', { goal: 'g' }], ['GET', '/api/session-meta/A/history'],
       ['GET', '/api/projects'], ['POST', '/api/projects', { name: 'x' }], ['PATCH', '/api/projects/1', { name: 'x' }],
     ] as const) {
       const off = await call(method, path, body);
