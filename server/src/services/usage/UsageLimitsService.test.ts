@@ -485,3 +485,96 @@ test('FR-MCP-032 AC-9: a read for MCP goes through refresh, so the alert rule ho
     h.done();
   }
 });
+
+/** A compact hook installer that records its calls and answers for one folder. */
+function hookInstaller(error?: string) {
+  const calls: boolean[] = [];
+  const setClaudeCompactHook = async (on: boolean) => {
+    calls.push(on);
+    return [{ configDir: 'C:/u/.claude', source: 'windows' as const, installed: on && !error, ...(error ? { error } : {}) }];
+  };
+  return { calls, setClaudeCompactHook };
+}
+
+test('FR-SBOARD-013 AC-1: the compact hook is off by default and nothing is installed while it is off', async () => {
+  const hook = hookInstaller();
+  const h = harness(() => [], hook);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ showInSidebar: false, claudeCompactHook: false });
+    const state = await h.service.getState();
+    assert.equal(state.settings.claudeCompactHook, false);
+    assert.equal(state.claudeCompactHook.length, 0);
+    assert.equal(hook.calls.length, 0);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-SBOARD-013 AC-2: turning the hook on installs it once, is saved, and a restart installs it again', async () => {
+  const hook = hookInstaller();
+  const h = harness(() => [], hook);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ claudeCompactHook: true });
+    await h.service.updateSettings({ claudeCompactHook: true, refreshSeconds: 30 });
+    assert.equal(hook.calls.join(), 'true');
+    const state = await h.service.getState();
+    assert.equal(state.settings.claudeCompactHook, true);
+    assert.equal(state.claudeCompactHook[0]?.installed, true);
+    assert.equal(h.relayCalls.length, 0, 'the usage relay is not touched');
+
+    const again = hookInstaller();
+    const restarted = harness(() => [], { ...again, dataPath: path.join(h.dir, 'usage-limits.json') });
+    try {
+      await restarted.service.initialize();
+      assert.equal(again.calls.join(), 'true');
+    } finally {
+      restarted.done();
+    }
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-SBOARD-013 AC-3: turning the hook off removes it and a restart leaves it out', async () => {
+  const hook = hookInstaller();
+  const h = harness(() => [], hook);
+  try {
+    await h.service.initialize();
+    await h.service.updateSettings({ claudeCompactHook: true });
+    await h.service.updateSettings({ claudeCompactHook: false });
+    await h.service.initialize();
+    assert.equal(hook.calls.join(), 'true,false');
+    assert.equal((await h.service.getState()).settings.claudeCompactHook, false);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-SBOARD-013 AC-5: a hook that fails in every folder is refused with the reason per folder; the rest of the form is saved', async () => {
+  const h = harness(() => [], hookInstaller('settings.json does not parse'));
+  try {
+    await h.service.initialize();
+    await assert.rejects(h.service.updateSettings({ claudeCollection: true, refreshSeconds: 30, claudeCompactHook: true }), UsageSettingsError);
+    const state = await h.service.getState();
+    assert.equal(state.settings.claudeCompactHook, false);
+    assert.equal(state.claudeCompactHook[0]?.error, 'settings.json does not parse');
+    // The relay was installed by this save, so its setting must not say off.
+    assert.equal(state.settings.claudeCollection, true);
+    assert.equal(state.settings.refreshSeconds, 30);
+  } finally {
+    h.done();
+  }
+});
+
+test('FR-SBOARD-013 AC-5: without an installer the hook cannot be turned on', async () => {
+  const h = harness(() => []);
+  try {
+    await h.service.initialize();
+    await assert.rejects(h.service.updateSettings({ claudeCompactHook: true }), UsageSettingsError);
+    assert.equal((await h.service.getState()).settings.claudeCompactHook, false);
+  } finally {
+    h.done();
+  }
+});
