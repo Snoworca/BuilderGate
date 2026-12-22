@@ -135,6 +135,7 @@ import {
 import { SessionBoardButton, SessionBoardPanel } from './components/SessionBoard/SessionBoardPanel';
 import { openSessionBoard } from './components/SessionBoard/sessionBoardPanelStore.ts';
 import { useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
+import { useSessionMetaFeed } from './components/SessionMeta/sessionMetaFeed.ts';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
@@ -350,6 +351,7 @@ function AppContent() {
   }, [decisions.rows, decisionDocked]);
   // FR-SBOARD-003: the sessions that need the user's hand, for the header button, the drawer and the panel.
   const sessionBoard = useSessionBoard();
+  useSessionMetaFeed();
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
   useDecisionTabTitle(decisionHeader.pending);

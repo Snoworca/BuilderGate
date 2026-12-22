@@ -371,6 +371,7 @@
     "tests/unit/windowDialogViewportClamp.test.ts",
     "tests/unit/todoPanelMobileBack.test.ts",
     "tests/unit/sessionBoardDom.test.ts",
+    "tests/unit/sessionMetaDom.test.ts",
     "tests/unit/mobileTouchTargets.test.ts",
     "tests/unit/authRefreshRace.test.ts",
     "tests/unit/splitWebSocketLifecycle.test.ts",

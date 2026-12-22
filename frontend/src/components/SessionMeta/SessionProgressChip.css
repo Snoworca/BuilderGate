@@ -1,0 +1,22 @@
+/* The tone is in the border too, so the chip reads without its fill. */
+.session-progress-chip {
+  flex: none;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  font-family: inherit;
+}
+.session-progress-chip.ui-chip-neutral { background: transparent; }
+.session-progress-chip.ui-chip-danger { border-color: var(--danger); }
+.session-progress-chip.ui-chip-accent { border-color: var(--accent); }
+.session-progress-chip.ui-chip-ok { border-color: var(--ok); }
+.session-progress-chip--none {
+  border-style: dashed;
+  color: var(--fg-muted);
+  font-weight: var(--fw-regular);
+}
+
+button.session-progress-chip { cursor: pointer; }
+button.session-progress-chip:hover { border-color: var(--fg-muted); }
+button.session-progress-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
