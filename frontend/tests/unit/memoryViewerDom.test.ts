@@ -125,7 +125,7 @@ async function open(server: ReturnType<typeof fakeServer>, props: { surface?: 'w
     await act(async () => {
       root!.render(h(MemoryViewerWindow, {
         surface: props.surface ?? 'window', client: server.client, onClose: () => { closed += 1; },
-        workspaces: [{ id: 'w1', name: 'One' }, { id: 'w2', name: 'Two' }], activeWorkspaceId: 'w1', memorySearch: store, roles: ROLES,
+        workspaces: [{ id: 'w1', name: 'One' }, { id: 'w2', name: 'Two' }], tabs: [], activeWorkspaceId: 'w1', memorySearch: store, roles: ROLES,
       }));
     });
     await settle();

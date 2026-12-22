@@ -4,7 +4,7 @@ import { useDragReorder } from '../../hooks/useDragReorder';
 import { useContextMenu } from '../../hooks/useContextMenu';
 import { useLongPress } from '../../hooks/useLongPress';
 import { useTouchHoldMenu } from '../../hooks/useTouchHoldMenu';
-import { ContextMenu } from '../ContextMenu/ContextMenu';
+import { ContextMenu, type ContextMenuItem } from '../ContextMenu/ContextMenu';
 import { Icon, IconButton } from '../common';
 import { TAB_COLORS } from '../../types/workspace';
 import { workspaceTabClassName } from './workspaceTabClass';
@@ -48,6 +48,8 @@ interface Props {
   compact?: boolean;
   /** FR-DEC-009 AC-5: session keys with a pending decision request. */
   decisionSessionKeys?: ReadonlySet<string>;
+  /** FR-SBOARD-015 AC-1: the duty and progress entries of a tab's session. */
+  sessionMetaItemsFor?: (tab: WorkspaceTabRuntime) => ContextMenuItem[];
 }
 
 /** How far above and below the tab bar releasing still reorders, so a drag need not be exact. */
@@ -92,6 +94,7 @@ export function WorkspaceTabBar({
   onRequestMoveTab, onMoveTabToWorkspace, canDropOnWorkspace,
   compact = false,
   decisionSessionKeys,
+  sessionMetaItemsFor,
 }: Props) {
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -381,6 +384,7 @@ export function WorkspaceTabBar({
               const tab = sorted.find(t => t.id === ctx.targetId);
               if (tab) { setEditName(tab.name); setEditingTabId(tab.id); }
             }},
+            ...((menuTab && sessionMetaItemsFor?.(menuTab)) ?? []),
             // FR-ARCH-019 AC-2: a stopped tab shows no terminal menu, so the tab menu offers the move.
             ...(onRequestMoveTab ? [{ label: t('contextMenu.moveWorkspace'), icon: 'swap' as const, onClick: () => {
               if (ctx.targetId) onRequestMoveTab(ctx.targetId);

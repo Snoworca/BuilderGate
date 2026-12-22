@@ -17,8 +17,9 @@ function bodyOf(req: Request, offered: readonly string[]): Record<string, unknow
   return given.length > 0 && given.every((name) => offered.includes(name)) ? body as Record<string, unknown> : undefined;
 }
 
-function invalid(res: Response, message: string): void {
-  res.status(400).json({ error: { code: 'SESSION_META_INVALID', message } });
+// @req FR-SBOARD-015 AC-5
+function invalid(res: Response, message: string, field?: string): void {
+  res.status(400).json({ error: { code: 'SESSION_META_INVALID', message, field } });
 }
 
 function sessionNotFound(res: Response): void {
@@ -72,7 +73,7 @@ export function createSessionMetaRoutes(port: SessionMetaPort | undefined): Rout
     const result = port.write(sessionKey, { source: 'user', sessionKey: null }, changes as MetaChanges);
     if (result.ok) res.json({ session: port.browserGet(sessionKey) });
     else if (result.code === 'SESSION_META_NOT_FOUND') sessionNotFound(res);
-    else invalid(res, `${result.field} has a wrong type or length.`);
+    else invalid(res, `${result.field} has a wrong type or length.`, result.field);
   });
   return router;
 }

@@ -1,13 +1,14 @@
 // Who leads and coordinates now, and how that came about. Reading only: roles are changed in a session's menu.
 // @req FR-MEM-032 AC-1 AC-2 AC-3 AC-4
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { Button, Chip } from '../ui';
 import { t, type MessageKey } from '../../i18n/i18n.ts';
 import { useServerFeed } from '../../hooks/useServerFeed.ts';
 import { ROLES_CHANGED_EVENT, type RoleItem, type SessionRole } from '../SessionRoles/roleTypes.ts';
-import { withoutRepeats, type RoleHistoryItem, type RoleHistoryPage } from './memoryViewerModel.ts';
+import type { RoleHistoryItem } from './memoryViewerModel.ts';
 import type { MemoryViewerTabProps } from './memoryViewerTabs.tsx';
 import { absoluteTime, closedSessionName, writerName } from './memoryViewerText.ts';
+import { useHistoryPages } from './useHistoryPages.ts';
 
 const ROLE_LABEL = {
   lead: 'sessionRole.lead.label',
@@ -33,13 +34,6 @@ function actorName({ kind, sessionKey, alias }: RoleHistoryItem['actor']): strin
   return kind === 'system' ? t('memoryViewer.role.system') : writerName({ kind, sessionKey, alias });
 }
 
-/** The newest page in front of what was read before; a page that does not reach it starts over. */
-function withNewest(before: RoleHistoryPage | null, newest: RoleHistoryPage): RoleHistoryPage {
-  const known = new Set(before?.items.map(({ id }) => id));
-  if (before === null || !newest.items.some(({ id }) => known.has(id))) return newest;
-  return { items: withoutRepeats([...newest.items, ...before.items]), nextCursor: before.nextCursor };
-}
-
 function RoleCard({ item }: { item: RoleItem }) {
   return (
     <li className="memory-role-card">
@@ -53,26 +47,9 @@ function RoleCard({ item }: { item: RoleItem }) {
 }
 
 export function RolesTab({ client, roles }: MemoryViewerTabProps) {
-  const [history, setHistory] = useState<RoleHistoryPage | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-  const requestRef = useRef(0);
-
-  const read = useCallback(async (cursor?: string) => {
-    const request = ++requestRef.current;
-    const answer = await client.roleHistory(cursor);
-    if (request !== requestRef.current) return;
-    setFailure(answer.ok ? null : answer.refusal.message);
-    if (!answer.ok) return;
-    setHistory((before) => (cursor === undefined || before === null
-      ? withNewest(before, answer.value)
-      : { items: withoutRepeats([...before.items, ...answer.value.items]), nextCursor: answer.value.nextCursor }));
-  }, [client]);
-
-  useEffect(() => {
-    void read();
-    return () => { requestRef.current += 1; };
-  }, [read]);
-  useServerFeed<true>({ read: () => Promise.resolve(history === null ? null : true), event: ROLES_CHANGED_EVENT, parse: () => true, onValue: () => { void read(); } });
+  const readPage = useCallback((cursor?: string) => client.roleHistory(cursor), [client]);
+  const { page: history, failure, readNewest, readOlder } = useHistoryPages(readPage);
+  useServerFeed<true>({ read: () => Promise.resolve(history === null ? null : true), event: ROLES_CHANGED_EVENT, parse: () => true, onValue: () => { void readNewest(); } });
 
   const current = [...(roles?.lead ? [roles.lead] : []), ...(roles?.coordinators ?? [])];
   return (
@@ -108,7 +85,7 @@ export function RolesTab({ client, roles }: MemoryViewerTabProps) {
           </tbody>
         </table>
       </div>
-      {history?.nextCursor && <Button size="md" onClick={() => { void read(history.nextCursor ?? undefined); }}>{t('memoryViewer.role.more')}</Button>}
+      {history?.nextCursor && <Button size="md" onClick={() => { void readOlder(); }}>{t('memoryViewer.role.more')}</Button>}
     </div>
   );
 }
