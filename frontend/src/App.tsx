@@ -134,7 +134,8 @@ import {
 } from './components/decision/decisionListModel';
 import { SessionBoardButton, SessionBoardPanel } from './components/SessionBoard/SessionBoardPanel';
 import { openSessionBoard } from './components/SessionBoard/sessionBoardPanelStore.ts';
-import { useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
+import { useHandCount, useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
+import { useSessionMetaFeed } from './components/SessionMeta/sessionMetaFeed.ts';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
@@ -350,6 +351,7 @@ function AppContent() {
   }, [decisions.rows, decisionDocked]);
   // FR-SBOARD-003: the sessions that need the user's hand, for the header button, the drawer and the panel.
   const sessionBoard = useSessionBoard();
+  useSessionMetaFeed();
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
   useDecisionTabTitle(decisionHeader.pending);
@@ -367,6 +369,7 @@ function AppContent() {
   const [sessionDialog, setSessionDialog] = useState<'save' | 'restore' | 'report' | null>(null);
   const [dismissedReportId, setDismissedReportId] = useState<string | null>(null);
   const wm = useWorkspaceManager();
+  const sessionBoardCount = useHandCount(sessionBoard.sessions, wm.tabs);
   const sessionSaveState = useMemo(
     () => saveButtonState({ candidateCount: sessionSnapshot.candidates.length, tabCount: wm.tabs.length, status: sessionSnapshot.status }),
     [sessionSnapshot.candidates.length, wm.tabs.length, sessionSnapshot.status],
@@ -1369,7 +1372,7 @@ function AppContent() {
           onOpenMemoryViewer={openMemoryViewer}
           // @req FR-SBOARD-003 AC-4
           onOpenSessionBoard={openSessionBoard}
-          sessionBoardCount={sessionBoard.sessions.length}
+          sessionBoardCount={sessionBoardCount}
           onOpenLoopManager={() => setShowLoopDialog(true)}
           loopEnabledCount={loopEnabledCount}
           onSessionSave={sessionSnapshot.status ? handleSessionSaveClick : undefined}
@@ -1426,7 +1429,7 @@ function AppContent() {
         memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} onOpen={openMemoryViewer} />}
         // @req FR-DEC-009 AC-1
         decisionButton={<DecisionHeaderButton rows={decisions.rows} onOpen={openDecisionListFromFeed} />}
-        sessionBoardButton={<SessionBoardButton board={sessionBoard} />}
+        sessionBoardButton={<SessionBoardButton count={sessionBoardCount} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!returnMessengerToPage()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
         // @req FR-UIDS-031 AC-2: the same redraw as the terminal menu and Ctrl+Alt+R, on the tab in front.
@@ -1742,16 +1745,21 @@ function AppContent() {
         {/* @req FR-UIDS-034 AC-1 AC-3: the right side panel area; the to-do panel and the docked decisions draw into it. */}
         <SideDockArea side="right" />
         <TodoPanel isMobile={isMobile} />
-        <SessionBoardPanel
-          board={sessionBoard}
-          isMobile={isMobile}
-          onGoToTerminal={goToDecisionTerminal}
-          onOpenDecision={(id) => {
-            // @req FR-SBOARD-003 AC-2: docked, the request opens where the docked list opens one, as its notice does.
-            if (decisionDocked) decisionDockStore.setTabsPlace(null);
-            openDecision(id);
-          }}
-        />
+        <SessionRolesContext.Provider value={sessionRoles.snapshot}>
+          <SessionBoardPanel
+            board={sessionBoard}
+            count={sessionBoardCount}
+            tabs={wm.tabs}
+            workspaces={wm.workspaces}
+            isMobile={isMobile}
+            onGoToTerminal={goToDecisionTerminal}
+            onOpenDecision={(id) => {
+              // @req FR-SBOARD-003 AC-2: docked, the request opens where the docked list opens one, as its notice does.
+              if (decisionDocked) decisionDockStore.setTabsPlace(null);
+              openDecision(id);
+            }}
+          />
+        </SessionRolesContext.Provider>
       </div>
 
       {/* Below .main so it takes a row only while a file job runs (design 4.1). */}

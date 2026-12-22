@@ -19,6 +19,9 @@ import { findWorkspaceDropId, resolveTabBarDropPoint } from './workspaceMoveTarg
 import { tabDragStore } from './tabDragStore.ts';
 import { useSessionRole } from '../SessionRoles/sessionRolesContext.ts';
 import { SessionRoleIcon } from '../SessionRoles/SessionRoleIcon.tsx';
+import { useSessionMeta } from '../SessionMeta/sessionMetaStore.ts';
+import { PROGRESS_LOOK } from '../SessionMeta/sessionProgress.ts';
+import { isHandProgress } from '../SessionBoard/sessionBoardModel.ts';
 import { mobileTabLabel, revealScrollLeft } from './terminalListModel.ts';
 import { useMobileTabLabelMode } from './mobileTabLabelStore.ts';
 import { TerminalListSheet } from './TerminalListSheet.tsx';
@@ -68,6 +71,17 @@ function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIco
 function TabRoleIcon({ sessionKey }: { sessionKey: string | undefined }) {
   const role = useSessionRole(sessionKey);
   return role === null ? null : <SessionRoleIcon key={role} role={role} size={12} className="workspace-tab-role" />;
+}
+
+const progressMarkId = (tabId: string) => `tab-progress-${tabId}`;
+
+// @req FR-SBOARD-014 AC-7
+/** A session that is blocked or asks for a review says so after its name; the other states are on the board only. */
+function TabProgressMark({ tab }: { tab: WorkspaceTabRuntime }) {
+  const state = useSessionMeta().sessions.get(tab.sessionKey ?? '')?.progress?.state;
+  if (!isHandProgress(state)) return null;
+  const { label, tone } = PROGRESS_LOOK[state];
+  return <span id={progressMarkId(tab.id)} className={`workspace-tab-progress workspace-tab-progress--${tone}`}>{t(label)}</span>;
 }
 
 export function WorkspaceTabBar({
@@ -221,6 +235,7 @@ export function WorkspaceTabBar({
             aria-controls={`terminal-${tab.sessionId}`}
             // @req FR-UIDS-024 AC-1: the short name shows; the full title stays the name.
             aria-label={compact ? tab.name : undefined}
+            aria-describedby={compact ? progressMarkId(tab.id) : undefined}
             title={compact ? tab.name : undefined}
             onClick={() => onSelectTab(tab.id)}
             onDoubleClick={() => { setEditName(tab.name); setEditingTabId(tab.id); }}
@@ -287,6 +302,7 @@ export function WorkspaceTabBar({
                 {compact ? mobileTabLabel(tab, tabLabelMode) : tab.name}
               </span>
             )}
+            <TabProgressMark tab={tab} />
             <IconButton
               icon="close"
               label={t('workspace.tabBar.closeTab')}
