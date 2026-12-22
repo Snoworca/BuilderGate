@@ -270,6 +270,19 @@ test('IR-SBOARD-001 AC-5 a renamed project is sent with the open sessions that s
   });
 });
 
+test('FR-SBOARD-018 AC-1 a merge names the moved sessions and the project that stays', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withDesk(({ desk, sent, write }) => {
+    write('A', USER, { project: 'P' });
+    const into = desk.createProject({ name: 'Q' });
+    assert.equal(into.ok, true);
+    t.mock.timers.tick(250);
+    assert.equal(desk.mergeProjects(desk.projects()[0].id, desk.projects()[1].id).ok, true);
+    t.mock.timers.tick(250);
+    assert.equal(`${sent[1].data.sessions[0].sessionKey} ${sent[1].data.sessions[0].project.name} ${sent[1].data.projects.map((project: { name: string; openSessions: number }) => project.name + project.openSessions).join()}`, 'A Q Q1');
+  });
+});
+
 test('IR-SBOARD-001 AC-6 what the desk answers for agents carries no trace of the user memo', async () => {
   await withDesk(({ desk, write }) => {
     write('A', USER, { goal: 'g', userMemo: 'private words' });

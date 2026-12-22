@@ -4,7 +4,7 @@ import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { createAgentDesk, REPORT_CHECK_EVERY_MS, type AgentDesk, type AgentDeskDeps, type AgentDeskPorts, type OpenTab } from './agentDesk.js';
 import { createDeltaBroadcaster } from './deltaBroadcaster.js';
 import type { SessionBoardScheduler } from './sessionBoardFeature.js';
-import { emptyMeta, SessionMetaStore, type HistoryRow, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
+import { emptyMeta, SessionMetaStore, type HistoryRow, type MergeResult, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
 
 const RECONCILE_EVERY_MS = 60_000;
 const PURGE_EVERY_MS = 3_600_000;
@@ -43,6 +43,7 @@ export interface SessionDesk {
   projects(): Project[];
   createProject(changes: ProjectChanges): ProjectResult;
   updateProject(id: number, changes: ProjectChanges): ProjectResult;
+  mergeProjects(id: number, intoId: unknown): MergeResult;
   inheritTab(oldTabId: string, newTabId: string): void;
   /** What the MCP tools of the agents use. */
   agents: AgentDesk;
@@ -164,6 +165,12 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
       const result = store.updateProject(id, changes);
       // A session row shows the name of its project, so a new name changes those rows too.
       if (result.ok) tell(changes.name === undefined ? [] : store.openKeysOfProject(id), [result.project]);
+      return result;
+    },
+    // @req FR-SBOARD-018 AC-1
+    mergeProjects: (id, intoId) => {
+      const result = store.mergeProjects(id, intoId);
+      if (result.ok) tell(result.movedSessions, [result.project]);
       return result;
     },
     // @req FR-SBOARD-005 AC-2 AC-6 AC-7

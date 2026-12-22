@@ -71,7 +71,13 @@ export interface HistoryRow {
 export interface Project {
   id: number;
   name: string;
+  /** system while the name is the one a repository was found under. */
+  nameSource: 'user' | 'system';
   rootPath: string | null;
+  /** The origin of its repository, without user, password and token. */
+  remoteUrl: string | null;
+  openSessions: number;
+  closedSessions: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -84,6 +90,9 @@ export interface ProjectChanges {
 
 export type ProjectRefusal = 'INVALID_VALUE' | 'PROJECT_NOT_FOUND' | 'PROJECT_NAME_TAKEN';
 export type ProjectResult = { ok: true; project: Project } | { ok: false; code: ProjectRefusal };
+export type MergeResult =
+  | { ok: true; project: Project; movedSessions: string[] }
+  | { ok: false; code: 'INVALID_VALUE' | 'PROJECT_NOT_FOUND' };
 
 export type MetaWriteResult =
   | { ok: true; createdProject: Project | null }
@@ -117,7 +126,11 @@ const LEAD_INPUT_DAYS = 30;
 
 const SELECT_META = 'SELECT m.*, p.name AS project_name FROM session_meta m LEFT JOIN projects p ON p.id = m.project_id';
 
-const SELECT_PROJECT = 'SELECT id, name, root_path AS rootPath, created_at AS createdAt, updated_at AS updatedAt FROM projects';
+const SELECT_PROJECT = `SELECT id, name, name_source AS nameSource, root_path AS rootPath, remote_url AS remoteUrl,
+  (SELECT count(*) FROM session_meta WHERE project_id = projects.id AND closed_at IS NULL) AS openSessions,
+  (SELECT count(*) FROM session_meta WHERE project_id = projects.id AND closed_at IS NOT NULL) AS closedSessions,
+  created_at AS createdAt, updated_at AS updatedAt FROM projects`;
+const INSERT_HISTORY = 'INSERT INTO board_history (session_key, field, old_value, new_value, source, actor_session_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)';
 
 // @req FR-SBOARD-004 AC-1 AC-2
 export function checkFieldWrite(field: MetaField, currentSource: WriteSource | null, writer: WriteSource): WriteRefusal | null {
@@ -260,8 +273,7 @@ export class SessionMetaStore {
       const after = this.get(sessionKey)!;
       const record = (field: string, oldValue: string | null, newValue: string | null) => {
         if (oldValue === newValue) return;
-        this.db.prepare('INSERT INTO board_history (session_key, field, old_value, new_value, source, actor_session_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(sessionKey, field, oldValue, newValue, writer.source, writer.sessionKey, at);
+        this.db.prepare(INSERT_HISTORY).run(sessionKey, field, oldValue, newValue, writer.source, writer.sessionKey, at);
       };
       for (const field of FIELDS) record(STORED_NAME[field], historyValue(field, before), historyValue(field, after));
       record('supervisor', before?.supervisorSessionKey ?? null, after.supervisorSessionKey);
@@ -399,7 +411,7 @@ export class SessionMetaStore {
 
   // @req IR-SBOARD-001 AC-3
   updateProject(id: number, changes: ProjectChanges): ProjectResult {
-    const known = this.db.prepare(`${SELECT_PROJECT} WHERE id = ?`).get(id) as Project | undefined;
+    const known = this.projectById(id);
     if (!known) return { ok: false, code: 'PROJECT_NOT_FOUND' };
     const name = changes.name === undefined ? known.name : label(changes.name, FIELD_LIMITS.project);
     const rootPath = changes.rootPath === undefined ? known.rootPath : rootPathOf(changes.rootPath);
@@ -408,8 +420,32 @@ export class SessionMetaStore {
     const holder = this.projectByKey(nameKey);
     if (holder && holder.id !== id) return { ok: false, code: 'PROJECT_NAME_TAKEN' };
     const updatedAt = this.now().toISOString();
-    this.db.prepare('UPDATE projects SET name = ?, name_key = ?, root_path = ?, updated_at = ? WHERE id = ?').run(name, nameKey, rootPath, updatedAt, id);
-    return { ok: true, project: { ...known, name, rootPath, updatedAt } };
+    // @req FR-SBOARD-018 AC-3
+    const nameSource = changes.name === undefined ? known.nameSource : 'user';
+    this.db.prepare('UPDATE projects SET name = ?, name_key = ?, name_source = ?, root_path = ?, updated_at = ? WHERE id = ?').run(name, nameKey, nameSource, rootPath, updatedAt, id);
+    return { ok: true, project: { ...known, name, nameSource, rootPath, updatedAt } };
+  }
+
+  // @req FR-SBOARD-018 AC-1 AC-2 AC-4
+  // @req DR-SBOARD-003 AC-4
+  /** Gives the sessions and repositories of a project to another one and removes it. */
+  mergeProjects(id: number, intoId: unknown): MergeResult {
+    if (typeof intoId !== 'number' || intoId === id) return { ok: false, code: 'INVALID_VALUE' };
+    return inTransaction(this.db, () => {
+      const from = this.projectById(id);
+      const into = this.projectById(intoId);
+      if (!from || !into) return { ok: false, code: 'PROJECT_NOT_FOUND' };
+      const at = this.now().toISOString();
+      const movedSessions = (this.db.prepare('UPDATE session_meta SET project_id = ?, updated_at = ? WHERE project_id = ? RETURNING session_key').all(intoId, at, id) as Array<{ session_key: string }>)
+        .map((row) => row.session_key);
+      const record = this.db.prepare(INSERT_HISTORY);
+      for (const key of movedSessions) record.run(key, 'project', from.name, into.name, 'user', null, at);
+      // A later session of that repository then goes to the project that stays.
+      this.db.prepare('UPDATE project_repositories SET project_id = ? WHERE project_id = ?').run(intoId, id);
+      this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+      this.db.prepare('UPDATE projects SET updated_at = ? WHERE id = ?').run(at, intoId);
+      return { ok: true, project: this.projectById(intoId)!, movedSessions };
+    });
   }
 
   private columnsOf(values: Partial<Record<MetaField, unknown>>, source: WriteSource, at: string) {
@@ -448,6 +484,10 @@ export class SessionMetaStore {
     return known ? { project: known, created: false } : { project: this.insertProject(name, null, at), created: true };
   }
 
+  private projectById(id: number): Project | undefined {
+    return this.db.prepare(`${SELECT_PROJECT} WHERE id = ?`).get(id) as Project | undefined;
+  }
+
   private projectByKey(nameKey: string): Project | undefined {
     return this.db.prepare(`${SELECT_PROJECT} WHERE name_key = ?`).get(nameKey) as Project | undefined;
   }
@@ -455,6 +495,6 @@ export class SessionMetaStore {
   private insertProject(name: string, rootPath: string | null, at: string): Project {
     const { lastInsertRowid } = this.db.prepare('INSERT INTO projects (name, name_key, root_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run(name, projectNameKey(name), rootPath, at, at);
-    return { id: Number(lastInsertRowid), name, rootPath, createdAt: at, updatedAt: at };
+    return this.projectById(Number(lastInsertRowid))!;
   }
 }

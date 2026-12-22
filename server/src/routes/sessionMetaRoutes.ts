@@ -4,7 +4,7 @@ import { Router, type Request, type Response } from 'express';
 import type { SessionDesk } from '../services/sessionBoard/sessionDesk.js';
 import type { MetaChanges, ProjectChanges, ProjectRefusal } from '../services/sessionBoard/sessionMetaStore.js';
 
-type SessionMetaPort = Pick<SessionDesk, 'browserGet' | 'browserList' | 'history' | 'write' | 'projects' | 'createProject' | 'updateProject'>;
+type SessionMetaPort = Pick<SessionDesk, 'browserGet' | 'browserList' | 'history' | 'write' | 'projects' | 'createProject' | 'updateProject' | 'mergeProjects'>;
 
 const META_FIELDS = ['project', 'duty', 'goal', 'progress', 'userMemo'];
 const PROJECT_FIELDS = ['name', 'rootPath'];
@@ -104,6 +104,14 @@ export function createProjectRoutes(port: SessionMetaPort | undefined): Router {
     const result = port.updateProject(Number(req.params.id), changes as ProjectChanges);
     if (result.ok) res.json({ project: result.project });
     else refuse(res, result.code);
+  });
+
+  // @req FR-SBOARD-018 AC-1 AC-4
+  router.post('/:id/merge', (req: Request, res: Response) => {
+    const result = port.mergeProjects(Number(req.params.id), bodyOf(req, ['intoProjectId'])?.intoProjectId);
+    if (result.ok) res.json({ project: result.project, movedSessions: result.movedSessions.length });
+    else if (result.code === 'PROJECT_NOT_FOUND') refuse(res, result.code);
+    else invalid(res, 'intoProjectId is the id of another project.');
   });
   return router;
 }

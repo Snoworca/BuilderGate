@@ -143,6 +143,20 @@ test('FR-SBOARD-004 AC-5 DR-SBOARD-002 AC-3 a project is found without case and 
   });
 });
 
+test('FR-SBOARD-018 AC-1 a merge that fails half way changes nothing', async () => {
+  await withStore((store, db) => {
+    outcome(store, USER, { project: 'One' });
+    outcome(store, USER, { project: 'Two' });
+    outcome(store, USER, { project: 'One' });
+    const [one, two] = store.projects();
+    db.prepare('INSERT INTO project_repositories (repository_key, project_id, created_at) VALUES (?, ?, ?)').run('/one', one.id, daysAgo(0));
+    db.exec("CREATE TRIGGER no_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'busy'); END");
+    assert.throws(() => store.mergeProjects(one.id, two.id), /busy/);
+    assert.equal(`${store.projects().length} ${store.get('A')?.project?.name} ${countOf(db, 'board_history')}`, '2 One 3');
+    assert.equal((db.prepare('SELECT project_id AS id FROM project_repositories').get() as { id: number }).id, one.id);
+  });
+});
+
 test('FR-SBOARD-004 AC-6 a session without a row reads as nothing and gets its row, tied to its tab, at the first write', async () => {
   await withStore((store, db) => {
     assert.equal(store.get('A'), undefined);

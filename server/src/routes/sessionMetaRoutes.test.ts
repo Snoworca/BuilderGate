@@ -193,11 +193,48 @@ test('IR-SBOARD-001 AC-3 projects are listed, created and changed; a name in use
   });
 });
 
+test('FR-SBOARD-018 AC-1 a merge moves open and closed sessions with a history row each and removes the project', async () => {
+  await withDesk(async (call, desk, tabs) => {
+    await call('PATCH', '/api/session-meta/A', { project: 'Old' });
+    await call('PATCH', '/api/session-meta/B', { project: 'Old' });
+    tabs.shift();
+    desk.tabsRemoved(['A']);
+    const old = (await call('GET', '/api/projects')).body.projects[0];
+    assert.equal([old.name, old.nameSource, old.remoteUrl, old.openSessions, old.closedSessions].join('|'), 'Old|user||1|1');
+    const kept = (await call('POST', '/api/projects', { name: 'Kept' })).body.project;
+    assert.equal(`${kept.openSessions} ${kept.closedSessions}`, '0 0');
+    const merged = await call('POST', `/api/projects/${old.id}/merge`, { intoProjectId: kept.id });
+    assert.equal([merged.status, merged.body.project?.id === kept.id, merged.body.project?.name, merged.body.project?.openSessions, merged.body.project?.closedSessions, merged.body.movedSessions].join(), '200,true,Kept,1,1,2');
+    assert.equal((await call('GET', '/api/projects')).body.projects.map((project: { name: string }) => project.name).join(), 'Kept');
+    for (const key of ['A', 'B']) {
+      assert.equal(desk.browserGet(key)?.project?.name, 'Kept', key);
+      const [entry] = (await call('GET', `/api/session-meta/${key}/history`)).body.entries;
+      assert.equal([entry.field, entry.oldValue, entry.newValue, entry.source, entry.actor].join('|'), 'project|Old|Kept|user|', `DR-SBOARD-003 AC-4 ${key}`);
+    }
+  });
+});
+
+test('FR-SBOARD-018 AC-4 a merge with an unknown project is 404, with itself or a wrong id 400, and changes nothing', async () => {
+  await withDesk(async (call, desk) => {
+    await call('PATCH', '/api/session-meta/A', { project: 'One' });
+    const { id } = desk.projects()[0];
+    for (const [from, body, expected] of [
+      [999, { intoProjectId: id }, '404 PROJECT_NOT_FOUND'], ['abc', { intoProjectId: id }, '404 PROJECT_NOT_FOUND'], [id, { intoProjectId: 999 }, '404 PROJECT_NOT_FOUND'],
+      [id, { intoProjectId: id }, '400 SESSION_META_INVALID'], [id, { intoProjectId: String(id) }, '400 SESSION_META_INVALID'], [id, {}, '400 SESSION_META_INVALID'],
+    ] as const) {
+      const refused = await call('POST', `/api/projects/${from}/merge`, body);
+      assert.equal(`${refused.status} ${refused.body.error?.code}`, expected, `${from} ${JSON.stringify(body)}`);
+    }
+    assert.equal(`${desk.projects().length} ${desk.browserGet('A')?.project?.name}`, '1 One');
+  });
+});
+
 test('IR-SBOARD-001 AC-4 every call answers 503 while the session board is off', async () => {
   await withServer(undefined, async (call) => {
     for (const [method, path, body] of [
       ['GET', '/api/session-meta'], ['GET', '/api/session-meta/A'], ['PATCH', '/api/session-meta/A', { goal: 'g' }], ['GET', '/api/session-meta/A/history'],
       ['GET', '/api/projects'], ['POST', '/api/projects', { name: 'x' }], ['PATCH', '/api/projects/1', { name: 'x' }],
+      ['POST', '/api/projects/1/merge', { intoProjectId: 2 }],
     ] as const) {
       const off = await call(method, path, body);
       assert.equal(`${off.status} ${off.body.error.code}`, '503 SESSION_BOARD_UNAVAILABLE', `${method} ${path}`);
