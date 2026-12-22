@@ -1,0 +1,99 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-001",
+      "rationale": "Violates FR-DEC-022 AC-3 on the real ack path (MCP buildergate.decision.ack and REST): a non-permitted session sending an invalid note gets DECISION_INVALID (400) instead of DECISION_NOT_PERMITTED (403); the authorization answer depends on input shape. Reproduced by probe. Tier block (AC violation, authorization refusal not given).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "authorization"
+      ]
+    },
+    {
+      "id": "FND-002",
+      "rationale": "Violates FR-DEC-022 AC-4 ('holds a line break'): the code already uses the Unicode notion (LS/PS refused) yet accepts NEL U+0085, VT and FF, storing a multi-line note in applied_note. Reproduced by probe on the real ack path. Tier block (AC violation, real call path).",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "validation"
+      ]
+    },
+    {
+      "id": "FND-003",
+      "rationale": "Regression on the real production path: the new FR-DEC-022 AC-9 effect calls setError(null) on every rows change while the filter is off (always, since listUnapplied is absent in services/api.ts), wiping a refused-dismiss error on the next decisions:changed. Probe shows base keeps the alert, HEAD clears it. Reproduces on a real call path and breaks existing FR-DEC-008 behaviour. Tier block.",
+      "estimated_complexity": "low",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "regression",
+        "ui"
+      ]
+    }
+  ],
+  "declared_limit": [],
+  "kept_tiers": [
+    {
+      "id": "FND-001",
+      "tier": "block",
+      "family": "ack-authorization-order",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "FND-002",
+      "tier": "block",
+      "family": "ack-note-validation",
+      "introduced_by_round": null,
+      "family_action": null
+    },
+    {
+      "id": "FND-003",
+      "tier": "block",
+      "family": "decision-list-error-state",
+      "introduced_by_round": null,
+      "family_action": null
+    }
+  ],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "FND-004",
+      "rationale": "Reviewer dropped: performance cost not proven by execution; structural point carried as CC-001.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "FND-005",
+      "rationale": "Reviewer dropped: decision.get already lets any session read any request (IR-DEC-003 AC-1), so NOT_FOUND before the permission check leaks nothing new.",
+      "rejection_category": "dropped"
+    },
+    {
+      "id": "FND-006",
+      "rationale": "Reviewer dropped: speculative, depends on the unwired listUnapplied client (known open item), not reproducible against the shipped client.",
+      "rejection_category": "dropped"
+    }
+  ],
+  "clean_code": [
+    {
+      "id": "CC-001",
+      "decision": "accept",
+      "reason": "Valid DRY/single-read-path point with principle and location: applied_at/applied_note could ride RECORD_COLUMNS/toDecisionRequestRecord, removing the merges in DecisionService.list and record()."
+    },
+    {
+      "id": "CC-002",
+      "decision": "dismissed",
+      "reason": "Not a duplicated-responsibility defect: the conditional UPDATE is the race guard and the pre/post checks only select the refusal code, the same conditional-UPDATE-plus-refusal-reread convention used by other DecisionService methods (CORRECTABLE, refusal()). The pre-check is also where the FND-001 fix places the permission answer."
+    },
+    {
+      "id": "CC-003",
+      "decision": "accept",
+      "reason": "Valid: the unapplied predicate is an inline local string in decisionDatabase.ts while ACKABLE/APPLIED_CLEARED are named constants in DecisionService.ts; a named constant keeps the applied-mark SQL vocabulary in one place. Low priority."
+    },
+    {
+      "id": "CC-004",
+      "decision": "accept",
+      "reason": "Valid and tied to FND-003: the unapplied-read effect also owns the list-wide error state; separating the unapplied read error fixes the regression."
+    }
+  ]
+}

@@ -1,9 +1,12 @@
 // The session board assembly: opens sessions.db, looks at the sessions on a slow tick and whenever something that
 // decides a state changes, and tells the browsers when the list of waiting sessions changed.
+import type { AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { FailureReports } from './failureReports.js';
 import { HandoffLog, type Handoff } from './handoffLog.js';
 import { createPullRequestMerges, type PullRequestMerges } from './pullRequestMerges.js';
+import { createProjectDetection } from './projectDetection.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
+import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
 import { SessionStateLog, type PendingDecision, type SessionObservation, type WaitingSession } from './sessionStateLog.js';
 import { readLimitNotice } from './usageLimitNotice.js';
 import { createWorkLookup, issueNumberOf, type WorkLookup } from './workKey.js';
@@ -37,6 +40,11 @@ export interface SessionBoardFeatureDeps {
   /** The server working directory; sessions.db lives in its data/ folder. */
   cwd: string;
   sessions: () => readonly SessionBoardSource[];
+  /** The open tabs as the workspace service holds them now, for the session fields. */
+  tabs: () => readonly OpenTab[];
+  /** Tells the folder of a tab when it is opened and whenever it changes. */
+  onTabCwdChanged: (listener: (change: { sessionKey: string; cwd: string }) => void) => void;
+  agents: AgentDeskPorts;
   /** The pending decision requests of each session, by sessionKey. */
   decisions: () => ReadonlyMap<string, readonly PendingDecision[]>;
   broadcast: (type: string, data: object) => void;
@@ -53,6 +61,7 @@ export interface SessionBoardFeatureDeps {
 export type SessionBoardFeature =
   | {
     ok: true;
+    desk: SessionDesk;
     waiting: () => WaitingSession[];
     timeline: (from: Date) => Promise<{ from: string; now: string; groups: TimelineGroup[] }>;
     /** Never throws: a hand-over that cannot be kept must not fail the tool that made it. */
@@ -80,12 +89,19 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   const { db } = opened;
   const { lookup = createWorkLookup(), scheduler = INTERVAL_SCHEDULER, pokeDelayMs = 200 } = deps;
   let log: SessionStateLog;
+  let desk: SessionDesk;
   try {
     log = new SessionStateLog(db, deps.now);
+    // @req DR-SBOARD-002 AC-2
+    desk = createSessionDesk({ db, tabs: deps.tabs, waiting: () => log.waiting(), ports: deps.agents, broadcast: deps.broadcast, scheduler, now: deps.now });
   } catch (error) {
     db.close();
     return { ok: false, reason: `sessions.db could not be used: ${error instanceof Error ? error.message : String(error)}` };
   }
+  // @req FR-SBOARD-017 AC-1 AC-7
+  const detection = createProjectDetection({ assign: desk.assignRepository });
+  deps.onTabCwdChanged(({ sessionKey, cwd }) => { void detection.look(sessionKey, cwd); });
+  for (const tab of deps.tabs()) if (tab.sessionKey && tab.lastCwd) void detection.look(tab.sessionKey, tab.lastCwd);
   const failures = new FailureReports();
   const now = deps.now ?? (() => new Date());
   const handoffs = new HandoffLog(db, now);
@@ -151,6 +167,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   look();
   return {
     ok: true,
+    desk,
     waiting: () => log.waiting(),
     // @req FR-SBOARD-021 AC-6
     // @req FR-SBOARD-022 AC-3
@@ -184,6 +201,8 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
     },
     close: async () => {
       closed = true;
+      detection.stop();
+      desk.stop();
       ticks.stop();
       if (timer !== null) clearTimeout(timer);
       await looking;

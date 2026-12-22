@@ -26,6 +26,12 @@ export interface DecisionTerminalFrame {
   note: string;
   overallNote: string;
   explanations(count: number, itemNos: readonly number[]): string;
+  /** FR-DEC-005 AC-1: the followUp the agent wrote with the request. */
+  followUp(text: string): string;
+  /** FR-DEC-005 AC-1: how many times the request was revised (FR-DEC-026) and the reason of the last revise. */
+  revised(times: number, lastReason: string): string;
+  /** FR-DEC-005 AC-1: call buildergate.decision.ack after applying the decision (FR-DEC-025). */
+  ack(id: string): string;
   reread(id: string): string;
   cut: string;
   /** FR-DEC-012 AC-11: a question delivered before the decision, which deciding withdrew. */
@@ -74,6 +80,9 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     overallNote: 'Overall note: ',
     explanations: (count, itemNos) =>
       `Explanation requests before deciding: ${count} (${itemNos.length === 1 ? 'item' : 'items'} ${itemNos.join(', ')}) — the record is in decision.get`,
+    followUp: (text) => `What you said you would do once decided: ${text}`,
+    revised: (times, lastReason) => `This request was revised ${times} ${times === 1 ? 'time' : 'times'} before the decision; last reason: ${lastReason}`,
+    ack: (id) => `After applying this decision, mark it applied: MCP buildergate.decision.ack {"id":"${id}"}`,
     reread: (id) => `Original request and every option: MCP buildergate.decision.get {"id":"${id}"}`,
     cut: '…(full text: decision.get)',
     withdrawnQuestion: (questionId, itemNo) => `Explanation request ${questionId} of item ${itemNo} was withdrawn by the user; no answer is needed.`,
@@ -109,6 +118,9 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     note: '사용자 요청: ',
     overallNote: '전체 요청: ',
     explanations: (count, itemNos) => `결정 전 설명 요청 ${count}건(항목 ${itemNos.join(', ')}) — 기록은 decision.get 에 있음`,
+    followUp: (text) => `결정 뒤에 하겠다고 적은 일: ${text}`,
+    revised: (times, lastReason) => `이 요청은 결정 전에 ${times}회 고쳐졌습니다. 마지막 사유: ${lastReason}`,
+    ack: (id) => `이 결정을 반영했으면 완료로 표시: MCP buildergate.decision.ack {"id":"${id}"}`,
     reread: (id) => `원문과 선택지 전체: MCP buildergate.decision.get {"id":"${id}"}`,
     cut: '…(전문은 decision.get)',
     withdrawnQuestion: (questionId, itemNo) => `항목 ${itemNo} 의 설명 요청 ${questionId} 는 사용자가 거두었습니다. 답하지 않아도 됩니다.`,
@@ -150,6 +162,10 @@ export interface DecisionResultSource {
   withdrawnQuestions?: readonly DecisionWithdrawnQuestion[];
   /** FR-DEC-005 AC-7 AC-8: the name an imported result carried, and whether the decision differs from that result. */
   decidedBy?: DecisionDecider;
+  /** FR-DEC-005 AC-1 / FR-DEC-026: the version of the request body; above 1 the result says how often it was revised. */
+  requestVersion?: number;
+  /** FR-DEC-005 AC-1 / FR-DEC-026: the reason of the last revise. */
+  reviseReason?: string | null;
 }
 
 /** The decider a result file names. The name is text from the file, never a verified identity. */
@@ -242,10 +258,15 @@ function changedItemNos(itemCount: number, before: readonly DecisionResultAnswer
   return Array.from({ length: itemCount }, (_, index) => index + 1).filter((itemNo) => signature(before, itemNo) !== signature(after, itemNo));
 }
 
+// @req FR-DEC-005 AC-1 AC-3 AC-9
+/** Sanitised text on one line: every line break with the blanks around it becomes one space. */
+function oneLine(text: string): string {
+  return sanitizeTerminalText(text).replace(/\s*\n\s*/g, ' ').trim();
+}
+
 // @req FR-DEC-005 AC-7 AC-8 AC-9 AC-10
 /** The decided-by line: the name and, for a result an agent session handed in, that session, each sanitised and on one line. */
 function deciderLine(decider: DecisionDecider, frame: DecisionTerminalFrame): string {
-  const oneLine = (text: string): string => sanitizeTerminalText(text).replace(/\s*\n\s*/g, ' ').trim();
   const name = oneLine(decider.name);
   if (decider.agent === undefined) return (decider.changed ? frame.basedOn : frame.decidedBy)(name, frame.importer);
   const agent = oneLine(decider.agent);
@@ -257,11 +278,24 @@ function cutNote(note: string, frame: DecisionTerminalFrame): string {
   return isLongerThan(note, DECISION_NOTE_CUT_CHARS) ? `${[...note].slice(0, DECISION_NOTE_CUT_CHARS).join('')}${frame.cut}` : note;
 }
 
+// @req FR-DEC-005 AC-1
+/** The lines between the explanation lines and the decision.get line: the followUp, the revised line, then the ack line. */
+function closingLines(request: Record<string, unknown>, source: DecisionResultSource, frame: DecisionTerminalFrame, id: string): string[] {
+  const followUp = typeof request.followUp === 'string' ? oneLine(request.followUp) : '';
+  const version = source.requestVersion ?? 1;
+  return [
+    ...(followUp ? [frame.followUp(followUp)] : []),
+    ...(version > 1 ? [frame.revised(version - 1, oneLine(textOf(source.reviseReason)))] : []),
+    frame.ack(id),
+  ];
+}
+
 // @req FR-DEC-005 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
 // @req FR-DEC-013 AC-3
 /**
  * The text that stands on its own for the agent: header, one numbered line per item (with its note under it),
- * the overall note, the explanation count and, last, the decision.get line that leads back to the original.
+ * the overall note, the explanation count, the followUp, the revised line, the ack line and, last, the decision.get
+ * line that leads back to the original.
  * Above DECISION_RESULT_MAX_CHARS the item notes are cut; option labels and the rest stay whole.
  */
 export function formatDecisionResult(source: DecisionResultSource): string {
@@ -289,6 +323,7 @@ export function formatDecisionResult(source: DecisionResultSource): string {
     : [frame.correctionHeader(id, title, decided, items.length), frame.changedItems(changedItemNos(items.length, previous, source.answers))];
   // @req FR-DEC-005 AC-7 AC-8 AC-9 AC-10
   const decider = source.decidedBy === undefined ? [] : [deciderLine(source.decidedBy, frame)];
+  const closing = closingLines(request, source, frame, id);
   const build = (note: (text: string) => string): string => [
     ...opening,
     ...decider,
@@ -296,6 +331,7 @@ export function formatDecisionResult(source: DecisionResultSource): string {
     ...(overall ? [`${frame.overallNote}${overall}`] : []),
     ...(source.explanationItems.length > 0 ? [frame.explanations(source.explanationItems.length, explained)] : []),
     ...(source.withdrawnQuestions ?? []).map((question) => frame.withdrawnQuestion(sanitizeTerminalText(question.questionId), question.itemNo)),
+    ...closing,
     frame.reread(id),
   ].join('\n');
   const whole = build((text) => text);

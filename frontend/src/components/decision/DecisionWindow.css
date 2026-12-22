@@ -645,6 +645,7 @@
 
 .decision-item-text,
 .decision-item-note,
+.decision-overall-input,
 .decision-option-other-text,
 .decision-explain-question {
   box-sizing: border-box;
@@ -658,7 +659,8 @@
 }
 
 .decision-item-text,
-.decision-item-note {
+.decision-item-note,
+.decision-overall-input {
   width: 100%;
 }
 
@@ -893,6 +895,56 @@
   color: var(--fg-muted);
 }
 
+/* FR-DEC-007 AC-29 AC-32: the additional request ends the summary, directly above the fixed row with Decide. */
+.decision-overall {
+  order: 3;
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.decision-overall-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.decision-overall-label {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+}
+
+.decision-overall-optional {
+  font-size: var(--fs-xs);
+  color: var(--fg-faint);
+}
+
+.decision-overall-input {
+  min-height: 76px;
+}
+
+.decision-overall-input::placeholder {
+  color: var(--fg-faint);
+}
+
+.decision-overall-count {
+  align-self: flex-end;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-overall-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Buttons keep their words on one line and their size in a wrapping row. */
 .decision-all-requests,
 .decision-replaced-open,
@@ -1061,6 +1113,14 @@
   flex-direction: column;
   gap: var(--sp-3);
   min-width: 0;
+}
+
+/* FR-DEC-025 AC-9: This workspace only and Not applied only side by side at the right. */
+.decision-list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2) var(--sp-4);
 }
 
 .decision-list-filter-label {
@@ -1238,6 +1298,70 @@
 .decision-list-menu > button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* FR-DEC-025 AC-9: the applied chip of a decided row (mockup 2026-12-14 A): applied in the ok colours with its time and
+   note on hover or focus, not applied as a quiet dashed outline. No left colour strip. */
+.decision-applied {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.decision-applied.is-applied {
+  border: 1px solid var(--ok-line);
+  background: var(--ok-tint);
+  color: var(--ok-text);
+}
+
+.decision-applied.is-not-applied {
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--fg-muted);
+}
+
+.decision-applied-label {
+  min-width: 0;
+}
+
+.decision-applied-tip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: 260px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-chrome);
+  color: var(--fg);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  white-space: normal;
+  box-shadow: var(--shadow-popover);
+}
+
+.decision-applied:hover .decision-applied-tip,
+.decision-applied:focus-visible .decision-applied-tip {
+  display: block;
+}
+
+.decision-applied-tip time {
+  display: block;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-applied-note {
+  overflow-wrap: anywhere;
 }
 
 /* FR-DEC-012 AC-8: a question waiting for its answer, and an answer not read, beside a title or an item. */
@@ -1539,13 +1663,25 @@
   flex-direction: column;
   gap: var(--sp-1);
   padding: var(--sp-2) var(--sp-3);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  /* FR-DEC-026 AC-16: the tint and border of a changed card (AC-12), no left strip. */
+  background: color-mix(in srgb, var(--bg-surface), var(--accent) 6%);
 }
 
 .decision-explain-answer[data-unread="true"] {
   background: var(--accent-tint);
+}
+
+.decision-explain-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.decision-explain-answer-head .decision-change-mark {
+  margin-inline-start: 0;
 }
 
 .decision-explain-answer-text {
@@ -2464,4 +2600,155 @@
 
 .decision-dock-list[hidden] {
   display: none;
+}
+
+/* FR-DEC-026 AC-12 AC-13: an agent's revise. The changed card is tinted, a badge names the change, and an edit shows one
+   before → after line. No left colour strip: the state shows in the tint, the border and the badge. */
+.decision-revised {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+}
+
+.decision-revised-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-revised-text b {
+  color: var(--fg-strong);
+}
+
+.decision-revised-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent-text);
+  vertical-align: 1px;
+}
+
+.decision-revised-reason {
+  color: var(--fg-muted);
+}
+
+.decision-revised-confirm {
+  flex: none;
+}
+
+.decision-item[data-changed="true"],
+.decision-background[data-changed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--bg-raised), var(--accent) 6%);
+}
+
+.decision-change-mark {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: var(--sp-2);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-text);
+  background: var(--accent-tint);
+  white-space: nowrap;
+}
+
+.decision-change-mark[data-kind="removed"] {
+  border-color: var(--danger);
+  color: var(--danger-text);
+  background: var(--danger-tint);
+}
+
+.decision-diffline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--fg-muted);
+}
+
+.decision-diffline-field {
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+}
+
+.decision-diffline-label {
+  font-size: var(--fs-xs);
+}
+
+.decision-diffline-arrow {
+  color: var(--fg-faint);
+}
+
+.decision-diffline-before {
+  color: var(--fg-faint);
+  overflow-wrap: anywhere;
+}
+
+.decision-diffline-after {
+  text-decoration: none;
+  color: var(--fg-strong);
+  overflow-wrap: anywhere;
+}
+
+.decision-option[data-change="removed"] .decision-option-label {
+  text-decoration: line-through;
+}
+
+/* FR-DEC-026 AC-15: the folded change history. */
+.decision-history {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+
+.decision-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decision-history-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.decision-history-version {
+  font-weight: var(--fw-semibold);
+}
+
+.decision-history-time {
+  color: var(--fg-muted);
+}
+
+.decision-history-reason {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* FR-DEC-026 AC-16: one 1px line between two item cards. */
+.decision-item-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
 }

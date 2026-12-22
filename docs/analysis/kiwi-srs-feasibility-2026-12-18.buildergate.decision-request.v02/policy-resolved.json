@@ -1,0 +1,12 @@
+{
+ "source": "default (§0.G6) — caller instruction",
+ "exists": {
+  "project": true,
+  "user": false
+ },
+ "project_policy_path": ".kiwi/feasibility-policy.yaml",
+ "project_policy_medium_rule": "medium → evolving",
+ "applied_medium_rule": "medium → keep (draft)",
+ "why": "The orchestrator (PW-4 of run 2026-12-14.BuilderGate.decision-improvements) asked to apply the skill mapping exactly: high → evolving, medium → keep draft. The project policy file would map medium to evolving. The divergence is reported; it decides nothing unless the label is medium.",
+ "run_id": "2026-12-18.buildergate.decision-request.v02"
+}

@@ -1,0 +1,46 @@
+{
+ "run": "2026-12-18.buildergate.decision-request.v02",
+ "evaluated": [
+  "FR-DEC-024"
+ ],
+ "target_verdict": {
+  "label": "conditionally-ready",
+  "summary": "FR-DEC-024 scores 71 (medium), one point below v01 (72). Dependency health rose because FR-DEC-022 and the v5 guard landed, but the shared-host refactor of memory search has not started and FR-DEC-023 is not merged yet. Under the caller's mapping (medium → keep) it stays draft, so the last wave cannot enter kiwi-pm until the user moves it to evolving (or the project policy, which maps medium → evolving, is applied).",
+  "counts": {
+   "high": 0,
+   "medium": 1,
+   "low": 0,
+   "blocked": 0
+  },
+  "mean_score": 71
+ },
+ "dependency_chains": [
+  {
+   "chain": [
+    "FR-DEC-024",
+    "FR-DEC-023",
+    "FR-DEC-022"
+   ],
+   "relation": "depends_on",
+   "weakest_link": "FR-DEC-023 (built in the wave-3 lane, not merged)",
+   "shared_dependency": {
+    "id": "DR-DEC-001",
+    "acs": [
+     "AC-14 (v5, checked)",
+     "AC-15 (v6, open, built in lane)",
+     "AC-16 (v7, open, this wave)"
+    ],
+    "evidence": "docs/spec/55.decision-request.srs.md:120-122"
+   },
+   "reverse_coupling": "FR-MEM-019 AC-8/AC-9, FR-MEM-020 AC-7, FR-MEM-021 AC-2, FR-MEM-023 AC-4 (related_to, AC-level) already assume the shared host and can only be closed together with FR-DEC-024."
+  }
+ ],
+ "cross_cutting_risks": [
+  "Sealed server/src/index.ts (consumer manifest :45): reseal last.",
+  "Verified memory search behaviour changes under a refactor; its tests are the regression guard.",
+  "Part-to-request result shaping under filters and limit is not specified."
+ ],
+ "status_warnings": [
+  "FR-MEM-019, FR-MEM-020, FR-MEM-021 and FR-MEM-023 are Status=implemented with criteria reworded for the shared host and unchecked (54.agent-memory.srs.md:2007-2008, 2086, 2223, 2430); today's code ends the whole worker when memory is turned off (MemorySearch.ts:213-218). Keeping FR-DEC-024 at draft keeps those criteria unclosable."
+ ]
+}

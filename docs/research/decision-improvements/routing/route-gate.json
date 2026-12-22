@@ -1,0 +1,20 @@
+{
+ "run_id": "2026-12-14.BuilderGate.decision-improvements",
+ "probe_path": "docs/research/decision-improvements/routing/probe.json",
+ "probe_digest": "sha256:e6f8e6a57028345cdd6e6622bd10a8bcffb459dfef2d85105632274df41fb92b",
+ "decided_at": "2026-12-14T07:23:14.047Z",
+ "gates": [
+  {
+   "gate_id": "route-proposal",
+   "severity": "business-decision",
+   "selected": "proposed",
+   "decided_by": "recommended-fastpath",
+   "resolution": {
+    "rule": "recommended-fastpath",
+    "committee_size": 0,
+    "marked_by": "classifier",
+    "note": "no --auto; single survivor; user instructed to proceed"
+   }
+  }
+ ]
+}

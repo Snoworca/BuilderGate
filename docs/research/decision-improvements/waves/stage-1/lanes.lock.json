@@ -1,0 +1,42 @@
+{
+  "lane_cap": 1,
+  "depends": {
+    "2026-12-14.BuilderGate.decision-improvements-wave-1": []
+  },
+  "declaration": "docs/research/decision-improvements/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-14.BuilderGate.decision-improvements-wave-1": "f69bd55aae9823681f9f806dde6e21e0224c4aa7f8b4d6dc24b58f42a71fffd9"
+  },
+  "sds_digests": {},
+  "lane_count": 1,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-14.BuilderGate.decision-improvements-wave-1",
+      "stage": 1,
+      "wave": "2026-12-14.BuilderGate.decision-improvements-wave-1",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionItemCard.tsx",
+        "frontend/src/components/decision/DecisionSummary.tsx",
+        "frontend/src/components/decision/DecisionWindow.css",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/components/decision/useLimitedInput.ts",
+        "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+        "frontend/tsconfig.test.json"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-14.BuilderGate.decision-improvements-wave-1"
+      ]
+    }
+  ],
+  "conflicts": []
+}

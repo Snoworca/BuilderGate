@@ -1,0 +1,104 @@
+{
+  "resolved_findings": [
+    "FND-B01"
+  ],
+  "findings": [
+    {
+      "id": "FND-R201",
+      "axis": "P3",
+      "verdict": "drop",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-R2/probe-lanes.test.ts",
+        "output": "first version: R2-2 red with 'searchFailed' !== 'searched' after memory detach + re-init behind a held decision init",
+        "intent_output": "after making the probe's openStore return a store whose close() is a no-op (production opens a new DatabaseSync per openStore in searchWorkerEntry.ts), R2-2 green: 'while held: \"\"' then 'after release: searched'; pass 3 fail 0"
+      },
+      "drop_reason": "Probe artifact: the probe handed the same in-memory SQLite handle to every openStore, so detach's store.close() closed the handle the re-init then reused. In production each init opens its own connection. With fresh connections emulated the re-init answers correctly.",
+      "title": "Memory detach + re-init while the decision corpus indexes fails its search (probe artifact)",
+      "location": {
+        "file": "server/src/services/memory/search/searchWorkerCore.ts",
+        "line_range": "78-82,174-181"
+      },
+      "description": "Checked whether per-corpus lanes break detach-then-reinit of one corpus while the other corpus's init holds the init lane.",
+      "suggested_fix": "none",
+      "is_behavioral": true,
+      "tags": [
+        "probe-artifact"
+      ]
+    },
+    {
+      "id": "FND-R202",
+      "axis": "P5",
+      "verdict": "drop",
+      "evidence": {
+        "command": "same probe file, test R2-3",
+        "output": "memory state after 90 s behind the decision indexing: starting\nafter release: ready\n✔ R2-3",
+        "intent_output": "memory is not failed by the 30 s start-up limit while it waits behind the other corpus's indexing; it becomes ready after"
+      },
+      "drop_reason": "Not a defect of this fix. The host (MemorySearch.ts, outside this denominator) arms the start-up deadline only for the head init, by design. The fix keeps inits serialised through the 'init' lane, so the host's initQueue order assumption still holds (mutation: dropping 'init' from joined turns the FR-MEM-020 AC-8 test red). A queued corpus stays 'starting' beyond 30 s, but behaviour from before the fix is unchanged, and recall falls back to substring after 5 s (FR-MEM-020 AC-5).",
+      "title": "A corpus queued behind the other corpus's indexing stays 'starting' longer than 30 s",
+      "location": {
+        "file": "server/src/services/memory/search/searchWorkerCore.ts",
+        "line_range": "174-181"
+      },
+      "description": "Checked FR-MEM-020 AC-8 start-up deadline interaction with per-corpus lanes.",
+      "suggested_fix": "none",
+      "is_behavioral": true,
+      "tags": [
+        "pre-existing",
+        "by-design"
+      ]
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "server/src/services/memory/search/searchProtocol.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// The worker handles the messages of each corpus one at a time in the order they arrive, and the inits one after the other (FR-MEM-019 AC-10)."
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerCore.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "const lanes = new Map<SearchCorpus | 'init', Promise<void>>();",
+        "// @req FR-MEM-019 AC-10: one message at a time, in arrival order.",
+        "// @req FR-MEM-019 AC-10: the messages of a corpus run one at a time in arrival order; a ready corpus is answered",
+        "const joined: Array<SearchCorpus | 'init'> = message.type === 'init' ? [message.corpus, 'init'] : [message.corpus];",
+        "const done = Promise.all(joined.map((lane) => lanes.get(lane))).then(() => handle(message)).catch(() => undefined);"
+      ],
+      "findings": [
+        "FND-R201",
+        "FND-R202"
+      ]
+    },
+    {
+      "file": "server/src/services/memory/search/searchWorkerCorpora.test.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "import { createSearchWorkerCore, REANALYSIS_BATCH } from './searchWorkerCore.js';",
+        "import { BASIC_ANALYZER_ID, KIWI_ANALYZER_ID, type KoreanTokenizer } from './searchAnalyzer.js';",
+        "function harness(dbs: Record<SearchCorpus, SqliteDatabase>, yieldNow?: () => Promise<void>) {",
+        "yieldNow,",
+        "hostOverCore"
+      ],
+      "findings": []
+    }
+  ],
+  "verification_notes": {
+    "FND-B01": "probe-recall-hol.test.ts: 'memory state ready recall settled after 30000 ms: bm25' pass 1; probe-decision-hol.test.ts: 'decision search settled after 60 s: index' pass 1 (both red on the base core in round 1)",
+    "new_tests_red_on_old_core": "searchWorkerCorpora.test.ts run against an archived 5ac1030f tree with the 8722149f searchWorkerCore.ts: pass 3 fail 3 (the three head-of-line tests red, as intended)",
+    "init_serialisation_mutation": "joined = [message.corpus] only: 'FR-MEM-020 AC-8 ... inits of the two corpora still run one after the other' red, pass 5 fail 1",
+    "ordering_within_corpus": "probe R2-1: changed then search sees the new content (1), old word 0, removed then search 0, sent while the decision init is held",
+    "regression": "19 related test files (searchWorkerCore, searchHost, searchHostCorpusFailure, sharedSearchWorkerLife, searchWorkerHost, MemorySearch, memorySearchKiwi, decisionSearch, memoryDisabledSharedSearch, memoryFeature, memorySearchWorkerFailure, MemoryServiceSearch, etc.) all fail 0"
+  },
+  "summary": {
+    "total": 2,
+    "by_verdict": {
+      "keep": 0,
+      "drop": 2,
+      "residual": 0
+    }
+  }
+}

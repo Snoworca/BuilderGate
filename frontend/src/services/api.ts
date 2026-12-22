@@ -3,17 +3,20 @@
  * Phase 7: Frontend Security - Auth API added
  */
 import type { WaitingSessions } from '../components/SessionBoard/sessionBoardModel.ts';
+import type { Project, SessionMeta, SessionMetaClient, SessionMetaHistoryPage } from '../components/SessionMeta/sessionMetaTypes.ts';
 import type { WorkTimeline } from '../components/SessionBoard/workTimelineModel.ts';
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
 import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type RoleMenuAction } from '../components/SessionRoles/roleModel.ts';
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
+import { lostRequest, readMemoryAnswer, type MemoryAnswer, type MemoryItem, type MemoryPage, type MemoryViewerClient, type RoleHistoryPage } from '../components/MemoryViewer/memoryViewerModel.ts';
 import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsPatch, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PostAttachment } from '../components/Messenger/attachmentModel.ts';
 import { createRoomFileUploadPort } from '../components/Messenger/attachmentTransport.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
+import type { ExternalApiCall, ExternalApiClient, ExternalApiIssued, ExternalApiTokenList } from '../components/McpControlManager/externalApiModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import type { DecisionTelegramState, DecisionTelegramUpdate } from '../components/Settings/decisionTelegramTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
@@ -1072,6 +1075,27 @@ export const mcpControlApi = {
   },
 };
 
+/** The tokens and the call record of the external session API. */
+async function externalApiRequest<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await authFetch(`${API_BASE}/mcp-control/external-api${path}`, {
+    method: init.method ?? 'GET',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    cache: 'no-store',
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
+// @req FR-MCP-036
+export const externalApiClient: ExternalApiClient = {
+  list: () => externalApiRequest<ExternalApiTokenList>('/tokens'),
+  issue: (input) => externalApiRequest<ExternalApiIssued>('/tokens', { method: 'POST', body: input }),
+  rotate: (id) => externalApiRequest<ExternalApiIssued>(`/tokens/${encodeURIComponent(id)}/rotate`, { method: 'POST' }),
+  revoke: async (id) => { await externalApiRequest(`/tokens/${encodeURIComponent(id)}/revoke`, { method: 'POST' }); },
+  calls: async () => (await externalApiRequest<{ calls: ExternalApiCall[] }>('/calls')).calls,
+};
+
 export const commandPresetApi = {
   getAll: async (): Promise<CommandPreset[]> => {
     const res = await authFetch(`${API_BASE}/command-presets`, {
@@ -1306,7 +1330,7 @@ async function readDecisionResponse<T>(res: Response, read: (status: number, dat
 }
 
 /** FR-DEC-012: the body of an explanation route: a question, an action on one, or how far the answers were read. */
-type DecisionExplanationBody = DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string };
+type DecisionExplanationBody = DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough?: string; requestVersion?: number };
 
 const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
@@ -1344,13 +1368,17 @@ const explanationApi: DecisionExplanationClient = {
   ask: (id, itemNo, body) => explanationCall('POST', id, `/items/${itemNo}/explanations`, body),
   withdraw: (id, questionId) => explanationCall('DELETE', id, `/explanations/${encodeURIComponent(questionId)}`),
   act: (id, questionId, action, sessionKey) => explanationCall('POST', id, `/explanations/${encodeURIComponent(questionId)}`, sessionKey === undefined ? { action } : { action, sessionKey }),
-  markRead: (id, answeredThrough) => explanationCall('POST', id, '/explanations/read', answeredThrough === undefined ? undefined : { answeredThrough }),
+  // @req FR-DEC-026 AC-13
+  markRead: (id, answeredThrough, requestVersion) => explanationCall('POST', id, '/explanations/read', answeredThrough === undefined && requestVersion === undefined
+    ? undefined
+    : { ...(answeredThrough === undefined ? {} : { answeredThrough }), ...(requestVersion === undefined ? {} : { requestVersion }) }),
 };
 
 export const decisionApi: DecisionClient = {
   /** null on a server that could not open its decision store (503). */
   list: () => listDecisionRows(''),
-  get: (id) => decisionCall('GET', decisionPath(id)),
+  // @req FR-DEC-026 AC-15
+  get: (id, options) => decisionCall('GET', decisionPath(id) + (options?.includeVersions === true ? '?includeVersions=1' : '')),
   saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
   submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),
   // @req FR-DEC-007 AC-3 AC-6
@@ -1405,6 +1433,7 @@ export const decisionApi: DecisionClient = {
 /** The list window's reads: requests in every state, and Close without deciding. */
 export const decisionListApi: DecisionListClient = {
   listAll: () => listDecisionRows('?status=all'),
+  listUnapplied: () => listDecisionRows('?status=unapplied'),
   dismiss: (id) => decisionCall('POST', `${decisionPath(id)}/dismiss`),
 };
 
@@ -1437,6 +1466,47 @@ export const memoryApi = {
     if (!res.ok) throw await parseError(res);
     return readSearchStatus(await res.json());
   },
+};
+
+// IR-MEM-001 / FR-MEM-032: the memory window. A refusal and a lost request are answers the window shows.
+async function memoryViewerCall<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, pick: (data: Record<string, unknown>) => T, body?: unknown): Promise<MemoryAnswer<T>> {
+  try {
+    const res = await authFetch(`${API_BASE}${path}`, {
+      method,
+      headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return readMemoryAnswer(res.status, await res.json().catch(() => null), pick);
+  } catch {
+    return { ok: false, refusal: lostRequest() };
+  }
+}
+
+// @req IR-MEM-001 AC-1 AC-2 AC-3 AC-4 AC-5
+// @req FR-MEM-032 AC-1
+export const memoryViewerApi: MemoryViewerClient = {
+  browse: ({ scope, workspaceId, query, cursor }) => {
+    const params = new URLSearchParams({ scope });
+    if (workspaceId) params.set('workspaceId', workspaceId);
+    if (query) params.set('q', query);
+    if (cursor) params.set('cursor', cursor);
+    return memoryViewerCall('GET', `/memory/items?${params}`, (data) => data as unknown as MemoryPage);
+  },
+  add: (input) => memoryViewerCall('POST', '/memory/items', (data) => data.memory as MemoryItem, input),
+  replace: (id, input) => memoryViewerCall('PATCH', `/memory/items/${id}`, (data) => data.memory as MemoryItem, input),
+  remove: (ids) => memoryViewerCall('DELETE', '/memory/items', (data) => data.removed as number[], { ids }),
+  roleHistory: (cursor) => memoryViewerCall('GET', `/roles/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, (data) => data as unknown as RoleHistoryPage),
+};
+
+// @req FR-SBOARD-014 AC-6
+// @req FR-SBOARD-018 AC-5
+export const sessionMetaApi: SessionMetaClient = {
+  list: ({ includeClosed = false } = {}) => memoryViewerCall('GET', `/session-meta${includeClosed ? '?includeClosed=1' : ''}`, (data) => data.sessions as SessionMeta[]),
+  update: (sessionKey, changes) => memoryViewerCall('PATCH', `/session-meta/${encodeURIComponent(sessionKey)}`, (data) => data.session as SessionMeta, changes),
+  history: (sessionKey, cursor) => memoryViewerCall('GET', `/session-meta/${encodeURIComponent(sessionKey)}/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, (data) => data as unknown as SessionMetaHistoryPage),
+  projects: () => memoryViewerCall('GET', '/projects', (data) => data.projects as Project[]),
+  renameProject: (id, name) => memoryViewerCall('PATCH', `/projects/${id}`, (data) => data.project as Project, { name }),
+  mergeProject: (id, intoProjectId) => memoryViewerCall('POST', `/projects/${id}/merge`, (data) => data as unknown as { project: Project; movedSessions: number }, { intoProjectId }),
 };
 
 // FR-LOOP-001 AC-5 / FR-LOOP-006: Tools › Loop.

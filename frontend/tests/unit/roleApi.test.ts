@@ -59,8 +59,8 @@ test('FR-MEM-025 AC-11 AC-14: releasing deletes the session key with the role in
 // @req FR-MEM-025 AC-13 AC-14
 test('FR-MEM-025 AC-13 AC-14: a refusal is answered, not thrown', async () => {
   await withFetch(json(409, { error: { code: 'ROLE_TAKEN', current: { sessionKey: 'k-2', alias: 'shell' } } }), async () => {
-    assert.deepEqual(await roleApi.change('set-coordinator', 'k-1'), {
-      kind: 'taken', role: 'coordinator', holder: { sessionKey: 'k-2', alias: 'shell', workspaceName: null },
+    assert.deepEqual(await roleApi.change('set-lead', 'k-1'), {
+      kind: 'taken', holder: { sessionKey: 'k-2', alias: 'shell', workspaceName: null },
     });
   });
   await withFetch(() => new Response('oops', { status: 500 }), async () => {

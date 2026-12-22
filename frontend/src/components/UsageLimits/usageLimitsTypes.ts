@@ -30,6 +30,7 @@ export interface UsageSettingsView {
   showInSidebar: boolean;
   refreshSeconds: number;
   claudeCollection: boolean;
+  claudeCompactHook: boolean;
   alerts: {
     thresholdPercent: number;
     agents: UsageAgent[];
@@ -44,6 +45,8 @@ export interface UsageState {
   lastRefreshAt: number | null;
   accounts: Array<{ agent: UsageAgent; accountKey: string; defaultLabel: string; source: UsageSource; nickname: string; hidden: boolean }>;
   claudeCollection: Array<{ configDir: string; source: UsageSource; installed: boolean; drifted: boolean; error?: string }>;
+  /** FR-SBOARD-013 AC-5: what the last install or removal did per folder; empty when none ran since the server started. */
+  claudeCompactHook: Array<{ configDir: string; source: UsageSource; installed: boolean; error?: string }>;
   settings: UsageSettingsView;
 }
 
@@ -57,6 +60,7 @@ export interface UsageSettingsUpdate {
   showInSidebar: boolean;
   refreshSeconds: number;
   claudeCollection: boolean;
+  claudeCompactHook: boolean;
   /** Per account; an empty name removes it. Accounts left out keep theirs. */
   nicknames: Record<string, string>;
   /** Per account: true hides, false shows. */

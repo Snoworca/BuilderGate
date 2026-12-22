@@ -1,13 +1,16 @@
-// FR-SBOARD-003, FR-SBOARD-023: the sessions that wait, longest wait first, each with a way to it, and the timeline of
-// the work. A side panel on a PC, a full page on a phone.
-import { useEffect, useState } from 'react';
+// FR-SBOARD-003, FR-SBOARD-014, FR-SBOARD-023: every open session, those that wait for the user's hand on top and the rest
+// by project, and the timeline of the work. A side panel on a PC, a full page on a phone.
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { useSideDockPanel } from '../sideDock/sideDockPanels.ts';
 import { todoPanelBackClose } from '../Todo/todoPanelBack.ts';
-import { Banner, Button, Chip } from '../ui/index.ts';
-import { limitText, WAITING_STATE_LOOK, waitedText, type WaitingSession } from './sessionBoardModel.ts';
+import { reloadSessionMeta } from '../SessionMeta/sessionMetaFeed.ts';
+import { useSessionMeta } from '../SessionMeta/sessionMetaStore.ts';
+import { Banner, Button } from '../ui/index.ts';
+import { SessionBoardList } from './SessionBoardList.tsx';
+import { boardSessions, type BoardSources } from './sessionBoardModel.ts';
 import { openSessionBoard, SESSION_BOARD_PANEL_ID, sessionBoardPanelStore, useSessionBoardOpen } from './sessionBoardPanelStore.ts';
 import type { SessionBoardState } from './useSessionBoard.ts';
 import { raiseDialogById } from '../dialog/dialogStack.ts';
@@ -19,17 +22,23 @@ import './SessionBoardPanel.css';
 
 const CLOCK_MS = 15_000;
 
-interface PanelProps {
+interface BodyProps {
   board: SessionBoardState;
-  isMobile: boolean;
+  tabs: BoardSources['tabs'];
+  workspaces: BoardSources['workspaces'];
   onGoToTerminal: (sessionKey: string) => void;
   onOpenDecision: (id: string) => void;
 }
 
+interface PanelProps extends BodyProps {
+  /** How many sessions need the user. */
+  count: number;
+  isMobile: boolean;
+}
+
 // @req FR-SBOARD-003 AC-4
-export function SessionBoardButton({ board }: { board: SessionBoardState }) {
+export function SessionBoardButton({ count }: { count: number }) {
   const open = useSessionBoardOpen();
-  const count = board.sessions.length;
   return (
     <button
       type="button"
@@ -48,70 +57,41 @@ export function SessionBoardButton({ board }: { board: SessionBoardState }) {
   );
 }
 
-// @req FR-SBOARD-003 AC-1 AC-2
-// @req FR-SBOARD-004 AC-4
-function WaitingRow({ session, now, onGo, onOpenDecision }: { session: WaitingSession; now: number; onGo: () => void; onOpenDecision: (id: string) => void }) {
-  const look = WAITING_STATE_LOOK[session.state];
-  const reason = (session.limit && limitText(session.limit, now)) ?? session.reason;
-  const [decisionId, ...moreDecisions] = session.decisionIds;
-  return (
-    <li className="session-board__row">
-      <button type="button" className="session-board__go" title={t('sessionBoard.goToTab')} onClick={onGo}>
-        <span className="session-board__line">
-          <span className="session-board__name">{session.name}</span>
-          {session.issue !== null && <span className="session-board__issue">#{session.issue}</span>}
-        </span>
-        <span className="session-board__workspace">{session.workspaceName}</span>
-        <span className="session-board__line">
-          <Chip tone={look.tone} icon={look.icon}>{t(look.label)}</Chip>
-          <span className="session-board__waited">{waitedText(now - Date.parse(session.since))}</span>
-        </span>
-        {reason !== null && (
-          <span className="session-board__reason">
-            {reason}
-            {moreDecisions.length > 0 && ` ${t('sessionBoard.moreDecisions', { count: moreDecisions.length })}`}
-          </span>
-        )}
-      </button>
-      {decisionId !== undefined && (
-        <Button size="sm" variant="secondary" className="session-board__decision" onClick={() => onOpenDecision(decisionId)}>
-          {t('sessionBoard.openDecision')}
-        </Button>
-      )}
-    </li>
-  );
-}
-
 // @req FR-SBOARD-003 AC-1 AC-3 AC-5
-function BoardBody({ board, onGo, onOpenDecision }: { board: SessionBoardState; onGo: (sessionKey: string) => void; onOpenDecision: (id: string) => void }) {
+function BoardBody({ board, tabs, workspaces, onGoToTerminal, onOpenDecision }: BodyProps) {
+  const meta = useSessionMeta();
   const [localNow, setLocalNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = () => setLocalNow(Date.now());
     const timer = window.setInterval(tick, CLOCK_MS);
     return () => window.clearInterval(timer);
   }, []);
-  const now = localNow + board.clockOffsetMs;
+  const sessions = useMemo(
+    () => boardSessions({ tabs, workspaces, metas: meta.sessions, waiting: board.sessions }),
+    [tabs, workspaces, meta.sessions, board.sessions],
+  );
+
+  if (board.kind === 'off' || meta.kind === 'off') return <p className="session-board__note">{t('sessionBoard.off')}</p>;
+  const failed = board.failed || meta.failed;
+  const loading = board.kind === 'loading' || meta.kind === 'loading';
+  const retry = () => {
+    board.reload();
+    void reloadSessionMeta();
+  };
   return (
-    <div className="session-board__body">
-      {board.kind === 'off' && <p className="session-board__note">{t('sessionBoard.off')}</p>}
-      {board.failed && (
+    <>
+      {failed && (
         <Banner
           tone="warn"
           icon="alert"
           title={t('sessionBoard.failed')}
-          actions={<Button size="sm" variant="secondary" onClick={board.reload}>{t('sessionBoard.retry')}</Button>}
+          actions={<Button size="sm" variant="secondary" onClick={retry}>{t('sessionBoard.retry')}</Button>}
         />
       )}
-      {board.kind === 'loading' && !board.failed && <p className="session-board__note">{t('sessionBoard.loading')}</p>}
-      {board.kind === 'ready' && board.sessions.length === 0 && !board.failed && <p className="session-board__note">{t('sessionBoard.empty')}</p>}
-      {board.sessions.length > 0 && (
-        <ul className="session-board__list">
-          {board.sessions.map((session) => (
-            <WaitingRow key={session.sessionKey} session={session} now={now} onGo={() => onGo(session.sessionKey)} onOpenDecision={onOpenDecision} />
-          ))}
-        </ul>
-      )}
-    </div>
+      {loading && !failed
+        ? <p className="session-board__note">{t('sessionBoard.loading')}</p>
+        : <SessionBoardList sessions={sessions} projectCount={meta.projects.length} now={localNow + board.clockOffsetMs} onGo={onGoToTerminal} onOpenDecision={onOpenDecision} />}
+    </>
   );
 }
 
@@ -130,14 +110,14 @@ function TimelineBody({ onGo, onWiden }: { onGo: (sessionKey: string) => void; o
 }
 
 const VIEWS = [
-  { id: 'waiting', label: 'sessionBoard.view.waiting' },
+  { id: 'sessions', label: 'sessionBoard.view.sessions' },
   { id: 'timeline', label: 'sessionTimeline.title' },
 ] as const satisfies ReadonlyArray<{ id: string; label: MessageKey }>;
 
 // @req FR-SBOARD-023 AC-1
-/** Mounted while the board is open, so it starts with the sessions that wait each time. */
-function BoardViews({ board, onGo, onOpenDecision, onWiden }: { board: SessionBoardState; onGo: (sessionKey: string) => void; onOpenDecision: (id: string) => void; onWiden?: (range: TimelineRange) => void }) {
-  const [view, setView] = useState<(typeof VIEWS)[number]['id']>('waiting');
+/** Mounted while the board is open, so it starts with the sessions each time. */
+function BoardViews({ onWiden, ...body }: BodyProps & { onWiden?: (range: TimelineRange) => void }) {
+  const [view, setView] = useState<(typeof VIEWS)[number]['id']>('sessions');
   return (
     <>
       <div className="session-board__views">
@@ -147,7 +127,7 @@ function BoardViews({ board, onGo, onOpenDecision, onWiden }: { board: SessionBo
           ))}
         </div>
       </div>
-      {view === 'waiting' ? <BoardBody board={board} onGo={onGo} onOpenDecision={onOpenDecision} /> : <TimelineBody onGo={onGo} onWiden={onWiden} />}
+      {view === 'sessions' ? <BoardBody {...body} /> : <TimelineBody onGo={body.onGoToTerminal} onWiden={onWiden} />}
     </>
   );
 }
@@ -169,9 +149,9 @@ export function SessionBoardPanel(props: PanelProps) {
 }
 
 // @req FR-SBOARD-003 AC-4
-function Board({ board, isMobile, onGoToTerminal, onOpenDecision, onWiden }: PanelProps & { onWiden: (range: TimelineRange) => void }) {
+function Board({ count, isMobile, onWiden, ...body }: PanelProps & { onWiden: (range: TimelineRange) => void }) {
   const open = useSessionBoardOpen();
-  const place = useSideDockPanel(SESSION_BOARD_PANEL_ID, open && !isMobile ? { title: t('sessionBoard.title'), icon: 'columns', count: board.sessions.length || null } : null);
+  const place = useSideDockPanel(SESSION_BOARD_PANEL_ID, open && !isMobile ? { title: t('sessionBoard.title'), icon: 'columns', count: count || null } : null);
   // The one instance the to-do page uses: only one of the two pages is ever open, and its entries stay apart.
   useEffect(() => {
     if (!isMobile || !open) return undefined;
@@ -193,8 +173,9 @@ function Board({ board, isMobile, onGoToTerminal, onOpenDecision, onWiden }: Pan
             <span>{t('sessionBoard.back')}</span>
           </button>
           <span className="session-board__title">{t('sessionBoard.title')}</span>
+          <span className="session-board__total">{tn('sessionBoard.total', body.tabs.length)}</span>
         </header>
-        <BoardViews board={board} onGo={leaveBy(onGoToTerminal)} onOpenDecision={leaveBy(onOpenDecision)} />
+        <BoardViews {...body} onGoToTerminal={leaveBy(body.onGoToTerminal)} onOpenDecision={leaveBy(body.onOpenDecision)} />
       </section>
     );
   }
@@ -208,7 +189,7 @@ function Board({ board, isMobile, onGoToTerminal, onOpenDecision, onWiden }: Pan
       )}
       {place.body !== null && createPortal(
         <section className="session-board" aria-label={t('sessionBoard.title')}>
-          <BoardViews board={board} onGo={onGoToTerminal} onOpenDecision={onOpenDecision} onWiden={onWiden} />
+          <BoardViews {...body} onWiden={onWiden} />
         </section>,
         place.body,
       )}

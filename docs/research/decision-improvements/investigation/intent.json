@@ -1,0 +1,222 @@
+{
+  "run_id": "2026-12-14.BuilderGate.decision-improvements",
+  "sources": [
+    "docs/prd/2026-12-14.decision-improvements.prd.md (approved 2026-12-14, PRD-1..PRD-33)",
+    "docs/research/decision-improvements/investigation/issues.md (#416, #413, #415)",
+    "docs/spec/55.decision-request.srs.md",
+    "server/src/services/decision/*.ts, server/src/services/McpDecisionTools.ts, server/src/routes/decisionRoutes.ts",
+    "server/src/services/memory/search/*.ts, server/src/services/memory/memoryFeature.ts",
+    "frontend/src/components/decision/*.ts(x)",
+    "server/src/mcp-skills/decision-request/SKILL.md"
+  ],
+  "issues": [
+    {
+      "issue": 416,
+      "outcome": "In the decision window the user can type an 'additional request' (overall note) for the whole decision: a multi-line field of at most 2,000 characters placed at the end of the scrolling summary, directly above Decide, not in the fixed Decide row (PRD-4, PRD-31). It saves with the draft like item notes and survives closing and reopening the window (PRD-5); the server-built 'will be typed' preview shows it as the 'Overall note: …'/'전체 요청: …' line (PRD-6); it is editable during Decide again (PRD-7) and shown read-only after deciding (PRD-8). The server side already exists, so this is mostly frontend wiring. Proposed defaults: the field rides the existing draft saver (one request at a time) by adding overallNote to the saveDraft call; during Decide again it is sent with the correction submit and correction preview only (corrections never write the draft); the existing design file docs/design/2026-12-10.decision-overall-note.html (option B) is the layout reference; overall_note stays a single column, so a correction that changes only the note still creates a new answer revision and the correction text shows only the new note line (no before/after for the note); i18n keys added to both catalogs.",
+      "key_entities": [
+        "PUT /api/decisions/:id/draft accepts overallNote (server/src/routes/decisionRoutes.ts:206; DecisionService.saveDraft/writeDraft server/src/services/decision/DecisionService.ts:862-887)",
+        "overall_note column on decision_requests, one value per request (server/src/services/decision/decisionDatabase.ts:58)",
+        "KEEP_OR_SET_DRAFT_FIELDS / draftFieldParams: undefined keeps, a value sets (DecisionService.ts:382-387); DECIDE_FIELDS reuses it for submit and correction (DecisionService.ts:392-394)",
+        "2,000-character limit DECISION_NOTE_MAX_CHARS (DecisionService.ts:128) checked at DecisionService.ts:1702-1703",
+        "Result text line 'Overall note: ' / '전체 요청: ' (server/src/services/decision/decisionTerminalText.ts:74, :110, :283, :296)",
+        "correctionPreview takes overallNote (DecisionService.ts:1154-1169, draftFrameAfter :452-453)",
+        "Frontend draft save sends only answers and uiLang today (frontend/src/components/decision/DecisionWindow.tsx:568); submit body (DecisionWindow.tsx:659)",
+        "readOnly flag (DecisionWindow.tsx:544); DecisionSummary props have no note field (frontend/src/components/decision/DecisionSummary.tsx:12-31); render site DecisionWindow.tsx:1035",
+        "overallNote exists only in the frontend type (frontend/src/components/decision/decisionModel.ts:42)",
+        "SRS: FR-DEC-003 (docs/spec/55.decision-request.srs.md:745), FR-DEC-007 (:1220), IR-DEC-001 AC-4"
+      ],
+      "prd_items": [
+        "PRD-3",
+        "PRD-4",
+        "PRD-5",
+        "PRD-6",
+        "PRD-7",
+        "PRD-8",
+        "PRD-31",
+        "PRD-32",
+        "PRD-33"
+      ],
+      "open_questions": []
+    },
+    {
+      "issue": 413,
+      "outcome": "After compaction an agent can find every decision it still has to act on. A new MCP tool buildergate.decision.ack lets the requesting session or the session the result was delivered to record 'applied' with a timestamp and a one-line note; any other session is refused (PRD-9, PRD-26). A new answer revision (Decide again) makes the request 'unapplied' again (PRD-10). decision.list gains an 'unapplied' filter (PRD-11). decision.request takes an optional short followUp text that the delivered result text and decision.get return (PRD-12). SKILL.md tells agents to check unapplied decisions after compaction or restart, ack after applying, and re-read originals with decision.get (PRD-13). The decision list window marks decided rows applied/unapplied, mockup first (PRD-27, PRD-32). Proposed defaults: ack is stored against the answer revision it applies to (e.g. acked_revision, acked_at, ack_note, acked_by alias on decision_requests in a schema v5 step), and is cleared, not merely outranked, by cancelDelivery because that path reuses the revision number (DecisionService.ts:1313-1327) and by every correction; ack is idempotent for the same revision; ack scope is mcp:decisions.write, the unapplied filter stays under mcp:decisions.read; ack note limited like other short notes (2,000 chars) and audited by id only (SEC-DEC-001 AC-5); followUp is plain text of at most ~1,000 characters, stored inside the verbatim request_json (so it is part of doc_hash), shown to the agent only (result text line before the decision.get line, and decision.get), not in the decision window or the exported HTML; list rows gain applied fields (appliedAt, appliedRevision); IR-DEC-003 AC-2 filter enum is extended rather than replaced.",
+      "key_entities": [
+        "decision_requests status/delivery columns, no applied column today (server/src/services/decision/decisionDatabase.ts:40-68; statuses :15, delivery states :17); schema version 4 (:10, migration chain :206-215)",
+        "answer revision semantics: revision 0 draft, 1 first decision, >1 corrections (decisionDatabase.ts:34-39; DecisionService.resultText DecisionService.ts:1285-1305)",
+        "submit sets delivery_target_session_key = requester_session_key (DecisionService.ts:1097-1101); choose-session changes it (DecisionService.ts:1363-1370); correction keeps it via COALESCE (DecisionService.ts:1132-1137)",
+        "cancelDelivery returns decided->pending with revision - 1 (DecisionService.ts:1313-1327); DECISION_STATUS_TRANSITIONS (DecisionService.ts:139-145)",
+        "record-only delivery state 'recorded' (DecisionService.ts:1358-1361); CORRECTABLE requires delivered or recorded (DecisionService.ts:446)",
+        "replaces on a decided request leaves it decided (DecisionService.supersede DecisionService.ts:1534-1554)",
+        "DecisionService.list and DECISION_LIST_FILTERS (DecisionService.ts:147, :582-606); MCP list view (server/src/services/McpDecisionTools.ts:395-415); get view (McpDecisionTools.ts:350-373)",
+        "MCP tool registry, schemas, scopes, audit set (McpDecisionTools.ts:65-74, :128-201, :240-250, :568-583); decision.request schema additionalProperties false (McpDecisionTools.ts:129-145)",
+        "requester identity from the connection, never arguments (McpDecisionTools.ts:264-290; DecisionRequester DecisionService.ts:87-95)",
+        "result text builder and decision.get line (decisionTerminalText.ts:264-300)",
+        "List window ordering shows decided rows after pending ones (frontend/src/components/decision/decisionListModel.ts:94-102); row marks (frontend/src/components/decision/decisionModel.ts:899; decisionBatchModel.ts:115)",
+        "SKILL.md served by buildergate.decision.guide (server/src/mcp-skills/decision-request/SKILL.md:26-32; McpDecisionTools.ts:317-322)",
+        "SRS: DR-DEC-001, FR-DEC-005, IR-DEC-003 (docs/spec/55.decision-request.srs.md:454, AC-2 :483), FR-DEC-013 (:1956), FR-DEC-002 (:605), SEC-DEC-001 (:519)"
+      ],
+      "prd_items": [
+        "PRD-1",
+        "PRD-9",
+        "PRD-10",
+        "PRD-11",
+        "PRD-12",
+        "PRD-13",
+        "PRD-26",
+        "PRD-27",
+        "PRD-32",
+        "PRD-33"
+      ],
+      "open_questions": [
+        {
+          "id": "Q413-1",
+          "question": "Which requests can be acked and which appear under 'unapplied'? In particular: decided requests whose result is still waiting/failed (never typed), record-only decisions (delivery_state 'recorded', never typed), and decided requests later named in another request's replaces (they stay decided, DecisionService.ts:1534-1554).",
+          "why_it_matters": "It fixes the filter predicate and the ack refusal rules. Counting record-only or replaced decisions as unapplied makes the list noisy; leaving them out can hide a decision the agent never saw.",
+          "options": [
+            "A: ack only status 'decided' in any delivery state; unapplied = decided and not acked for the current revision, including waiting, failed and recorded",
+            "B: as A but exclude 'recorded' (the user chose not to send it)",
+            "C: as A but only delivery_state 'delivered' counts as unapplied, and ack is refused before delivery"
+          ],
+          "proposed_default": "A, with pending/cancelled/dismissed/superseded refused by DECISION_STATE_CONFLICT plus the current state (same shape as cancel, McpDecisionTools.ts:425-436); being named in replaces does not ack.",
+          "default_reason": "The purpose (PRD-1) is never losing a decision; an agent can read an undelivered or recorded decision through decision.get, and the row's deliveryState lets it tell them apart."
+        },
+        {
+          "id": "Q413-2",
+          "question": "Does decision.list status 'unapplied' list every session's unapplied decisions or only those the caller may ack (caller is requester or delivery target)?",
+          "why_it_matters": "decision.list today is global (DecisionService.ts:582-606). A lead session seeing other sessions' decisions it cannot ack (PRD-26) gets a list it can never empty, defeating 'one list after compaction'.",
+          "options": [
+            "A: only rows where the caller is requester or delivery target",
+            "B: all sessions, with a 'mine' flag per row",
+            "C: all sessions by default plus an optional argument (e.g. mine: true)"
+          ],
+          "proposed_default": "A",
+          "default_reason": "It matches the ack permission of PRD-26 and the issue's 'this list alone shows what is left'; the user-facing overview is the list window (PRD-27), and status 'decided' still lists everything."
+        },
+        {
+          "id": "Q413-3",
+          "question": "What identifies 'the requesting session' and 'the delivered session' for ack (and for revise, PRD-19) when the agent's tab was restored into a new tab, which gets a new sessionKey (server/src/index.ts:1905; WorkspaceService.ts:615)?",
+          "why_it_matters": "Matching only requester_session_key/delivery_target_session_key leaves decisions of a restored lead session permanently unapplied and unrevisable. buildergate.decision.explain already accepts any session for this reason (McpDecisionTools.ts:446-450).",
+          "options": [
+            "A: exact key match only (requester_session_key or delivery_target_session_key); the user can re-target delivery with choose-session",
+            "B: also accept a session the user re-targeted delivery to after the fact, and treat that as the delivered session",
+            "C: also accept any session in the same workspace and cwd as the requester"
+          ],
+          "proposed_default": "A (choose-session already moves delivery_target_session_key, so B is covered by A)",
+          "default_reason": "PRD-26 confirms the restriction; key match is the only identity the server can check, and choose-session (DecisionService.ts:1363-1370) is an existing user-controlled way to hand a decision to a new session."
+        }
+      ]
+    },
+    {
+      "issue": 415,
+      "outcome": "Agents can find past decisions by content and adjust a pending request in place. (1) buildergate.decision.search searches request title, background, items, options and their descriptions, the user's answers and notes, and explanation questions and agent answers (PRD-14), with the memory search analyzer (Kiwi morphemes, English stems, identifier split, BM25) and a substring fallback until the index is ready (PRD-15); filters: status, requesting session, Workspace, period (PRD-16); results: request id, matched location (e.g. item 2, explanation answer 3), short excerpt, current status and final answers, details via decision.get (PRD-17); SKILL.md says search before asking a similar decision again (PRD-18); decision requests only, not merged with memory.recall (PRD-30). (2) buildergate.decision.revise lets only the requesting session change a pending request (PRD-19): add options and edit option label/description/pros/cons/recommended/recommendReason (PRD-20); add items and edit item question/detail and the background (PRD-21); the user's draft is kept (PRD-22); a selected option may be edited (marked) but never removed (PRD-28); the window marks changed items/options 'changed by agent' with before -> after and applies it live while open (PRD-23); each revise records a version and a one-line reason, linked to an explanation answer when it came from one (PRD-24); the result text carries one line such as 'request revised n times (option X added from the explanation)' (PRD-25). Accepting suggestions from explain answers is excluded (PRD-29). Proposed defaults: the request-edit counter is not called 'revision' because that name already means the answer revision (decisionDatabase.ts:45, :73); a new history table keeps, per version, the prior body, reason, time and optional explanation question id; request_json and doc_hash are rewritten in the same transaction; the live update needs no new WS event, since notifier.changed broadcasts decisions:changed (server/src/services/decision/decisionFeature.ts:63-66) and an open window rereads GET /api/decisions/:id (DecisionWindow.tsx:468-483), so the version history and diff go into that record (optionally a change kind 'revised' like 'created'); revise is validated with the same limits as decision.request (decisionRequestValidation.ts) and scoped mcp:decisions.write; waiting explanation questions stay open; IR-DEC-002 AC-10 ('no tool that edits an existing request', docs/spec/55.decision-request.srs.md:395, McpDecisionTools.ts:49-50) and the explain description 'the request itself is never changed' (McpDecisionTools.ts:53-54) are superseded; search filters: requester by alias, Workspace by id or name, period on created_at; search indexes the current answer revision (the draft for a pending request, which decision.get already exposes, McpDecisionTools.ts:356-363); search is read scope and local-only like the other decision tools.",
+      "key_entities": [
+        "decision_requests.request_json verbatim body + doc_hash sha256 (decisionDatabase.ts:54-55, :310-326; SRS DR-DEC-001 AC-4 docs/spec/55.decision-request.srs.md:105)",
+        "answers keyed by (request_id, revision, item_no) with optional item_key and option keys (decisionDatabase.ts:71-84, writeDecisionAnswers :402-425); explanations keyed by item_no (decisionDatabase.ts:85-111)",
+        "duplicate detection by requester + doc_hash among pending requests (DecisionService.register DecisionService.ts:537-571)",
+        "replaces path that revise is meant to avoid: supersede drops staged import and waiting questions (DecisionService.ts:1534-1559); new request starts with an empty draft (FR-DEC-013 AC-6)",
+        "staged import table decision_imports (decisionDatabase.ts:127-137) and hash check on returned results (SRS FR-DEC-001 AC-13 docs/spec/55.decision-request.srs.md:216); export answer carries documentHash (McpDecisionTools.ts:536)",
+        "decisions:changed broadcast and window reread (decisionFeature.ts:9-10, :63-66; frontend/src/components/decision/decisionWindowStore.ts:335-351; DecisionWindow.tsx:468-486)",
+        "submit/draft have no request-version check today (DecisionService.ts:871-887, :1090-1112)",
+        "explanation read marking precedent read_at / markExplanationsRead (decisionDatabase.ts:99; DecisionService.ts:785)",
+        "memory search: analyzers createKiwiAnalyzer/basicAnalyzer/toQueryTerms (server/src/services/memory/search/searchAnalyzer.ts:125, :150, :167), Bm25Index with numeric ids and scopeKey (bm25Index.ts:9-16, :35), worker core with injectable openStore (searchWorkerCore.ts:8-12, :22-26), worker entry hard-wired to memory_items (searchWorkerEntry.ts:55-59; searchStore.ts:53-58), protocol (searchProtocol.ts:19-29), main-thread owner with substring fallback (MemorySearch.ts:1-5, :63), Kiwi model gate and memory.enabled coupling (memoryFeature.ts:91-127)",
+        "decision.list returns no bodies (McpDecisionTools.ts:395-415) and filters only by status (DecisionService.ts:582-585)",
+        "MCP decision tool registration points (McpDecisionTools.ts:65-74, :128-220, :240-250, :568-570)",
+        "SRS: DR-DEC-001, FR-DEC-005, FR-DEC-012 (:1775), IR-DEC-002 (:349), IR-DEC-003, IR-DEC-004 (:1881), FR-DEC-013, FR-DEC-018 (:2487), IR-DEC-007 (:2664)"
+      ],
+      "prd_items": [
+        "PRD-2",
+        "PRD-14",
+        "PRD-15",
+        "PRD-16",
+        "PRD-17",
+        "PRD-18",
+        "PRD-19",
+        "PRD-20",
+        "PRD-21",
+        "PRD-22",
+        "PRD-23",
+        "PRD-24",
+        "PRD-25",
+        "PRD-28",
+        "PRD-29",
+        "PRD-30",
+        "PRD-32",
+        "PRD-33"
+      ],
+      "open_questions": [
+        {
+          "id": "Q415-1",
+          "question": "How does revise interact with exported files and staged imports, given that revise rewrites request_json and therefore doc_hash, and returned results are checked against the stored docHash (FR-DEC-001 AC-13)?",
+          "why_it_matters": "A file sent to an outside decider before a revise would come back DECISION_RESULT_STALE; a staged import (decision_imports) was checked against the old body. The choice decides whether revise refuses, drops state, or the import path learns older versions.",
+          "options": [
+            "A: refuse revise with DECISION_STATE_CONFLICT while a staged import exists; results from older versions stay refused as stale (user re-exports)",
+            "B: revise drops a staged import, as supersede does (DecisionService.ts:1546)",
+            "C: keep the hash of every version and accept an older-version result when every item and option key it names still exists"
+          ],
+          "proposed_default": "A",
+          "default_reason": "It keeps the existing import contract and never discards a result the user staged; exports are rare and the stale refusal is already explained to the user."
+        },
+        {
+          "id": "Q415-2",
+          "question": "Where can revise add items and options: append only, or insert/reorder anywhere?",
+          "why_it_matters": "Answers and explanation questions are keyed by item_no position (decisionDatabase.ts:73-74, :88). Inserting or reordering items requires renumbering draft answers, explanations and the frontend item state; appending keeps them stable.",
+          "options": [
+            "A: items appended at the end only; options appended within their item; no reorder; option and item keys immutable; item type/min/max not editable",
+            "B: insert at any position with server-side renumbering of answers and explanations",
+            "C: append only, but allow a display order separate from item_no"
+          ],
+          "proposed_default": "A",
+          "default_reason": "PRD-20/21 name add and edit only; append-only satisfies them with no data migration and keeps PRD-22 (draft kept) trivially true."
+        },
+        {
+          "id": "Q415-3",
+          "question": "Is removing an option the user has NOT selected in scope?",
+          "why_it_matters": "PRD-20/21 list add and edit only, while PRD-28 ('selected options: edit only, refuse removal') presupposes that removal exists for unselected options. The answer adds or drops a remove operation and its 'removed by agent' display.",
+          "options": [
+            "A: allow removal of unselected options (refuse it for a selected one, and keep the minimum of 2 options per choice item)",
+            "B: no option removal at all; agents only add and edit"
+          ],
+          "proposed_default": "A",
+          "default_reason": "PRD-28's refusal rule only makes sense if removal exists, and the issue lists removal; the 2-option minimum mirrors IR-DEC-002 AC-5."
+        },
+        {
+          "id": "Q415-4",
+          "question": "How long does the 'changed by agent' mark with before -> after stay on an item or option?",
+          "why_it_matters": "It decides whether the server stores a per-user 'seen version' (like explanation read_at) and what the read-only window shows after deciding.",
+          "options": [
+            "A: marks show changes made since the user last had the request on screen (server keeps a seen version, cleared like explanation answers); the full version history stays reachable",
+            "B: marks stay on every changed element until the request is decided, then only in history",
+            "C: marks stay permanently, read-only view included"
+          ],
+          "proposed_default": "A, with the exact visual left to the PRD-32 mockup",
+          "default_reason": "It mirrors the existing unread-answer pattern (DecisionService.ts:785) and keeps long-lived requests from being covered in marks the user already read."
+        },
+        {
+          "id": "Q415-5",
+          "question": "Should Decide be refused when the request was revised after the window last read it?",
+          "why_it_matters": "Submit today carries no request version (DecisionService.ts:1090-1112). Between a revise and the window's reread, the user can decide on text that no longer matches, e.g. a changed recommendation on the option they picked.",
+          "options": [
+            "A: submit (and correction) carry the request version the window read; a mismatch answers DECISION_STATE_CONFLICT with the current record so the window shows the diff first; draft saves are not version-checked",
+            "B: accept the submit; the result text's 'revised n times' line (PRD-25) is enough"
+          ],
+          "proposed_default": "A",
+          "default_reason": "It reuses the expectedRevision conflict pattern of Decide again (DecisionService.ts:1122-1138) and guarantees the user saw what they decide on."
+        },
+        {
+          "id": "Q415-6",
+          "question": "How is the decision search index built and run, given that the memory search pipeline is bound to memory.db and to memory.enabled?",
+          "why_it_matters": "searchStore.ts:53-58 and searchWorkerEntry.ts:55-59 hard-wire memory_items; Bm25Index takes numeric ids (bm25Index.ts:9-16); Kiwi may only run on a worker (MemorySearch.ts:1-5, PERF-MEM-002); the worker follows memory.enabled (memoryFeature.ts:114-127). This decides a new table, a new or shared worker, and behaviour when memory is off.",
+          "options": [
+            "A: new index table in decisions.db (one row per searchable field: request id, location, text hash, terms, analyzer id) and a decision search worker that reuses createSearchWorkerCore with a decision SearchStore; Kiwi model gate shared; independent of memory.enabled",
+            "B: host the decision index in the existing memory search worker (one Kiwi instance, a second store and index); search answers substring while memory is off",
+            "C: no worker; basic analyzer + BM25 in process, Kiwi not used"
+          ],
+          "proposed_default": "A, falling back to substring while the index is not ready or Kiwi is missing (PRD-15)",
+          "default_reason": "It reuses the analyzer and BM25 as libraries without coupling decisions.db to memory.db or to the memory setting; the cost is a second Kiwi instance in memory while both workers run (both end when idle, MemorySearch.ts:66)."
+        }
+      ]
+    }
+  ],
+  "ambiguity_count": 9
+}

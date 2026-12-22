@@ -1,0 +1,63 @@
+{
+ "iter": 1,
+ "applied_by": "improvement-iter1",
+ "date": "2026-12-14",
+ "fixes": [
+  {
+   "finding": "residual FR-DEC-024 AC-1",
+   "action": "append_section_note rationale: fills PRD-16 / hole / for AC-1 (bounded agent-facing answer, default 10, max 20)",
+   "req": "FR-DEC-024"
+  },
+  {
+   "finding": "residual FR-DEC-023 AC-6",
+   "action": "append_section_note rationale: fills PRD-38 / hole / for AC-6 (min/max change would invalidate stored answers)",
+   "req": "FR-DEC-023"
+  },
+  {
+   "finding": "residual FR-DEC-024 AC-6",
+   "action": "append_section_note rationale: fills PRD-42 / hole / for AC-6 (memory off = no opt-in to model download)",
+   "req": "FR-DEC-024"
+  },
+  {
+   "finding": "F-001",
+   "action": "hand Edit of §2 Scope Boundaries (no MCP tool reaches it): in-scope tool list adds ack · revise · search; dated in-scope bullet for FR-DEC-022/023/024; decision.update exclusion narrowed to a general any-state edit tool with revise named in scope; 목록 검색 exclusion clarified as UI list search; validate_spec run right after (0 errors); Change Note on FR-DEC-023 records the hand edit",
+   "req": "FR-DEC-023"
+  },
+  {
+   "finding": "F-002",
+   "action": "edit_acceptance_criterion FR-DEC-024 AC-5 and FR-MEM-020 AC-7: the shared host holds the only consecutive-failure count, restarts the worker once by itself on the next search request after a failure, and turning memory on again starts the host if not running and resets the count; FR-MEM-020 rationale note supersedes the earlier \"공유 호스트는 건드리지 않는다\" line",
+   "req": [
+    "FR-DEC-024",
+    "FR-MEM-020"
+   ]
+  },
+  {
+   "finding": "F-003",
+   "action": "edit_acceptance_criterion IR-DEC-002 AC-10: only tool that changes the request body (items, options, background) is decision.revise",
+   "req": "IR-DEC-002"
+  },
+  {
+   "finding": "F-004",
+   "action": "append_section_note FR-DEC-001 rationale (dated 2026-12-14): revise may change a pending request body, each change stored as a version with new doc_hash; old line kept as history",
+   "req": "FR-DEC-001"
+  }
+ ],
+ "change_notes_added": [
+  "FR-DEC-024",
+  "FR-DEC-023",
+  "FR-MEM-020",
+  "IR-DEC-002",
+  "FR-DEC-001"
+ ],
+ "ordering": "all AC/rationale writes before the Change Note on each requirement",
+ "validate_spec": {
+  "errors": 0,
+  "warnings": 798,
+  "baseline": 798
+ },
+ "checks": {
+  "check:srs-change-notes": "exit 0",
+  "check:kiwi-status": "exit 0"
+ },
+ "not_changed": "code, servers, processes, ports"
+}

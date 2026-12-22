@@ -36,6 +36,9 @@ export interface ClaudeCollectionDirStatus {
   error?: string;
 }
 
+/** FR-SBOARD-013 AC-5: what the last install or removal of the compact hook did in one Claude folder. */
+export type ClaudeCompactHookDirStatus = Omit<ClaudeCollectionDirStatus, 'drifted'>;
+
 export interface UsageLimitsDeps {
   dataPath?: string;
   now?: () => number;
@@ -44,6 +47,8 @@ export interface UsageLimitsDeps {
   readReadings: () => Promise<UsageReading[]>;
   setClaudeCollection: (on: boolean) => Promise<ClaudeCollectionDirStatus[]>;
   claudeCollectionStatus: () => Promise<ClaudeCollectionDirStatus[]>;
+  /** FR-SBOARD-013: puts the compact hook into each Claude folder or takes it out; without it the setting stays off. */
+  setClaudeCompactHook?: (on: boolean) => Promise<ClaudeCompactHookDirStatus[]>;
   sendGoogleChat: (config: { webhookUrl: string }, text: string) => Promise<SendResult>;
   sendTelegram: (config: { botToken: string; chatId: string }, text: string) => Promise<SendResult>;
   /** Off in tests, which call refresh() themselves. */
@@ -68,6 +73,9 @@ interface StoredSettings {
   showInSidebar: boolean;
   refreshSeconds: number;
   claudeCollection: boolean;
+  claudeCompactHook: boolean;
+  /** The hook is off, but a folder still has it because its removal failed. */
+  compactHookLeft: boolean;
   nicknames: Record<string, string>;
   hidden: string[];
   alerts: {
@@ -85,6 +93,7 @@ export interface UsageSettingsInput {
   showInSidebar?: boolean;
   refreshSeconds?: number;
   claudeCollection?: boolean;
+  claudeCompactHook?: boolean;
   /** Merged per account; an empty name removes the nickname. */
   nicknames?: Record<string, string>;
   /** Merged per account: true hides, false shows. */
@@ -124,6 +133,9 @@ function defaults(): StoredSettings {
     showInSidebar: true,
     refreshSeconds: 60,
     claudeCollection: false,
+    // @req FR-SBOARD-013 AC-1
+    claudeCompactHook: false,
+    compactHookLeft: false,
     nicknames: {},
     hidden: [],
     alerts: {
@@ -146,6 +158,7 @@ export class UsageLimitsService {
   private refreshing: Promise<void> | null = null;
   /** FR-USAGE-003: the last install or removal per folder, so a failure shows in the state. */
   private collectionResults: ClaudeCollectionDirStatus[] = [];
+  private compactHookResults: ClaudeCompactHookDirStatus[] = [];
   private timer: NodeJS.Timeout | null = null;
   private changeTimer: NodeJS.Timeout | null = null;
   private stopWatching: (() => void) | null = null;
@@ -165,6 +178,13 @@ export class UsageLimitsService {
         console.warn('[Usage] could not refresh the Claude relay:', error instanceof Error ? error.message : error);
         return [];
       });
+    }
+    // @req FR-SBOARD-013 AC-1 AC-2: the hook script is a copy too, refreshed only while the setting is on.
+    if (this.settings.claudeCompactHook) {
+      this.compactHookResults = await this.deps.setClaudeCompactHook?.(true).catch((error) => {
+        console.warn('[Usage] could not refresh the Claude compact hook:', error instanceof Error ? error.message : error);
+        return [];
+      }) ?? [];
     }
     this.arm();
     this.stopWatching = this.deps.watchUsage?.(() => this.onUsageFileChanged()) ?? null;
@@ -244,6 +264,7 @@ export class UsageLimitsService {
           hidden: this.settings.hidden.includes(reading.accountKey!),
         })),
       claudeCollection: await this.collectionStatus(),
+      claudeCompactHook: this.compactHookResults,
       settings: this.publicSettings(),
     };
   }
@@ -296,6 +317,20 @@ export class UsageLimitsService {
     this.settings = { ...next, lastUsed: this.settings.lastUsed };
     await this.persist();
     if (intervalChanged) this.arm();
+    // Last, so a refused hook does not lose the relay state and the other settings of this save.
+    if (input.claudeCompactHook !== undefined) await this.setCompactHook(Boolean(input.claudeCompactHook));
+  }
+
+  // @req FR-SBOARD-013 AC-2 AC-3 AC-5 AC-7
+  private async setCompactHook(on: boolean): Promise<void> {
+    if (on === this.settings.claudeCompactHook && (on || !this.settings.compactHookLeft)) return;
+    if (!this.deps.setClaudeCompactHook) throw new UsageSettingsError('claudeCompactHook');
+    const results = await this.deps.setClaudeCompactHook(on);
+    this.compactHookResults = results;
+    if (on && results.length > 0 && results.every((dir) => dir.error)) throw new UsageSettingsError('claudeCompactHook');
+    this.settings.claudeCompactHook = on;
+    this.settings.compactHookLeft = !on && results.some((dir) => dir.error);
+    await this.persist();
   }
 
   /** FR-USAGE-006 AC-5: a real message with the values typed, falling back to the stored ones per field. */
@@ -368,6 +403,7 @@ export class UsageLimitsService {
       showInSidebar: this.settings.showInSidebar,
       refreshSeconds: this.settings.refreshSeconds,
       claudeCollection: this.settings.claudeCollection,
+      claudeCompactHook: this.settings.claudeCompactHook,
       alerts: {
         thresholdPercent: this.settings.alerts.thresholdPercent,
         agents: this.settings.alerts.agents,

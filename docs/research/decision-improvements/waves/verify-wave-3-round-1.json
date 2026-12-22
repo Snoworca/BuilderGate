@@ -1,0 +1,211 @@
+{
+ "wave": "wave-3",
+ "round": 1,
+ "verdict": "pass",
+ "acs": [
+  {
+   "id": "FR-DEC-023 AC-1",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:98, server/src/services/decision/DecisionServiceRevise.test.ts:122; DecisionService.ts revise + decisionDatabase.ts reviseDecisionBody (single transaction, version row)"
+  },
+  {
+   "id": "FR-DEC-023 AC-2",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:85; decisionDatabase.ts SCHEMA_V6_STEP request_version DEFAULT 1, separate from revision"
+  },
+  {
+   "id": "FR-DEC-023 AC-3",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:139, server/src/services/decision/DecisionServiceRevise.test.ts:150; probe P3 (scratchpad probe.test.ts) green"
+  },
+  {
+   "id": "FR-DEC-023 AC-4",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:169, server/src/services/decision/DecisionServiceRevise.test.ts:180; reviseDecisionBody WHERE NOT EXISTS decision_imports"
+  },
+  {
+   "id": "FR-DEC-023 AC-5",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:193, server/src/services/decision/DecisionServiceRevise.test.ts:215; decisionRequestValidation.ts REVISE_OPERATION_FIELDS (six ops)"
+  },
+  {
+   "id": "FR-DEC-023 AC-6",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:242, server/src/services/decision/DecisionServiceRevise.test.ts:512, server/src/services/decision/DecisionServiceRevise.test.ts:535; probe P2 (duplicate keys, key/min/max/type edits refused) green"
+  },
+  {
+   "id": "FR-DEC-023 AC-7",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:264, server/src/services/decision/DecisionServiceRevise.test.ts:276; probe P5 green"
+  },
+  {
+   "id": "FR-DEC-023 AC-8",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:294; DecisionService.revise calls checkDecisionRequest; probe P6 green"
+  },
+  {
+   "id": "FR-DEC-023 AC-9",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:314; probe P1 (200 astral code points accepted, 201/U+2028/blank refused) green"
+  },
+  {
+   "id": "FR-DEC-023 AC-10",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:328, frontend/tests/unit/decisionRevise.test.ts:328, frontend/tests/unit/decisionRevise.test.ts:346, frontend/tests/unit/decisionRevise.test.ts:428; saveDraft refuses removed keys so an in-flight save re-queues through forgetOptions"
+  },
+  {
+   "id": "FR-DEC-023 AC-11",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:349, server/src/services/decision/DecisionServiceRevise.test.ts:523; probe P4 green"
+  },
+  {
+   "id": "FR-DEC-023 AC-12",
+   "verdict": "met",
+   "evidence": "frontend/tests/unit/decisionRevise.test.ts:193, frontend/tests/unit/decisionRevise.test.ts:205, frontend/tests/unit/decisionRevise.test.ts:238, frontend/tests/unit/decisionRevise.test.ts:259, frontend/tests/unit/decisionRevise.test.ts:456, frontend/tests/unit/decisionRevise.test.ts:476; DecisionItemCard.tsx DecisionChangeMark/DecisionChangeLines/RemovedOptionRow; no border-left/inset bar in new CSS"
+  },
+  {
+   "id": "FR-DEC-023 AC-13",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:373, server/src/services/decision/DecisionServiceRevise.test.ts:391, frontend/tests/unit/decisionRevise.test.ts:289, frontend/tests/unit/decisionRevise.test.ts:303, frontend/tests/unit/decisionRevise.test.ts:314, frontend/tests/unit/decisionApiRevise.test.ts:38"
+  },
+  {
+   "id": "FR-DEC-023 AC-14",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:406, server/src/services/decision/DecisionServiceRevise.test.ts:422, server/src/services/decision/DecisionServiceRevise.test.ts:433, server/src/services/decision/DecisionServiceRevise.test.ts:569, server/src/services/decision/DecisionServiceRevise.test.ts:584; probe P7 green"
+  },
+  {
+   "id": "FR-DEC-023 AC-15",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionServiceRevise.test.ts:446, server/src/services/decision/DecisionServiceRevise.test.ts:480, frontend/tests/unit/decisionRevise.test.ts:375, frontend/tests/unit/decisionRevise.test.ts:396, frontend/tests/unit/decisionApiRevise.test.ts:54"
+  },
+  {
+   "id": "FR-DEC-023 AC-16",
+   "verdict": "met",
+   "evidence": "frontend/tests/unit/decisionRevise.test.ts:218, frontend/tests/unit/decisionRevise.test.ts:228, frontend/tests/unit/decisionRevise.test.ts:447, frontend/tests/unit/decisionRevise.test.ts:496; DecisionWindow.css .decision-explain-answer border 1px var(--line), .decision-item-divider, .decision-list-row border-bottom 1px var(--line)"
+  },
+  {
+   "id": "DR-DEC-001 AC-4",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/decisionDatabase.test.ts:916, :944, :972; server/src/services/decision/DecisionServiceRevise.test.ts:551"
+  },
+  {
+   "id": "DR-DEC-001 AC-15",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/decisionDatabase.test.ts:890, :1019, :718, :851, :658 (v2..v5 upgrade to v6 under if (version < 6), v7 refused)"
+  },
+  {
+   "id": "IR-DEC-002 AC-10",
+   "verdict": "met",
+   "evidence": "server/src/services/McpDecisionTools.test.ts:196, :2538"
+  },
+  {
+   "id": "IR-DEC-003 AC-1",
+   "verdict": "met",
+   "evidence": "server/src/services/McpDecisionTools.test.ts:2592"
+  }
+ ],
+ "prd_items": [
+  {
+   "id": "PRD-2",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-9",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-12",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-19",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-20",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-21",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-22",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-23",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-24",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-28",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-36",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-37",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-38",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-39",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-40",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-41",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-43",
+   "verdict": "met"
+  }
+ ],
+ "findings": [
+  {
+   "disposition": "drop",
+   "summary": "removeOption is checked against the 2-option minimum after each operation, so [removeOption A, addOptions C] on a 2-option item is refused although the final request would have 2 options",
+   "red_test": "",
+   "output": "",
+   "reason": "AC-7 says a revise that leaves an item with fewer than 2 options is refused; refusing an intermediate state is stricter, not a violation; no red test can show an AC breach."
+  },
+  {
+   "disposition": "drop",
+   "summary": "DecisionService.revise returns the outcome built from revised.request instead of the stored canonical checked.body",
+   "red_test": "",
+   "output": "",
+   "reason": "The MCP revise result carries only state and requestVersion, and every later read uses the stored request_json; no observable difference found, so no red test."
+  },
+  {
+   "disposition": "drop",
+   "summary": "An option key removed by one revise can be added back with a new meaning by a later revise",
+   "red_test": "",
+   "output": "",
+   "reason": "No AC forbids it across revises (AC-6/AC-7 only bind one revise); a removed key cannot be in the draft, because saveDraft refuses unknown option keys (probe P5), so no stale choice can point at it."
+  },
+  {
+   "disposition": "drop",
+   "summary": "The confirm-changes button does nothing when the client has no explanation client",
+   "red_test": "",
+   "output": "",
+   "reason": "Every mounted DecisionWindow (App.tsx:1818, 1831) passes decisionApi, which carries the explanation client; not reachable in the product."
+  }
+ ],
+ "regression": {
+  "command": "server: npx tsx --test on DecisionServiceRevise, decisionDatabase, McpDecisionTools, decisionRoutes, DecisionService, DecisionServiceExplain, DecisionServiceImport, decisionBatchDelivery, decisionDelivery, decisionFeature (32/51/107/22/76/32/16/22/23/8 pass, 0 fail); frontend: decisionApiRevise 2/2, decisionRevise 22/22, i18nGuards 7/7; npx tsc -p frontend/tsconfig.app.json --noEmit; npx tsc --noEmit -p server/tsconfig.json; probe /tmp/claude-1000/s/622358901341/scratchpad/verify-w3/probe.test.ts 7/7",
+  "exit_code": 0
+ }
+}

@@ -1,9 +1,12 @@
 // IR-DEC-002: decision requests over MCP. Every call goes through DecisionService, so a request made here passes the
 // same rules as one made anywhere else; a failure is the answer {ok:false, code}, never a throw (design D-017).
-import { isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
+import { DECISION_STATUSES, isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';
+import { DECISION_SEARCH_LIMIT_DEFAULT, DECISION_SEARCH_LIMIT_MAX } from './decision/decisionSearch.js';
 import {
+  DECISION_ACK_NOTE_MAX_CHARS,
   DECISION_IMPORT_BY_USER,
   DECISION_LIST_FILTERS,
+  DECISION_REVISE_REASON_MAX_CHARS,
   type DecisionExplainInput,
   type DecisionExplainReference,
   type DecisionExplanationRecord,
@@ -33,7 +36,7 @@ const DECISION_EXPORT_LANGS = DECISION_TERMINAL_LANGS;
 type Rec = Record<string, unknown>;
 
 /** The service calls the tools make; undefined while decisions.db cannot be opened. */
-export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult'>;
+export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult' | 'ack' | 'revise' | 'search'>;
 
 export interface McpDecisionControl {
   service(): McpDecisionService | undefined;
@@ -62,6 +65,18 @@ export const DECISION_EXPORT_TOOL = 'buildergate.decision.export';
 /** Stages the result text that came back from an exported file; the user applies it in the decision window. */
 export const DECISION_IMPORT_TOOL = 'buildergate.decision.import';
 
+// @req FR-DEC-025 AC-1
+/** Marks a decided request applied once the agent has acted on it; nothing about the decision itself changes. */
+export const DECISION_ACK_TOOL = 'buildergate.decision.ack';
+
+// @req FR-DEC-026 AC-1
+/** Changes a pending request in place, keeping the user's draft; the user sees what changed. */
+export const DECISION_REVISE_TOOL = 'buildergate.decision.revise';
+
+// @req FR-DEC-027 AC-1
+/** Finds earlier requests and their explanation conversations by content, so an agent need not ask the same again. */
+export const DECISION_SEARCH_TOOL = 'buildergate.decision.search';
+
 export const MCP_DECISION_TOOL_NAMES = [
   DECISION_REQUEST_TOOL,
   'buildergate.decision.get',
@@ -71,6 +86,9 @@ export const MCP_DECISION_TOOL_NAMES = [
   DECISION_EXPLAIN_TOOL,
   DECISION_EXPORT_TOOL,
   DECISION_IMPORT_TOOL,
+  DECISION_ACK_TOOL,
+  DECISION_REVISE_TOOL,
+  DECISION_SEARCH_TOOL,
 ] as const;
 
 export type McpDecisionToolName = typeof MCP_DECISION_TOOL_NAMES[number];
@@ -139,13 +157,22 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
       references: referencesSchema,
       items: { type: 'array', minItems: 1, maxItems: DECISION_REQUEST_LIMITS.items, items: itemSchema },
       replaces: { ...idProperty, description: 'The id of an earlier request this one replaces.' },
+      followUp: {
+        type: 'string',
+        maxLength: DECISION_REQUEST_LIMITS.followUpCharacters,
+        description: `Optional: what you will do once the decision arrives, in one plain sentence; at most ${DECISION_REQUEST_LIMITS.followUpCharacters} characters.`,
+      },
     },
     required: ['title', 'items'],
     additionalProperties: false,
   },
+  // @req FR-DEC-026 AC-15
   'buildergate.decision.get': {
     type: 'object',
-    properties: { id: idProperty },
+    properties: {
+      id: idProperty,
+      includeVersions: { type: 'boolean', description: 'true adds every stored revise of the request with its reason and time.' },
+    },
     required: ['id'],
     additionalProperties: false,
   },
@@ -198,6 +225,56 @@ export const MCP_DECISION_TOOL_SCHEMAS: Record<McpDecisionToolName, Rec> = {
     required: ['id', 'result'],
     additionalProperties: false,
   },
+  // @req FR-DEC-025 AC-1 AC-4
+  [DECISION_ACK_TOOL]: {
+    type: 'object',
+    properties: {
+      id: idProperty,
+      note: { type: 'string', maxLength: DECISION_ACK_NOTE_MAX_CHARS, description: 'Optional one line saying what you did, at most 200 characters.' },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  // @req FR-DEC-026 AC-1 AC-5 AC-9
+  [DECISION_REVISE_TOOL]: {
+    type: 'object',
+    properties: {
+      id: idProperty,
+      reason: { type: 'string', maxLength: DECISION_REVISE_REASON_MAX_CHARS, description: 'One line saying why the request changed, at most 200 characters; the user sees it.' },
+      operations: {
+        type: 'array',
+        minItems: 1,
+        description: 'Applied in order. {op:"addOptions", item, options}, {op:"editOption", item, option, set}, {op:"removeOption", item, option}, '
+          + '{op:"addItems", items}, {op:"editItem", item, set}, {op:"editBackground", background}. item is the item number from 1, option an option key; '
+          + 'set takes label, description, pros, cons, recommended, recommendReason for an option and question, detail for an item, null removing one.',
+        items: { type: 'object' },
+      },
+      explanation: {
+        type: 'object',
+        properties: { question: { type: 'string' }, seq: { type: 'integer', minimum: 1 } },
+        required: ['question', 'seq'],
+        additionalProperties: false,
+        description: 'The explanation answer this revise came from, like {question:"Q2", seq:1}.',
+      },
+    },
+    required: ['id', 'reason', 'operations'],
+    additionalProperties: false,
+  },
+  // @req FR-DEC-027 AC-1 AC-2
+  [DECISION_SEARCH_TOOL]: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'Words to find in titles, backgrounds, items, options, answers, notes and explanation conversations.' },
+      status: { type: 'string', enum: [...DECISION_STATUSES] },
+      requesterSessionKey: { type: 'string', description: 'Only requests registered by this session.' },
+      workspace: { type: 'string', description: 'Only requests of this workspace id; without it every workspace and the requests with none.' },
+      since: { type: 'string', description: 'ISO 8601 date-time with a zone: registered at or after it.' },
+      until: { type: 'string', description: 'ISO 8601 date-time with a zone: registered before it.' },
+      limit: { type: 'integer', minimum: 1, maximum: DECISION_SEARCH_LIMIT_MAX, default: DECISION_SEARCH_LIMIT_DEFAULT },
+    },
+    required: ['query'],
+    additionalProperties: false,
+  },
 };
 
 export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string> = {
@@ -217,6 +294,15 @@ export const MCP_DECISION_TOOL_DESCRIPTIONS: Record<McpDecisionToolName, string>
     + 'The returned path is a copy to send to that person; the request stays here and nothing in it changes.',
   [DECISION_IMPORT_TOOL]: 'Hand in the result text that came back from an exported decision file. '
     + 'It only stages the result: the user reviews it in the decision window and decides there.',
+  // @req FR-DEC-025 AC-1 AC-7
+  [DECISION_ACK_TOOL]: 'Mark a decided request as applied after you have acted on the user\'s decision, with an optional one-line note. '
+    + 'Only the session that asked or received the result may mark it. buildergate.decision.list with status unapplied lists the ones still to apply.',
+  // @req FR-DEC-026 AC-1 AC-10
+  [DECISION_REVISE_TOOL]: 'Change your own pending decision request in place instead of replacing it: add or edit options and items, remove an option nobody chose, '
+    + 'or edit the background. Keys, order and item types stay; the user keeps the answers given so far and sees what changed and your reason.',
+  // @req FR-DEC-027 AC-1
+  [DECISION_SEARCH_TOOL]: 'Search earlier decision requests and their explanation conversations by content before asking something similar again. '
+    + 'Returns each request\'s id, title, status, a summary of its final answer and where the words matched; read one with buildergate.decision.get.',
 };
 
 // @req IR-DEC-007 AC-4
@@ -247,6 +333,12 @@ const REQUIRED_SCOPE: Record<McpDecisionToolName, string> = {
   // @req SEC-DEC-001 AC-7
   [DECISION_EXPORT_TOOL]: 'mcp:decisions.read',
   [DECISION_IMPORT_TOOL]: 'mcp:decisions.write',
+  // @req FR-DEC-025 AC-1
+  [DECISION_ACK_TOOL]: 'mcp:decisions.write',
+  // @req FR-DEC-026 AC-1
+  [DECISION_REVISE_TOOL]: 'mcp:decisions.write',
+  // @req FR-DEC-027 AC-1
+  [DECISION_SEARCH_TOOL]: 'mcp:decisions.read',
 };
 
 // @req SEC-DEC-001 AC-4
@@ -302,7 +394,7 @@ function dispatch(
     case 'buildergate.decision.get':
       return get(service, args);
     case 'buildergate.decision.list':
-      return list(service, args);
+      return list(service, args, requester);
     case 'buildergate.decision.cancel':
       return cancel(service, args);
     case DECISION_EXPLAIN_TOOL:
@@ -311,7 +403,21 @@ function dispatch(
       return exportFile(control, service, args, requester);
     case DECISION_IMPORT_TOOL:
       return importResult(service, args, requester);
+    case DECISION_ACK_TOOL:
+      return ack(service, args, requester);
+    case DECISION_REVISE_TOOL:
+      return revise(service, args, requester);
+    case DECISION_SEARCH_TOOL:
+      return search(service, args);
   }
+}
+
+// @req FR-DEC-027 AC-1
+/** Not audited by id: the audit keeps no query text and no request text (SEC-DEC-001 AC-5). */
+async function search(service: McpDecisionService, args: Rec): Promise<Rec> {
+  const refused = unknownArgument(args, ['query', 'status', 'requesterSessionKey', 'workspace', 'since', 'until', 'limit']);
+  if (refused) return refused;
+  return { ...(await service.search(args)) };
 }
 
 // @req FR-DEC-002 AC-3
@@ -347,9 +453,11 @@ const isId = (value: unknown): value is string => typeof value === 'string' && v
 // @req IR-DEC-002 AC-12
 // @req IR-DEC-003 AC-1
 /** The only route back to the original: no file holds it. Any session may read any request. */
+// @req FR-DEC-026 AC-2 AC-11 AC-15
 function get(service: McpDecisionService, args: Rec): Rec {
   if (!isId(args.id)) return idRequired();
-  const outcome = service.get(args.id);
+  if (args.includeVersions !== undefined && typeof args.includeVersions !== 'boolean') return argumentInvalid('includeVersions', 'includeVersions must be true or false');
+  const outcome = service.get(args.id, { includeVersions: args.includeVersions === true });
   if (!outcome.ok) return outcome;
   const { decision } = outcome;
   return {
@@ -369,6 +477,12 @@ function get(service: McpDecisionService, args: Rec): Rec {
     },
     deliveredText: decision.deliveredText,
     urlPath: decision.urlPath,
+    // @req FR-DEC-025 AC-8
+    appliedAt: decision.appliedAt,
+    appliedNote: decision.appliedNote,
+    requestVersion: decision.requestVersion,
+    changes: decision.changes,
+    ...(decision.versions === undefined ? {} : { versions: decision.versions }),
   };
 }
 
@@ -392,9 +506,10 @@ const explanationView = (explanation: DecisionExplanationRecord): Rec => ({
 });
 
 // @req IR-DEC-003 AC-2
-/** Summary rows, longest wait first, with no request body, answers or typed text. */
-function list(service: McpDecisionService, args: Rec): Rec {
-  const listing = service.list(args.status ?? 'pending');
+// @req FR-DEC-025 AC-7 AC-8
+/** Summary rows, longest wait first, with no request body, answers or typed text; unapplied keeps to the calling session's. */
+function list(service: McpDecisionService, args: Rec, requester: DecisionRequester): Rec {
+  const listing = service.list(args.status ?? 'pending', requester.sessionKey);
   if (!listing.ok) return { ...listing, path: 'status' };
   return {
     ok: true,
@@ -411,6 +526,8 @@ function list(service: McpDecisionService, args: Rec): Rec {
       deliveryState: row.deliveryState,
       pendingQuestions: row.pendingQuestions,
       urlPath: row.urlPath,
+      appliedAt: row.appliedAt,
+      appliedNote: row.appliedNote,
     })),
   };
 }
@@ -564,9 +681,57 @@ function importResult(service: McpDecisionService, args: Rec, requester: Decisio
   };
 }
 
+// @req FR-DEC-025 AC-1 AC-2 AC-3 AC-4
+// @req SEC-DEC-001 AC-5
+/**
+ * Marks the request applied as the calling session. The note is checked by the service and named as the note argument
+ * when refused; a request that is not decided is refused with its current state. The audit keeps the id only.
+ */
+function ack(service: McpDecisionService, args: Rec, requester: DecisionRequester): Rec {
+  if (!isId(args.id)) return idRequired();
+  const refused = unknownArgument(args, ['id', 'note']);
+  if (refused) return refused;
+  const outcome = service.ack(args.id, { note: args.note }, { sessionKey: requester.sessionKey });
+  if (outcome.ok) return { ok: true, ...stateOf(outcome.decision), appliedAt: outcome.decision.appliedAt, appliedNote: outcome.decision.appliedNote };
+  if (outcome.code === 'DECISION_INVALID') return { ...outcome, path: 'note' };
+  if (outcome.code === 'DECISION_NOT_PERMITTED') {
+    return { ...outcome, message: `Only the session that asked for ${outcome.id} or received its result may mark it applied.` };
+  }
+  if (outcome.code !== 'DECISION_STATE_CONFLICT') return outcome;
+  return {
+    ok: false,
+    code: outcome.code,
+    message: `Only a decided request can be marked applied; ${outcome.decision.id} is ${outcome.decision.status}.`,
+    ...stateOf(outcome.decision),
+  };
+}
+
+// @req FR-DEC-026 AC-1 AC-3 AC-5 AC-9
+/**
+ * Revises the request as the calling session, which must be the one that asked. A refused change names its argument;
+ * a request that is not pending, or has a staged result waiting, is refused with its current state. The audit keeps the id only.
+ */
+function revise(service: McpDecisionService, args: Rec, requester: DecisionRequester): Rec {
+  if (!isId(args.id)) return idRequired();
+  const refused = unknownArgument(args, ['id', 'reason', 'operations', 'explanation']);
+  if (refused) return refused;
+  const outcome = service.revise(args.id, { reason: args.reason, operations: args.operations, explanation: args.explanation }, { sessionKey: requester.sessionKey });
+  if (outcome.ok) return { ok: true, ...stateOf(outcome.decision), requestVersion: outcome.decision.requestVersion };
+  if (outcome.code === 'DECISION_NOT_PERMITTED') return { ...outcome, message: `Only the session that asked for ${outcome.id} may revise it.` };
+  if (outcome.code !== 'DECISION_STATE_CONFLICT') return outcome;
+  return {
+    ok: false,
+    code: outcome.code,
+    message: `Only a pending request with no staged result can be revised; ${outcome.decision.id} is ${outcome.decision.status}.`,
+    ...stateOf(outcome.decision),
+  };
+}
+
 // @req SEC-DEC-001 AC-9
+// @req FR-DEC-026 AC-1
 const AUDITED_BY_ID: ReadonlySet<McpDecisionToolName> = new Set([
-  DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL, DECISION_EXPORT_TOOL, DECISION_IMPORT_TOOL,
+  DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL, DECISION_EXPORT_TOOL, DECISION_IMPORT_TOOL, DECISION_ACK_TOOL,
+  DECISION_REVISE_TOOL,
 ]);
 
 // @req IR-DEC-003 AC-3

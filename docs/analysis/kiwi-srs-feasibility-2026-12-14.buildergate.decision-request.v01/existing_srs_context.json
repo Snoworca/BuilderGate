@@ -1,0 +1,447 @@
+{
+ "run_id": "2026-12-14.BuilderGate.decision-improvements",
+ "tool": "speckiwi 5.12.3 CLI (read-only: active-target, list --target decision-request, search, show)",
+ "active_target": "decision-request",
+ "target_note": "Active target decision-request: 36 requirements, 34 verified + 2 implemented (FR-DEC-020, FR-DEC-021), all Stability=evolving, no draft/deprecated, no stability blockers. Memory requirements used by #415 live in docs/spec/54.agent-memory.srs.md (FR-MEM-017..023 implemented/evolving). Highest ids today: FR-DEC-021, IR-DEC-008, so new ids would start at FR-DEC-022 and IR-DEC-009 (numbers here are suggestions, not allocations). PRD now has 42 items (U-3 added PRD-34..42 on 2026-12-14); PRD-29, PRD-30, PRD-33 are exclusions and PRD-1..3 are intents, so they have no rows. PRD-32 (mock first) is a process rule with no requirement row.",
+ "candidate_matches": [
+  {
+   "issue": "#416",
+   "prd": "PRD-4",
+   "requirement": "FR-DEC-007",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "Summary gains a multi-line additional-request input (2,000 code points) at the end of the scrolling summary; fits AC-12 (fixed row keeps only progress + Decide) and AC-8 (preview right after answers and target)."
+  },
+  {
+   "issue": "#416",
+   "prd": "PRD-4",
+   "requirement": "FR-DEC-003",
+   "relation": "potential-update",
+   "ac": "append AC (or extend AC-16)",
+   "why": "AC-16 limits item notes to 2,000 code points with IME-safe cutting; the overall note needs the same rule, implemented by reusing useLimitedInput (DecisionItemCard.tsx:117)."
+  },
+  {
+   "issue": "#416",
+   "prd": "PRD-5",
+   "requirement": "FR-DEC-003",
+   "relation": "potential-update",
+   "ac": "AC-9 extension (append AC)",
+   "why": "AC-9 text: \"WHEN the user changes a selection, own text or note THE SYSTEM SHALL save it through PUT /api/decisions/:id/draft\" — overall note must be saved the same way; server side already covered by IR-DEC-001 AC-4."
+  },
+  {
+   "issue": "#416",
+   "prd": "PRD-6",
+   "requirement": "FR-DEC-007",
+   "relation": "potential-update",
+   "ac": "AC-1 (no change needed; add test evidence)",
+   "why": "AC-1 already requires server-built previewText from the draft call; FR-DEC-005 AC-1 already prints the overall note. Only the client must send overallNote with the draft."
+  },
+  {
+   "issue": "#416",
+   "prd": "PRD-7",
+   "requirement": "FR-DEC-013",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "Decide again must let the user edit the overall note; correction-preview and correction submit already accept the draft fields (IR-DEC-001 AC-6)."
+  },
+  {
+   "issue": "#416",
+   "prd": "PRD-8",
+   "requirement": "FR-DEC-007",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "Read-only display of the written overall note after deciding."
+  },
+  {
+   "issue": "#416",
+   "prd": "PRD-31",
+   "requirement": "FR-DEC-007",
+   "relation": "potential-update",
+   "ac": "same new AC as PRD-4",
+   "why": "Placement: end of summary scroll, not the fixed row. Consistent with AC-12; no conflict."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-9",
+   "requirement": "IR-DEC-009 (new)",
+   "relation": "new",
+   "ac": "new requirement",
+   "why": "MCP tool buildergate.decision.ack: records applied time, one-line note, acking session; returns {ok:false, code} on refusal (IR-DEC-002 AC-2 pattern)."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-9",
+   "requirement": "DR-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC superseding AC-12 schema version",
+   "why": "AC-12 text: \"WHEN decisions.db is opened THE SYSTEM SHALL use schema version 4 …\". Applied columns need schema v5 with an in-place upgrade; also the unguarded v4 step (decisionDatabase.ts:213) must become conditional."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-9",
+   "requirement": "SEC-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "AC-1 text: \"grant mcp:decisions.read (get, list, guide) and mcp:decisions.write (request, cancel, explain)\" — ack must be added under write; AC-5 (audit ids and status only) applies to the ack note."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-9",
+   "requirement": "IR-DEC-002",
+   "relation": "potential-update",
+   "ac": "AC-1 enumeration (append AC)",
+   "why": "AC-1 lists the decision tools by name; ack (and #415 search/revise) extend the list, as IR-DEC-004/IR-DEC-007 did before. Test McpDecisionTools.test.ts:191-196 pins names to MCP_DECISION_TOOL_NAMES."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-10",
+   "requirement": "FR-DEC-013",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "A recorded correction revision (AC-2) must clear the applied mark in the same conditional update, returning the request to unapplied."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-11",
+   "requirement": "IR-DEC-003",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-2",
+   "why": "AC-2 text: \"decision.list … filter by pending (default), decided, cancelled, dismissed, superseded or all\" — unapplied is a new filter value; unlike the others it is caller-scoped (PRD-35)."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-12",
+   "requirement": "IR-DEC-002",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-3",
+   "why": "AC-3 enumerates accepted request fields; followUp (optional short text with a size limit) is new. AC-4 size limits must count it."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-12",
+   "requirement": "FR-DEC-005",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-1",
+   "why": "AC-1 enumerates result text parts (\"… the overall note and a count line of explanation requests, followed by one line naming buildergate.decision.get …\"); the followUp line is added. AC-5 4,000-char cut and AC-6 preview parity must cover it."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-12",
+   "requirement": "IR-DEC-003",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-1",
+   "why": "AC-1 enumerates what decision.get returns; followUp and the applied state are added."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-13",
+   "requirement": "FR-DEC-002",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "SKILL.md gains: list unapplied after compaction, ack after applying, re-read with decision.get. Constraints: English only and pinned headings (AC-1, test McpDecisionTools.test.ts:1409-1435); AC-7 forbids sentences of 40+ chars shared with a tool description."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-26",
+   "requirement": "IR-DEC-009 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Only the requester or delivery target session may ack; others refused."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-27",
+   "requirement": "FR-DEC-008",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-2",
+   "why": "AC-2 enumerates list row content; applied/unapplied chip for decided rows is added. AC-7 (same decisions:changed feed, no second channel) still holds."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-34",
+   "requirement": "IR-DEC-009 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Ack allowed for any decided request regardless of delivery state; refused for pending, cancelled, dismissed, superseded. No status enum change (DR-DEC-001 AC-6 unchanged)."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-35",
+   "requirement": "IR-DEC-003",
+   "relation": "potential-update",
+   "ac": "same AC as PRD-11",
+   "why": "unapplied rows limited to requests the caller requested or received; other filters stay unscoped (AC-1 \"whichever session registered it\")."
+  },
+  {
+   "issue": "#413",
+   "prd": "PRD-36",
+   "requirement": "SEC-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "Ack permission compares actor.sessionKey exactly with requester_session_key or delivery_target_session_key; a recovered session gets rights only when the user re-targets the delivery (FR-DEC-007 AC-7)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-19",
+   "requirement": "IR-DEC-002",
+   "relation": "potential-conflict",
+   "ac": "AC-10",
+   "why": "AC-10 text: \"WHEN the MCP tool list is read THE SYSTEM SHALL include no tool that waits for the user's answer, no tool that decides for the user and no tool that edits an existing request (no decision.update).\" decision.revise edits a pending request. Supersede AC-10 to allow exactly decision.revise (pending, requester only); test McpDecisionTools.test.ts:191 must change with it."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-19",
+   "requirement": "IR-DEC-011 (new)",
+   "relation": "new",
+   "ac": "new requirement",
+   "why": "MCP tool buildergate.decision.revise: pending only, requester only, mcp:decisions.write."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-20",
+   "requirement": "IR-DEC-011 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Option add and edit of label/description/pros/cons/recommended/reason; same limits as IR-DEC-002 AC-4/AC-5 via the shared validator."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-21",
+   "requirement": "IR-DEC-011 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Item add (at the end), item question/detail and background edit."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-22",
+   "requirement": "FR-DEC-003",
+   "relation": "potential-update",
+   "ac": "AC-10 (append AC)",
+   "why": "AC-10 text: \"WHEN the open request is refetched THE SYSTEM SHALL replace only server state and explanations and keep the in-progress selections and text on the screen.\" After a revise the request body itself changes; local choices of removed options must be dropped. Server draft is kept (FR-DEC-001 AC-4 unchanged)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-22",
+   "requirement": "FR-DEC-013",
+   "relation": "potential-update",
+   "ac": "none contradicted; note",
+   "why": "AC-6 (\"WHEN a superseding request opens THE SYSTEM SHALL start it with an empty draft\") stays for replaces; revise is a separate path that keeps the draft. Wording should say so to avoid confusion."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-23",
+   "requirement": "FR-DEC-022 (new)",
+   "relation": "new",
+   "ac": "new requirement",
+   "why": "Decision window marks agent-changed items/options with before → after, live on decisions:changed. Needs a UX mock first (PRD-32)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-24",
+   "requirement": "DR-DEC-001",
+   "relation": "potential-conflict",
+   "ac": "AC-4",
+   "why": "AC-4 text: \"WHEN a request is registered THE SYSTEM SHALL store its JSON body verbatim in decision_requests.request_json with its sha256 in doc_hash …\". Revise rewrites request_json and doc_hash; the verbatim original moves to the revision log. Append an AC (schema v6 revision table) and clarify that request_json holds the latest version."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-24",
+   "requirement": "IR-DEC-004",
+   "relation": "potential-update",
+   "ac": "append AC (link only)",
+   "why": "Requirement text: \"stores an agent's markdown explanation … without changing the request itself\" stays true; a revision may cite the question id and answer seq it came from."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-25",
+   "requirement": "FR-DEC-005",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-1",
+   "why": "Result text gains one line \"request revised n times (reason)\" from the ko/en frame table; AC-5 cut and AC-6 parity apply."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-28",
+   "requirement": "IR-DEC-011 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Changing a chosen option is allowed and marked; removing it is refused."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-37",
+   "requirement": "FR-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC (AC-13 unchanged)",
+   "why": "AC-13 text: \"… carries a hash different from the stored docHash … THE SYSTEM SHALL refuse it with … DECISION_RESULT_STALE\". A file exported before revise becomes stale automatically because doc_hash changes; the new rule is refusing revise while a staged import waits (FR-DEC-018 / AC-14 staging)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-38",
+   "requirement": "IR-DEC-011 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Append-only items/options; keys, order and item type unchanged, so decision_answers (item_no keyed) and decision_explanations (item_no) stay valid and DR-DEC-001 AC-9 form_types only grows."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-39",
+   "requirement": "IR-DEC-011 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Unchosen options may be removed; chosen ones not; keep at least 2 options (consistent with IR-DEC-002 AC-5)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-40",
+   "requirement": "FR-DEC-012",
+   "relation": "potential-update",
+   "ac": "AC-8 pattern (append AC) or FR-DEC-022",
+   "why": "Seen state follows the read_at pattern of AC-8 (\"cleared through read_at by POST /api/decisions/:id/explanations/read …\"); extending that one call keeps one entry point."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-41",
+   "requirement": "IR-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "Submit and correction carry the request version (doc hash) the window rendered; a mismatch is refused with a new apiError code mapped in both catalogs (AC-2). Must not reuse expectedRevision (FR-DEC-013 AC-2 answer revision)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-41",
+   "requirement": "FR-DEC-013",
+   "relation": "potential-update",
+   "ac": "AC-2 note",
+   "why": "AC-2 already uses expectedRevision for the answer revision; the new stale-view check is a separate field to keep one concept per name."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-14",
+   "requirement": "IR-DEC-010 (new)",
+   "relation": "new",
+   "ac": "new requirement",
+   "why": "MCP tool buildergate.decision.search over title, background, items, options, answers, notes, explanation questions and answers; mcp:decisions.read; query never audited (SEC-DEC-001 AC-5)."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-14",
+   "requirement": "DR-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC (schema step)",
+   "why": "decision_search_parts table (numeric rowid, request_id, locator, content, content_hash, workspace_id, updated_at, search_terms, search_analyzer) in decisions.db."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-15",
+   "requirement": "FR-MEM-017",
+   "relation": "potential-update",
+   "ac": "none contradicted; reuse",
+   "why": "Same analyzer and analyzer ids (kiwi-0.25.0/2, basic/2, AC-7) applied to the decision corpus; no AC change, but the decision requirement should cite it."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-15",
+   "requirement": "FR-MEM-020",
+   "relation": "potential-update",
+   "ac": "reference",
+   "why": "Decision search mirrors AC-1 (basic analyzer when Kiwi missing) and AC-4 (substring before ready) for its own corpus."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-16",
+   "requirement": "IR-DEC-010 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Filters: status, requester session, workspace, period."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-17",
+   "requirement": "IR-DEC-010 (new)",
+   "relation": "new",
+   "ac": "AC in new requirement",
+   "why": "Result: id, locator (e.g. item 2 explanation answer 3), excerpt, current status, final answer; details via decision.get."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-18",
+   "requirement": "FR-DEC-002",
+   "relation": "potential-update",
+   "ac": "append AC",
+   "why": "SKILL.md: search before asking a similar decision; prefer revise over replaces for a pending request. AC-1 heading pin and AC-7 40-char rule apply."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "FR-MEM-023",
+   "relation": "potential-conflict",
+   "ac": "AC-4",
+   "why": "AC-4 text: \"memory.enabled 를 false 로 바꾸면 떠 있는 검색 작업자를 끝내고, false 인 동안에는 검색 작업자를 시작하지 않는다.\" With one shared worker and \"memory off, decision search still works\" (PRD-42), turning memory off must detach only the memory corpus. Supersede AC-4."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "FR-MEM-019",
+   "relation": "potential-conflict",
+   "ac": "AC-9",
+   "why": "AC-9 text: \"작업자는 마지막 요청 뒤 10분 동안 요청이 없으면 끝나 … 서버가 기동할 때 다시 분석할 항목이 없으면 작업자를 시작하지 않고 상태는 idle 이다.\" The idle timer and boot check must count requests and stale items of both corpora."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "FR-MEM-021",
+   "relation": "potential-conflict",
+   "ac": "AC-2",
+   "why": "AC-2 text: \"idle: 작업자가 없고 모든 항목이 활성 분석기로 분석되어 있다.\" With a shared worker the worker may be alive for decisions while memory is idle; the memory status must describe the memory corpus, not the process."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "FR-MEM-020",
+   "relation": "potential-update",
+   "ac": "AC-7",
+   "why": "AC-7 failure counting (two failures → failed until restart or memory toggle) would also be triggered by decision-corpus failures and reset by the memory toggle; define per-host failure handling."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "PERF-MEM-002",
+   "relation": "potential-update",
+   "ac": "AC-5 (holds)",
+   "why": "One Kiwi instance keeps AC-5 RSS budget meaningful; add decision corpus size to the perf scenario only if needed."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "OPS-MEM-001",
+   "relation": "potential-update",
+   "ac": "reference",
+   "why": "A decision search must also trigger the on-first-need model fetch through the single model gate."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "FR-DEC-023 (new)",
+   "relation": "new",
+   "ac": "new requirement",
+   "why": "Decision search index lifecycle: terms stored in decisions.db, shared worker, works with memory.enabled=false or memory.db unavailable, substring before ready, reindex on register/draft/submit/explain/revise."
+  },
+  {
+   "issue": "#415",
+   "prd": "PRD-42",
+   "requirement": "FR-DEC-001",
+   "relation": "potential-update",
+   "ac": "append AC extending AC-2",
+   "why": "AC-2 text: \"THE SYSTEM SHALL take its clock, database, paster, notifier and session directory as interfaces that the decision module defines …\" — the search index port joins this list."
+  }
+ ],
+ "scopes": [
+  "docs/spec/55.decision-request.srs.md (target decision-request)",
+  "docs/spec/54.agent-memory.srs.md (FR-MEM-017..023, PERF-MEM-002, OPS-MEM-001)"
+ ],
+ "potential_update_count": 35,
+ "potential_conflict_count": 5,
+ "new_count": 14
+}

@@ -6,6 +6,8 @@ import { stemmer } from 'stemmer';
 export interface MorphemeToken {
   str: string;
   tag: string;
+  /** Where the morpheme starts in the text given to tokenize, in UTF-16 code units. */
+  position: number;
 }
 
 /** One Kiwi tokenize call: the morphemes of a text, in order. */
@@ -18,6 +20,35 @@ export interface SearchAnalyzer {
   readonly kind: SearchAnalyzerKind;
   /** The terms of a text in the order they occur, repeats kept. */
   analyze(text: string): string[];
+  // @req FR-DEC-027 AC-1
+  /**
+   * Where the earliest term of the text that is one of terms starts, in UTF-16 code units of text.normalize('NFC');
+   * null when no term of the text is one of them. It reads the same terms analyze gives.
+   */
+  firstTermAt(text: string, terms: ReadonlySet<string>): number | null;
+}
+
+/** Takes each term with the UTF-16 offset in the NFC text where it starts. */
+type TermSink = (term: string, at: number) => void;
+
+/** One analyzer path over a text already in NFC, giving every term with its offset to emit. */
+function analyzerOf(id: string, kind: SearchAnalyzerKind, visit: (text: string, emit: TermSink) => void): SearchAnalyzer {
+  return {
+    id,
+    kind,
+    analyze(text) {
+      const terms: string[] = [];
+      visit(text.normalize('NFC'), (term) => { terms.push(term); });
+      return terms;
+    },
+    firstTermAt(text, terms) {
+      let first: number | null = null;
+      visit(text.normalize('NFC'), (term, at) => {
+        if (terms.has(term) && (first === null || at < first)) first = at;
+      });
+      return first;
+    },
+  };
 }
 
 // @req FR-MEM-017 AC-7
@@ -40,6 +71,8 @@ const QUERY_TERMS_MAX = 32;
 const LONGEST_FIRST = [...PARTICLES].sort((a, b) => b.length - a.length);
 // @req FR-MEM-017 AC-2
 const IDENTIFIER = /[A-Za-z0-9_]+(?:[.-][A-Za-z0-9_]+)*/g;
+/** The pieces of an identifier between its dots, underscores and hyphens. */
+const IDENTIFIER_PIECE = /[^._-]+/g;
 const PARTICLE_AFTER_IDENTIFIER = new RegExp(`^ ?(?:${LONGEST_FIRST.join('|')})(?=[\\s\\p{P}\\p{S}]|$)`, 'u');
 // @req FR-MEM-018 AC-9: a word that is only a particle (Kiwi reads a lone 를 as 르/NNG).
 const LONE_PARTICLE = new RegExp(`(?<=^|[\\s\\p{P}\\p{S}])(?:${LONGEST_FIRST.join('|')})(?=[\\s\\p{P}\\p{S}]|$)`, 'gu');
@@ -71,9 +104,8 @@ function scriptClass(char: string): ScriptClass {
  * term, split where the script changes; Kiwi tags such words SW or SL or drops them. Hangul and Han
  * stay for the Korean path and plain ASCII stays for the identifier rules.
  */
-function splitForeignWords(text: string): { terms: string[]; rest: string } {
-  const terms: string[] = [];
-  const rest = text.replace(WORD, (word) => {
+function splitForeignWords(text: string, emit: TermSink): string {
+  return text.replace(WORD, (word: string, offset: number) => {
     if (!FOREIGN_LETTER.test(word)) return word;
     const runs: Array<{ kind: ScriptClass; text: string }> = [];
     for (const char of word) {
@@ -82,13 +114,15 @@ function splitForeignWords(text: string): { terms: string[]; rest: string } {
       if (last && (kind === last.kind || kind === 'mark')) last.text += char;
       else runs.push({ kind: kind === 'mark' ? 'other' : kind, text: char });
     }
+    let at = offset;
     return runs.map((run) => {
+      const start = at;
+      at += run.text.length;
       if (run.kind === 'korean' || !FOREIGN_LETTER.test(run.text)) return run.text;
-      terms.push(cut(run.text.toLowerCase()));
+      emit(cut(run.text.toLowerCase()), start);
       return ' '.repeat(run.text.length);
     }).join('');
   });
-  return { terms, rest };
 }
 
 const cut = (term: string) => term.slice(0, TERM_MAX);
@@ -99,11 +133,12 @@ function partTerm(part: string): string {
   return /^[a-z]+$/.test(lower) ? stemmer(lower) : lower;
 }
 
-/** The identifier terms of a text, and the text with each identifier (and its particle) blanked out. */
-function splitIdentifiers(input: string): { terms: string[]; rest: string } {
-  const foreign = splitForeignWords(input);
-  const text = foreign.rest;
-  const terms: string[] = [...foreign.terms];
+/**
+ * Emits the identifier terms of a text and returns the text with each identifier (and its particle) blanked out. Each
+ * blank is as long as what it replaces, so an offset in the rest is the same offset in the text.
+ */
+function splitIdentifiers(input: string, emit: TermSink): string {
+  const text = splitForeignWords(input, emit);
   let rest = '';
   let last = 0;
   for (const match of text.matchAll(IDENTIFIER)) {
@@ -113,32 +148,34 @@ function splitIdentifiers(input: string): { terms: string[]; rest: string } {
     if (particle) end += particle[0].length;
     rest += text.slice(last, start) + ' '.repeat(end - start);
     last = end;
-    const parts = match[0].split(/[._-]+/).flatMap((piece) => piece.split(PART_BOUNDARY)).filter(Boolean);
-    if (parts.length > 1) terms.push(cut(match[0].toLowerCase()));
-    for (const part of parts) terms.push(cut(partTerm(part)));
+    const parts: Array<[string, number]> = [];
+    for (const piece of match[0].matchAll(IDENTIFIER_PIECE)) {
+      let at = start + (piece.index ?? 0);
+      for (const part of piece[0].split(PART_BOUNDARY)) {
+        if (part) parts.push([part, at]);
+        at += part.length;
+      }
+    }
+    if (parts.length > 1) emit(cut(match[0].toLowerCase()), start);
+    for (const [part, at] of parts) emit(cut(partTerm(part)), at);
   }
   rest += text.slice(last);
-  return { terms, rest: rest.replace(LONE_PARTICLE, (particle) => ' '.repeat(particle.length)) };
+  return rest.replace(LONE_PARTICLE, (particle) => ' '.repeat(particle.length));
 }
 
 // @req FR-MEM-017 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6
 export function createKiwiAnalyzer(tokenize: KoreanTokenizer): SearchAnalyzer {
-  return {
-    id: KIWI_ANALYZER_ID,
-    kind: 'kiwi',
-    analyze(text) {
-      const { terms, rest } = splitIdentifiers(text.normalize('NFC'));
-      if (!HAS_WORD.test(rest)) return terms;
-      for (const token of tokenize(rest)) {
-        const symbolWithWord = token.tag === SYMBOL_TAG && HAS_WORD.test(token.str);
-        if (!KEPT_TAG.test(token.tag) && !symbolWithWord) continue;
-        const term = token.str.normalize('NFC').toLowerCase();
-        if (token.tag.startsWith('V') && LIGHT_STEMS.has(term)) continue;
-        terms.push(cut(term));
-      }
-      return terms;
-    },
-  };
+  return analyzerOf(KIWI_ANALYZER_ID, 'kiwi', (text, emit) => {
+    const rest = splitIdentifiers(text, emit);
+    if (!HAS_WORD.test(rest)) return;
+    for (const token of tokenize(rest)) {
+      const symbolWithWord = token.tag === SYMBOL_TAG && HAS_WORD.test(token.str);
+      if (!KEPT_TAG.test(token.tag) && !symbolWithWord) continue;
+      const term = token.str.normalize('NFC').toLowerCase();
+      if (token.tag.startsWith('V') && LIGHT_STEMS.has(term)) continue;
+      emit(cut(term), token.position);
+    }
+  });
 }
 
 function stripParticle(word: string): string {
@@ -147,21 +184,17 @@ function stripParticle(word: string): string {
 }
 
 // @req FR-MEM-020 AC-2
-export const basicAnalyzer: SearchAnalyzer = {
-  id: BASIC_ANALYZER_ID,
-  kind: 'basic',
-  analyze(text) {
-    const { terms, rest } = splitIdentifiers(text.normalize('NFC'));
-    for (const match of rest.matchAll(KOREAN_RUN)) {
-      const word = match[0].toLowerCase();
-      const stripped = stripParticle(word);
-      terms.push(cut(word));
-      // #300 review L-1: 회의 is also 회 and 회의를 is also 회의, so either query finds both.
-      if (stripped !== word) terms.push(cut(stripped));
-    }
-    return terms;
-  },
-};
+export const basicAnalyzer: SearchAnalyzer = analyzerOf(BASIC_ANALYZER_ID, 'basic', (text, emit) => {
+  const rest = splitIdentifiers(text, emit);
+  for (const match of rest.matchAll(KOREAN_RUN)) {
+    const word = match[0].toLowerCase();
+    const stripped = stripParticle(word);
+    const at = match.index ?? 0;
+    emit(cut(word), at);
+    // #300 review L-1: 회의 is also 회 and 회의를 is also 회의, so either query finds both.
+    if (stripped !== word) emit(cut(stripped), at);
+  }
+});
 
 // @req FR-MEM-017 AC-6
 export function toQueryTerms(terms: readonly string[]): string[] {

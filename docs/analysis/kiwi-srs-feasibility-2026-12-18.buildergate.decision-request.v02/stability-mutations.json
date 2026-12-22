@@ -1,0 +1,21 @@
+{
+ "mode": "live",
+ "applied": [],
+ "skipped": [
+  {
+   "req_id": "FR-DEC-024",
+   "reason": "feasibility medium (71) → keep draft (caller mapping; project policy would give evolving)",
+   "current_status": "planned"
+  }
+ ],
+ "guard_blocked": [],
+ "user_rejected": [],
+ "system_failed": [],
+ "summary": {
+  "applied_count": 0,
+  "skipped_count": 1,
+  "guard_blocked_count": 0,
+  "user_rejected_count": 0,
+  "system_failed_count": 0
+ }
+}

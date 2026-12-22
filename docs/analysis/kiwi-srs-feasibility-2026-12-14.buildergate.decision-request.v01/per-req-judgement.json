@@ -1,0 +1,246 @@
+{
+  "run": "2026-12-14.buildergate.decision-request.v01",
+  "judgements": [
+    {
+      "req_id": "FR-DEC-022",
+      "feasibility": "high",
+      "score": 91,
+      "current_stability": "draft",
+      "current_status": "planned",
+      "has_verification": false,
+      "axes": {
+        "implementability": {
+          "score": 27,
+          "rationale": "Every touch point already exists and is extended, not invented: the schema step chain, the list filter tuple, the conditional UPDATE of Decide again, cancelDelivery, the failure-status map and the MCP tool tables. No new subsystem. The v5 step must also guard the v4 step, which runs unconditionally today (DR-DEC-001 AC-14 covers it).",
+          "evidence": [
+            "server/src/services/decision/decisionDatabase.ts:10",
+            "server/src/services/decision/decisionDatabase.ts:196-216",
+            "server/src/services/decision/decisionDatabase.ts:211",
+            "server/src/services/decision/DecisionService.ts:147",
+            "server/src/services/decision/DecisionService.ts:582-606",
+            "server/src/services/decision/DecisionService.ts:1122-1150",
+            "server/src/services/decision/DecisionService.ts:1313-1326",
+            "server/src/routes/decisionRoutes.ts:12-29",
+            "server/src/routes/decisionRoutes.ts:172",
+            "server/src/services/McpDecisionTools.ts:36",
+            "server/src/services/McpDecisionTools.ts:240-244",
+            "server/src/services/McpDecisionTools.ts:292-315",
+            "server/src/services/McpDecisionTools.ts:568-570"
+          ]
+        },
+        "evidence_strength": {
+          "score": 18,
+          "rationale": "The code context names every file and line, the design names D-009..D-022 and the UI mock exists. No prototype or measurement yet.",
+          "evidence": [
+            "docs/analysis/kiwi-srs-feasibility-2026-12-14.buildergate.decision-request.v01/code_context.json (issue #413)",
+            "docs/research/decision-improvements/investigation/architecture.md:32",
+            "docs/design/2026-12-14.decision-applied-and-revise-marks.html",
+            "docs/spec/55.decision-request.srs.md:3344"
+          ]
+        },
+        "dependency_health": {
+          "score": 14,
+          "rationale": "DR-DEC-001 (implemented, evolving), FR-DEC-013 (verified, evolving) and IR-DEC-003 (implemented, evolving) are all built and workable. DR-DEC-001 AC-14 (schema v5) is still open, but it is written in the same wave.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:66",
+            "docs/spec/55.decision-request.srs.md:61",
+            "docs/spec/55.decision-request.srs.md:2017",
+            "docs/spec/55.decision-request.srs.md:478"
+          ]
+        },
+        "ac_verifiability": {
+          "score": 14,
+          "rationale": "AC-1..AC-8 are server assertions with exact codes, columns and filters, testable in DecisionService.test.ts and McpDecisionTools.test.ts. AC-9 is UI, checkable through the i18n and style-coverage guards plus the design mock.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3310-3318",
+            "server/src/services/McpDecisionTools.test.ts:169-209",
+            "frontend/tests/unit/decisionStyleCoverage.test.ts",
+            "frontend/tests/unit/i18nGuards.test.ts"
+          ]
+        },
+        "scope_fit": {
+          "score": 9,
+          "rationale": "In scope after the §2 amendment. The sealed McpToolService.ts is avoided through the MCP_DECISION_TOOL_* spreads.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:36",
+            "docs/spec/55.decision-request.srs.md:3344",
+            "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json:48"
+          ]
+        },
+        "product_fit": {
+          "score": 9,
+          "rationale": "It closes the loop the result text opens: an agent says it applied the decision, and the user sees which decisions still wait to be applied.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3291",
+            "frontend/src/components/decision/DecisionList.tsx:247-250"
+          ]
+        }
+      },
+      "blockers": [],
+      "conditions": [
+        "The v5 step must guard the version 4 step, which decisionDatabase.ts:211 runs without a version check today (DR-DEC-001 AC-14).",
+        "Permission is an exact sessionKey match. A restored session gets a new key (McpDecisionTools.ts:449), so after a restore only the user list shows the unapplied decision. Accept this as designed.",
+        "Do not edit the sealed McpToolService.ts. Update the pinned tool list and schema keys in McpDecisionTools.test.ts:169-209 in the same change."
+      ]
+    },
+    {
+      "req_id": "FR-DEC-023",
+      "feasibility": "high",
+      "score": 81,
+      "current_stability": "draft",
+      "current_status": "planned",
+      "has_verification": false,
+      "axes": {
+        "implementability": {
+          "score": 23,
+          "rationale": "Buildable on existing parts: request_json is the single source of item text, checkDecisionRequest can validate the merged body, the staged import row and the read-mark call exist, and the window already rereads on decisions:changed and retries draft saves. It is the largest change: one transaction rewrites request_json, form_types and doc_hash, a versions table and a per-item diff are added (AC-11), and submit gains a required requestVersion (AC-14), which changes the existing submit contract.",
+          "evidence": [
+            "server/src/services/decision/decisionDatabase.ts:34-57",
+            "server/src/services/decision/decisionRequestValidation.ts:690",
+            "server/src/services/decision/decisionRequestValidation.ts:33-36",
+            "server/src/services/decision/DecisionService.ts:543-546",
+            "server/src/services/decision/DecisionService.ts:903",
+            "server/src/services/decision/DecisionService.ts:977-990",
+            "server/src/services/decision/DecisionService.ts:785-798",
+            "server/src/services/decision/DecisionService.ts:1090-1091",
+            "server/src/routes/decisionRoutes.ts:225-226",
+            "server/src/routes/decisionRoutes.ts:261",
+            "frontend/src/components/decision/decisionWindowStore.ts:335-351",
+            "frontend/src/components/decision/DecisionWindow.tsx:478",
+            "frontend/src/components/decision/DecisionWindow.tsx:568"
+          ]
+        },
+        "evidence_strength": {
+          "score": 17,
+          "rationale": "The design covers D-023..D-040, D-052 and D-053, and the variant-1 mock exists. The diff format of AC-11 and the client merge of AC-10 are specified but have no prototype.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3442",
+            "docs/research/decision-improvements/design/00.design.md:60",
+            "docs/research/decision-improvements/design/00.design.md:80-81",
+            "docs/design/2026-12-14.decision-applied-and-revise-marks.html"
+          ]
+        },
+        "dependency_health": {
+          "score": 11,
+          "rationale": "It depends on FR-DEC-022 (draft, not built) for DECISION_NOT_PERMITTED and schema v5, and on DR-DEC-001 AC-15 (open). FR-DEC-012, FR-DEC-013 and IR-DEC-004 are verified and evolving. It must land strictly after FR-DEC-022.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3423-3427",
+            "docs/spec/55.decision-request.srs.md:62",
+            "docs/spec/55.decision-request.srs.md:1836",
+            "docs/spec/55.decision-request.srs.md:1942"
+          ]
+        },
+        "ac_verifiability": {
+          "score": 13,
+          "rationale": "There are 16 ACs. The server ones (AC-1..AC-9, AC-11, AC-13..AC-15) have exact codes and columns. AC-12 and AC-16 are visual; the no-left-strip rule can be checked against the CSS (DecisionWindow.css:276 and :1535 have border-left today), but \"soft tint\" depends on the mock.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3397-3412",
+            "frontend/src/components/decision/DecisionWindow.css:276",
+            "frontend/src/components/decision/DecisionWindow.css:1535"
+          ]
+        },
+        "scope_fit": {
+          "score": 8,
+          "rationale": "In scope after the §2 hand edit that narrows the decision.update exclusion. It is large and reaches the submit contract of FR-DEC-013.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:42",
+            "docs/spec/55.decision-request.srs.md:3449",
+            "docs/spec/55.decision-request.srs.md:3425"
+          ]
+        },
+        "product_fit": {
+          "score": 9,
+          "rationale": "Revising a request in place keeps the user's draft instead of replacing the request with an empty one, and the change marks show exactly what moved.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3369",
+            "docs/spec/55.decision-request.srs.md:3442"
+          ]
+        }
+      },
+      "blockers": [],
+      "conditions": [
+        "Land after FR-DEC-022 (shared DECISION_NOT_PERMITTED and schema v5 to v6 order).",
+        "A revise changes doc_hash, and duplicate detection matches pending requests by (requester_session_key, doc_hash) (DecisionService.ts:543-546). Define what happens when the revised body equals another pending request.",
+        "AC-14 makes requestVersion mandatory on submit. Change the frontend client and the server in the same wave so Decide does not break between them.",
+        "The window merge (AC-10) must drop removed-option choices from both the screen and the saver retry (DecisionWindow.tsx:478,568). Cover it with a unit test before the UI change."
+      ]
+    },
+    {
+      "req_id": "FR-DEC-024",
+      "feasibility": "medium",
+      "score": 72,
+      "current_stability": "draft",
+      "current_status": "planned",
+      "has_verification": false,
+      "axes": {
+        "implementability": {
+          "score": 19,
+          "rationale": "The analyzer and BM25 index can be reused, but the shared worker needs real refactoring of verified memory code. The protocol has no corpus id, the worker core holds one index and one store, the store is hard-wired to memory_items, and MemorySearch owns the whole lifecycle, so memory off ends the worker today and would have to detach only the memory corpus. The Kiwi model gate is built per memory.db folder in memoryFeature, so decision search with memory off needs its own path to the model. The sealed server/src/index.ts must change (D-051), which needs a reseal.",
+          "evidence": [
+            "server/src/services/memory/search/searchProtocol.ts:19-23",
+            "server/src/services/memory/search/searchWorkerCore.ts:22-26",
+            "server/src/services/memory/search/searchStore.ts:56-85",
+            "server/src/services/memory/search/MemorySearch.ts:91-102",
+            "server/src/services/memory/search/MemorySearch.ts:209-222",
+            "server/src/services/memory/search/searchWorkerEntry.ts:52-62",
+            "server/src/services/memory/memoryFeature.ts:87-125",
+            "server/src/index.ts:1850-1866",
+            "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json:45"
+          ]
+        },
+        "evidence_strength": {
+          "score": 16,
+          "rationale": "The design fixes option A (D-041..D-051), and the code context compares options A, B and C. No measurement of memory use with two corpora and no host prototype exist.",
+          "evidence": [
+            "docs/research/decision-improvements/design/00.design.md:66-76",
+            "docs/analysis/kiwi-srs-feasibility-2026-12-14.buildergate.decision-request.v01/code_context.json (memory_search_analyzer.reuse)"
+          ]
+        },
+        "dependency_health": {
+          "score": 10,
+          "rationale": "It depends on FR-DEC-023 (draft) and DR-DEC-001 AC-16 (open). It changes the behaviour of FR-MEM-019, FR-MEM-020 and FR-MEM-023 (implemented, evolving), so their tests must stay green through the refactor.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3503-3507",
+            "docs/spec/55.decision-request.srs.md:63",
+            "docs/spec/54.agent-memory.srs.md:1973",
+            "docs/spec/54.agent-memory.srs.md:2051",
+            "docs/spec/54.agent-memory.srs.md:2398"
+          ]
+        },
+        "ac_verifiability": {
+          "score": 12,
+          "rationale": "AC-1, AC-2, AC-3, AC-6 and AC-7 are testable, and AC-7 is a static import scan. AC-5 is one long compound criterion (shared Kiwi load, idle stop, one restart, two-failure stop, per-corpus detach, failure reset). It is testable with fake timers but hard to keep honest in one test.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3486-3492",
+            "server/src/services/memory/search/MemorySearch.ts:66",
+            "server/src/services/memory/search/searchWorkerHost.test.ts"
+          ]
+        },
+        "scope_fit": {
+          "score": 7,
+          "rationale": "It reaches across into the memory module and into the sealed index.ts. The decision domain stays decoupled through the port (AC-7).",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3508-3514",
+            "docs/research/decision-improvements/design/00.design.md:76"
+          ]
+        },
+        "product_fit": {
+          "score": 8,
+          "rationale": "Agents can find an earlier decision before asking again, and Kiwi loads only once. The value grows with the number of stored decisions.",
+          "evidence": [
+            "docs/spec/55.decision-request.srs.md:3468",
+            "docs/research/decision-improvements/design/00.design.md:75"
+          ]
+        }
+      },
+      "blockers": [],
+      "conditions": [
+        "Land after FR-DEC-023 (schema v6 to v7 and revise rewrites the search parts).",
+        "Refactor MemorySearch into a process-level host and per-corpus clients with the FR-MEM-019/020/023 tests green before and after. setEnabled(false) must stop ending the worker for the decision corpus (MemorySearch.ts:213-219).",
+        "Decide where the decision corpus gets the Kiwi model when memory is off or memory.db cannot open. The gate is built from the memory.db folder (memoryFeature.ts:87-106), and decision search must never start a download (AC-6).",
+        "server/src/index.ts is pinned by the consumer manifest (:45). Change it in one place and reseal as the last step before the commit (D-051).",
+        "Split AC-5 into separately named tests (Kiwi loaded once, idle stop, restart once, two failures, memory-off detach, re-enable reset)."
+      ]
+    }
+  ]
+}

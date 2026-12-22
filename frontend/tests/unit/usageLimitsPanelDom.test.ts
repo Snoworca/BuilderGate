@@ -18,8 +18,15 @@ const { act } = React;
 type UsageState = import('../../src/components/UsageLimits/usageLimitsTypes.ts').UsageState;
 
 let served: UsageState;
+const savedUpdates: Array<{ claudeCompactHook?: boolean }> = [];
 mock.module('../../src/services/api.ts', {
-  namedExports: { usageLimitsApi: { get: async () => served, refresh: async () => served } },
+  namedExports: {
+    usageLimitsApi: {
+      get: async () => served,
+      refresh: async () => served,
+      saveSettings: async (update: { claudeCompactHook?: boolean }) => { savedUpdates.push(update); return served; },
+    },
+  },
 });
 mock.module('../../src/contexts/WebSocketContext.tsx', {
   namedExports: { useWebSocketActions: () => ({ registerAppEventHandler: () => () => {} }) },
@@ -30,6 +37,8 @@ mock.module('../../src/components/dialog/index.ts', {
       React.createElement('div', { 'data-dialog-id': dialogId }, children),
   },
 });
+// The real form, loaded before the panel gets a stand-in for it.
+const { UsageLimitsForm } = await import('../../src/components/UsageLimits/UsageLimitsForm.tsx');
 mock.module('../../src/components/UsageLimits/UsageLimitsForm.tsx', {
   namedExports: { USAGE_CHANGED_EVENT: 'usage-limits:changed', UsageLimitsForm: () => null },
 });
@@ -37,7 +46,7 @@ const { createRoot } = await import('react-dom/client');
 const { UsageLimitsPanel } = await import('../../src/components/UsageLimits/UsageLimitsPanel.tsx');
 
 const settings = {
-  showInSidebar: true, refreshSeconds: 60, claudeCollection: true,
+  showInSidebar: true, refreshSeconds: 60, claudeCollection: true, claudeCompactHook: false,
   alerts: { thresholdPercent: 20, agents: [], windows: [], googleChat: { enabled: false, webhookUrlSet: false, webhookUrlHint: '' }, telegram: { enabled: false, botTokenSet: false, botTokenHint: '', chatId: '' } },
 };
 const win = (kind: 'fiveHour' | 'weekly', usedPercent: number) =>
@@ -48,7 +57,7 @@ function stateWith(accounts: number): UsageState {
       accountKey: 'k' + i, unknownAccount: false, label: 'user' + i + '@example.com', source: 'windows' as const,
       observedAt: Date.now(), stale: false, loggedOut: false, windows: [win('fiveHour', 40), win('weekly', 20)],
     })) }] },
-    lastRefreshAt: null, accounts: [], claudeCollection: [], settings,
+    lastRefreshAt: null, accounts: [], claudeCollection: [], claudeCompactHook: [], settings,
   } as UsageState;
 }
 
@@ -56,12 +65,14 @@ const mounted: Array<() => Promise<void>> = [];
 test.afterEach(async () => { for (const cleanup of mounted.splice(0)) await cleanup(); });
 const settle = async (ms = 0) => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); }); };
 
-async function render(state: UsageState, variant: 'grid' | 'rail' = 'grid') {
+const render = (state: UsageState, variant: 'grid' | 'rail' = 'grid') => mount(state, React.createElement(UsageLimitsPanel, { variant }));
+
+async function mount(state: UsageState, element: React.ReactElement) {
   served = state;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => { root.render(React.createElement(UsageLimitsPanel, { variant })); });
+  await act(async () => { root.render(element); });
   await settle();
   mounted.push(async () => { await act(async () => { root.unmount(); }); container.remove(); });
   return container;
@@ -153,4 +164,30 @@ test('FR-USAGE-007 AC-8: scrolling closes a hovering tooltip and keeps a pinned 
   assert.ok(tip());
   await act(async () => { document.dispatchEvent(new window.Event('scroll')); });
   assert.ok(tip()?.classList.contains('usage-tip-pinned'), 'a pinned tooltip stays');
+});
+
+test('FR-SBOARD-013 AC-5: the form shows the hook switch after the Claude usage switch with help and the result per folder, and saves it', async () => {
+  const container = await mount({
+    ...stateWith(0),
+    claudeCompactHook: [
+      { configDir: 'C:/Users/dev/.claude', source: 'windows', installed: true },
+      { configDir: '//wsl/dev/.claude', source: 'wsl', installed: false, error: 'node was not found' },
+    ],
+  }, React.createElement(UsageLimitsForm));
+  const switches = [...container.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
+  const labels = switches.map((input) => input.closest('label')?.textContent);
+  const at = labels.indexOf(ko['usage.form.claudeCompactHook']);
+  assert.equal(at, labels.indexOf(ko['usage.form.claudeCollection']) + 1);
+  assert.ok(at > 0, 'the switch is there');
+  assert.equal(switches[at].checked, false);
+  const text = container.textContent ?? '';
+  assert.ok(text.includes(ko['usage.form.claudeCompactHookHelp']), 'the help line');
+  assert.ok(text.includes(ko['usage.form.compactHookInstalled'].replace('{where}', ko['usage.source.windows'])), 'the folder with the hook');
+  assert.ok(text.includes(`${ko['usage.source.wsl']}: node was not found`), 'the folder that failed');
+
+  await act(async () => { switches[at].click(); });
+  const save = [...container.querySelectorAll('button')].find((button) => button.textContent === ko['common.save']);
+  await act(async () => { save?.click(); });
+  assert.equal(savedUpdates.length, 1);
+  assert.equal(savedUpdates[0].claudeCompactHook, true);
 });

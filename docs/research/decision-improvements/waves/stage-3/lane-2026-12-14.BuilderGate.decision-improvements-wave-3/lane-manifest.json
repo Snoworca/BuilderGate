@@ -1,0 +1,31 @@
+{
+ "lane": "lane-2026-12-14.BuilderGate.decision-improvements-wave-3",
+ "wave": "wave-3",
+ "status": "TASK_DONE",
+ "commits": [
+  "3bfaae431b682078522c661445d5061ce9e0c7da",
+  "1f14b0b267077e6ab283a68424295b1428cebc58",
+  "d4064611ed71fdd1ddbfebb78a76cd24cf760eb4",
+  "f27e110ede7f0687052c64ddd1ce3dedced4e26a",
+  "adcf205bcd5cf0f1ffd334d4b27882e88839e7f7",
+  "7ff70956e07e5eb28df465b91cafac3750135dea",
+  "cfb6925560d32a2c72378ec6e070cbbd112a0a43",
+  "a82953e47379c91cf4cff45f890fc525e7fabf40",
+  "eb844d24f00b4b71474d90bcf9e95c62767ceb47",
+  "df795223c4d78e2084db512dd37ff0e573f079db",
+  "63817e6d7e904aa80d132f3f20bdb399879b0d10",
+  "aa8651fd5b768524e6c8d52cc6323f204f809bb3"
+ ],
+ "tests_added": [
+  "server/src/services/decision/DecisionServiceRevise.test.ts (new)",
+  "frontend/tests/unit/decisionRevise.test.ts (new)",
+  "frontend/tests/unit/decisionApiRevise.test.ts (new)",
+  "server/src/services/decision/decisionDatabase.test.ts (DR-DEC-001 AC-4/AC-15)",
+  "server/src/services/McpDecisionTools.test.ts (revise tool, IR-DEC-002 AC-10, IR-DEC-003 AC-1)",
+  "existing decide tests now send requestVersion: DecisionService.test.ts, decisionRoutes.test.ts, DecisionServiceExplain.test.ts, DecisionServiceImport.test.ts, decisionBatchDelivery.test.ts, decisionDelivery.test.ts, decisionFeature.test.ts, McpDecisionTools.test.ts (fields added only, no assertion removed or loosened)"
+ ],
+ "verification_exit": 0,
+ "deferred_srs_mutations": 133,
+ "srs_deltas": [],
+ "notes": "verify.sh exit 0 after the last commit (server 532/532, 11/11, frontend 624/624). | Queue check_acceptance_criteria: FR-DEC-023 AC-1..AC-16, DR-DEC-001 AC-4/AC-15, IR-DEC-002 AC-10, IR-DEC-003 AC-1, with evidence rows. Earlier trace-link rows kept as they were. | Host decisions applied: api.ts sends requestVersion on the read mark and includeVersions=1 for the history; Decide/Decide again without requestVersion refused with DECISION_ANSWER_INVALID (draft saves unchecked); the only production submit caller is DecisionWindow and it sends the shown version (MCP, import fill and batch do not call submit); explanation-answer card has a head badge with tint, no left strip; list rows parted by 1px var(--line); revise banner follows variant 1 with '— 이유: …' from a reviseReason field (latest unseen revise reason) added to the read result; audit lines carry ids only (C-102). | Review loops: loop 1 fixed FND-101 (stale open history fold); loop 2 over the new commits found 0 kept / 0 residual, one clean-code fix. Reports under docs/analysis/kiwi-review-fix-loop-2026-12-18.buildergate.self-w3s3l1{,-r2}/ (untracked). | Left to host: DR-DEC-001 AC-15 wording (schema v6 also adds decision_requests.request_version). Merge note: the IR-DEC-002 AC-10 behaviour test pins MCP_DECISION_TOOL_NAMES; wave-4 must add buildergate.decision.search there. Pre-existing type errors in tsconfig.test.json come from lines outside this lane's last range and are not checked by verify.sh."
+}

@@ -311,7 +311,7 @@ test('FR-DEC-024 AC-5: an answer, a cancel and a replacement in BuilderGate clos
   const h = await harness(t);
   const [first, second, third] = [await h.register(), await h.register({ title: 'Second' }), await h.register({ title: 'Third' })];
   const alerts = h.telegram.of('sendMessage').length + h.telegram.of('sendRichMessage').length;
-  h.service.submit(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
+  h.service.submit(first, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
   h.service.cancel(second);
   await h.settle();
   assert.match(h.telegram.messages.get(h.sentId(0)) ?? '', /\(a\) Now[\s\S]*Answered in BuilderGate/);
@@ -371,6 +371,40 @@ test('FR-DEC-022 AC-4 FR-DEC-024 AC-7: a message Telegram refuses goes out in it
   const tries = h.telegram.of('sendRichMessage').length;
   await h.advance(MINUTE);
   assert.equal(h.telegram.of('sendRichMessage').length, tries, 'a request Telegram never takes is not sent for ever');
+});
+
+// @req FR-DEC-024
+test('FR-DEC-024 AC-5 AC-11: a request its agent revised keeps its one message, and Submit there sends the new version', async (t) => {
+  const h = await harness(t);
+  const items = [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }] }];
+  const id = await h.register({ items });
+  const message = h.sentId();
+  assert.equal(h.service.revise(id, { reason: 'A is gone', operations: [{ op: 'removeOption', item: 1, option: 'a' }] }, { sessionKey: 'A' }).ok, true);
+  await h.settle();
+  assert.equal(h.telegram.of('sendRichMessage').length, 1, 'edited, not sent again');
+  assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /\(a\)/);
+  await h.press(`${id}:p1:1`, message);
+  assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['c']);
+  await h.press(`${id}:s:0`, message);
+  assert.equal(h.status(id), 'decided');
+});
+
+// @req FR-DEC-024
+test('FR-DEC-024 AC-12: a button of a message that still shows the earlier version changes nothing and says the request changed', async (t) => {
+  const h = await harness(t);
+  const items = [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }] }];
+  const id = await h.register({ items });
+  const message = h.sentId();
+  for (let failed = 0; failed < 3; failed += 1) h.telegram.fail('editMessageText', { ok: false, status: 0, error: 'timed out' });
+  h.service.revise(id, { reason: 'A is gone', operations: [{ op: 'removeOption', item: 1, option: 'a' }] }, { sessionKey: 'A' });
+  await h.settle();
+  assert.match(h.telegram.messages.get(message) ?? '', /\(a\)/, 'the edit did not arrive');
+  await h.press(`${id}:p1:1`, message);
+  assert.equal(h.draft(id, 1), undefined, '(b) was pressed; the button number means (c) now');
+  assert.match(h.telegram.of('answerCallbackQuery').at(-1)?.body.text ?? '', /changed/);
+  assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /\(a\)/, 'brought up to date by the press');
+  await h.press(`${id}:p0:1`, message);
+  assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['b']);
 });
 
 test('FR-DEC-024 AC-8: a stored message of a request that is another one now is dropped', async (t) => {
@@ -509,7 +543,7 @@ test('FR-DEC-022 AC-7: a decision made again in BuilderGate says so, not where t
   await h.press(`${id}:p0:1`, h.sentId());
   await h.press(`${id}:s:0`, h.sentId());
   assert.match(h.telegram.messages.get(h.sentId()) ?? '', /Answered in Telegram/);
-  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }], expectedRevision: 1 }).ok, true);
+  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }], expectedRevision: 1, requestVersion: 1 }).ok, true);
   await h.settle();
   assert.match(h.telegram.messages.get(h.sentId()) ?? '', /\(b\) B[\s\S]*Answered in BuilderGate/);
 });

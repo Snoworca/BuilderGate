@@ -26,8 +26,8 @@ import {
   useResetLatchWhenNotMobile,
   useSpecialKeyboardPanel,
 } from './components/MobileKeyboard';
-import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, decisionTelegramApi, fileApi, loopApi, sessionApi } from './services/api';
-import { poppedWindows, subscribePopouts } from './components/popout/popoutStore';
+import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, decisionTelegramApi, fileApi, loopApi, memoryViewerApi, sessionApi } from './services/api';
+import { focusPoppedWindow, poppedWindows, subscribePopouts } from './components/popout/popoutStore';
 import { watchScreenActivity } from './utils/screenActivity';
 import { decisionBatchOthers } from './components/decision/decisionBatchModel';
 import { MessageBox } from './components/dialog/MessageBox';
@@ -134,12 +134,17 @@ import {
 } from './components/decision/decisionListModel';
 import { SessionBoardButton, SessionBoardPanel } from './components/SessionBoard/SessionBoardPanel';
 import { openSessionBoard } from './components/SessionBoard/sessionBoardPanelStore.ts';
-import { useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
+import { useHandCount, useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
+import { useSessionMetaFeed } from './components/SessionMeta/sessionMetaFeed.ts';
+import { SessionMetaMenuDialogs } from './components/SessionMeta/SessionMetaMenuDialogs.tsx';
+import { useSessionMetaMenu } from './components/SessionMeta/useSessionMetaMenu.ts';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
 import { decisionNoticeToShow, nextDecisionNotice, planDecisionArrivals, renderedSessionKeys, useDecisionArrivals, useDecisionTabTitle, type DecisionNoticeContent } from './components/decision/decisionAutoOpen';
 import { MemoryIndexIndicator, useMemorySearchFeed } from './components/MemoryIndex';
+import { MEMORY_VIEWER_DIALOG_ID } from './components/MemoryViewer/memoryViewerWindowId.ts';
+import { raiseDialogById } from './components/dialog/dialogStack.ts';
 import {
   RestoreReportBanner,
   RestoreReportDialog,
@@ -250,6 +255,7 @@ const DecisionListWindow = lazy(() => import('./components/decision/DecisionWind
 const DecisionTabsWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionTabsWindow })));
 const DecisionWindow = lazy(() => import('./components/decision/DecisionWindow').then((m) => ({ default: m.DecisionWindow })));
 const SettingsPage = lazy(() => import('./components/Settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const MemoryViewerWindow = lazy(() => import('./components/MemoryViewer/MemoryViewerWindow').then((m) => ({ default: m.MemoryViewerWindow })));
 const McpControlDialog = lazy(() => import('./components/McpControlManager').then((m) => ({ default: m.McpControlDialog })));
 const LoopDialog = lazy(() => import('./components/Loop/LoopDialog').then((m) => ({ default: m.LoopDialog })));
 const MessengerLayer = lazy(() => import('./components/Messenger/MessengerWindow').then((m) => ({ default: m.MessengerLayer })));
@@ -347,16 +353,26 @@ function AppContent() {
   }, [decisions.rows, decisionDocked]);
   // FR-SBOARD-003: the sessions that need the user's hand, for the header button, the drawer and the panel.
   const sessionBoard = useSessionBoard();
+  useSessionMetaFeed();
+  const sessionMetaMenu = useSessionMetaMenu();
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
   useDecisionTabTitle(decisionHeader.pending);
   // FR-MEM-022 / FR-MEM-023 AC-8: the memory search state, for the header indicator and the settings card.
   const memorySearch = useMemorySearchFeed();
+  // @req FR-MEM-030 AC-1: one window; opening it again brings it to the front, its separate browser window too.
+  const [memoryViewerOpen, setMemoryViewerOpen] = useState(false);
+  const openMemoryViewer = useCallback(() => {
+    setMemoryViewerOpen(true);
+    raiseDialogById(MEMORY_VIEWER_DIALOG_ID, 'modeless');
+    focusPoppedWindow(MEMORY_VIEWER_DIALOG_ID);
+  }, []);
   // FR-AITUI-009 / FR-AITUI-015: the session save button, the restore report and their dialogs.
   const sessionSnapshot = useSessionSnapshot(true);
   const [sessionDialog, setSessionDialog] = useState<'save' | 'restore' | 'report' | null>(null);
   const [dismissedReportId, setDismissedReportId] = useState<string | null>(null);
   const wm = useWorkspaceManager();
+  const sessionBoardCount = useHandCount(sessionBoard.sessions, wm.tabs);
   const sessionSaveState = useMemo(
     () => saveButtonState({ candidateCount: sessionSnapshot.candidates.length, tabCount: wm.tabs.length, status: sessionSnapshot.status }),
     [sessionSnapshot.candidates.length, wm.tabs.length, sessionSnapshot.status],
@@ -1106,6 +1122,8 @@ function AppContent() {
       todoPanel: todoPanelMenuOption(),
       // FR-MEM-025 AC-1: the lead and coordinator items at the top.
       roleMenu: sessionRoles.menuFor(targetTab),
+      // @req FR-SBOARD-015 AC-1
+      sessionMetaItems: sessionMetaMenu.itemsFor(targetTab),
       // FR-ARCH-017 AC-1: a mouse can select on the terminal itself.
       onSelectText: isTouchMenuScreen() ? () => openTerminalText(targetTab.id) : undefined,
       registeredPresetMenu: {
@@ -1132,6 +1150,7 @@ function AppContent() {
     copyTerminalSelection,
     pasteTerminalClipboard,
     sessionRoles.menuFor,
+    sessionMetaMenu.itemsFor,
   ]);
 
   const renderTerminal = useCallback((
@@ -1356,9 +1375,10 @@ function AppContent() {
           // @req FR-DEC-009 AC-4
           onOpenDecisionList={openDecisionListFromFeed}
           decisionPendingCount={decisionHeader.pending}
+          onOpenMemoryViewer={openMemoryViewer}
           // @req FR-SBOARD-003 AC-4
           onOpenSessionBoard={openSessionBoard}
-          sessionBoardCount={sessionBoard.sessions.length}
+          sessionBoardCount={sessionBoardCount}
           onOpenLoopManager={() => setShowLoopDialog(true)}
           loopEnabledCount={loopEnabledCount}
           onSessionSave={sessionSnapshot.status ? handleSessionSaveClick : undefined}
@@ -1401,6 +1421,7 @@ function AppContent() {
         onOpenMcpControlManager={() => setShowMcpControlDialog(true)}
         // @req FR-DEC-009 AC-3: always offered, also with nothing pending.
         onOpenDecisionList={openDecisionListFromFeed}
+        onOpenMemoryViewer={openMemoryViewer}
         onOpenLoopManager={() => setShowLoopDialog(true)}
         loopEnabledCount={loopEnabledCount}
         hasEditorWindows={hasHeaderTrayWindows(editor.openCount, explorer.windows.length)}
@@ -1411,10 +1432,10 @@ function AppContent() {
         onSessionSave={handleSessionSaveClick}
         onSessionRestore={() => setSessionDialog('restore')}
         todoButton={<TodoButton />}
-        memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} />}
+        memoryIndexIndicator={<MemoryIndexIndicator store={memorySearch} onOpen={openMemoryViewer} />}
         // @req FR-DEC-009 AC-1
         decisionButton={<DecisionHeaderButton rows={decisions.rows} onOpen={openDecisionListFromFeed} />}
-        sessionBoardButton={<SessionBoardButton board={sessionBoard} />}
+        sessionBoardButton={<SessionBoardButton count={sessionBoardCount} />}
         messengerButton={<MessengerButton state={messenger.state} active={messengerOpen} onClick={() => { if (!returnMessengerToPage()) setMessengerOpen(true); }} />}
         workspaceSwitcherItems={workspaceSwitcherItems}
         // @req FR-UIDS-031 AC-2: the same redraw as the terminal menu and Ctrl+Alt+R, on the tab in front.
@@ -1467,6 +1488,7 @@ function AppContent() {
                   compact={isMobile}
                   // @req FR-DEC-009 AC-5
                   decisionSessionKeys={decisionSessionKeys}
+                  sessionMetaItemsFor={sessionMetaMenu.itemsFor}
                 />}
 
                 <SessionRoomsContext.Provider value={messenger.state?.sessionRooms}>
@@ -1517,6 +1539,7 @@ function AppContent() {
                       getTerminalPathsAt={getTerminalPathsAt}
                       onOpenTerminalPath={openTerminalPathFromMenu}
                       roleMenuFor={sessionRoles.menuFor}
+                      sessionMetaItemsFor={sessionMetaMenu.itemsFor}
                     />
                   ) : null}
 
@@ -1722,6 +1745,7 @@ function AppContent() {
             isMobile={isMobile}
             onBack={() => setScreen('workspace')}
             memorySearch={memorySearch}
+            onOpenMemoryViewer={openMemoryViewer}
           />
             </Suspense>
           )}
@@ -1729,16 +1753,21 @@ function AppContent() {
         {/* @req FR-UIDS-034 AC-1 AC-3: the right side panel area; the to-do panel and the docked decisions draw into it. */}
         <SideDockArea side="right" />
         <TodoPanel isMobile={isMobile} />
-        <SessionBoardPanel
-          board={sessionBoard}
-          isMobile={isMobile}
-          onGoToTerminal={goToDecisionTerminal}
-          onOpenDecision={(id) => {
-            // @req FR-SBOARD-003 AC-2: docked, the request opens where the docked list opens one, as its notice does.
-            if (decisionDocked) decisionDockStore.setTabsPlace(null);
-            openDecision(id);
-          }}
-        />
+        <SessionRolesContext.Provider value={sessionRoles.snapshot}>
+          <SessionBoardPanel
+            board={sessionBoard}
+            count={sessionBoardCount}
+            tabs={wm.tabs}
+            workspaces={wm.workspaces}
+            isMobile={isMobile}
+            onGoToTerminal={goToDecisionTerminal}
+            onOpenDecision={(id) => {
+              // @req FR-SBOARD-003 AC-2: docked, the request opens where the docked list opens one, as its notice does.
+              if (decisionDocked) decisionDockStore.setTabsPlace(null);
+              openDecision(id);
+            }}
+          />
+        </SessionRolesContext.Provider>
       </div>
 
       {/* Below .main so it takes a row only while a file job runs (design 4.1). */}
@@ -1766,6 +1795,8 @@ function AppContent() {
           onCancel={() => setTerminalPathNotice(null)}
         />
       )}
+
+      <SessionMetaMenuDialogs menu={sessionMetaMenu} tabs={wm.tabs} />
 
       {editor.pathMenu && editor.pathMenuItems.length > 0 && (
         <ContextMenu
@@ -1856,6 +1887,12 @@ function AppContent() {
           <DecisionWindow key={id} id={id} surface={decisionSurfaceFor({ touch: isTouchInput, page: false })} client={decisionApi} onClose={() => closeDecision(id)} onGoToTerminal={goToDecisionTerminal} batchOthers={decisionBatchOthers(decisions.rows, id)} />
           </Suspense>
         ))}
+
+      {memoryViewerOpen && (
+        <Suspense fallback={<LazyWindowFallback />}>
+        <MemoryViewerWindow surface={isTouchInput ? 'mobile' : 'window'} client={memoryViewerApi} onClose={() => setMemoryViewerOpen(false)} workspaces={wm.workspaces} tabs={wm.tabs} activeWorkspaceId={wm.activeWorkspaceId} memorySearch={memorySearch} roles={sessionRoles.snapshot} />
+        </Suspense>
+      )}
 
       {messengerMounted && (
         <Suspense fallback={messengerOpen ? <LazyWindowFallback /> : null}>

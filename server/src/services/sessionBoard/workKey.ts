@@ -2,7 +2,9 @@
 // the repository is its common git folder, so every worktree of one repository counts as the same.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createWslPathConverter } from '../../utils/wslPathConverter.js';
+import { answerWithin } from '../../utils/answerWithin.js';
+import { sharedWslPathConverter } from '../../utils/wslPathConverter.js';
+import { locateGit, readTrimmed, type WorktreePathMapper } from '../worktreeRoots.js';
 
 export interface RepoHead {
   repo: string;
@@ -32,43 +34,20 @@ export function issueNumberOf(tabName: string, branch: string | null): number | 
   return bare && !MONTH_DAY.test(bare[1]) ? Number(bare[1]) : null;
 }
 
-const readText = async (file: string): Promise<string | null> => {
-  try {
-    return (await fs.readFile(file, 'utf8')).trim();
-  } catch {
-    return null;
-  }
-};
-
-async function gitDirOf(folder: string): Promise<string | null> {
-  const entry = path.join(folder, '.git');
-  try {
-    if ((await fs.stat(entry)).isDirectory()) return entry;
-  } catch {
-    return null;
-  }
-  const link = /^gitdir:\s*(.+)$/m.exec(await readText(entry) ?? '');
-  return link ? path.resolve(folder, link[1].trim()) : null;
-}
-
 // @req FR-SBOARD-002 AC-3 AC-4
 /** Reads the git files themselves: a git process per session every few seconds would cost far more. */
-export async function readRepoHead(cwd: string): Promise<RepoHead | null> {
-  for (let folder = path.resolve(cwd); ; folder = path.dirname(folder)) {
-    const gitDir = await gitDirOf(folder);
-    if (gitDir !== null) {
-      const head = await readText(path.join(gitDir, 'HEAD'));
-      if (head === null) return null;
-      const common = path.resolve(gitDir, await readText(path.join(gitDir, 'commondir')) ?? '.');
-      const repo = path.basename(common) === '.git' ? path.dirname(common) : common;
-      return {
-        // The spelling on the disk: on Windows a folder typed in another case is the same one.
-        repo: await fs.realpath(repo).catch(() => repo),
-        branch: /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? null,
-      };
-    }
-    if (path.dirname(folder) === folder) return null;
-  }
+export async function readRepoHead(cwd: string, mapPath?: WorktreePathMapper): Promise<RepoHead | null> {
+  const location = await locateGit(cwd, mapPath);
+  if (location === null) return null;
+  const { gitDir, commonDir } = location;
+  const head = await readTrimmed(path.join(gitDir, 'HEAD'));
+  if (head === null) return null;
+  const repo = path.basename(commonDir) === '.git' ? path.dirname(commonDir) : commonDir;
+  return {
+    // The spelling on the disk: on Windows a folder typed in another case is the same one.
+    repo: await fs.realpath(repo).catch(() => repo),
+    branch: /^ref: refs\/heads\/(.+)$/.exec(head)?.[1] ?? null,
+  };
 }
 
 export type WorkLookup = (cwd: string | undefined) => Promise<RepoHead | null>;
@@ -78,16 +57,15 @@ const KEEP_MS = 60_000;
 // @req FR-SBOARD-002 AC-4
 /** readRepoHead with a time limit, its answers (also the empty ones) reused for a minute. */
 export function createWorkLookup(options: { now?: () => number; timeoutMs?: number; read?: WorkReader; toHostPath?: (cwd: string) => Promise<string> } = {}): WorkLookup {
-  const { now = Date.now, timeoutMs = 1_000, read = readRepoHead, toHostPath = createWslPathConverter() } = options;
+  const { now = Date.now, timeoutMs = 1_000, toHostPath = sharedWslPathConverter } = options;
+  const read = options.read ?? ((cwd: string) => readRepoHead(cwd, toHostPath));
   const known = new Map<string, { until: number; answer: Promise<RepoHead | null> }>();
   return (cwd) => {
     if (!cwd) return Promise.resolve(null);
     const kept = known.get(cwd);
     if (kept && kept.until > now()) return kept.answer;
     for (const [key, entry] of known) if (entry.until <= now()) known.delete(key);
-    let timer: ReturnType<typeof setTimeout>;
-    const limit = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
-    const answer = Promise.race([toHostPath(cwd).then(read).catch(() => null), limit]).finally(() => clearTimeout(timer));
+    const answer = answerWithin(toHostPath(cwd).then(read), timeoutMs);
     known.set(cwd, { until: now() + KEEP_MS, answer });
     return answer;
   };

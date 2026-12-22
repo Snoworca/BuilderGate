@@ -271,6 +271,10 @@ test('FR-MEM-024 AC-2, FR-MEM-007 AC-7: register takes no force and only role co
     const description = listTools().find((tool) => tool.name === 'buildergate.roles.register')!.description as string;
     assert.match(description, /coordinator/);
     assert.doesNotMatch(description, /force|approval/i);
+    // FR-MEM-024 AC-5 AC-6: a workspace may have several.
+    const listing = listTools().find((tool) => tool.name === 'buildergate.roles.list')!.description as string;
+    assert.doesNotMatch(`${description} ${listing}`, /ROLE_TAKEN|one per workspace/);
+    assert.match(description, /replace: true.*only coordinator/);
   });
 });
 

@@ -1,0 +1,87 @@
+{
+  "run_id": "2026-12-18.buildergate.self-w1l1",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-18T04:46:37.894Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--mini"
+  ],
+  "phase": "8",
+  "finding_queue": [],
+  "fix_iter": 0,
+  "recheck_iter": 0,
+  "clean_code_round": 1,
+  "clean_code_dismissed": [
+    {
+      "id": "CC-001",
+      "reason": "existing item-note convention; debounce would change behavior"
+    },
+    {
+      "id": "CC-002",
+      "reason": "merging adds more code than it removes"
+    },
+    {
+      "id": "CC-004",
+      "reason": "item notes share the same gap; cross-field a11y change is out of scope"
+    }
+  ],
+  "clean_code_skip": false,
+  "guarantee_scope": "FR-DEC-007 AC-29..AC-32 frontend changes in commits 26595e6f..HEAD (lane write set); server API is out of scope",
+  "declared_limits": [],
+  "limits": {
+    "round_cap": 3,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "731858b392923b3625aacff7c356198fdaaca1f6",
+      "head_sha": "4db1533eb833d91548754b0d6d4a2d40a8ab4535",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/decision/DecisionItemCard.tsx",
+        "frontend/src/components/decision/DecisionSummary.tsx",
+        "frontend/src/components/decision/DecisionWindow.css",
+        "frontend/src/components/decision/DecisionWindow.tsx",
+        "frontend/src/components/decision/decisionModel.ts",
+        "frontend/src/components/decision/useLimitedInput.ts",
+        "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+        "frontend/tsconfig.test.json"
+      ],
+      "tokens_used": 163177,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": []
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-improvements/waves/regression-baseline.json",
+  "regression_cmd": null,
+  "regression_scope": "full",
+  "regression_pass": true,
+  "pr_responded": false,
+  "failed": false,
+  "self_scope": {
+    "source": "base-head",
+    "commit_range": "26595e6f..HEAD",
+    "files": [
+      "frontend/public/locales/messages.en.json",
+      "frontend/public/locales/messages.ko.json",
+      "frontend/src/components/decision/DecisionItemCard.tsx",
+      "frontend/src/components/decision/DecisionSummary.tsx",
+      "frontend/src/components/decision/DecisionWindow.css",
+      "frontend/src/components/decision/DecisionWindow.tsx",
+      "frontend/src/components/decision/decisionModel.ts",
+      "frontend/src/components/decision/useLimitedInput.ts",
+      "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+      "frontend/tsconfig.test.json"
+    ],
+    "excluded_prose": [],
+    "refused_artifacts": [],
+    "unclassified_files": []
+  }
+}

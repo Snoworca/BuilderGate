@@ -71,6 +71,20 @@ test('FR-SBOARD-002 AC-3 a WSL folder is read through its Windows path', async (
   assert.deepEqual(asked, ['H:/home/me/app']);
 });
 
+test('FR-SBOARD-002 AC-3 the folder a worktree names is read through its host path too', async () => {
+  await withRepo(async (dir) => {
+    const gitDir = path.join(dir, 'app', '.git', 'worktrees', 'tree');
+    const tree = path.join(dir, 'tree');
+    mkdirSync(gitDir, { recursive: true });
+    mkdirSync(tree);
+    writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/feat/418-board\n');
+    writeFileSync(path.join(gitDir, 'commondir'), '../..\n');
+    writeFileSync(path.join(tree, '.git'), 'gitdir: /wsl/app/.git/worktrees/tree\n');
+    const lookup = createWorkLookup({ toHostPath: async (written) => written.replace(/^\/wsl/, () => dir) });
+    assert.equal((await lookup('/wsl/tree'))?.branch, 'feat/418-board');
+  });
+});
+
 test('FR-SBOARD-002 AC-4 no repository, a detached head and a missing folder leave the values empty', async () => {
   await withRepo(async (dir) => {
     assert.equal(await readRepoHead(path.join(dir, 'gone')), null);

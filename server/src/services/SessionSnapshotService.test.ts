@@ -215,3 +215,33 @@ test('FR-AITUI-011 AC-4: a codex session started with resume <old id> is saved w
   assert.equal(resume.command, 'codexp');
   assert.deepEqual(resume.args, ['resume', '0199a3f2-7b41-7c30-9e5d-4f2a8b1c6d70']);
 });
+
+for (const [title, onTabReplaced] of [
+  ['FR-SBOARD-005 AC-2 a restore into a new tab names the old and the new tab', undefined],
+  ['FR-SBOARD-005 AC-3 a hand-over that fails does not fail the restore', () => { throw new Error('sessions.db is locked'); }],
+] as const) {
+  test(title, async () => {
+    const { dir, service, scheduled } = fixture();
+    const replaced: string[] = [];
+    try {
+      await service.initialize();
+      const { snapshot } = await service.save(['t1']);
+      const other = new SessionSnapshotService({
+        dataPath: path.join(dir, 'data', 'session-snapshot.json'),
+        listTabs: () => [],
+        getRuntime: () => null,
+        scheduleResume: (tabId, command, args) => { scheduled.push({ tabId, command, args }); return true; },
+        addTab: async () => 't-new',
+        onTabReplaced: (oldTabId, newTabId) => { replaced.push(`${oldTabId}>${newTabId}`); onTabReplaced?.(); },
+      });
+      await other.initialize();
+      const [result] = await other.restoreFrom(snapshot.id!, [{ tabId: 't1' }]);
+      assert.equal(replaced.join(), 't1>t-new');
+      assert.equal(result.tabId, 't-new');
+      assert.notEqual(result.result, 'failed');
+      assert.equal(scheduled[0]?.tabId, 't-new', 'the agent is still typed into the new tab');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

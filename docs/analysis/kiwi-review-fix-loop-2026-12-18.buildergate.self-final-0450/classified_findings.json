@@ -1,0 +1,93 @@
+{
+  "immediate_fix": [
+    {
+      "id": "FND-B01",
+      "rationale": "Reproduced on HEAD 2c4b64e2: both reviewer probes fail again (recall null after 30 s of fake time with the memory index ready; decision.search null after 60 s with the decision index ready). The probes drive the production SearchHost, MemorySearch, DecisionCorpusSearch and createSearchWorkerCore; only the worker transport is inlined and the indexing yield is held to stand in for a long re-analysis. searchWorkerCore.receive chains every message on one promise and init awaits its whole batch loop inside handle(), so a search/locate for a ready corpus queues behind the other corpus init. MemorySearch.search (state ready) and DecisionCorpusSearch.search/locate (state ready) post to the host with no bound. Real call path: memory.recall and buildergate.decision.search MCP tools and the decision window search, during the other corpus re-analysis (e.g. both corpora re-analyse after the Kiwi model arrives; 20k memory items take 23-25 s). Breaks FR-MEM-020 AC-5 (recall bounded by 5 s, VE-8 99 ms during re-analysis) and the FR-DEC-024 substring-until-ready answer; the wait exists only because FR-DEC-024 AC-5 shares one serial worker queue.",
+      "tier": "block",
+      "family": "shared-search-worker-head-of-line-blocking",
+      "introduced_by_round": null,
+      "estimated_complexity": "medium",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "cross-wave",
+        "availability",
+        "FR-MEM-020",
+        "FR-DEC-024"
+      ],
+      "location": "server/src/services/memory/search/searchWorkerCore.ts (receive/handle/init), server/src/services/memory/search/MemorySearch.ts (SearchHost.search/locate/ask, MemorySearch.search, DecisionCorpusSearch.search/locate)",
+      "regression_tests": [
+        "/tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-recall-hol.test.ts",
+        "/tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-decision-hol.test.ts"
+      ]
+    }
+  ],
+  "declared_limit": [],
+  "discussion_needed": [],
+  "rejected": [
+    {
+      "id": "FND-A01",
+      "rejection_category": "already_intended",
+      "rationale": "verdict=drop. Only the order of two refusals for an unknown id; FR-DEC-023 AC-14 refusal of a versionless submit is what the spec requires, nothing is written, and the window always sends requestVersion."
+    },
+    {
+      "id": "FND-A02",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. Probes pass: removing a drafted option is refused (AC-7) and stale imports are refused by doc_hash (AC-4), so no draft or file can carry the re-added key; display nuance only."
+    },
+    {
+      "id": "FND-A03",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. Unproven worry with no executed reproduction; removed/changed are posted in order and the worker rebuilds stale parts from decisions.db."
+    },
+    {
+      "id": "FND-A04",
+      "rejection_category": "out_of_scope",
+      "rationale": "verdict=drop. Wording of a REST failure message on a path no REST route reaches (ack/revise exist only as MCP tools with their own messages); FR-DEC-022 AC-3 403 mapping holds."
+    },
+    {
+      "id": "FND-A05",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. TS6133 unused local in a test file; style, no behaviour; decision unit suite and tsconfig.app.json pass."
+    },
+    {
+      "id": "FND-A06",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. Unmeasured performance worry; only parts whose hash changed are re-posted."
+    },
+    {
+      "id": "FND-B02",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. Disproven by execution: differential probe shows 0 analyze() differences over 20,000 inputs between base and head analyzers."
+    },
+    {
+      "id": "FND-B03",
+      "rejection_category": "already_intended",
+      "rationale": "verdict=drop. Start-up limit armed only for the head init is a documented deliberate design (FR-MEM-020 AC-8 comment); its user-visible effect is covered by FND-B01."
+    },
+    {
+      "id": "FND-B04",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. Not reachable: checkOnDisk runs only from DecisionCorpusSearch.boot at start-up, before any failed phase can exist; unproven."
+    },
+    {
+      "id": "FND-B05",
+      "rejection_category": "out_of_scope",
+      "rationale": "verdict=drop. Process remark about verify.sh coverage, not a product defect; all 16 changed memory search test files pass on HEAD."
+    },
+    {
+      "id": "FND-B06",
+      "rejection_category": "dropped",
+      "rationale": "verdict=drop. No throwing path found in resolveMemorySearchAssets or createKiwiModelGate; unproven worry."
+    }
+  ],
+  "kept_tiers": [
+    {
+      "id": "FND-B01",
+      "tier": "block",
+      "family": "shared-search-worker-head-of-line-blocking",
+      "introduced_by_round": null,
+      "rationale": "Reproduces on real MCP/window search paths and breaks FR-MEM-020 AC-5 bound."
+    }
+  ]
+}

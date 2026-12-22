@@ -80,7 +80,7 @@ const searchStatus = (state: string, reason: string | null) => ({
 const mounted = new Set<() => Promise<void>>();
 test.afterEach(async () => { for (const cleanup of [...mounted]) await cleanup(); patches.length = 0; });
 
-async function renderSettings(memorySearchStatus: unknown = null) {
+async function renderSettings(memorySearchStatus: unknown = null, onOpenMemoryViewer?: () => void) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -90,7 +90,7 @@ async function renderSettings(memorySearchStatus: unknown = null) {
     await act(async () => { store.set({ connected: true, received: next === null ? null : { status: next as never, receivedAt: 0 } }); });
   };
   await draw(memorySearchStatus);
-  await act(async () => { root.render(React.createElement(SettingsPage, { visible: true, onBack: () => {}, memorySearch: store })); });
+  await act(async () => { root.render(React.createElement(SettingsPage, { visible: true, onBack: () => {}, memorySearch: store, onOpenMemoryViewer })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   const cleanup = async () => {
     if (!mounted.delete(cleanup)) return;
@@ -124,6 +124,14 @@ test('FR-MEM-023 AC-8: a memory card right after the session save card holds an 
   assert.equal(row.querySelector('.settings-scope-badge')?.textContent, en['settings.scope.immediate']);
   assert.ok(page.card.textContent?.includes(en['settings.memory.enabledHelp']));
   assert.equal(page.statusLine(), null, 'nothing to report before a status is read');
+});
+
+// @req FR-MEM-030 AC-1
+test('FR-MEM-030 AC-1: the memory card opens the memory window', async () => {
+  let opened = 0;
+  const page = await renderSettings(null, () => { opened += 1; });
+  await act(async () => { (page.card!.querySelector('[data-testid="settings-memory-open"]') as HTMLButtonElement).click(); });
+  assert.equal(opened, 1);
 });
 
 // @req FR-MEM-023 AC-8 AC-1

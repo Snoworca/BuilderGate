@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>결정 요청: 반영 표시 · 에이전트 수정 표시 · 추가 요청사항 시안 (#413 #415 #416)</title>
+<style>
+.t-dark{
+  --bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;
+  --accent:#0078d4;--accent-fg:#ffffff;--accent-hover:#106ebe;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok-text:#4cc38a;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);--warn-line:rgba(216,165,52,.4);
+  --decision-option-chosen:var(--accent-tint);--decision-option-key:var(--fg-faint);--decision-field-line:var(--line);
+  --shadow-dialog:0 24px 64px rgba(0,0,0,.55);
+  color-scheme:dark;
+}
+.t-light{
+  --bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#ffffff;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;
+  --accent:#0078d4;--accent-fg:#ffffff;--accent-hover:#106ebe;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --ok-text:#18734b;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);--warn-line:rgba(216,165,52,.4);
+  --decision-option-chosen:#e0effa;--decision-option-key:var(--fg-muted);--decision-field-line:#8a8a8a;
+  --shadow-dialog:0 16px 48px rgba(0,0,0,.2);
+  color-scheme:light;
+}
+:root{
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;
+  --fw-regular:400;--fw-semibold:600;--fw-bold:700;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;
+  --ctl-sm:28px;--ctl-md:32px;--ctl-lg:36px;--ctl-touch:44px;
+  --focus-ring:0 0 0 2px #0078d4;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+
+.t-dark{--ok-tint:rgba(76,195,138,.14);--ok-line:rgba(76,195,138,.4);--danger-text:#f1707b;--danger-tint:rgba(241,112,123,.12);--change-tint:rgba(108,182,255,.10);--change-line:rgba(108,182,255,.55)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#161616;color:#dcdcdc;font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.5}
+/* ---------- document chrome (not part of the product) ---------- */
+.doc-head{position:sticky;top:0;z-index:30;background:#121212;border-bottom:1px solid #3a3a3a;padding:14px 24px 12px}
+.doc-head h1{margin:0 0 2px;font-size:var(--fs-xl);color:#f5f5f5}
+.doc-head p{margin:0;color:#a0a0a0;font-size:var(--fs-xs)}
+.doc-head nav{margin-top:8px;display:flex;flex-wrap:wrap;gap:14px;font-size:var(--fs-xs)}
+.doc-head nav a{color:#6cb6ff;text-decoration:none}
+.wrap{max-width:1600px;margin:0 auto;padding:8px 24px 96px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:36px 32px;margin-top:24px}
+.fig{display:flex;flex-direction:column;gap:8px}
+.fig h2{font-size:var(--fs-lg);color:#f5f5f5;margin:0}
+.fig h2 small{font-size:var(--fs-xs);color:#a0a0a0;font-weight:400;margin-left:8px}
+.cap{font-size:var(--fs-xs);color:#a0a0a0;margin:0;max-width:640px}
+.cap b{color:#f5f5f5;font-weight:600}
+.note{font-size:var(--fs-xs);color:#8a8a8a;margin:0;max-width:640px;line-height:1.6}
+.demo{display:flex;gap:8px;align-items:center;font-size:var(--fs-2xs);color:#8a8a8a}
+.demo button{height:24px;padding:0 10px;border-radius:6px;border:1px solid #4a4a4a;background:transparent;color:#dcdcdc;font:inherit;cursor:pointer}
+
+/* ---------- window frame ---------- */
+.win{width:100%;max-width:640px;display:flex;flex-direction:column;border:1px solid var(--line-strong);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--shadow-dialog);background:var(--bg-surface);color:var(--fg)}
+.win-title{display:flex;align-items:center;gap:var(--sp-2);height:36px;padding:0 var(--sp-3);background:var(--bg-chrome);border-bottom:1px solid var(--line);font-weight:var(--fw-semibold);color:var(--fg-strong)}
+.win-title span{flex:1}
+.win-title i{width:10px;height:10px;border-radius:50%;background:var(--line-strong);display:inline-block}
+.decision-view{display:flex;flex-direction:column;gap:var(--sp-4);padding:var(--sp-4)}
+
+/* ---------- product look, copied from DecisionWindow.css ---------- */
+.decision-list{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.decision-list-filters{display:flex;justify-content:flex-end;gap:var(--sp-4)}
+.decision-list-filter-label{display:inline-flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);color:var(--fg-muted);cursor:pointer}
+.decision-list-filter{margin:0;accent-color:var(--accent)}
+.decision-list-group-title{margin:0 0 var(--sp-1);font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--fg-muted)}
+.decision-list-rows{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-raised)}
+.decision-list-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line)}
+.decision-list-row:last-child{border-bottom:0}
+.decision-list-row:hover{background:var(--bg-hover)}
+.decision-list-open{display:flex;flex:1 1 14rem;flex-wrap:wrap;align-items:baseline;gap:2px var(--sp-2);min-width:0}
+.decision-list-title{min-width:0;font-weight:var(--fw-semibold);color:var(--fg-strong)}
+.decision-list-meta{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:0 var(--sp-2);font-size:var(--fs-xs);color:var(--fg-muted)}
+.decision-list-meta>span+span::before{content:"\00b7";margin-right:var(--sp-2);color:var(--fg-faint)}
+.decision-list-agent,.decision-list-session{color:var(--fg)}
+.status-pill{font-size:var(--fs-xs);padding:0 var(--sp-2);border-radius:var(--r-pill);white-space:nowrap}
+.st-pending{background:var(--warn-tint);color:var(--warn-text)}
+.st-decided{background:var(--accent-tint);color:var(--accent-text)}
+.st-cancelled{background:var(--bg-sunken);color:var(--fg-faint);border:1px solid var(--line)}
+
+/* NEW #413: applied chip */
+.decision-applied{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-2xs);font-weight:var(--fw-semibold);padding:1px var(--sp-2);border-radius:var(--r-pill);white-space:nowrap;cursor:default;position:relative}
+.decision-applied.is-applied{background:var(--ok-tint);color:var(--ok-text);border:1px solid var(--ok-line)}
+.decision-applied.is-not-applied{background:transparent;color:var(--fg-muted);border:1px dashed var(--line-strong)}
+.decision-applied-tip{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:5;width:260px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-chrome);color:var(--fg);font-weight:var(--fw-regular);font-size:var(--fs-xs);white-space:normal;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.decision-applied-tip time{display:block;color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.decision-applied:hover .decision-applied-tip,.decision-applied.show-tip .decision-applied-tip{display:block}
+
+.decision-header{display:flex;flex-direction:column;gap:var(--sp-2)}
+.decision-title{font-size:var(--fs-xl);font-weight:var(--fw-bold);color:var(--fg-strong)}
+.decision-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);color:var(--fg-muted)}
+.decision-requester-alias{color:var(--fg);font-weight:var(--fw-semibold)}
+.decision-agent-mark{font-size:var(--fs-xs);color:var(--fg-faint);border:1px dashed var(--line-strong);border-radius:var(--r-pill);padding:0 var(--sp-2)}
+.decision-items{display:flex;flex-direction:column;gap:var(--sp-3)}
+.decision-item{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-raised)}
+.decision-item-head{display:flex;align-items:baseline;gap:var(--sp-2)}
+.decision-item-no{color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.decision-item-question{flex:1;margin:0;font-size:var(--fs-md);font-weight:var(--fw-semibold)}
+.decision-item-kind{font-size:var(--fs-xs);color:var(--fg-muted);white-space:nowrap}
+.decision-options{display:flex;flex-direction:column;gap:var(--sp-1)}
+.decision-option-row{display:flex;align-items:flex-start;gap:var(--sp-2);min-height:var(--ctl-touch);padding:var(--sp-2);border-radius:var(--r-md)}
+.decision-option-row input{margin-top:3px;flex:none;accent-color:var(--accent)}
+.decision-option[data-chosen]>.decision-option-row{background:var(--decision-option-chosen)}
+.decision-option-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.decision-option-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--sp-2)}
+.decision-option-key{color:var(--decision-option-key);font-size:var(--fs-xs)}
+.decision-option-description{color:var(--fg-muted);font-size:var(--fs-sm)}
+.decision-option-reco{font-size:var(--fs-xs);color:var(--accent-text)}
+
+/* NEW #415: revision banner (full outline box, shared by 안 1 and 안 2) */
+.decision-revised{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--change-line);border-radius:var(--r-md);background:var(--change-tint)}
+.decision-revised-text{flex:1 1 18em;min-width:0;color:var(--fg)}
+.decision-revised-text b{color:var(--fg-strong)}
+.decision-revised-reason{color:var(--fg-muted)}
+.decision-revised-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent-text);margin-right:6px;vertical-align:1px}
+
+/* divider between items (user request): 1px line token, full width */
+.decision-sep{flex:none;width:100%;height:0;margin:0;border:0;border-top:1px solid var(--line)}
+
+/* removed option, shared */
+.decision-option.is-removed>.decision-option-row{opacity:.55;cursor:default}
+.decision-option.is-removed .decision-option-label{text-decoration:line-through}
+.decision-option.is-removed input{visibility:hidden}
+
+/* ---- 안 1: inline pill + soft whole-card tint + compact diff line ---- */
+.mk{display:inline-flex;align-items:center;margin-left:var(--sp-2);vertical-align:2px;font-size:var(--fs-2xs);font-weight:var(--fw-semibold);line-height:18px;padding:0 7px;border-radius:var(--r-pill);white-space:nowrap}
+.decision-option-title .mk{margin-left:0}
+.mk-changed{color:var(--accent-text);background:var(--accent-tint)}
+.mk-added{color:var(--ok-text);background:var(--ok-tint)}
+.mk-removed{color:var(--fg-faint);border:1px solid var(--line-strong);line-height:16px}
+.mk-recheck{color:var(--warn-text);background:var(--warn-tint)}
+.v1 .decision-item.is-changed{background:var(--change-tint)}
+.v1 .decision-item.is-flagged{background:var(--warn-tint)}
+.diffline{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.decision-item-head+.diffline{padding-left:22px}
+.diffline-k{color:var(--fg-faint)}
+.diffline del{color:var(--fg-faint);text-decoration:line-through}
+.diffline ins{text-decoration:none;color:var(--fg)}
+.diffline .arrow{color:var(--fg-faint)}
+
+/* ---- 안 2: no tint, full 1px outline + "변경 N" chip with inline fold ---- */
+.v2 .decision-item.is-changed{border-color:var(--change-line)}
+.v2 .chg-chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:var(--r-pill);border:1px solid var(--change-line);background:transparent;color:var(--accent-text);font:inherit;font-size:var(--fs-2xs);font-weight:var(--fw-semibold);cursor:pointer;white-space:nowrap;flex:none;align-self:center}
+.chg-chip:hover{background:var(--bg-hover)}
+.chg-chip svg{width:10px;height:10px;transition:transform .15s}
+.is-open .chg-chip svg{transform:rotate(180deg)}
+.chg-chip.warn{border-color:var(--warn-line);color:var(--warn-text)}
+.chg-chip.static{cursor:default}
+.chg-chip.static:hover{background:transparent}
+.chg-fold{display:none;margin:0;padding:var(--sp-2) var(--sp-3);list-style:none;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-sunken);font-size:var(--fs-xs)}
+.is-open>.chg-fold{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.chg-fold li{display:contents}
+.chg-fold .k{color:var(--fg-faint)}
+.chg-fold .v{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;color:var(--fg)}
+.chg-fold del{color:var(--fg-faint);text-decoration:line-through}
+.chg-fold ins{text-decoration:none;color:var(--fg-strong)}
+.chg-fold .arrow{color:var(--fg-faint)}
+.chg-fold .tag{color:var(--fg-muted)}
+.chg-fold .tag.warn{color:var(--warn-text)}
+.v2 .decision-option.is-changed>.decision-option-row{outline:1px solid var(--change-line);outline-offset:-1px}
+.v2 .decision-option.is-added>.decision-option-row{outline:1px solid var(--ok-line);outline-offset:-1px}
+.v2 .decision-option.is-removed>.decision-option-row{outline:1px dashed var(--line-strong);outline-offset:-1px}
+
+/* NEW #415: refusal notice */
+.decision-refused{display:flex;align-items:flex-start;gap:var(--sp-2);margin:0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn-line);border-radius:var(--r-md);background:var(--warn-tint);color:var(--warn-text)}
+.decision-refused svg{flex:none;width:16px;height:16px;margin-top:2px}
+.decision-refused-body{display:flex;flex-direction:column;gap:2px}
+.decision-refused-body b{color:var(--fg-strong);font-weight:var(--fw-semibold)}
+.decision-refused-body span{color:var(--fg-muted);font-size:var(--fs-xs)}
+/* ---- E: explanation answer, redrawn without the left strip ---- */
+.decision-explain{display:flex;flex-direction:column;gap:var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+.decision-explain-q{margin:0;font-size:var(--fs-sm);color:var(--fg)}
+.decision-explain-q .k{color:var(--fg-faint);font-size:var(--fs-xs);margin-right:6px}
+.decision-explain-answer{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md)}
+.decision-explain-answer-head{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-xs);color:var(--fg-muted)}
+.decision-explain-answer-head b{color:var(--fg);font-weight:var(--fw-semibold)}
+.decision-explain-answer-head time{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--fg-faint)}
+.decision-explain-answer-head .mk{margin-left:0}
+.decision-explain-answer-text{min-width:0;overflow-wrap:anywhere}
+.v1 .decision-explain-answer{background:var(--bg-surface)}
+.v1 .decision-explain-answer[data-unread="true"]{background:var(--accent-tint)}
+.v2 .decision-explain-answer{background:transparent;border:1px solid var(--line)}
+.v2 .decision-explain-answer[data-unread="true"]{border-color:var(--change-line)}
+
+/* side-by-side alternatives */
+.fig.wide{grid-column:1/-1}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:24px 32px}
+.alt{display:flex;flex-direction:column;gap:8px}
+.alt-label{display:flex;align-items:baseline;gap:10px;margin:0;font-size:var(--fs-md);color:#f5f5f5;font-weight:600}
+.alt-label small{font-size:var(--fs-xs);color:#a0a0a0;font-weight:400}
+.decision-item-collapsed{padding:var(--sp-2) var(--sp-3)}
+.decision-item-collapsed .decision-item-head{align-items:center}
+.decision-item-collapsed .decision-item-question{flex:0 1 auto}
+.decision-item-check{color:var(--ok-text)}
+.decision-item-answer{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);color:var(--fg-muted)}
+.decision-item-reset{font-size:var(--fs-xs);color:var(--warn-text)}
+
+/* summary and decide bar */
+.decision-summary{display:flex;flex-direction:column;gap:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line-strong)}
+.decision-section-title{margin:0;font-size:var(--fs-sm);color:var(--fg-muted);font-weight:var(--fw-semibold)}
+.decision-summary-answer-list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none;counter-reset:a;font-size:var(--fs-sm)}
+.decision-summary-answer{counter-increment:a;display:grid;grid-template-columns:1.5em minmax(0,13rem) minmax(0,1fr);gap:var(--sp-2);align-items:baseline}
+.decision-summary-answer::before{content:counter(a);color:var(--fg-faint);text-align:right}
+.decision-summary-question{color:var(--fg-muted)}
+/* NEW #416 */
+.decision-extra{display:flex;flex-direction:column;gap:var(--sp-1)}
+.decision-extra-head{display:flex;align-items:baseline;gap:var(--sp-2)}
+.decision-extra-head label{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--fg)}
+.decision-extra-head small{font-size:var(--fs-xs);color:var(--fg-faint)}
+.decision-extra textarea{box-sizing:border-box;width:100%;min-height:76px;font:inherit;color:var(--fg);background:var(--bg-sunken);border:1px solid var(--decision-field-line);border-radius:var(--r-md);padding:var(--sp-2);resize:vertical}
+.decision-extra textarea::placeholder{color:var(--fg-faint)}
+.decision-extra textarea:focus{outline:none;border-color:var(--accent);box-shadow:var(--focus-ring)}
+.decision-extra-count{align-self:flex-end;font-size:var(--fs-xs);color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.decision-decide-bar{display:flex;align-items:center;gap:var(--sp-3);margin:0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4));padding:var(--sp-2) var(--sp-4) var(--sp-3);border-top:1px solid var(--line-strong);background:var(--bg-surface)}
+.decision-progress{flex:1;font-size:var(--fs-sm);color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.ui-button{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);border:1px solid transparent;border-radius:var(--r-sm);font-family:inherit;font-weight:var(--fw-semibold);line-height:1;white-space:nowrap;cursor:pointer}
+.ui-button-sm{height:var(--ctl-sm);padding:0 var(--sp-3);font-size:var(--fs-xs)}
+.ui-button-md{height:var(--ctl-md);padding:0 14px;font-size:var(--fs-sm)}
+.ui-button-primary{background:var(--accent);color:var(--accent-fg)}
+.ui-button-primary[disabled]{opacity:.5;cursor:not-allowed}
+.ui-button-secondary{background:transparent;border-color:var(--line-strong);color:var(--fg);font-weight:var(--fw-regular)}
+.ui-button-secondary:hover{background:var(--bg-hover)}
+.cleared .mk,.cleared .diffline,.cleared .chg-chip,.cleared .chg-fold,.cleared .decision-option.is-removed,.cleared .decision-revised{display:none!important}
+.cleared .decision-item.is-changed{background:var(--bg-raised);border-color:var(--line)}
+.cleared .decision-option>.decision-option-row{outline:none}
+/* D: line between summary rows */
+.decision-summary-answer+.decision-summary-answer{border-top:1px solid var(--line);padding-top:4px;margin-top:2px}
+</style>
+</head>
+<body class="t-dark">
+<header class="doc-head">
+  <h1>결정 요청 — 반영 표시 · 에이전트 수정 표시 · 추가 요청사항</h1>
+  <p>시안 · 2026-12-14 · 다크 테마 · 실제 제품 토큰과 DecisionWindow.css 의 클래스 모양을 따른다. 새로 더하는 요소만 <code>NEW</code> 로 묶었다. 카드 왼쪽 색 띠는 어디에도 쓰지 않는다. B·C·E 는 안 1 과 안 2 를 나란히 비교한다. 항목과 항목 사이에는 1px 구분선을 둔다.</p>
+  <nav><a href="#a">A. 반영됨 · 미반영 (#413)</a><a href="#b">B. 에이전트가 고친 요청 (#415)</a><a href="#c">C. 낡은 화면에서 결정 거부 (#415)</a><a href="#d">D. 추가 요청사항 (#416)</a><a href="#e">E. 설명 답변 카드</a></nav>
+</header>
+<main class="wrap">
+<div class="grid">
+
+<!-- ================= A ================= -->
+<section class="fig" id="a">
+  <h2>A. 결정 목록 — 반영 표시<small>#413</small></h2>
+  <p class="cap">결정된 행 끝에만 칩이 붙는다. <b>반영됨</b>에 마우스를 올리면 반영 시각과 에이전트의 한 줄 메모가 뜬다. 대기·취소된 행에는 칩이 없다. 필터 <b>미반영만</b>은 결정됐는데 아직 반영되지 않은 행만 남긴다.</p>
+  <div class="win">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-list">
+        <div class="decision-list-filters">
+          <label class="decision-list-filter-label"><input class="decision-list-filter" type="checkbox" checked> 이 워크스페이스만</label>
+          <label class="decision-list-filter-label"><input class="decision-list-filter" type="checkbox" id="onlyNotApplied"> 미반영만</label>
+        </div>
+        <div>
+          <h3 class="decision-list-group-title">기다리는 요청 · 2</h3>
+          <ul class="decision-list-rows">
+            <li class="decision-list-row" data-state="pending"><div class="decision-list-open"><span class="decision-list-title">로그인 실패 시 재시도 정책</span><span class="decision-list-meta"><span>1/3 답함</span><span class="decision-list-agent">claude</span><span class="decision-list-session">api-server</span><span>12분 기다림</span></span></div><span class="status-pill st-pending">대기</span></li>
+            <li class="decision-list-row" data-state="pending"><div class="decision-list-open"><span class="decision-list-title">캐시 만료 시간 선택</span><span class="decision-list-meta"><span>0/2 답함</span><span class="decision-list-agent">codex</span><span class="decision-list-session">worker-2</span><span>3분 기다림</span></span></div><span class="status-pill st-pending">대기</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="decision-list-group-title">끝난 요청 · 4</h3>
+          <ul class="decision-list-rows">
+            <li class="decision-list-row" data-state="applied"><div class="decision-list-open"><span class="decision-list-title">DB 마이그레이션 순서</span><span class="decision-list-meta"><span>4/4 답함</span><span class="decision-list-agent">claude</span><span class="decision-list-session">api-server</span><span>오늘 14:02 결정</span></span></div>
+              <span class="status-pill st-decided">결정됨</span>
+              <span class="decision-applied is-applied show-tip" tabindex="0" aria-describedby="tip1">✓ 반영됨<span class="decision-applied-tip" role="tooltip" id="tip1"><time>오늘 14:09 반영</time>마이그레이션을 2단계로 나눠 적용했고 롤백 스크립트를 추가했습니다.</span></span></li>
+            <li class="decision-list-row" data-state="not-applied"><div class="decision-list-open"><span class="decision-list-title">에러 메시지 문구 통일</span><span class="decision-list-meta"><span>2/2 답함</span><span class="decision-list-agent">codex</span><span class="decision-list-session">frontend</span><span>오늘 13:40 결정</span></span></div>
+              <span class="status-pill st-decided">결정됨</span>
+              <span class="decision-applied is-not-applied" title="에이전트가 아직 반영했다고 알리지 않았습니다">미반영</span></li>
+            <li class="decision-list-row" data-state="applied"><div class="decision-list-open"><span class="decision-list-title">테스트 커버리지 기준</span><span class="decision-list-meta"><span>1/1 답함</span><span class="decision-list-agent">claude</span><span class="decision-list-session">ci</span><span>어제 18:20 결정</span></span></div>
+              <span class="status-pill st-decided">결정됨</span>
+              <span class="decision-applied is-applied" tabindex="0">✓ 반영됨<span class="decision-applied-tip" role="tooltip"><time>어제 18:31 반영</time>임계값을 80%로 올리고 CI 설정을 고쳤습니다.</span></span></li>
+            <li class="decision-list-row" data-state="cancelled"><div class="decision-list-open"><span class="decision-list-title">로깅 라이브러리 교체</span><span class="decision-list-meta"><span>0/2 답함</span><span class="decision-list-agent">codex</span><span class="decision-list-session">worker-1</span><span>어제 취소</span></span></div><span class="status-pill st-cancelled">취소됨</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="note">첫 번째 「반영됨」은 마우스를 올린 상태를 고정해 보여 준다. 「미반영만」을 켜면 대기·취소·반영된 행이 사라진다(오른쪽 체크박스로 확인).</p>
+</section>
+
+<!-- ================= B ================= -->
+<section class="fig wide" id="b">
+  <h2>B. 결정 창 — 에이전트가 고친 요청<small>#415</small></h2>
+  <p class="cap">대기 중에 에이전트가 요청을 고치면 위에 배너가 뜨고, 바뀐 곳에 표시가 붙는다. 카드 왼쪽의 색 띠는 쓰지 않는다. 두 안을 나란히 둔다. <b>변경 확인</b>을 누르면 두 안 모두 표시가 사라진다.</p>
+  <div class="pair">
+    <div class="alt">
+      <h3 class="alt-label">안 1 · 배지와 옅은 바탕색<small>제목 옆 작은 배지, 카드 전체에 옅은 바탕색, 글 아래 한 줄 비교</small></h3>
+      <div class="win v1">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-revised" role="status">
+        <span class="decision-revised-text"><span class="decision-revised-dot"></span><b>에이전트가 요청을 고쳤습니다 (2번째 판)</b> <span class="decision-revised-reason">— 이유: Redis 가 운영 환경에 없어서 해당 선택지를 뺐습니다.</span></span>
+        <button class="ui-button ui-button-secondary ui-button-sm" type="button" onclick="this.closest('.win').classList.add('cleared')">변경 확인</button>
+      </div>
+      <div class="decision-header">
+        <div class="decision-title">캐시 만료 시간 선택</div>
+        <div class="decision-meta"><span class="decision-requester-alias">worker-2</span><span class="decision-agent-mark">codex</span><span>오늘 14:20 요청 · 14:27 수정</span><span class="status-pill st-pending">대기</span></div>
+      </div>
+      <div class="decision-items">
+        <div class="decision-item is-changed">
+          <div class="decision-item-head"><span class="decision-item-no">1.</span><h4 class="decision-item-question">세션 캐시 저장소와 만료 시간을 정해 주세요<span class="mk mk-changed">바뀜</span></h4></div>
+          <p class="diffline"><span class="diffline-k">이전</span><del>세션 캐시를 어디에 둘까요?</del></p>
+          <div class="decision-options">
+            <div class="decision-option" data-chosen><label class="decision-option-row"><input type="radio" name="b1v1" checked><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">메모리 캐시 (프로세스 안)</span><span class="decision-option-reco">추천</span></span><span class="decision-option-description">가장 빠르지만 재시작하면 비워집니다.</span></span></label></div>
+            <div class="decision-option is-changed"><label class="decision-option-row"><input type="radio" name="b1v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">파일 캐시, 만료 30분</span><span class="mk mk-changed">바뀜</span></span><span class="diffline"><span class="diffline-k">만료</span><del>10분</del><span class="arrow">→</span><ins>30분</ins></span></span></label></div>
+            <div class="decision-option is-removed" aria-disabled="true"><div class="decision-option-row"><input type="radio" name="b1v1" disabled><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">C</span><span class="decision-option-label">Redis 캐시</span><span class="mk mk-removed">삭제됨</span></span></span></div></div>
+            <div class="decision-option is-added"><label class="decision-option-row"><input type="radio" name="b1v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">D</span><span class="decision-option-label">SQLite 캐시, 만료 1시간</span><span class="mk mk-added">새 선택지</span></span><span class="decision-option-description">기존 DB 파일을 같이 씁니다.</span></span></label></div>
+          </div>
+        </div>
+        <hr class="decision-sep">
+        <div class="decision-item">
+          <div class="decision-item-head"><span class="decision-item-no">2.</span><h4 class="decision-item-question">캐시 미스 로그를 남길까요?</h4><span class="decision-item-kind">하나 고르기</span></div>
+          <div class="decision-options">
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="b2v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">남긴다</span></span></span></label></div>
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="b2v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">남기지 않는다</span></span></span></label></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+    </div>
+    <div class="alt">
+      <h3 class="alt-label">안 2 · 테두리와 변경 칩<small>바탕색 없이 얇은 강조 테두리, 머리글의 「변경 N」 칩을 누르면 이전 → 이후 목록이 펼쳐진다</small></h3>
+      <div class="win v2">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-revised" role="status">
+        <span class="decision-revised-text"><span class="decision-revised-dot"></span><b>에이전트가 요청을 고쳤습니다 (2번째 판)</b> <span class="decision-revised-reason">— 이유: Redis 가 운영 환경에 없어서 해당 선택지를 뺐습니다.</span></span>
+        <button class="ui-button ui-button-secondary ui-button-sm" type="button" onclick="this.closest('.win').classList.add('cleared')">변경 확인</button>
+      </div>
+      <div class="decision-header">
+        <div class="decision-title">캐시 만료 시간 선택</div>
+        <div class="decision-meta"><span class="decision-requester-alias">worker-2</span><span class="decision-agent-mark">codex</span><span>오늘 14:20 요청 · 14:27 수정</span><span class="status-pill st-pending">대기</span></div>
+      </div>
+      <div class="decision-items">
+        <div class="decision-item is-changed is-open">
+          <div class="decision-item-head"><span class="decision-item-no">1.</span><h4 class="decision-item-question">세션 캐시 저장소와 만료 시간을 정해 주세요</h4><button class="chg-chip" type="button" aria-expanded="true" onclick="const i=this.closest('.decision-item');i.classList.toggle('is-open');this.setAttribute('aria-expanded',i.classList.contains('is-open'))">변경 4<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button></div>
+          <ul class="chg-fold">
+            <li><span class="k">질문</span><span class="v"><del>세션 캐시를 어디에 둘까요?</del><span class="arrow">→</span><ins>세션 캐시 저장소와 만료 시간을 정해 주세요</ins></span></li>
+            <li><span class="k">B</span><span class="v"><del>파일 캐시, 만료 10분</del><span class="arrow">→</span><ins>파일 캐시, 만료 30분</ins></span></li>
+            <li><span class="k">C</span><span class="v"><del>Redis 캐시</del><span class="tag">삭제됨</span></span></li>
+            <li><span class="k">D</span><span class="v"><ins>SQLite 캐시, 만료 1시간</ins><span class="tag">새 선택지</span></span></li>
+          </ul>
+          <div class="decision-options">
+            <div class="decision-option" data-chosen><label class="decision-option-row"><input type="radio" name="b1v2" checked><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">메모리 캐시 (프로세스 안)</span><span class="decision-option-reco">추천</span></span><span class="decision-option-description">가장 빠르지만 재시작하면 비워집니다.</span></span></label></div>
+            <div class="decision-option is-changed" title="바뀜: 만료 10분 → 30분"><label class="decision-option-row"><input type="radio" name="b1v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">파일 캐시, 만료 30분</span></span></span></label></div>
+            <div class="decision-option is-removed" aria-disabled="true" title="삭제됨"><div class="decision-option-row"><input type="radio" name="b1v2" disabled><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">C</span><span class="decision-option-label">Redis 캐시</span></span></span></div></div>
+            <div class="decision-option is-added" title="새 선택지"><label class="decision-option-row"><input type="radio" name="b1v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">D</span><span class="decision-option-label">SQLite 캐시, 만료 1시간</span></span><span class="decision-option-description">기존 DB 파일을 같이 씁니다.</span></span></label></div>
+          </div>
+        </div>
+        <hr class="decision-sep">
+        <div class="decision-item">
+          <div class="decision-item-head"><span class="decision-item-no">2.</span><h4 class="decision-item-question">캐시 미스 로그를 남길까요?</h4><span class="decision-item-kind">하나 고르기</span></div>
+          <div class="decision-options">
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="b2v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">남긴다</span></span></span></label></div>
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="b2v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">남기지 않는다</span></span></span></label></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+    </div>
+  </div>
+  <p class="note">에이전트는 아무도 고르지 않은 선택지만 지울 수 있다(그래서 C 는 선택이 없던 상태에서 지워졌다). 안 1 은 훑어보기만 해도 무엇이 바뀌었는지 보이고, 안 2 는 평소 화면이 더 조용하며 자세한 내용은 칩을 눌러야 보인다. 안 2 의 선택지 테두리에 마우스를 올리면 바뀐 내용이 뜬다.</p>
+  <div class="demo">시안 조작: <button type="button" onclick="this.closest('.fig').querySelectorAll('.win').forEach(w=>w.classList.remove('cleared'))">표시 되돌리기</button></div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="fig wide" id="c">
+  <h2>C. 낡은 화면에서 결정하기를 누른 경우<small>#415</small></h2>
+  <p class="cap">사용자가 보던 판이 이미 바뀌었으면 결정을 보내지 않는다. 결정하기 줄 바로 위에 안내가 뜨고, 바뀐 항목이 노란색으로 강조된다. 안 1 은 카드 전체에 옅은 노란 바탕과 「다시 확인」 배지, 안 2 는 노란 테두리와 노란 「변경 N」 칩이다. 지워진 선택지를 골랐던 항목은 답이 비워진다.</p>
+  <div class="pair">
+    <div class="alt">
+      <h3 class="alt-label">안 1 · 배지와 옅은 바탕색</h3>
+      <div class="win v1">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-header">
+        <div class="decision-title">로그인 실패 시 재시도 정책</div>
+        <div class="decision-meta"><span class="decision-requester-alias">api-server</span><span class="decision-agent-mark">claude</span><span>3번째 판 · 14:31 수정</span><span class="status-pill st-pending">대기</span></div>
+      </div>
+      <div class="decision-items">
+        <div class="decision-item decision-item-collapsed"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">1.</span><h4 class="decision-item-question">잠금 기준</h4><span class="decision-item-answer">5회 실패 시 15분 잠금</span></div></div>
+        <hr class="decision-sep">
+        <div class="decision-item is-flagged">
+          <div class="decision-item-head"><span class="decision-item-no">2.</span><h4 class="decision-item-question">재시도 간격<span class="mk mk-recheck">다시 확인</span></h4></div>
+          <p class="decision-item-reset" style="margin:0">고르신 「고정 1초」가 삭제되어 답을 비웠습니다. 다시 골라 주세요.</p>
+          <div class="decision-options">
+            <div class="decision-option is-removed" aria-disabled="true"><div class="decision-option-row"><input type="radio" name="c2v1" disabled><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">고정 1초</span><span class="mk mk-removed">삭제됨</span></span></span></div></div>
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="c2v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">지수 증가 (1·2·4초)</span><span class="decision-option-reco">추천</span></span></span></label></div>
+            <div class="decision-option is-added"><label class="decision-option-row"><input type="radio" name="c2v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">C</span><span class="decision-option-label">지수 증가 + 무작위 지연</span><span class="mk mk-added">새 선택지</span></span></span></label></div>
+          </div>
+        </div>
+        <hr class="decision-sep">
+        <div class="decision-item decision-item-collapsed is-flagged"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">3.</span><h4 class="decision-item-question">관리자 알림 채널<span class="mk mk-changed">바뀜</span></h4><span class="decision-item-answer">이메일</span></div><p class="diffline"><span class="diffline-k">이전 질문</span><del>알림</del></p></div>
+      </div>
+      <p class="decision-refused" role="alert">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 15 14H1L8 1.5Zm0 4a.75.75 0 0 0-.75.75v3a.75.75 0 0 0 1.5 0v-3A.75.75 0 0 0 8 5.5Zm0 6.75a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8Z"/></svg>
+        <span class="decision-refused-body"><b>요청이 바뀌었습니다. 바뀐 곳을 확인한 뒤 다시 결정하세요.</b><span>2번째 판에서 결정하셨고 지금은 3번째 판입니다 · 바뀐 항목 2개(2, 3)</span></span>
+      </p>
+      <div class="decision-decide-bar">
+        <span class="decision-progress">2/3 답함</span>
+        <button class="ui-button ui-button-primary ui-button-md" type="button" disabled>결정하기</button>
+      </div>
+    </div>
+  </div>
+    </div>
+    <div class="alt">
+      <h3 class="alt-label">안 2 · 테두리와 변경 칩<small>3번 항목의 칩을 눌러 보세요</small></h3>
+      <div class="win v2">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-header">
+        <div class="decision-title">로그인 실패 시 재시도 정책</div>
+        <div class="decision-meta"><span class="decision-requester-alias">api-server</span><span class="decision-agent-mark">claude</span><span>3번째 판 · 14:31 수정</span><span class="status-pill st-pending">대기</span></div>
+      </div>
+      <div class="decision-items">
+        <div class="decision-item decision-item-collapsed"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">1.</span><h4 class="decision-item-question">잠금 기준</h4><span class="decision-item-answer">5회 실패 시 15분 잠금</span></div></div>
+        <hr class="decision-sep">
+        <div class="decision-item is-flagged is-open">
+          <div class="decision-item-head"><span class="decision-item-no">2.</span><h4 class="decision-item-question">재시도 간격</h4><button class="chg-chip warn" type="button" aria-expanded="true" onclick="const i=this.closest('.decision-item');i.classList.toggle('is-open');this.setAttribute('aria-expanded',i.classList.contains('is-open'))">변경 2<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button></div>
+          <ul class="chg-fold">
+            <li><span class="k">A</span><span class="v"><del>고정 1초</del><span class="tag warn">삭제됨 · 고르셨던 답</span></span></li>
+            <li><span class="k">C</span><span class="v"><ins>지수 증가 + 무작위 지연</ins><span class="tag">새 선택지</span></span></li>
+          </ul>
+          <p class="decision-item-reset" style="margin:0">고르신 「고정 1초」가 삭제되어 답을 비웠습니다. 다시 골라 주세요.</p>
+          <div class="decision-options">
+            <div class="decision-option is-removed" aria-disabled="true" title="삭제됨"><div class="decision-option-row"><input type="radio" name="c2v2" disabled><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">고정 1초</span></span></span></div></div>
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="c2v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">지수 증가 (1·2·4초)</span><span class="decision-option-reco">추천</span></span></span></label></div>
+            <div class="decision-option is-added" title="새 선택지"><label class="decision-option-row"><input type="radio" name="c2v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">C</span><span class="decision-option-label">지수 증가 + 무작위 지연</span></span></span></label></div>
+          </div>
+        </div>
+        <hr class="decision-sep">
+        <div class="decision-item decision-item-collapsed is-flagged"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">3.</span><h4 class="decision-item-question">관리자 알림 채널</h4><span class="decision-item-answer">이메일</span><button class="chg-chip warn" type="button" aria-expanded="false" onclick="const i=this.closest('.decision-item');i.classList.toggle('is-open');this.setAttribute('aria-expanded',i.classList.contains('is-open'))">변경 1<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button></div>
+          <ul class="chg-fold"><li><span class="k">질문</span><span class="v"><del>알림</del><span class="arrow">→</span><ins>관리자 알림 채널</ins></span></li></ul></div>
+      </div>
+      <p class="decision-refused" role="alert">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.5 15 14H1L8 1.5Zm0 4a.75.75 0 0 0-.75.75v3a.75.75 0 0 0 1.5 0v-3A.75.75 0 0 0 8 5.5Zm0 6.75a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8Z"/></svg>
+        <span class="decision-refused-body"><b>요청이 바뀌었습니다. 바뀐 곳을 확인한 뒤 다시 결정하세요.</b><span>2번째 판에서 결정하셨고 지금은 3번째 판입니다 · 바뀐 항목 2개(2, 3)</span></span>
+      </p>
+      <div class="decision-decide-bar">
+        <span class="decision-progress">2/3 답함</span>
+        <button class="ui-button ui-button-primary ui-button-md" type="button" disabled>결정하기</button>
+      </div>
+    </div>
+  </div>
+    </div>
+  </div>
+  <p class="note">2번 항목에 다시 답하면 결정하기가 켜진다. 안내는 다음 결정 시도 전까지 남는다.</p>
+</section>
+
+<!-- ================= D ================= -->
+<section class="fig" id="d">
+  <h2>D. 요약 끝의 추가 요청사항<small>#416</small></h2>
+  <p class="cap">요약의 마지막, 고정된 결정하기 줄 바로 위에 <b>추가 요청사항</b> 칸이 있다. 선택 사항이며 최대 2000자. 적은 글은 결정과 함께 에이전트에 전달된다.</p>
+  <div class="win">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-items">
+        <div class="decision-item decision-item-collapsed"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">1.</span><h4 class="decision-item-question">마이그레이션 순서</h4><span class="decision-item-answer">스키마 먼저, 데이터 나중</span></div></div>
+        <hr class="decision-sep">
+        <div class="decision-item decision-item-collapsed"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">2.</span><h4 class="decision-item-question">다운타임 허용</h4><span class="decision-item-answer">허용 안 함</span></div></div>
+      </div>
+      <div class="decision-summary">
+        <h3 class="decision-section-title">선택한 답 ▾</h3>
+        <ol class="decision-summary-answer-list">
+          <li class="decision-summary-answer"><span class="decision-summary-question">마이그레이션 순서</span><span>스키마 먼저, 데이터 나중</span></li>
+          <li class="decision-summary-answer"><span class="decision-summary-question">다운타임 허용</span><span>허용 안 함</span></li>
+        </ol>
+        <div class="decision-extra">
+          <div class="decision-extra-head"><label for="extra">추가 요청사항</label><small>선택</small></div>
+          <textarea id="extra" maxlength="2000" placeholder="에이전트에게 더 전할 말이 있으면 적어 주세요. 예: 롤백 스크립트도 함께 만들어 주세요." oninput="document.getElementById('extraCount').textContent=this.value.length+'/2000'"></textarea>
+          <span class="decision-extra-count" id="extraCount">0/2000</span>
+        </div>
+      </div>
+      <div class="decision-decide-bar">
+        <span class="decision-progress">2/2 답함</span>
+        <button class="ui-button ui-button-primary ui-button-md" type="button">결정하기</button>
+      </div>
+    </div>
+  </div>
+  <p class="note">입력하면 글자 수가 바로 갱신된다. 2000자에서 더 입력되지 않는다.</p>
+</section>
+
+<!-- ================= E ================= -->
+<section class="fig wide" id="e">
+  <h2>E. 설명 답변 카드 — 왼쪽 띠 없이 다시 그림<small>DecisionWindow.css .decision-explain-answer</small></h2>
+  <p class="cap">지금 제품의 설명 답변 카드는 왼쪽에 3px 강조색 띠가 있다. 이 띠를 없애고 B·C 의 두 안과 같은 말투로 다시 그렸다. 위쪽 답변은 <b>아직 읽지 않은</b> 상태, 아래쪽 답변은 읽은 상태다.</p>
+  <div class="pair">
+    <div class="alt">
+      <h3 class="alt-label">안 1 · 둥근 카드와 바탕색<small>읽지 않은 답변은 옅은 파란 바탕과 「새 답변」 배지</small></h3>
+      <div class="win v1">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-header">
+        <div class="decision-title">인증 방식 결정</div>
+        <div class="decision-meta"><span class="decision-requester-alias">auth-worker</span><span class="decision-agent-mark">claude</span><span>오늘 14:18 요청</span><span class="status-pill st-pending">대기</span></div>
+      </div>
+      <div class="decision-items">
+        <div class="decision-item">
+          <div class="decision-item-head"><span class="decision-item-no">1.</span><h4 class="decision-item-question">로그인 토큰 방식을 정해 주세요</h4><span class="decision-item-kind">하나 고르기</span></div>
+          <div class="decision-options">
+            <div class="decision-option" data-chosen><label class="decision-option-row"><input type="radio" name="e1v1" checked><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">JWT (액세스 + 갱신 토큰)</span><span class="decision-option-reco">추천</span></span></span></label></div>
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="e1v1"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">서버 세션 쿠키</span></span></span></label></div>
+          </div>
+          <div class="decision-explain">
+            <p class="decision-explain-q"><span class="k">내 질문</span>B 를 고르면 지금 로그인한 사용자는 어떻게 되나요?</p>
+            <div class="decision-explain-answer" data-unread="true">
+              <div class="decision-explain-answer-head"><b>에이전트 답변</b><span class="mk mk-changed">새 답변</span><time>14:36</time></div>
+              <div class="decision-explain-answer-text">배포 직후 한 번 다시 로그인해야 합니다. 그 뒤로는 쿠키가 30일 동안 유지됩니다.</div>
+            </div>
+            <p class="decision-explain-q"><span class="k">내 질문</span>A 의 토큰 만료는 몇 분인가요?</p>
+            <div class="decision-explain-answer">
+              <div class="decision-explain-answer-head"><b>에이전트 답변</b><time>14:22</time></div>
+              <div class="decision-explain-answer-text">액세스 토큰은 15분, 갱신 토큰은 14일입니다.</div>
+            </div>
+          </div>
+        </div>
+        <hr class="decision-sep">
+        <div class="decision-item decision-item-collapsed"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">2.</span><h4 class="decision-item-question">비밀번호 규칙</h4><span class="decision-item-answer">12자 이상, 특수문자 1개</span></div></div>
+      </div>
+    </div>
+  </div>
+    </div>
+    <div class="alt">
+      <h3 class="alt-label">안 2 · 둥근 테두리<small>바탕색 없이 둘레 1px 선, 읽지 않은 답변은 강조색 테두리와 「새 답변」 칩</small></h3>
+      <div class="win v2">
+    <div class="win-title"><span>결정 요청</span><i></i><i></i><i></i></div>
+    <div class="decision-view">
+      <div class="decision-header">
+        <div class="decision-title">인증 방식 결정</div>
+        <div class="decision-meta"><span class="decision-requester-alias">auth-worker</span><span class="decision-agent-mark">claude</span><span>오늘 14:18 요청</span><span class="status-pill st-pending">대기</span></div>
+      </div>
+      <div class="decision-items">
+        <div class="decision-item">
+          <div class="decision-item-head"><span class="decision-item-no">1.</span><h4 class="decision-item-question">로그인 토큰 방식을 정해 주세요</h4><span class="decision-item-kind">하나 고르기</span></div>
+          <div class="decision-options">
+            <div class="decision-option" data-chosen><label class="decision-option-row"><input type="radio" name="e1v2" checked><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">A</span><span class="decision-option-label">JWT (액세스 + 갱신 토큰)</span><span class="decision-option-reco">추천</span></span></span></label></div>
+            <div class="decision-option"><label class="decision-option-row"><input type="radio" name="e1v2"><span class="decision-option-body"><span class="decision-option-title"><span class="decision-option-key">B</span><span class="decision-option-label">서버 세션 쿠키</span></span></span></label></div>
+          </div>
+          <div class="decision-explain">
+            <p class="decision-explain-q"><span class="k">내 질문</span>B 를 고르면 지금 로그인한 사용자는 어떻게 되나요?</p>
+            <div class="decision-explain-answer" data-unread="true">
+              <div class="decision-explain-answer-head"><b>에이전트 답변</b><span class="chg-chip static">새 답변</span><time>14:36</time></div>
+              <div class="decision-explain-answer-text">배포 직후 한 번 다시 로그인해야 합니다. 그 뒤로는 쿠키가 30일 동안 유지됩니다.</div>
+            </div>
+            <p class="decision-explain-q"><span class="k">내 질문</span>A 의 토큰 만료는 몇 분인가요?</p>
+            <div class="decision-explain-answer">
+              <div class="decision-explain-answer-head"><b>에이전트 답변</b><time>14:22</time></div>
+              <div class="decision-explain-answer-text">액세스 토큰은 15분, 갱신 토큰은 14일입니다.</div>
+            </div>
+          </div>
+        </div>
+        <hr class="decision-sep">
+        <div class="decision-item decision-item-collapsed"><div class="decision-item-head"><span class="decision-item-check">✓</span><span class="decision-item-no">2.</span><h4 class="decision-item-question">비밀번호 규칙</h4><span class="decision-item-answer">12자 이상, 특수문자 1개</span></div></div>
+      </div>
+    </div>
+  </div>
+    </div>
+  </div>
+  <p class="note">어느 안을 고르든 B·C·E 를 같은 안으로 맞춘다. 그래야 결정 창 안의 강조 방식이 하나로 보인다.</p>
+</section>
+
+</div>
+</main>
+<script>
+document.getElementById('onlyNotApplied').addEventListener('change', e => {
+  document.querySelectorAll('#a .decision-list-row').forEach(r => {
+    r.style.display = e.target.checked && r.dataset.state !== 'not-applied' ? 'none' : '';
+  });
+});
+</script>
+</body>
+</html>

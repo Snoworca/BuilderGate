@@ -1,0 +1,45 @@
+/* The session editor in its window, in the sessions tab and for several sessions. */
+.session-meta-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; color: var(--fg); font-size: var(--fs-sm); }
+.session-meta-form-body { flex: 1 1 auto; min-height: 0; padding: var(--sp-4); overflow: auto; }
+.session-meta-form-foot { display: flex; flex: none; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); }
+.session-meta-saved { flex: 1; color: var(--ok-text); font-size: var(--fs-xs); }
+.session-meta-warning { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-tint); color: var(--warn-text); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.session-meta-warning svg { flex: none; margin-top: 2px; }
+.session-meta-warning ul { margin: var(--sp-1) 0; padding-inline-start: var(--sp-4); }
+
+.session-meta-fields { display: flex; flex-direction: column; gap: var(--sp-4); }
+.session-meta-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.session-meta-field-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.session-meta-aside, .session-meta-notice { color: var(--fg-muted); font-size: var(--fs-xs); }
+.session-meta-below { display: flex; flex-direction: column; gap: var(--sp-1); }
+.session-meta-below:empty { display: none; }
+.session-meta-notice { display: flex; align-items: center; gap: 6px; }
+.session-meta-text { height: auto; min-height: 54px; padding: 6px var(--sp-3); line-height: 1.5; resize: vertical; }
+
+.session-meta-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.session-meta-pill { position: relative; display: inline-flex; }
+.session-meta-pill input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.session-meta-pill span { display: inline-flex; align-items: center; min-height: 28px; box-sizing: border-box; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); font-size: var(--fs-xs); }
+.session-meta-pill input:hover:not(:disabled) + span { background: var(--bg-hover); }
+.session-meta-pill input:checked + span { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-text); font-weight: var(--fw-semibold); }
+.session-meta-pill input:focus-visible + span { box-shadow: var(--focus-ring); }
+
+.project-combobox { position: relative; }
+.project-combobox-list { position: absolute; z-index: 5; inset: calc(100% + 4px) 0 auto; max-height: 190px; margin: 0; padding: var(--sp-1); overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-popover); list-style: none; }
+.project-combobox-list li { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; padding: 0 10px; border-radius: var(--r-sm); cursor: pointer; }
+.project-combobox-list li:hover, .project-combobox-list li[aria-selected='true'] { background: var(--bg-hover); }
+.project-combobox-list li[aria-selected='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
+.project-combobox-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-combobox-count { color: var(--fg-muted); font-size: var(--fs-xs); }
+
+/* In a window as tall as its content the window scrolls, and the buttons stay in view. */
+.session-meta-dialog .session-meta-form { min-height: 100%; }
+.session-meta-dialog .session-meta-form-body { overflow: visible; }
+.session-meta-dialog .session-meta-form-foot { position: sticky; bottom: 0; background: var(--bg-chrome); }
+
+/* A finger needs 44 px, and iOS zooms into smaller text. */
+.is-touch.session-meta-dialog .ui-button, .memory-viewer--mobile .session-meta-form .ui-button { min-height: var(--ctl-touch); }
+.is-touch.session-meta-dialog .ui-input, .memory-viewer--mobile .session-meta-form .ui-input { min-height: var(--ctl-touch); font-size: var(--fs-lg); }
+.is-touch.session-meta-dialog .session-meta-pill span, .memory-viewer--mobile .session-meta-form .session-meta-pill span { min-height: 36px; padding: 0 13px; }
+.is-touch.session-meta-dialog .session-meta-pill input, .memory-viewer--mobile .session-meta-form .session-meta-pill input { inset: -4px 0; height: var(--ctl-touch); }
+.is-touch.session-meta-dialog .project-combobox-list li, .memory-viewer--mobile .session-meta-form .project-combobox-list li { min-height: var(--ctl-touch); }

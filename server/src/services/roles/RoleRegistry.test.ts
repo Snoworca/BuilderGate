@@ -49,6 +49,27 @@ const roleOf = (roles: RoleRegistry, key: string) => {
 };
 const coordinatorKeys = (roles: RoleRegistry) => (ok(roles.list()).coordinators as Rec[]).map((item) => item.sessionKey);
 
+test('FR-MEM-032 AC-1: the history is read newest first, 50 at a time with a cursor, naming open tabs', async () => {
+  await withRoles(({ roles, tabs }) => {
+    for (let n = 0; n < 30; n += 1) {
+      ok(roles.register('B', { sessionKey: 'A' }));
+      ok(roles.clearByUser('A', 'coordinator'));
+    }
+    tabs.delete('B');
+    const first = roles.history(undefined)!;
+    assert.equal(first.items.length, 50);
+    const [unregistered, registered] = first.items;
+    assert.equal(JSON.stringify([unregistered.event, unregistered.role, unregistered.session, unregistered.actor]),
+      JSON.stringify(['unregistered', 'coordinator', { sessionKey: 'A', alias: 'Alpha' }, { kind: 'user', sessionKey: null, alias: null }]));
+    assert.equal(JSON.stringify(registered.actor), JSON.stringify({ kind: 'session', sessionKey: 'B', alias: null }));
+    const second = roles.history(first.nextCursor!)!;
+    assert.equal(second.items.length, 10);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map((item) => item.id)).size, 60);
+    assert.equal(roles.history('x'), null);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 // FR-MEM-024: MCP registers coordinators only
 
@@ -93,29 +114,31 @@ test('FR-MEM-024 AC-3/AC-4, DR-MEM-002 AC-7: the caller is the registrant, whate
   });
 });
 
-test('FR-MEM-024 AC-5, DR-MEM-002 AC-9: a second coordinator in one workspace is ROLE_TAKEN and nothing changes', async () => {
+test('FR-MEM-024 AC-4 AC-5, DR-MEM-002 AC-9: a second coordinator in one workspace is added beside the first', async () => {
   await withRoles(({ roles, db }) => {
-    ok(roles.register('A', { sessionKey: 'B' }));
-    const taken = roles.register('A', { sessionKey: 'D', role: 'coordinator' }) as Rec;
-    assert.equal(taken.code, 'ROLE_TAKEN');
-    assert.deepEqual(taken.current, { sessionKey: 'B', alias: 'Beta', workspaceId: 'ws-1', workspaceName: 'Workspace ws-1' });
-    assert.deepEqual(coordinatorKeys(roles), ['B']);
-    assert.equal(history(db).length, 1);
+    ok(roles.register('A', { sessionKey: 'D' }));
+    const second = ok(roles.register('A', { sessionKey: 'B', role: 'coordinator' }));
+    assert.equal(`${second.role.sessionKey} ${second.role.workspaceId} ${'replaced' in second}`, 'B ws-1 false');
+    assert.equal(coordinatorKeys(roles).join(), 'D,B');
+    assert.equal(history(db).map((row) => `${row.session_key} ${row.event} ${row.actor_kind}`).join(), 'D registered session,B registered session');
   });
 });
 
-test('FR-MEM-024 AC-6: replace true swaps the coordinator at once in one transaction, with no approval', async () => {
+test('FR-MEM-024 AC-6: replace true leaves the target as the only coordinator of its workspace, with no approval', async () => {
   await withRoles(({ roles, db, published }) => {
+    ok(roles.register('A', { sessionKey: 'D' }));
     ok(roles.register('A', { sessionKey: 'B' }));
-    const swapped = ok(roles.register('C', { sessionKey: 'D', replace: true }));
-    assert.deepEqual(swapped.replaced, { sessionKey: 'B', alias: 'Beta' });
-    assert.equal(swapped.role.sessionKey, 'D');
-    assert.deepEqual(coordinatorKeys(roles), ['D']);
-    assert.deepEqual(history(db).slice(-2), [
+    ok(roles.register('A', { sessionKey: 'E' }));
+    const swapped = ok(roles.register('C', { sessionKey: 'A', replace: true }));
+    assert.deepEqual(swapped.replaced, [{ sessionKey: 'D', alias: 'Delta' }, { sessionKey: 'B', alias: 'Beta' }]);
+    assert.equal(swapped.role.sessionKey, 'A');
+    assert.equal(coordinatorKeys(roles).join(), 'E,A', 'another workspace keeps its coordinator');
+    assert.deepEqual(history(db).slice(-3), [
+      { session_key: 'D', role: 'coordinator', event: 'replaced', actor_kind: 'session', actor_session_key: 'C', approval_id: null },
       { session_key: 'B', role: 'coordinator', event: 'replaced', actor_kind: 'session', actor_session_key: 'C', approval_id: null },
-      { session_key: 'D', role: 'coordinator', event: 'registered', actor_kind: 'session', actor_session_key: 'C', approval_id: null },
+      { session_key: 'A', role: 'coordinator', event: 'registered', actor_kind: 'session', actor_session_key: 'C', approval_id: null },
     ]);
-    assert.deepEqual(published.at(-1)!.coordinators.map((item) => item.sessionKey), ['D']);
+    assert.equal(published.at(-1)!.coordinators.map((item) => item.sessionKey).join(), 'E,A');
     assert.equal('pendingApprovals' in published.at(-1)!, false);
   });
 });
@@ -204,12 +227,14 @@ test('FR-MEM-007 AC-2/AC-5: list answers lead and coordinators with the registra
   });
 });
 
-test('FR-MEM-007 AC-6: coordinators have different workspaces', async () => {
-  await withRoles(({ roles }) => {
+test('FR-MEM-007 AC-6: two coordinators of one workspace are listed in the order they registered', async () => {
+  await withRoles(({ roles, advance }) => {
+    ok(roles.register('A', { sessionKey: 'D' }));
+    advance(1);
     ok(roles.register('A', { sessionKey: 'B' }));
-    ok(roles.register('A', { sessionKey: 'C' }));
-    const ids = (ok(roles.list()).coordinators as Rec[]).map((item) => item.workspaceId);
-    assert.deepEqual(ids.sort(), ['ws-1', 'ws-2']);
+    const listed = ok(roles.list()).coordinators as Rec[];
+    assert.equal(listed.map((item) => `${item.sessionKey} ${item.workspaceId}`).join(), 'D ws-1,B ws-1');
+    assert.equal(listed[0].registeredAt < listed[1].registeredAt, true);
   });
 });
 
@@ -234,18 +259,15 @@ test('FR-MEM-025 AC-1/AC-2/AC-3, DR-MEM-002 AC-7: the browser user sets and clea
   });
 });
 
-test('FR-MEM-025 AC-4/AC-5/AC-6: the browser user sets and clears the coordinator of a workspace', async () => {
+test('FR-MEM-025 AC-4 AC-5 AC-6: the browser user adds coordinators to a workspace and releases one of them', async () => {
   await withRoles(({ roles, db }) => {
     ok(roles.setByUser('B', 'coordinator'));
     assert.deepEqual(history(db).at(-1), { session_key: 'B', role: 'coordinator', event: 'registered', actor_kind: 'user', actor_session_key: null, approval_id: null });
-    const taken = roles.setByUser('D', 'coordinator') as Rec;
-    assert.equal(taken.code, 'ROLE_TAKEN');
-    assert.equal(taken.current.sessionKey, 'B');
-    ok(roles.setByUser('C', 'coordinator'));
+    const both = ok(roles.setByUser('D', 'coordinator'));
+    assert.equal(both.snapshot.coordinators.map((item: Rec) => item.sessionKey).join(), 'B,D');
     ok(roles.clearByUser('B', 'coordinator'));
     assert.deepEqual(history(db).at(-1), { session_key: 'B', role: 'coordinator', event: 'unregistered', actor_kind: 'user', actor_session_key: null, approval_id: null });
-    ok(roles.setByUser('D', 'coordinator'));
-    assert.deepEqual(coordinatorKeys(roles).sort(), ['C', 'D']);
+    assert.equal(coordinatorKeys(roles).join(), 'D');
   });
 });
 
@@ -261,14 +283,14 @@ test('FR-MEM-025 AC-7, FR-MEM-025 AC-14: the lead cannot also be a coordinator; 
   });
 });
 
-test('FR-MEM-025 AC-8: a coordinator set as lead becomes the lead and its workspace seat empties (converted)', async () => {
+test('FR-MEM-025 AC-8: a coordinator set as lead becomes the lead (converted) and the other coordinators stay', async () => {
   await withRoles(({ roles, db }) => {
     ok(roles.setByUser('B', 'coordinator'));
+    ok(roles.setByUser('D', 'coordinator'));
     ok(roles.setByUser('B', 'lead'));
     assert.equal(roleOf(roles, 'B'), 'lead');
-    assert.deepEqual(coordinatorKeys(roles), []);
+    assert.equal(coordinatorKeys(roles).join(), 'D');
     assert.deepEqual(history(db).at(-1), { session_key: 'B', role: 'lead', event: 'converted', actor_kind: 'user', actor_session_key: null, approval_id: null });
-    ok(roles.setByUser('D', 'coordinator'));
   });
 });
 
@@ -288,21 +310,22 @@ test('FR-MEM-025 AC-13: clearing a role the session does not hold changes nothin
 });
 
 // ---------------------------------------------------------------------------------------------
-// FR-MEM-027: one coordinator per workspace when tabs move and at start
+// FR-MEM-027: a moved coordinator keeps its role
 
-test('FR-MEM-027 AC-1: a coordinator tab moved into a workspace with a coordinator loses its role (demoted)', async () => {
+test('FR-MEM-027 AC-1 AC-2: a coordinator tab moved into a workspace with a coordinator joins it, with no history row', async () => {
   await withRoles(({ roles, db, tabs, published }) => {
     ok(roles.register('A', { sessionKey: 'B' }));
     ok(roles.register('A', { sessionKey: 'C' }));
+    const rows = history(db).length;
     tabs.set('C', tab('Gamma', 'ws-1'));
     roles.tabMoved('C');
-    assert.deepEqual(coordinatorKeys(roles), ['B']);
-    assert.deepEqual(history(db).at(-1), { session_key: 'C', role: 'coordinator', event: 'demoted', actor_kind: 'system', actor_session_key: null, approval_id: null });
-    assert.deepEqual(published.at(-1)!.coordinators.map((item) => item.sessionKey), ['B']);
+    assert.equal(`${roles.coordinatorsOf('ws-1').join()}|${roles.coordinatorsOf('ws-2').join()}`, 'B,C|');
+    assert.equal(history(db).length, rows);
+    assert.equal(published.at(-1)!.coordinators.map((item) => `${item.sessionKey} ${item.workspaceId}`).join(), 'B ws-1,C ws-1');
   });
 });
 
-test('FR-MEM-027 AC-2/AC-3: into an empty seat the coordinator stays; the lead moves untouched', async () => {
+test('FR-MEM-027 AC-2 AC-3: into a workspace without one the coordinator stays; the lead moves untouched', async () => {
   await withRoles(({ roles, db, tabs }) => {
     ok(roles.setByUser('A', 'lead'));
     ok(roles.register('A', { sessionKey: 'B' }));
@@ -316,54 +339,6 @@ test('FR-MEM-027 AC-2/AC-3: into an empty seat the coordinator stays; the lead m
     assert.deepEqual(coordinatorKeys(roles).sort(), ['B', 'C']);
     assert.equal((ok(roles.list()).coordinators as Rec[]).find((item) => item.sessionKey === 'B')!.workspaceId, 'ws-3');
     assert.equal(history(db).length, rows);
-  });
-});
-
-test('FR-MEM-027 AC-4/AC-5: start-up keeps the earliest coordinator of each workspace and touches nothing else', async () => {
-  await withRoles(({ roles, db, tabs, published }) => {
-    db.exec(`INSERT INTO memory_items (scope, workspace_id, content, content_units, content_hash, author_session_key, author_alias,
-      created_at, updated_at, updated_by_session_key) VALUES ('global','', 'm1', 2, 'h1', 'A', 'A', 't', 't', 'A')`);
-    tabs.set('F', tab('Phi'));
-    tabs.set('G', tab('Gimel', 'ws-2'));
-    ok(roles.setByUser('A', 'lead'));
-    ok(roles.register('A', { sessionKey: 'E' }));
-    // Rows an older server could have left: ws-1 holds D (t3), B (t1), F (t2); ws-2 holds G and C at the same time.
-    const insert = db.prepare(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at)
-      VALUES (?, 'coordinator', 'session', 'A', ?)`);
-    insert.run('D', '2026-11-29T00:00:03.000Z');
-    insert.run('B', '2026-11-29T00:00:01.000Z');
-    insert.run('F', '2026-11-29T00:00:02.000Z');
-    insert.run('G', '2026-11-29T00:00:01.000Z');
-    insert.run('C', '2026-11-29T00:00:01.000Z');
-    const rows = history(db).length;
-    roles.dedupeCoordinators();
-    assert.equal(roleOf(roles, 'A'), 'lead');
-    assert.deepEqual(coordinatorKeys(roles).sort(), ['B', 'C', 'E']);
-    const added = history(db).slice(rows);
-    assert.deepEqual(added.map((row) => [row.session_key, row.event, row.actor_kind, row.actor_session_key]).sort(),
-      [['D', 'deduplicated', 'system', null], ['F', 'deduplicated', 'system', null], ['G', 'deduplicated', 'system', null]]);
-    assert.equal(Number((db.prepare('SELECT count(*) AS n FROM memory_items').get() as Rec).n), 1);
-    assert.deepEqual(published.at(-1)!.coordinators.map((item) => item.sessionKey).sort(), ['B', 'C', 'E']);
-    // Nothing left to remove: a second run writes nothing.
-    const after = history(db).length;
-    const events = published.length;
-    roles.dedupeCoordinators();
-    assert.equal(history(db).length, after);
-    assert.equal(published.length, events);
-  });
-});
-
-test('FR-MEM-027 AC-4 (spec example): t1, t2, t3 in one workspace leave t1 and two deduplicated rows', async () => {
-  await withRoles(({ roles, db, tabs }) => {
-    tabs.set('F', tab('Phi'));
-    const insert = db.prepare(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at)
-      VALUES (?, 'coordinator', 'user', NULL, ?)`);
-    insert.run('F', '2026-11-29T00:00:02.000Z');
-    insert.run('D', '2026-11-29T00:00:03.000Z');
-    insert.run('B', '2026-11-29T00:00:01.000Z');
-    roles.dedupeCoordinators();
-    assert.deepEqual(coordinatorKeys(roles), ['B']);
-    assert.equal(history(db).filter((row) => row.event === 'deduplicated').length, 2);
   });
 });
 
@@ -450,15 +425,14 @@ test('FR-MEM-012 AC-3/AC-4/AC-8: before the workspaces load nothing is swept; se
   });
 });
 
-test('SEC-MEM-003, FR-MCP-031: the registry names the lead and the coordinator of a workspace', async () => {
+test('SEC-MEM-003, FR-MCP-031, DR-MEM-002 AC-9: the registry names the lead, every coordinator of a workspace and the role of a session', async () => {
   await withRoles((h) => {
-    assert.equal(h.roles.leadSessionKey(), null);
-    assert.equal(h.roles.coordinatorOf('ws-1'), null);
+    assert.equal(`${h.roles.leadSessionKey()} ${h.roles.coordinatorsOf('ws-1').length} ${h.roles.roleOf('A')}`, 'null 0 null');
     ok(h.roles.setByUser('A', 'lead'));
+    ok(h.roles.register('A', { sessionKey: 'D' }));
     ok(h.roles.register('A', { sessionKey: 'B' }));
-    assert.equal(h.roles.leadSessionKey(), 'A');
-    assert.equal(h.roles.coordinatorOf('ws-1'), 'B');
-    assert.equal(h.roles.coordinatorOf('ws-2'), null);
+    assert.equal(`${h.roles.leadSessionKey()} ${h.roles.coordinatorsOf('ws-1').join()} ${h.roles.coordinatorsOf('ws-2').length}`, 'A D,B 0');
+    assert.equal(['A', 'B', 'C'].map((key) => h.roles.roleOf(key)).join(), 'lead,coordinator,');
   });
 });
 
@@ -501,30 +475,28 @@ test('FR-MEM-027 AC-2, FR-MEM-014 AC-6 (review HIGH): a moved role tab is broadc
   });
 });
 
-const insertCoordinator = (db: SqliteDatabase, key: string, at: string) => db.prepare(`INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at)
-  VALUES (?, 'coordinator', 'user', NULL, ?)`).run(key, at);
-
-test('FR-MEM-024 AC-6, DR-MEM-002 AC-9 (review M-1): replace removes every coordinator the workspace holds', async () => {
+test('DR-MEM-002 AC-10, FR-MEM-032 AC-1: the events an older server wrote are read back as they are', async () => {
   await withRoles(({ roles, db }) => {
-    // Two coordinators in ws-1, as a move racing a registration could leave them.
-    insertCoordinator(db, 'B', '2026-11-29T00:00:01.000Z');
-    insertCoordinator(db, 'D', '2026-11-29T00:00:02.000Z');
-    const answer = ok(roles.register('C', { sessionKey: 'A', replace: true }));
-    assert.deepEqual(coordinatorKeys(roles), ['A']);
-    assert.deepEqual(history(db).filter((row) => row.event === 'replaced').map((row) => row.session_key).sort(), ['B', 'D']);
-    assert.equal(answer.replaced.sessionKey, 'B');
+    const old = ['demoted', 'deduplicated', 'replace-requested', 'replace-approved', 'replace-rejected', 'replace-expired', 'replace-stale'];
+    const add = db.prepare(`INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at)
+      VALUES ('B', 'coordinator', ?, 'system', NULL, NULL, '2026-11-29T00:00:00.000Z')`);
+    for (const event of old) add.run(event);
+    assert.equal(roles.history(undefined)!.items.map((item) => item.event).reverse().join(), old.join());
   });
 });
 
-test('FR-MEM-027 AC-1, DR-MEM-002 AC-9 (review M-1): a move re-establishes one coordinator in the target workspace, the resident first', async () => {
-  await withRoles(({ roles, db, tabs }) => {
-    insertCoordinator(db, 'B', '2026-11-29T00:00:02.000Z');
-    insertCoordinator(db, 'D', '2026-11-29T00:00:03.000Z');
-    insertCoordinator(db, 'C', '2026-11-29T00:00:01.000Z');
-    tabs.set('C', tab('Gamma', 'ws-1'));
-    roles.tabMoved('C');
-    assert.deepEqual(coordinatorKeys(roles), ['B'], 'the earliest resident stays, even though the moved tab registered first');
-    const events = history(db).map((row) => [row.session_key, row.event, row.actor_kind]);
-    assert.deepEqual(events.sort(), [['C', 'demoted', 'system'], ['D', 'deduplicated', 'system']]);
+test('DR-MEM-002 AC-8 AC-10: adding, moving, replacing, converting, releasing and sweeping write only the five events in use', async () => {
+  await withRoles((h) => {
+    ok(h.roles.register('A', { sessionKey: 'B' }));
+    ok(h.roles.register('A', { sessionKey: 'C' }));
+    h.tabs.set('C', tab('Gamma', 'ws-1'));
+    h.roles.tabMoved('C');
+    ok(h.roles.register('A', { sessionKey: 'D', replace: true }));
+    ok(h.roles.setByUser('D', 'lead'));
+    ok(h.roles.clearByUser('D', 'lead'));
+    ok(h.roles.register('A', { sessionKey: 'E' }));
+    h.roles.tabsRemoved(['E']);
+    assert.equal(history(h.db).map((row) => row.event).join(), 'registered,registered,replaced,replaced,registered,converted,unregistered,registered,swept');
+    assert.equal(history(h.db).every((row) => row.approval_id === null), true);
   });
 });

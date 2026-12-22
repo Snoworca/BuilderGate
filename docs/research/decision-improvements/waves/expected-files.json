@@ -1,0 +1,119 @@
+{
+ "FR-DEC-007": [
+  "frontend/src/components/decision/DecisionSummary.tsx",
+  "frontend/src/components/decision/DecisionWindow.tsx",
+  "frontend/src/components/decision/DecisionItemCard.tsx",
+  "frontend/src/components/decision/decisionModel.ts",
+  "frontend/src/components/decision/DecisionWindow.css",
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  {
+   "path": "frontend/src/components/decision/useLimitedInput.ts",
+   "new": true
+  },
+  {
+   "path": "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+   "new": true
+  },
+  "frontend/tsconfig.test.json"
+ ],
+ "FR-DEC-022": [
+  "server/src/services/decision/decisionDatabase.ts",
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/decision/decisionTerminalText.ts",
+  "server/src/routes/decisionRoutes.ts",
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/McpDecisionTools.test.ts",
+  "server/src/services/decision/DecisionService.test.ts",
+  "server/src/services/decision/decisionDatabase.test.ts",
+  "frontend/src/components/decision/DecisionList.tsx",
+  "frontend/src/components/decision/decisionListModel.ts",
+  "frontend/src/components/decision/DecisionWindow.css",
+  "frontend/src/services/apiErrorMessages.ts",
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  "frontend/tsconfig.test.json"
+ ],
+ "FR-DEC-023": [
+  "server/src/services/decision/decisionDatabase.ts",
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/decision/decisionRequestValidation.ts",
+  "server/src/services/decision/decisionTerminalText.ts",
+  "server/src/routes/decisionRoutes.ts",
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/McpDecisionTools.test.ts",
+  {
+   "path": "server/src/services/decision/DecisionServiceRevise.test.ts",
+   "new": true
+  },
+  "frontend/src/components/decision/DecisionWindow.tsx",
+  "frontend/src/components/decision/DecisionItemCard.tsx",
+  "frontend/src/components/decision/decisionModel.ts",
+  "frontend/src/components/decision/DecisionWindow.css",
+  "frontend/public/locales/messages.en.json",
+  "frontend/public/locales/messages.ko.json",
+  "frontend/tsconfig.test.json"
+ ],
+ "FR-DEC-024": [
+  "server/src/services/decision/decisionDatabase.ts",
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/decision/decisionFeature.ts",
+  {
+   "path": "server/src/services/decision/decisionSearch.ts",
+   "new": true
+  },
+  {
+   "path": "server/src/services/decision/decisionSearch.test.ts",
+   "new": true
+  },
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/McpDecisionTools.test.ts",
+  "server/src/services/memory/search/searchProtocol.ts",
+  "server/src/services/memory/search/searchWorkerCore.ts",
+  "server/src/services/memory/search/searchWorkerEntry.ts",
+  "server/src/services/memory/search/searchStore.ts",
+  "server/src/services/memory/search/MemorySearch.ts",
+  "server/src/services/memory/memoryFeature.ts"
+ ],
+ "IR-DEC-002": [
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/McpDecisionTools.test.ts",
+  "server/src/services/decision/decisionRequestValidation.ts"
+ ],
+ "DR-DEC-001": [
+  "server/src/services/decision/decisionDatabase.ts",
+  "server/src/services/decision/decisionDatabase.test.ts"
+ ],
+ "FR-DEC-005": [
+  "server/src/services/decision/decisionTerminalText.ts",
+  "server/src/services/decision/decisionTerminalText.test.ts"
+ ],
+ "IR-DEC-001": [
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/routes/decisionRoutes.ts"
+ ],
+ "IR-DEC-003": [
+  "server/src/services/McpDecisionTools.ts"
+ ],
+ "SEC-DEC-001": [
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/decision/DecisionService.ts"
+ ],
+ "FR-DEC-002": [
+  "server/src/mcp-skills/decision-request/SKILL.md"
+ ],
+ "FR-MEM-019": [
+  "server/src/services/memory/search/MemorySearch.ts",
+  "server/src/services/memory/memoryFeature.ts"
+ ],
+ "FR-MEM-020": [
+  "server/src/services/memory/search/MemorySearch.ts"
+ ],
+ "FR-MEM-021": [
+  "server/src/services/memory/search/MemorySearch.ts"
+ ],
+ "FR-MEM-023": [
+  "server/src/services/memory/search/MemorySearch.ts",
+  "server/src/services/memory/memoryFeature.ts"
+ ]
+}

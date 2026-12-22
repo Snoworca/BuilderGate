@@ -1,0 +1,403 @@
+{
+ "rows": [
+  {
+   "id": "D-001",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-002",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-003",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-004",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-005",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-006",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-007",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-008",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-009",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-010",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-011",
+   "verdict": "implementable",
+   "note": "Delivery states waiting/failed/delivered/recorded match DR-DEC-001 AC-6. No item says ack calls the decision notifier; the list window of D-022 then stays stale until another change. IR-DEC-001 AC-5 enumerates the broadcast triggers without ack.",
+   "pointer": "docs/spec/55.decision-request.srs.md:303; server/src/services/decision/DecisionService.ts:66"
+  },
+  {
+   "id": "D-012",
+   "verdict": "implementable",
+   "note": "Adding DECISION_NOT_PERMITTED to DecisionFailure forces a FAILURE_STATUS entry and an apiError.DECISION_NOT_PERMITTED key in both catalogs (IR-DEC-001 AC-2, enforced by test); D-007 does not name it.",
+   "pointer": "server/src/routes/decisionRoutes.ts:55-60; server/src/routes/decisionRoutes.test.ts:370"
+  },
+  {
+   "id": "D-013",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-014",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-015",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-016",
+   "verdict": "implementable",
+   "note": "DECISION_LIST_FILTERS is shared by REST (decisions.list(req.query.status), no caller). With unapplied added there, REST would accept unapplied with no session; D-016 does not say whether REST returns every unapplied row or refuses the filter.",
+   "pointer": "server/src/services/decision/DecisionService.ts:147,582; server/src/routes/decisionRoutes.ts:171-172"
+  },
+  {
+   "id": "D-017",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-018",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-019",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-020",
+   "verdict": "implementable",
+   "note": "Now placed before the decision.get line; FR-DEC-005 AC-1 amendment listed in I-003.",
+   "pointer": "docs/spec/55.decision-request.srs.md:1055"
+  },
+  {
+   "id": "D-021",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-022",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-023",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-024",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-025",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-026",
+   "verdict": "implementable",
+   "note": "Stale check compares result hash with stored docHash, so a doc_hash rewrite makes earlier exports stale.",
+   "pointer": "server/src/services/decision/DecisionService.ts:903"
+  },
+  {
+   "id": "D-027",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-028",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-029",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-030",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-031",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-032",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-033",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-034",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-035",
+   "verdict": "implementable",
+   "note": "The existing read-mark call fires only when unread explanation answers are all in view; a seen-version mark needs its own trigger when there are no unread answers. Implementable, but the trigger is not stated.",
+   "pointer": "frontend/src/components/decision/DecisionWindow.tsx:502-519; server/src/services/decision/DecisionService.ts:785"
+  },
+  {
+   "id": "D-036",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-037",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-038",
+   "verdict": "implementable",
+   "note": "The window fold needs a REST source for the versions; only decision.get includeVersions is named.",
+   "pointer": ""
+  },
+  {
+   "id": "D-039",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-040",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-041",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-042",
+   "verdict": "implementable",
+   "note": "decision_requests.workspace_id is nullable, while SearchStore scopeKey is a non-null string; the mapping of a null workspace is not stated.",
+   "pointer": "server/src/services/decision/decisionDatabase.ts:51; server/src/services/memory/search/searchStore.ts:5-18"
+  },
+  {
+   "id": "D-043",
+   "verdict": "implementable",
+   "note": "Trigger list names explain (agent answer, DecisionService.explain) but not ask (user question creation, DecisionService.ask) or fillFromImport, so an unanswered question is not indexed although PRD-14 lists explanation questions.",
+   "pointer": "server/src/services/decision/DecisionService.ts:648,686,957"
+  },
+  {
+   "id": "D-044",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-045",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-046",
+   "verdict": "implementable",
+   "note": "Values match existing (10 min idle, one restart). FR-MEM-020 AC-7 now listed in I-003.",
+   "pointer": "server/src/services/memory/search/MemorySearch.ts:66"
+  },
+  {
+   "id": "D-047",
+   "verdict": "implementable",
+   "note": "Kiwi model is fetched on first need of memory search (OPS-MEM-001 AC-2) through the port built in memoryFeature.ts; whether decision search with memory off asks the host to fetch the model is not stated (else it stays substring).",
+   "pointer": "docs/spec/54.agent-memory.srs.md:2855; server/src/services/memory/memoryFeature.ts:115"
+  },
+  {
+   "id": "D-048",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-049",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-050",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-051",
+   "verdict": "implementable",
+   "note": "index.ts starts memory and decision features at one spot (1850-1866).",
+   "pointer": "server/src/index.ts:1850-1866"
+  },
+  {
+   "id": "I-001",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-002",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-003",
+   "verdict": "implementable",
+   "note": "Listed ACs exist. Still missing: IR-DEC-003 AC-1 (decision.get returns \"the original request\" and enumerates fields; now current version plus appliedAt, followUp, requestVersion, changes, includeVersions), FR-MEM-019 AC-8 (search index writes only memory_items columns, no other table; shared worker writes decision_search_parts), IR-DEC-001 AC-5 (broadcast triggers, if ack notifies).",
+   "pointer": "docs/spec/55.decision-request.srs.md:482,303; docs/spec/54.agent-memory.srs.md:2005"
+  },
+  {
+   "id": "I-004",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-005",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-006",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-007",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  }
+ ],
+ "open_questions_unresolved": [],
+ "invalid_grounds": [],
+ "missed_prd": [],
+ "constraint_violations": [],
+ "fixes": [
+  {
+   "id": "D-011",
+   "severity": "medium",
+   "change": "State that ack calls the decision notifier (decisions:changed) so the list window mark updates; add ack to the IR-DEC-001 AC-5 amendment in I-003."
+  },
+  {
+   "id": "D-043",
+   "severity": "low",
+   "change": "Add ask (user question creation) and fillFromImport to the search-part rewrite triggers."
+  },
+  {
+   "id": "D-016",
+   "severity": "low",
+   "change": "State what the REST list does with status unapplied (all sessions, or refused)."
+  },
+  {
+   "id": "D-012",
+   "severity": "low",
+   "change": "Name the FAILURE_STATUS entry and apiError.DECISION_NOT_PERMITTED key in both catalogs (decisionRoutes.test.ts:370 enforces it)."
+  },
+  {
+   "id": "D-035",
+   "severity": "low",
+   "change": "State when the window sends the seen version (the existing read-mark fires only on unread explanation answers)."
+  },
+  {
+   "id": "D-038",
+   "severity": "low",
+   "change": "Name the REST read that feeds the 변경 기록 fold."
+  },
+  {
+   "id": "D-047",
+   "severity": "low",
+   "change": "State whether decision search with memory off triggers the Kiwi model fetch (OPS-MEM-001 AC-2)."
+  },
+  {
+   "id": "D-042",
+   "severity": "low",
+   "change": "State the scope key for a request with null workspace_id."
+  },
+  {
+   "id": "I-003",
+   "severity": "low",
+   "change": "Add IR-DEC-003 AC-1 and FR-MEM-019 AC-8 to the amend list."
+  }
+ ]
+}

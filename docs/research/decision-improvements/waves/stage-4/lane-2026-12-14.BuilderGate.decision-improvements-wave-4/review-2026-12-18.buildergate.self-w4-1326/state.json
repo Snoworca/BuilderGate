@@ -1,0 +1,272 @@
+{
+  "run_id": "2026-12-18.buildergate.self-w4-1326",
+  "skill": "kiwi-review-fix-loop",
+  "schema_version": "1.0.0",
+  "started_at": "2026-12-18T13:26:40.420Z",
+  "mode": "self",
+  "mode_flags": [
+    "--auto",
+    "--mini"
+  ],
+  "phase": "8",
+  "finding_queue": [],
+  "fix_iter": 2,
+  "recheck_iter": 2,
+  "clean_code_round": 0,
+  "clean_code_dismissed": [],
+  "clean_code_skip": false,
+  "guarantee_scope": "lane wave-4 commits 57d4d4e3572c4782683a93bc91b8dc8ba3c2477f..HEAD; scoped ACs FR-DEC-024 AC-1..7, DR-DEC-001 AC-16, IR-DEC-002 AC-1, SEC-DEC-001 AC-10/11, FR-MEM-019 AC-8/9, FR-MEM-020 AC-7, FR-MEM-021 AC-2, FR-MEM-023 AC-4, FR-DEC-002 AC-9..11, FR-DEC-005 AC-1, IR-DEC-001 AC-5; production paths reached by the server",
+  "declared_limits": [
+    {
+      "id": "FND-DEC-001",
+      "reason": "lane is forbidden to run the consumer manifest reseal; the host reseals after merge",
+      "evidence": "npm run check:consumer-manifest -> source hash drift: server/src/index.ts"
+    }
+  ],
+  "limits": {
+    "round_cap": 5,
+    "token_budget": null
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "tree_sha": "2b78440f32ce87fd2618fca4dd40b5b7acd6e3cc",
+      "head_sha": "add850505a63a5fe4dd720273ce9cf13beb78d58",
+      "scope": "full",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/index.ts",
+        "server/src/services/McpDecisionTools.test.ts",
+        "server/src/services/McpDecisionTools.ts",
+        "server/src/services/decision/DecisionService.ts",
+        "server/src/services/decision/DecisionServiceResultLines.test.ts",
+        "server/src/services/decision/decisionChangedBroadcast.test.ts",
+        "server/src/services/decision/decisionDatabase.test.ts",
+        "server/src/services/decision/decisionDatabase.ts",
+        "server/src/services/decision/decisionFeature.ts",
+        "server/src/services/decision/decisionFeatureSearchBoot.test.ts",
+        "server/src/services/decision/decisionSearch.test.ts",
+        "server/src/services/decision/decisionSearch.ts",
+        "server/src/services/decision/decisionTerminalText.test.ts",
+        "server/src/services/decision/decisionTerminalText.ts",
+        "server/src/services/memory/memoryDisabledSharedSearch.test.ts",
+        "server/src/services/memory/memoryFeature.test.ts",
+        "server/src/services/memory/memoryFeature.ts",
+        "server/src/services/memory/memorySearchWorkerFailure.test.ts",
+        "server/src/services/memory/search/MemorySearch.test.ts",
+        "server/src/services/memory/search/MemorySearch.ts",
+        "server/src/services/memory/search/MemorySearchKiwiModel.test.ts",
+        "server/src/services/memory/search/memorySearchStateMeaning.test.ts",
+        "server/src/services/memory/search/searchCorpusPlacement.test.ts",
+        "server/src/services/memory/search/searchHost.test.ts",
+        "server/src/services/memory/search/searchProtocol.ts",
+        "server/src/services/memory/search/searchStore.ts",
+        "server/src/services/memory/search/searchWorkerCore.test.ts",
+        "server/src/services/memory/search/searchWorkerCore.ts",
+        "server/src/services/memory/search/searchWorkerCorpora.test.ts",
+        "server/src/services/memory/search/searchWorkerEntry.ts",
+        "server/src/services/memory/search/searchWorkerHost.test.ts",
+        "server/src/services/memory/search/sharedSearchWorkerLife.test.ts"
+      ],
+      "tokens_used": 395000,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-MEM-001",
+          "tier": "block",
+          "family": "shared-search-host-lifecycle",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-MEM-002",
+          "tier": "block",
+          "family": "shared-search-host-lifecycle",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-DEC-002",
+          "tier": "block",
+          "family": "decision-search-excerpt",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-DEC-003",
+          "tier": "block",
+          "family": "decision-search-excerpt",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-DEC-001",
+          "tier": "record",
+          "family": "consumer-manifest-reseal",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "tree_sha": "8ba9ceaf25457022e0f881e7c10ce02179968548",
+      "head_sha": "53a829d484bb1b817d438958b4595c5ea940e021",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/decision/decisionSearch.test.ts",
+        "server/src/services/decision/decisionSearch.ts",
+        "server/src/services/memory/search/MemorySearch.ts",
+        "server/src/services/memory/search/searchHostCorpusFailure.test.ts"
+      ],
+      "tokens_used": 160000,
+      "residual_count": 1,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-DEC-004",
+          "tier": "block",
+          "family": "decision-search-excerpt",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-DEC-005",
+          "tier": "block",
+          "family": "decision-search-excerpt-cost",
+          "introduced_by_round": 1
+        },
+        {
+          "id": "FND-DEC-001",
+          "tier": "record",
+          "family": "consumer-manifest-reseal",
+          "introduced_by_round": null
+        },
+        {
+          "id": "FND-MEM-003",
+          "tier": "block",
+          "family": "search-host-startup-limit",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tree_sha": "33c73f3e95f9a51f5f72ecf4d42498cff5469153",
+      "head_sha": "5ab81f88855c1ab42f21615c152f25b8ce8e6fff",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/decision/decisionSearch.test.ts",
+        "server/src/services/decision/decisionSearch.ts",
+        "server/src/services/memory/search/MemorySearch.ts",
+        "server/src/services/memory/search/searchHostCorpusFailure.test.ts"
+      ],
+      "tokens_used": 137000,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-MEM-004",
+          "tier": "block",
+          "family": "search-host-startup-limit",
+          "introduced_by_round": 2,
+          "family_action": "single-rule"
+        },
+        {
+          "id": "FND-DEC-006",
+          "tier": "block",
+          "family": "decision-search-excerpt-locate",
+          "introduced_by_round": null,
+          "family_action": "single-rule"
+        },
+        {
+          "id": "FND-DEC-007",
+          "tier": "block",
+          "family": "decision-search-excerpt-locate",
+          "introduced_by_round": null,
+          "family_action": "single-rule"
+        },
+        {
+          "id": "FND-DEC-001",
+          "tier": "record",
+          "family": "consumer-manifest-reseal",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tree_sha": "969e94ac22f2b7dba0d861cf762c8d40ef5eecc1",
+      "head_sha": "2c97797201599490d6c0b2daf97666c5deaf863c",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/memory/search/searchHostCorpusFailure.test.ts",
+        "server/src/services/memory/search/MemorySearch.ts",
+        "server/src/services/decision/decisionSearch.test.ts",
+        "server/src/services/decision/decisionSearch.ts"
+      ],
+      "tokens_used": 152000,
+      "residual_count": 0,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-DEC-008",
+          "tier": "block",
+          "family": "decision-search-excerpt-locate",
+          "introduced_by_round": 3,
+          "family_action": "single-rule"
+        },
+        {
+          "id": "FND-MEM-005",
+          "tier": "block",
+          "family": "search-host-startup-limit",
+          "introduced_by_round": 3,
+          "family_action": "single-rule"
+        },
+        {
+          "id": "FND-MEM-006",
+          "tier": "block",
+          "family": "search-host-startup-limit",
+          "introduced_by_round": 3,
+          "family_action": "single-rule"
+        },
+        {
+          "id": "FND-DEC-001",
+          "tier": "record",
+          "family": "consumer-manifest-reseal",
+          "introduced_by_round": null
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tree_sha": "e9f7b86147c9c8505cea49b5092ed518ea4c5578",
+      "head_sha": "bd365976f864b6051cb403042ee8e9a0bd71669a",
+      "scope": "since-prev",
+      "scope_widen_reason": null,
+      "files": [
+        "server/src/services/memory/search/searchHostCorpusFailure.test.ts",
+        "server/src/services/memory/search/MemorySearch.ts",
+        "server/src/services/decision/decisionSearch.test.ts",
+        "server/src/services/decision/decisionSearch.ts"
+      ],
+      "tokens_used": 156000,
+      "residual_count": 2,
+      "coverage_passed": true,
+      "findings": [
+        {
+          "id": "FND-DEC-001",
+          "tier": "record",
+          "family": "consumer-manifest-reseal",
+          "introduced_by_round": null
+        }
+      ]
+    }
+  ],
+  "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-improvements/waves/regression-baseline.json",
+  "regression_cmd": null,
+  "regression_scope": "full",
+  "regression_pass": true,
+  "pr_responded": false,
+  "failed": false,
+  "final_verdict": "TASK_DONE (host decision)",
+  "round_cap_note": "host approved continuing past cap 3 (coordinator decision 2026-12-18)"
+}

@@ -161,6 +161,20 @@
   white-space: nowrap;
 }
 
+.workspace-tab-progress {
+  flex: none;
+  box-sizing: border-box;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 14px;
+}
+.workspace-tab-progress--danger { border-color: var(--danger); background: var(--danger-tint); color: var(--danger-text); }
+.workspace-tab-progress--accent { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-text); }
+
 .workspace-tab-rename {
   width: 80px;
   padding: 1px var(--sp-1);

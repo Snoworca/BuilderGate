@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세션 보드 2단계 시안 (#425 · #426 · #427)</title>
+<style>
+/* Token values copied from frontend/src/styles/tokens.css. */
+.t-dark{
+  --bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;--bg-panel:#1f1f1f;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok:#4cc38a;--ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);
+  --warn:#d8a534;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);
+  --danger:#e05c5c;--danger-text:#ec8f8f;--danger-fill:#c94a4a;--danger-fill-hover:#b33b3b;--danger-tint:rgba(224,92,92,.14);
+  --lead:#fde413;--lead-tint:rgba(253,228,19,.14);--lead-line:rgba(253,228,19,.5);
+  --shadow-dialog:0 24px 64px rgba(0,0,0,.55);--shadow-popover:0 10px 28px rgba(0,0,0,.5);
+  --scrim-dialog:rgba(0,0,0,.42);--focus-ring:0 0 0 2px var(--accent);
+  --doc-bg:#161616;--doc-head:#121212;--phone:#0c0c0c;
+  color-scheme:dark;
+}
+.t-light{
+  --bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#ffffff;--bg-panel:#f7f7f7;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --ok:#18742f;--ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+  --warn:#8f5f00;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);
+  --danger:#c42b2b;--danger-text:#b3261e;--danger-fill:#c94a4a;--danger-fill-hover:#b33b3b;--danger-tint:rgba(201,54,54,.1);
+  --lead:#806f00;--lead-tint:rgba(128,111,0,.12);--lead-line:rgba(128,111,0,.45);
+  --shadow-dialog:0 16px 48px rgba(0,0,0,.2);--shadow-popover:0 8px 24px rgba(0,0,0,.16);
+  --scrim-dialog:rgba(0,0,0,.28);--focus-ring:0 0 0 2px var(--accent);
+  --doc-bg:#e9e9e9;--doc-head:#f7f7f7;--phone:#2a2a2a;
+  color-scheme:light;
+}
+:root{
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;
+  --fw-regular:400;--fw-semibold:600;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;
+  --ctl-sm:28px;--ctl-md:32px;--ctl-lg:36px;--ctl-touch:44px;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+
+.t-dark{--term:#1e1e1e;--att:#ff7a1a;--on-att:#202020}
+.t-light{--term:#ffffff;--att:#bc4c00;--on-att:#ffffff}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--doc-bg);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+code{font-family:var(--font-mono);font-size:.92em}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* page */
+.top{position:sticky;top:0;z-index:50;background:var(--doc-head);border-bottom:1px solid var(--line);padding:10px 24px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.top h1{margin:0;font-size:var(--fs-lg);color:var(--fg-strong)}
+.top nav{display:flex;flex-wrap:wrap;gap:2px 14px;margin-right:auto;font-size:var(--fs-xs)}
+.top a{color:var(--accent-text);text-decoration:none}
+.wrap{max-width:1460px;margin:0 auto;padding:8px 24px 96px}
+.wrap>section>h2{font-size:var(--fs-xl);color:var(--fg-strong);margin:44px 0 6px;scroll-margin-top:70px}
+.wrap>section>h3{font-size:var(--fs-md);color:var(--fg-strong);margin:28px 0 8px}
+.lead{max-width:860px;margin:0 0 6px;color:var(--fg-muted);font-size:var(--fs-md)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:14px 0 12px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-sunken)}
+.seg button{min-height:26px;padding:0 10px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted);font-size:var(--fs-xs)}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.dev{min-width:0;max-width:100%}
+.dev>p,.spec>p{margin:0 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.dev>p b,.spec>p b{color:var(--fg-strong)}
+.scx{max-width:100%;overflow-x:auto;border-radius:var(--r-lg)}
+.frame{position:relative;overflow:hidden;display:flex;flex-direction:column;background:var(--bg-app);border:1px solid var(--line-strong);border-radius:var(--r-lg);color:var(--fg);font-size:var(--fs-sm)}
+.frame.pc{width:980px;height:720px}
+.frame.ph{width:390px;max-width:100%;height:760px;border-radius:24px}
+#board-pc,#board-ph{height:940px}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;align-items:start}
+.spec{min-width:0}
+.spec .box{position:static!important;width:auto;max-width:100%}
+.note{max-width:900px;color:var(--fg-muted);font-size:var(--fs-xs);margin:14px 0 0;padding-left:18px}
+.note li{margin:3px 0}
+
+/* controls: ui.css */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);height:var(--ctl-md);padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:transparent;color:var(--fg);white-space:nowrap}
+.btn:hover{background:var(--bg-hover)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--accent-hover)}
+.btn:disabled{background:var(--line);border-color:transparent;color:var(--fg-muted);cursor:default}
+.btn.sm{height:var(--ctl-sm);padding:0 var(--sp-3);font-size:var(--fs-xs)}
+.link{border:0;background:none;padding:0;color:var(--accent-text);text-decoration:underline;text-underline-offset:2px}
+.ib{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted)}
+.ib:hover,.ib[aria-expanded=true]{background:var(--bg-hover);color:var(--fg-strong)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--fg);font-size:var(--fs-2xs);font-weight:600;white-space:nowrap;flex:none}
+.chip svg.i{width:12px;height:12px}
+.chip.danger{border-color:var(--danger);color:var(--danger-text);background:var(--danger-tint)}
+.chip.acc{border-color:var(--accent);color:var(--accent-text);background:var(--accent-tint)}
+.chip.warn{border-color:var(--warn);color:var(--warn-text);background:var(--warn-tint)}
+.chip.ok{border-color:var(--ok);color:var(--ok-text);background:var(--ok-tint)}
+.chip.none{border-style:dashed;color:var(--fg-muted);font-weight:400}
+button.chip:hover{border-color:var(--fg-muted)}
+.stale .chip{background:transparent;border-color:var(--line);color:var(--fg-muted);font-weight:400}
+.stale .age{color:var(--fg-muted);opacity:.75}
+.badge{min-width:16px;height:16px;padding:0 4px;border-radius:var(--r-pill);background:var(--accent);color:#fff;font-size:var(--fs-2xs);font-weight:700;line-height:16px;text-align:center}
+.inp{width:100%;min-width:0;height:var(--ctl-md);padding:0 var(--sp-3);border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);color:var(--fg-strong)}
+textarea.inp{height:auto;padding:6px var(--sp-3);line-height:1.5;resize:vertical;display:block}
+.inp::placeholder{color:var(--fg-muted)}
+.inp[aria-invalid=true]{border-color:var(--danger)}
+.search{position:relative;flex:1;min-width:0}
+.search svg.i{position:absolute;left:9px;top:50%;margin-top:-7px;width:14px;height:14px;color:var(--fg-muted)}
+.search .inp{padding-left:30px}
+.muted{color:var(--fg-muted)}
+.xs{font-size:var(--fs-xs)}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.grow{flex:1;min-width:0}
+
+/* app shell */
+.hd{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px 0 14px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.hd b{color:var(--fg-strong)}
+.hd .ib{position:relative}
+.hd .badge{position:absolute;top:-2px;right:-3px}
+.hd .ib[aria-pressed=true]{background:var(--accent-tint);color:var(--accent-text)}
+.mid{flex:1;min-height:0;display:flex}
+.side{width:140px;flex:none;border-right:1px solid var(--line);background:var(--bg-panel);padding:8px 6px}
+.side p{margin:2px 8px 8px;font-weight:600;color:var(--fg-strong)}
+.side button{display:block;width:100%;padding:7px 8px;border:0;border-radius:var(--r-sm);background:none;text-align:left}
+.side button.on{background:var(--bg-active);color:var(--fg-strong)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.tabs{height:36px;flex:none;display:flex;align-items:center;gap:2px;padding:0 4px;background:var(--bg-surface);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs.ph{height:44px}
+.tab{height:100%;display:flex;align-items:center;gap:5px;padding:0 4px 0 8px;border:0;border-top:2px solid var(--tc);border-radius:var(--r-sm) var(--r-sm) 0 0;background:none;color:var(--fg-muted);font-size:var(--fs-xs);white-space:nowrap;flex:none}
+.tab.on{background:var(--bg-sunken);color:var(--fg-strong)}
+.tab .x{display:inline-grid;place-items:center;width:18px;height:18px;color:var(--fg-faint)}
+.tab .x svg.i{width:12px;height:12px}
+.tab .role,.role{display:inline-flex}.role svg.i{width:12px;height:12px}
+.role.crown{color:var(--lead)}.role.hierarchy{color:var(--accent-text)}
+.tm{height:16px;padding:0 5px;border:1px solid;border-radius:4px;font-size:10px;font-weight:600;line-height:14px}
+.tm.danger{border-color:var(--danger);color:var(--danger-text);background:var(--danger-tint)}
+.tm.acc{border-color:var(--accent);color:var(--accent-text);background:var(--accent-tint)}
+.tm.ic{width:16px;padding:0;border-radius:50%;display:inline-grid;place-items:center}
+.tm svg.i{width:10px;height:10px}
+.await{width:14px;height:14px;border-radius:50%;background:var(--att);color:var(--on-att);font-size:var(--fs-2xs);font-weight:600;line-height:14px;text-align:center}
+.term{flex:1;min-height:0;overflow:hidden;padding:12px 14px;background:var(--term);font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.7;color:var(--fg);white-space:pre-wrap}
+.foot-bar{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:1px solid var(--line);background:var(--bg-chrome);font-size:var(--fs-xs)}
+
+/* board */
+.dock{width:360px;flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg-panel)}
+.board{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg-panel)}
+.b-h{flex:none;display:flex;align-items:center;gap:6px;padding:4px 8px 4px 12px;min-height:36px;border-bottom:1px solid var(--line);background:var(--bg-chrome)}
+.b-h b{color:var(--fg-strong)}
+.b-tools{flex:none;padding:10px 12px;border-bottom:1px solid var(--line)}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.filters button{height:24px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--fg);font-size:var(--fs-2xs);white-space:nowrap}
+.filters button span{color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.filters button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-text);font-weight:600}
+.filters button[aria-pressed=true] span{color:inherit}
+.b-body{flex:1;min-height:0;overflow-y:auto}
+.g-h{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:34px;padding-right:6px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.g-h>button:first-child{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:6px;padding:0 8px;border:0;background:none;text-align:left}
+.g-h>button:first-child:hover{background:var(--bg-hover)}
+.g-h b{color:var(--fg-strong)}
+.g-h .n{color:var(--fg-muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;white-space:nowrap}
+.g-h svg.fold{width:14px;height:14px;color:var(--fg-muted);transition:transform .15s}
+.g-h [aria-expanded=false] svg.fold{transform:rotate(-90deg)}
+.rows{margin:0;padding:0;list-style:none}
+.row{position:relative;border-bottom:1px solid var(--line)}
+.row:hover{background:var(--bg-hover)}
+.row.flash{animation:flash 1.2s ease-out}
+@keyframes flash{from{background:var(--accent-tint)}to{background:transparent}}
+.go{display:block;width:100%;padding:9px 12px 0;border:0;background:none;text-align:left}
+.go::before{content:'';position:absolute;inset:0}
+.go:focus-visible{outline:0}.go:focus-visible::before{outline:2px solid var(--accent);outline-offset:-2px}
+.l1{display:flex;align-items:center;gap:6px;min-width:0}
+.l1 b{color:var(--fg-strong);font-weight:600}
+.l1 .w{margin-left:auto;flex:none;color:var(--fg-muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.l2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:2px;overflow-wrap:anywhere}
+.l2 i{font-style:normal;color:var(--fg-muted)}
+.why{display:block;margin-top:2px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.l3{display:flex;align-items:center;gap:6px;padding:6px 12px 9px;pointer-events:none;min-width:0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.l3 button{position:relative;pointer-events:auto}
+.l3 .p{margin-left:auto}
+.l3+.l3{padding-top:0}
+.wide-stale .stale .go{opacity:.55}
+.none{margin:0;padding:32px 20px;text-align:center;color:var(--fg-muted)}
+.none b{display:block;margin-bottom:4px;color:var(--fg-strong);font-size:var(--fs-md)}
+.none .btn{margin-top:12px}
+.none>svg.i{width:22px;height:22px;margin-bottom:6px}
+
+/* menus, sheets and dialogs */
+.pop{position:absolute;z-index:20;min-width:190px;padding:4px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-raised);box-shadow:var(--shadow-popover)}
+.mi{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 12px;border:0;border-radius:var(--r-sm);background:none;text-align:left;font-size:var(--fs-md);white-space:nowrap}
+.mi:hover,.mi.open{background:var(--bg-hover)}
+.mi .e{margin-left:auto;color:var(--fg-muted);display:inline-flex}
+.mi.del{color:var(--danger-text)}
+.mi .ic{width:16px;display:inline-flex;color:var(--fg-muted)}
+.sep{height:1px;margin:4px 8px;background:var(--line)}
+.scrim{position:absolute;inset:0;z-index:15;background:var(--scrim-dialog)}
+.clear{position:absolute;inset:0;z-index:15}
+.sheet{position:absolute;z-index:20;left:12px;right:12px;bottom:12px;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-chrome);box-shadow:var(--shadow-dialog);padding:4px}
+.sheet .s-h{display:flex;align-items:center;min-height:44px;padding:0 4px 0 12px;border-bottom:1px solid var(--line);margin-bottom:4px;font-weight:600;color:var(--fg-strong)}
+.sheet .s-h .ib,.ph .ib{width:44px;height:44px}
+.sheet .mi{min-height:44px}
+.box{position:absolute;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);display:flex;flex-direction:column;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-chrome);box-shadow:var(--shadow-dialog)}
+.spec .box{transform:none}
+.spec .pop{position:static;width:max-content;max-width:100%}
+.box.full{left:0;top:0;transform:none;width:100%;max-width:none;height:100%;max-height:none;border:0;border-radius:0}
+.x-h{flex:none;display:flex;align-items:center;gap:8px;min-height:42px;padding:0 6px 0 16px;border-bottom:1px solid var(--line);color:var(--fg-strong);font-weight:600}
+.x-b{flex:1;min-height:0;overflow-y:auto;padding:16px}
+.x-f{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.fld{margin-bottom:16px;min-width:0}
+.fld:last-child{margin-bottom:0}
+.lb{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.lb label,.lb>b{font-weight:600;color:var(--fg-strong)}
+.lb span{margin-left:auto;color:var(--fg-muted);font-size:var(--fs-xs)}
+.hint{display:flex;align-items:flex-start;gap:6px;margin-top:6px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.hint svg.i{width:13px;height:13px;margin-top:2px}
+.err{display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--danger-text);font-size:var(--fs-xs)}
+.err svg.i{width:14px;height:14px}
+.combo{position:relative}
+.sug{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);max-height:190px;overflow:auto;padding:4px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-raised);box-shadow:var(--shadow-popover)}
+.sug button{display:flex;gap:8px;align-items:center;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:var(--r-sm);background:none;text-align:left}
+.sug button:hover{background:var(--bg-hover)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{min-height:28px;padding:0 11px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;font-size:var(--fs-xs)}
+.pills button[aria-checked=true]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-text);font-weight:600}
+.sum{margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg-surface)}
+.sum b{display:block;color:var(--fg-strong);font-size:var(--fs-lg)}
+.ban{display:flex;gap:8px;padding:10px 12px;margin-bottom:14px;border:1px solid var(--warn);border-radius:var(--r-md);background:var(--warn-tint)}
+.ban>svg.i{color:var(--warn-text);margin-top:2px}
+.ban b{color:var(--fg-strong)}
+.ban ul{margin:4px 0 8px;padding-left:16px;font-size:var(--fs-xs)}
+.saved{color:var(--ok-text);font-size:var(--fs-xs);margin-right:auto}
+
+/* memory window */
+.win{position:absolute;inset:28px 18px 52px;display:flex;flex-direction:column;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-surface);box-shadow:var(--shadow-dialog);overflow:hidden}
+.win .x-h{background:var(--bg-chrome)}
+.mt{flex:none;display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid var(--line)}
+.mt button{padding:8px 12px;border:1px solid transparent;border-bottom:0;border-radius:var(--r-sm) var(--r-sm) 0 0;background:none;color:var(--fg-muted)}
+.mt button[aria-selected=true]{border-color:var(--line);background:var(--bg-raised);color:var(--fg-strong);font-weight:600}
+.panes{flex:1;min-height:0;display:flex}
+.lst{flex:1;min-width:0;display:flex;flex-direction:column}
+.tb{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:12px}
+.scope{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden;flex:none}
+.scope button{height:30px;padding:0 12px;border:0;background:none;font-size:var(--fs-xs)}
+.scope button[aria-pressed=true]{background:var(--accent-tint);color:var(--accent-text);font-weight:600}
+.cnt{flex:none;display:flex;align-items:center;gap:10px;min-height:26px;padding:0 12px 6px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.t-s{flex:1;min-height:0;overflow:auto}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{position:sticky;top:0;z-index:1;padding:6px 8px;background:var(--bg-surface);box-shadow:0 1px 0 var(--line);color:var(--fg-muted);font-size:var(--fs-xs);font-weight:600;text-align:left;white-space:nowrap}
+.t td{height:38px;padding:0 8px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t tbody tr{cursor:pointer}
+.t tbody tr:hover{background:var(--bg-hover)}
+.t tr.on{background:var(--accent-tint)}
+.t th:first-child,.t td:first-child{padding-left:12px}
+.t .c{width:36px;padding-left:12px}
+.t td b{color:var(--fg-strong);font-weight:600}
+.t button.nm{border:0;background:none;padding:0;max-width:100%;color:var(--fg-strong);font-weight:600;overflow:hidden;text-overflow:ellipsis;display:block}
+input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent);vertical-align:middle;cursor:pointer}
+.pane{width:380px;flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line)}
+.pane .x-h{background:none;padding-right:8px}
+.hist{margin:0;padding:0;list-style:none}
+.hist li{padding:8px 0;border-top:1px solid var(--line);font-size:var(--fs-xs)}
+.hist .h1{display:flex;gap:8px;color:var(--fg-muted)}
+.hist .h1 b{color:var(--fg-strong)}
+.hist .h1 time{margin-left:auto}
+.hist p{margin:2px 0 0;overflow-wrap:anywhere}
+.hist s{color:var(--fg-muted);text-decoration:none}
+.sub{margin:22px 0 8px;font-weight:600;color:var(--fg-strong)}
+.dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}
+.dl dt{color:var(--fg-muted)}.dl dd{margin:0;overflow-wrap:anywhere}
+.ph .m-row{display:flex;border-bottom:1px solid var(--line)}
+.ph .m-row label{flex:none;width:44px;display:grid;place-items:start center;padding-top:14px}
+.ph .m-row label input{width:20px;height:20px}
+.ph .m-row>button{flex:1;min-width:0;padding:10px 12px 10px 0;border:0;background:none;text-align:left}
+.ph .m-row.ro>button{padding-left:12px}
+.ph .m-row .m2{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.selbar{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--bg-chrome)}
+
+/* touch */
+.ph .inp{height:44px;font-size:16px}.ph textarea.inp{height:auto}
+.ph .btn,.ph .scope button{min-height:44px}
+.ph .pills{gap:8px}.ph .pills button{position:relative;min-height:36px;padding:0 13px}
+.ph .pills button::after,.ph .filters button::after{content:'';position:absolute;inset:-5px 0}
+.ph .filters{flex-wrap:nowrap;gap:4px}
+.ph .filters{padding:4px 0}
+.ph .filters button{position:relative;height:34px;padding:0 9px;font-size:var(--fs-xs);flex:1 1 auto}
+.ph .g-h{height:44px;padding-right:0}
+.ph .l3 button.chip{height:32px;padding:0 11px}
+.ph .l3 button.chip::after{content:'';position:absolute;inset:-6px}
+.ph .hd{padding:0 2px}.ph .hd .ib{width:40px}
+.ph .mt button{min-height:44px}
+.ph .row .go{padding-top:11px}
+.page{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--bg-panel)}
+.back{display:inline-flex;align-items:center;gap:2px;min-width:44px;min-height:44px;padding:0 8px 0 2px;border:0;background:none}
+
+/* decisions */
+.dec{display:grid;grid-template-columns:260px 1fr 1fr;gap:10px 20px;padding:18px 0;border-top:1px solid var(--line)}
+.dec h3{margin:0;font-size:var(--fs-md);color:var(--fg-strong)}
+.dec h3+p{margin:4px 0 0;color:var(--fg-muted);font-size:var(--fs-xs)}
+.opt{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-surface)}
+.opt.rec{border-color:var(--accent)}
+.opt p{margin:4px 0 0;color:var(--fg-muted)}
+.opt b{color:var(--fg-strong)}
+.opt .chip{margin-left:6px;vertical-align:2px}
+@media (max-width:900px){.stage .dev:has(.ph){order:-1}.dec{grid-template-columns:1fr}.wrap{padding:8px 12px 64px}.top{padding:10px 12px;position:static}.wrap>section>h2{margin-top:36px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="t-dark">
+<header class="top"><h1>세션 보드 2단계</h1><nav><a href="#s1">세션 보드</a><a href="#s2">탭 줄 표시</a><a href="#s3">탭 메뉴와 편집기</a><a href="#s4">「세션」 탭</a><a href="#s5">정할 것</a></nav><div class="seg" role="group"><button type="button" data-seg="theme:dark" aria-pressed="true">어두운 테마</button><button type="button" data-seg="theme:light" aria-pressed="false">밝은 테마</button></div></header>
+<main class="wrap">
+<section id="s1"><h2>1. 세션 보드</h2>
+<p class="lead">손이 필요한 세션을 먼저 보이고, 나머지는 프로젝트별로 묶습니다. 행을 누르면 그 탭으로 가고, 상태 배지를 누르면 상태를 바로 바꿉니다.</p>
+<div class="bar"><span>화면 상태</span><div class="seg" role="group"><button type="button" data-seg="board:normal" aria-pressed="true">평소</button><button type="button" data-seg="board:folded" aria-pressed="false">「손이 필요함」 접음</button><button type="button" data-seg="board:filter" aria-pressed="false">막힘·검토만</button><button type="button" data-seg="board:nomatch" aria-pressed="false">맞는 세션 없음</button><button type="button" data-seg="board:calm" aria-pressed="false">손이 필요한 세션 없음</button><button type="button" data-seg="board:empty" aria-pressed="false">열린 세션 없음</button></div><span>오래된 보고</span><div class="seg" role="group"><button type="button" data-seg="stale:part" aria-pressed="true">배지와 시각만 흐리게</button><button type="button" data-seg="stale:wide" aria-pressed="false">행 전체 흐리게</button></div></div>
+<div class="stage"><div class="dev"><p><b>데스크톱</b> 좁은 화면에서는 옆으로 밀어 봅니다</p><div class="scx"><div class="frame pc" id="board-pc" data-v="board"></div></div></div><div class="dev"><p><b>휴대폰</b> 390px</p><div class="frame ph" id="board-ph" data-v="board"></div></div></div>
+<ul class="note"><li>「손이 필요함」에 올라간 세션은 아래 묶음에 다시 나오지 않습니다. 묶음 머리의 「위에 3」이 위로 올라간 수입니다.</li><li>아이콘이 있는 배지는 서버가 알아낸 상태이고, 화살표가 있는 배지는 보고한 진행 상태입니다. 누를 수 있는 것은 진행 상태뿐입니다.</li><li>막힘이나 검토로 바꾸면 그 행이 「손이 필요함」으로 올라가고, 옮겨 간 행이 잠깐 밝아집니다.</li></ul>
+<h3>펼친 모습</h3>
+<div class="specs"><div class="spec"><p><b>진행 상태 고르기</b> 고르면 바로 저장합니다</p><div id="sp-pick"></div></div><div class="spec"><p><b>프로젝트 묶음 메뉴</b></p><div id="sp-group"></div></div><div class="spec"><p><b>이름 바꾸기</b> 같은 이름이 있을 때</p><div id="sp-ren"></div></div><div class="spec"><p><b>합치기 확인</b></p><div id="sp-mer"></div></div></div>
+</section>
+<section id="s2"><h2>2. 탭 줄 표시</h2>
+<p class="lead">막힘과 검토만 표시합니다. 진행 중, 완료, 상태 없음에는 아무것도 달지 않습니다.</p>
+<div class="bar"><span>표시 방법</span><div class="seg" role="group"><button type="button" data-seg="mark:text" aria-pressed="true">글자</button><button type="button" data-seg="mark:icon" aria-pressed="false">아이콘</button></div></div>
+<div class="stage"><div class="dev" style="flex:1 1 560px"><p><b>데스크톱</b> 높이 36px</p><div id="strip-pc" class="frame" style="border-radius:var(--r-md)"></div></div><div class="dev" style="width:390px"><p><b>휴대폰</b> 높이 44px, 옆으로 밀어 봅니다</p><div id="strip-ph" class="frame" style="border-radius:var(--r-md)"></div></div></div>
+</section>
+<section id="s3"><h2>3. 탭 메뉴와 편집기</h2>
+<p class="lead">탭을 오른쪽 클릭하면 두 항목이 이름 바꾸기 바로 아래에 나옵니다. 이 화면에서는 탭을 그냥 눌러도 메뉴가 열립니다.</p>
+<div class="bar"><span>화면 상태</span><div class="seg" role="group"><button type="button" data-seg="menu:sub" aria-pressed="true">메뉴와 진행 상태</button><button type="button" data-seg="menu:edit" aria-pressed="false">편집기</button><button type="button" data-seg="menu:new" aria-pressed="false">새 프로젝트 만들기</button><button type="button" data-seg="menu:err" aria-pressed="false">저장이 거절됨</button></div></div>
+<div class="stage"><div class="dev"><p><b>데스크톱</b> 좁은 화면에서는 옆으로 밀어 봅니다</p><div class="scx"><div class="frame pc" id="menu-pc" data-v="menu"></div></div></div><div class="dev"><p><b>휴대폰</b> 390px</p><div class="frame ph" id="menu-ph" data-v="menu"></div></div></div>
+<ul class="note"><li>고친 칸만 저장합니다. 아무것도 고치지 않으면 「저장」을 누를 수 없습니다.</li><li>칸 이름 옆의 「상위 세션이 지정」, 「자동 감지」는 지금 값을 누가 정했는지 알려 줍니다.</li><li>세션 보드를 쓸 수 없으면 메뉴에서 두 항목을 모두 뺍니다.</li></ul>
+</section>
+<section id="s4"><h2>4. 「에이전트 기억」 창의 「세션」 탭</h2>
+<p class="lead">행을 누르면 그 세션의 편집기와 이력이 열리고, 둘 이상 고르면 같은 곳이 한꺼번에 지정하는 칸으로 바뀝니다.</p>
+<div class="bar"><span>화면 상태</span><div class="seg" role="group"><button type="button" data-seg="mem:list" aria-pressed="true">목록</button><button type="button" data-seg="mem:one" aria-pressed="false">세션 하나</button><button type="button" data-seg="mem:bulk" aria-pressed="false">여러 세션</button><button type="button" data-seg="mem:fail" aria-pressed="false">일부 실패</button><button type="button" data-seg="mem:closed" aria-pressed="false">닫힌 세션</button><button type="button" data-seg="mem:off" aria-pressed="false">쓸 수 없음</button></div></div>
+<div class="stage"><div class="dev"><p><b>데스크톱</b> 좁은 화면에서는 옆으로 밀어 봅니다</p><div class="scx"><div class="frame pc" id="mem-pc" data-v="mem"></div></div></div><div class="dev"><p><b>휴대폰</b> 390px</p><div class="frame ph" id="mem-ph" data-v="mem"></div></div></div>
+<ul class="note"><li>편집 칸이 열리면 표는 이름, 프로젝트, 담당, 진행 상태만 남깁니다. 창을 넓히거나 따로 떼어 내면 열을 모두 보입니다.</li><li>목록이 새로 고쳐져도 쓰고 있던 글은 남습니다. 저장하지 않고 다른 세션을 고르면 지금 있는 「편집한 내용을 버릴까요?」 확인을 씁니다.</li><li>일부가 실패하면 실패한 세션만 선택된 채로 남겨 바로 다시 시도할 수 있게 합니다.</li></ul>
+</section>
+<section id="s5"><h2>5. 정할 것</h2>
+<div class="dec"><div><h3>진행 상태의 개수</h3><p>요구사항 FR-SBOARD-015 AC-1은 「다섯 상태와 지우기」라고 적었지만, 서버가 저장하는 상태는 네 가지입니다.</p></div><div class="opt rec"><b>네 상태와 지우기</b><span class="chip acc">권장</span><p>진행 중, 막힘, 검토, 완료. 서버와 에이전트 도구를 고치지 않고, 요구사항의 숫자만 바로잡습니다.</p></div><div class="opt"><b>다섯 번째 상태 추가</b><p>「시작 전」을 더합니다. 데이터베이스 구조와 에이전트 도구도 함께 고쳐야 합니다.</p></div></div>
+<div class="dec"><div><h3>탭 줄의 표시</h3><p>2번 화면에서 바꿔 볼 수 있습니다.</p></div><div class="opt rec"><b>글자</b><span class="chip acc">권장</span><p>「막힘」, 「검토」를 그대로 씁니다. 뜻을 외울 필요가 없습니다. 탭 하나가 30px쯤 넓어집니다.</p></div><div class="opt"><b>아이콘</b><p>16px만 차지합니다. 처음 보면 뜻을 알기 어렵고, 입력 대기 표시와 헷갈릴 수 있습니다.</p></div></div>
+<div class="dec"><div><h3>오래된 보고를 흐리게 하는 범위</h3><p>1번 화면에서 바꿔 볼 수 있습니다. 완료가 아닌 보고가 2시간을 넘었을 때입니다.</p></div><div class="opt rec"><b>배지와 시각만</b><span class="chip acc">권장</span><p>오래된 것은 보고이지 세션이 아니므로 이름은 또렷하게 둡니다. 「손이 필요함」에서는 오래 기다린 세션일수록 중요하므로 흐리게 하지 않습니다. 요구사항 FR-SBOARD-014 AC-3에 이 예외를 적어야 합니다.</p></div><div class="opt"><b>행 전체</b><p>오래된 행이 한눈에 물러나 보입니다. 이름과 목표를 읽기 어려워집니다.</p></div></div>
+<div class="dec"><div><h3>진행 상태로 거르는 방법</h3><p>패널의 기본 너비 360px에 맞춰야 합니다.</p></div><div class="opt rec"><b>늘 보이는 단추 다섯 개</b><span class="chip acc">권장</span><p>한 번 눌러 거르고 다시 눌러 풉니다. 상태별 개수도 함께 보입니다.</p></div><div class="opt"><b>검색 옆의 펼침 목록</b><p>한 줄을 아낍니다. 거를 때마다 두 번 눌러야 하고 개수가 숨습니다.</p></div></div>
+<div class="dec"><div><h3>「세션」 탭의 편집 위치</h3><p>기본 창 크기는 940 × 620입니다.</p></div><div class="opt rec"><b>표 오른쪽 칸</b><span class="chip acc">권장</span><p>표를 보면서 이어서 고칩니다. 「기억」 탭과 같은 방식입니다. 편집하는 동안 표의 열이 줄어듭니다.</p></div><div class="opt"><b>표 위에 뜨는 편집기</b><p>표의 열이 그대로 남습니다. 세션마다 열고 닫아야 하고, 이력을 보일 공간이 좁습니다.</p></div></div>
+</section>
+</main>
+<script>
+
+const G={"close":["M6 6l12 12","M18 6L6 18"],"plus":["M12 5v14","M5 12h14"],"search":["M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0","M20 20l-3.5-3.5"],"chevron-down":["M6 9l6 6 6-6"],"chevron-right":["M9 6l6 6-6 6"],"chevron-left":["M15 6l-6 6l6 6"],"more":["M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"],"columns":["M6 4v16","M12 4v16","M18 4v16"],"crown":["M3 7l5 4 4-6 4 6 5-4-2 10H5z","M5 21h14"],"hierarchy":["M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M12 7v4M6 11h12M6 11v4M18 11v4","M4 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M16 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"],"keyboard":["M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z","M7 10h1","M11 10h2","M16 10h1","M8 14h8"],"check-circle":["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0","M8 12l3 3 5-6"],"alert":["M12 3L2 20h20L12 3z","M12 10v4","M11.5 17a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0"],"check":["M5 12l5 5 9-10"],"lock":["M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z","M8 11V7a4 4 0 0 1 8 0v4"],"edit":["M4 20h4L19 9l-4-4L4 16z","M13 7l4 4"],"swap":["M4 8h14","M15 5l3 3-3 3","M20 16H6","M9 13l-3 3 3 3"],"external":["M14 4h6v6","M20 4l-9 9","M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],"history":["M3 12a9 9 0 1 0 3-6.7","M3 4v5h5","M12 8v4l3 2"],"folder":["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],"checklist":["M3 6l2 2l3 -3","M3 16l2 2l3 -3","M12 7h9","M12 12h9","M12 17h9"],"chat":["M4 5h16v11H9l-5 4z"],"settings":["M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z","M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"],"menu":["M4 6h16","M4 12h16","M4 18h16"],"toolbox":["M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z","M9 8V6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2","M3 13h18"],"sun":["M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0","M12 2v2","M12 20v2","M2 12h2","M20 12h2","M5 5l2 2","M17 17l2 2","M5 19l2 -2","M17 7l2 -2"],"moon":["M20 14.5a8.5 8.5 0 1 1 -10.5 -10.5a6.5 6.5 0 0 0 10.5 10.5z"],"info":["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0","M12 11v5","M11.5 8a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0"],"rows":["M4 3h16v18H4z","M4 9h16","M4 15h16"],"refresh":["M20 11a8 8 0 1 0-2.3 5.7","M20 4v7h-7"]};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${G[n].map(d=>`<path d="${d}"/>`).join('')}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P={in_progress:['진행 중',''],blocked:['막힘','danger'],review:['검토','acc'],done:['완료','ok']};
+const PK=Object.keys(P);
+const A={waiting_input:['입력 대기','warn','keyboard'],decision_pending:['결정 대기','acc','check-circle'],failed:['실패 보고','danger','alert']};
+const NOP='프로젝트 없음';
+const TC=['#3b82f6','#10b981','#f59e0b','#8b5cf6','#06b6d4','#f97316'];
+// at: a state the server found by itself, wait: minutes waited, age: minutes since the progress report
+const BASE=[
+ {k:'lead',n:'lead-main',role:'crown',ws:1,pr:'BuilderGate',du:'총괄',go:'세션 보드 2단계 일정과 병합 관리',p:'in_progress',age:12,cwd:'~/work/BuilderGate',who:'user'},
+ {k:'db',n:'db-schema',ws:1,pr:'BuilderGate',du:'데이터베이스',go:'이력 테이블에 합치기 기록 남기기',p:'blocked',age:185,wait:185,why:'삭제된 프로젝트를 어떻게 남길지 답을 기다립니다.',cwd:'~/work/BuilderGate',who:'supervisor'},
+ {k:'rev',n:'spec-review',ws:1,pr:'BuilderGate',du:'요구사항 검토',go:'2단계 요구사항 다섯 건 검토',p:'review',age:80,wait:80,why:'고친 곳 5건을 확인해 주세요.',cwd:'~/work/BuilderGate-wt2',who:'supervisor'},
+ {k:'api',n:'api-server',role:'hierarchy',ws:1,pr:'BuilderGate',du:'서버 API',go:'세션 정보 REST에 진행 상태와 이력 더하기',p:'in_progress',age:52,at:'waiting_input',wait:47,why:'마이그레이션 방법을 고르고 있습니다.',cwd:'~/work/BuilderGate',who:'supervisor',memo:'금요일 배포 전에 다시 볼 것'},
+ {k:'msg',n:'wiki-export',ws:3,pr:'사내 위키',du:'내보내기',go:'문서를 한 번에 PDF로 내보내기',p:'in_progress',age:20,at:'decision_pending',wait:12,why:'쪽 번호 형식을 정해 주세요.',cwd:'~/work/wiki',who:'self'},
+ {k:'bld',n:'build-runner',ws:2,pr:'speckiwi',du:'빌드',go:'릴리즈 빌드 통과시키기',p:'in_progress',age:9,at:'failed',wait:8,why:'타입 검사에서 세 번 실패했습니다.',cwd:'~/work/speckiwi',who:'self'},
+ {k:'fe',n:'frontend',ws:1,pr:'BuilderGate',du:'화면',go:'세션 보드에 프로젝트 묶음 넣기',p:'in_progress',age:4,cwd:'~/work/BuilderGate-wt1',who:'supervisor'},
+ {k:'e2e',n:'e2e-test',ws:2,pr:'BuilderGate',du:'테스트',go:'휴대폰 화면 테스트 작성',p:'in_progress',age:200,cwd:'~/work/BuilderGate-wt3',who:'self'},
+ {k:'rel',n:'release-note',ws:2,pr:'BuilderGate',du:'문서',go:'0.12.0 릴리즈 노트',p:'done',age:310,cwd:'~/work/BuilderGate',who:'self'},
+ {k:'cli',n:'cli',ws:2,pr:'speckiwi',du:'명령줄',go:'검사 명령의 속도 개선',p:'in_progress',age:26,cwd:'~/work/speckiwi',who:'self'},
+ {k:'mcp',n:'mcp-tools',ws:2,pr:'speckiwi',du:'MCP 도구',go:'이름을 바꾸는 도구 추가',p:'done',age:1500,cwd:'~/work/speckiwi',who:'self'},
+ {k:'web1',n:'docs-site',ws:3,pr:'speckiwi-web',du:'안내 사이트',go:'설치 안내 다시 쓰기',p:'in_progress',age:64,cwd:'~/work/speckiwi-web',who:'system'},
+ {k:'web2',n:'landing',ws:3,pr:'speckiwi-web',du:'',go:'',p:null,cwd:'~/work/speckiwi-web',who:'system'},
+ {k:'sh',n:'shell',ws:1,pr:'',du:'',go:'',p:null,cwd:'~',who:null},
+ {k:'log',n:'log-view',ws:3,pr:'',du:'서버 기록 보기',go:'',p:null,cwd:'/var/log',who:'user'},
+];
+const CLOSED=[
+ {k:'c1',n:'auth-fix',ws:1,pr:'BuilderGate',du:'서버 API',go:'로그인 만료 오류 수정',p:'done',age:1700,cwd:'~/work/BuilderGate',cl:'어제 18:40'},
+ {k:'c2',n:'perf-probe',ws:2,pr:'BuilderGate',du:'성능',go:'새로고침 시간 측정',p:'done',age:3000,cwd:'~/work/BuilderGate',cl:'12월 20일 11:02'},
+ {k:'c3',n:'theme-test',ws:3,pr:'speckiwi-web',du:'디자인',go:'밝은 테마 색 점검',p:'review',age:4400,cwd:'~/work/speckiwi-web',cl:'12월 19일 16:25'},
+];
+const CLOSEDN={'BuilderGate':21,'speckiwi':12,'speckiwi-web':7,'사내 위키':3};
+const HIST=[
+ ['목표','상위 세션 lead-main','오늘 14:20','세션 정보 REST 정리','세션 정보 REST에 진행 상태와 이력 더하기'],
+ ['진행 상태','세션 자신','오늘 14:05','','진행 중'],
+ ['담당','상위 세션 lead-main','오늘 13:58','','서버 API'],
+ ['프로젝트','자동 감지','오늘 13:57','','BuilderGate'],
+];
+const WHO={user:'직접 지정',supervisor:'상위 세션이 지정',self:'세션이 스스로 지정',system:'자동 감지'};
+const age=m=>m<1?'방금':m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':Math.floor(m/1440)+'일 전';
+const wait=m=>m<1?'방금':m<60?m+'분':Math.floor(m/60)+'시간 '+m%60+'분';
+const hand=s=>!!s.at||s.p==='blocked'||s.p==='review';
+const stale=s=>s.p&&s.p!=='done'&&s.age>120;
+const mk=(phone,o)=>({phone,ss:BASE.map(s=>({...s})),q:'',f:new Set(),fold:new Set(),open:true,act:'api',ws:1,sel:new Set(),closed:false,...o});
+const F={};
+let tabMark='text',staleWide=false;
+
+/* pieces */
+const chip=(s,btn)=>{const[t,c]=s.p?P[s.p]:['상태 없음','none'];
+ return btn?`<button type="button" class="chip ${c}" data-a="picker" data-k="${s.k}" aria-haspopup="menu" aria-label="진행 상태 바꾸기: ${t}">${t}${ic('chevron-down')}</button>`:`<span class="chip ${c}">${t}</span>`};
+const role=r=>r?`<span class="role ${r}" role="img" aria-label="${r==='crown'?'리드 세션':'코디네이터'}" title="${r==='crown'?'리드 세션':'코디네이터'}">${ic(r)}</span>`:'';
+const mark=(s,m=tabMark)=>s.p==='blocked'||s.p==='review'?(m==='text'
+ ?`<span class="tm ${P[s.p][1]}">${P[s.p][0]}</span>`
+ :`<span class="tm ic ${P[s.p][1]}" role="img" aria-label="${P[s.p][0]}" title="${P[s.p][0]}">${ic(s.p==='blocked'?'lock':'search')}</span>`):'';
+const tabsHTML=(ss,act,phone,m)=>`<div class="tabs ${phone?'ph':''}">${ss.map((s,i)=>`<button type="button" class="tab ${s.k===act?'on':''}" style="--tc:${TC[i%6]}${s.k===act?'':'66'}" data-a="tab" data-k="${s.k}">${role(s.role)}<span>${esc(s.n)}</span>${s.at==='waiting_input'?'<span class="await" role="img" aria-label="입력 대기">?</span>':''}${mark(s,m)}<span class="x">${ic('close')}</span></button>`).join('')}</div>`;
+const row=(s,top,i)=>`<li class="row ${stale(s)&&!top?'stale':''} ${s.flash?'flash':''}">
+ <button type="button" class="go" data-a="go" data-k="${s.k}" title="이 탭으로 이동"><span class="l1"><b class="el">${esc(s.n)}</b>${role(s.role)}${top&&s.at?`<span class="w">${wait(s.wait??0)}째 대기</span>`:''}</span>
+ ${s.du||s.go?`<span class="l2">${esc(s.du)}${s.du&&s.go?' · ':''}<i>${esc(s.go)}</i></span>`:''}${top&&s.why?`<span class="why">${esc(s.why)}</span>`:''}</button>
+ <div class="l3">${s.at?`<span class="chip ${A[s.at][1]}">${ic(A[s.at][2])}${A[s.at][0]}</span>`:''}${chip(s,true)}${s.p?`<span class="age">${age(s.age)}</span>`:''}<span class="p el">${top?esc(s.pr||NOP):'Workspace-'+s.ws}</span></div>
+ ${s.at==='decision_pending'?'<div class="l3"><button type="button" class="btn sm">결정 요청 열기</button></div>':''}</li>`;
+const groupHead=(name,n,fold,extra,menu)=>`<div class="g-h"><button type="button" data-a="fold" data-k="${esc(name)}" aria-expanded="${!fold}">${ic('chevron-down','fold')}<b class="el">${esc(name)}</b><span class="n">${n}</span>${extra}</button>${menu?`<button type="button" class="ib" data-a="gmenu" data-k="${esc(name)}" aria-haspopup="menu" aria-label="${esc(name)} 프로젝트 메뉴">${ic('more')}</button>`:''}</div>`;
+function boardList(st){
+ if(st.mode==='empty')return '<p class="none"><b>열린 세션이 없습니다</b>새 세션을 열면 여기에 프로젝트별로 나타납니다.</p>';
+ const q=st.q.trim().toLowerCase();
+ const hit=s=>(!st.f.size||st.f.has(s.p||'none'))&&(!q||[s.n,s.cwd,s.du,s.go].join(' ').toLowerCase().includes(q));
+ const src=st.mode==='calm'?st.ss.filter(s=>!hand(s)):st.ss;
+ const shown=src.filter(hit), top=shown.filter(hand).sort((a,b)=>(b.wait??0)-(a.wait??0));
+ if(!shown.length)return '<p class="none"><b>맞는 세션이 없습니다</b>다른 말로 찾거나 거르기를 풀어 보세요.<br><button type="button" class="btn sm" data-a="reset">검색과 거르기 지우기</button></p>';
+ let h='';
+ const filtering=q||st.f.size;
+ if(top.length||!filtering){const f=st.fold.has('손이 필요함');
+  h+=groupHead('손이 필요함',top.length,f,'',false)+(f?'':top.length?`<ul class="rows">${top.map(s=>row(s,true)).join('')}</ul>`:'<p class="none" style="padding:16px 12px;border-bottom:1px solid var(--line)">지금 손이 필요한 세션이 없습니다.</p>');}
+ const names=[...new Set(src.map(s=>s.pr).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+ const onlyUp=p=>!src.some(s=>s.pr===p&&!hand(s));names.sort((a,b)=>onlyUp(a)-onlyUp(b));names.push('');
+ for(const p of names){const all=shown.filter(s=>s.pr===p),rest=all.filter(s=>!hand(s));if(!all.length)continue;
+  const up=all.length-rest.length,nm=p||NOP,f=st.fold.has(nm);
+  if(!rest.length&&filtering)continue;
+  h+=groupHead(nm,rest.length,f,up?`<span class="n">· 위에 ${up}</span>`:'',!!p)+(f?'':`<ul class="rows">${rest.sort((a,b)=>(a.age??1e9)-(b.age??1e9)).map(s=>row(s)).join('')}</ul>`);}
+ return h;
+}
+function filtersHTML(st){const src=st.mode==='empty'?[]:st.mode==='calm'?st.ss.filter(s=>!hand(s)):st.ss;const n=k=>src.filter(s=>(s.p||'none')===k).length;
+ return [...PK,'none'].map(k=>`<button type="button" data-a="filter" data-k="${k}" aria-pressed="${st.f.has(k)}">${k==='none'?'없음':P[k][0]} <span>${n(k)}</span></button>`).join('')}
+const board=st=>`<div class="b-tools"><div class="search">${ic('search')}<input class="inp" type="search" data-i="q" value="${esc(st.q)}" placeholder="이름, 폴더, 담당, 목표 검색" aria-label="세션 검색"></div><div class="filters" role="group" aria-label="진행 상태로 거르기">${filtersHTML(st)}</div></div><div class="b-body ${staleWide?'wide-stale':''}" data-scroll="board" data-part="list">${boardList(st)}</div>`;
+const TERM={api:'● 진행 상태를 저장하는 요청을 더했습니다.\n\n  세션 정보 테스트  24개 통과\n\n? 마이그레이션 방법을 고르세요\n  1. 열을 더한다\n  2. 새 테이블로 옮긴다\n> _'};
+const term=st=>{const s=st.ss.find(x=>x.k===st.act);return `<div class="term">${esc(TERM[st.act]??(s.cwd+' $ '+(s.go?'\n\n● '+s.go+'\n\n  작업하고 있습니다…\n\n> _':'_')))}</div>`};
+const nHand=st=>st.mode==='empty'||st.mode==='calm'?0:st.ss.filter(hand).length;
+function shell(st,dock,over=''){
+ const bb=`<button type="button" class="ib" data-a="toggle" aria-pressed="${!!(dock&&st.open)}" aria-label="세션 보드" title="세션 보드">${ic('columns')}${nHand(st)?`<span class="badge">${nHand(st)}</span>`:''}</button>`;
+ const tabs=st.ss.filter(s=>s.ws===st.ws),cur=st.ss.find(s=>s.k===st.act);
+ if(st.phone)return `<div class="hd"><button type="button" class="ib" aria-label="메뉴">${ic('menu')}</button><b class="grow el">Workspace-${st.ws}</b>${bb}<span class="ib">${ic('chat')}</span><span class="ib">${ic('settings')}</span></div>${tabsHTML(tabs,st.act,true)}${term(st)}${dock&&st.open?`<div class="page board"><div class="b-h"><button type="button" class="back" data-a="toggle">${ic('chevron-left')}뒤로</button><b>세션 보드</b><span class="muted">${st.mode==='empty'?0:st.ss.length}</span></div>${board(st)}</div>`:''}${over}`;
+ return `<div class="hd"><b class="grow">BuilderGate</b><span class="ib">${ic('folder')}</span><span class="ib">${ic('checklist')}</span>${bb}<span class="ib">${ic('chat')}</span><span class="ib">${ic('toolbox')}</span><span class="ib">${ic('settings')}</span></div>
+ <div class="mid"><div class="side"><p>Workspaces</p>${[1,2,3].map(w=>`<button type="button" class="${w===st.ws?'on':''}" data-a="ws" data-k="${w}">Workspace-${w}</button>`).join('')}</div>
+ <div class="main">${tabsHTML(tabs,st.act)}${term(st)}<div class="foot-bar">${role(cur.role)}<b>${esc(cur.n)}</b><span class="muted">${esc(cur.cwd)}</span></div></div>
+ ${dock&&st.open?`<div class="dock"><div class="b-h">${ic('columns')}<b>세션 보드</b><span class="muted grow">${st.mode==='empty'?0:st.ss.length}</span><button type="button" class="ib" data-a="toggle" aria-label="닫기">${ic('close')}</button></div><div class="board" style="min-height:0">${board(st)}</div></div>`:''}</div>${over}`;
+}
+/* menus */
+const pickItems=(s)=>PK.map(k=>`<button type="button" class="mi" role="menuitemradio" aria-checked="${s.p===k}" data-a="set" data-k="${s.k}" data-v="${k}">${P[k][0]}<span class="e">${s.p===k?ic('check'):''}</span></button>`).join('')+`<div class="sep"></div><button type="button" class="mi" role="menuitem" data-a="set" data-k="${s.k}" data-v="">지우기</button>`;
+const gItems=p=>`<button type="button" class="mi" role="menuitem" data-a="rename" data-k="${esc(p)}"><span class="ic">${ic('edit')}</span>이름 바꾸기…</button><button type="button" class="mi" role="menuitem" data-a="merge" data-k="${esc(p)}"><span class="ic">${ic('swap')}</span>다른 프로젝트에 합치기…</button>`;
+const tItems=(s,sub)=>`<button type="button" class="mi" role="menuitem"><span class="ic"></span>이름 바꾸기</button><button type="button" class="mi" role="menuitem" data-a="edit" data-k="${s.k}"><span class="ic">${ic('edit')}</span>담당·목표 지정…</button><button type="button" class="mi ${sub?'open':''}" role="menuitem" aria-haspopup="menu" data-a="sub" data-k="${s.k}"><span class="ic">${ic('checklist')}</span>진행 상태<span class="e">${ic('chevron-right')}</span></button><button type="button" class="mi" role="menuitem"><span class="ic">${ic('swap')}</span>Workspace 이동</button><div class="sep"></div><button type="button" class="mi del" role="menuitem"><span class="ic"></span>닫기</button>`;
+const sheet=(t,items)=>`<div class="scrim" data-a="shut"></div><div class="sheet" role="menu"><div class="s-h"><span class="grow el">${esc(t)}</span><button type="button" class="ib" data-a="shut" aria-label="닫기">${ic('close')}</button></div>${items}</div>`;
+function popHTML(st){const p=st.pop;if(!p)return '';const s=st.ss.find(x=>x.k===p.k);
+ const items=p.t==='picker'?pickItems(s):p.t==='gmenu'?gItems(p.k):tItems(s,p.sub);
+ if(st.phone)return p.sub?sheet('진행 상태',pickItems(s)):sheet(p.t==='gmenu'?p.k:s.n,items);
+ return `<div class="clear" data-a="shut"></div><div class="pop" role="menu" data-pop style="left:${p.x}px;top:${p.y}px">${items}</div>${p.sub?`<div class="pop" role="menu" data-sub style="min-width:150px">${pickItems(s)}</div>`:''}`;
+}
+/* dialogs */
+const cnt=(st,p)=>({o:st.ss.filter(s=>s.pr===p).length,c:CLOSEDN[p]??0});
+const projs=st=>[...new Set(st.ss.map(s=>s.pr).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+const box=(t,b,f,c='')=>`<div class="box ${c}" role="dialog" aria-label="${esc(t)}"><div class="x-h"><span class="grow el">${esc(t)}</span><button type="button" class="ib" data-a="shut" aria-label="닫기">${ic('close')}</button></div><div class="x-b">${b}</div><div class="x-f">${f}</div></div>`;
+const renameBox=(st,d)=>box('프로젝트 이름 바꾸기',`<div class="fld"><div class="lb"><label>이름</label></div><input class="inp" data-i="rn" value="${esc(d.v)}" maxlength="80" aria-invalid="${!!d.err}" aria-label="프로젝트 이름">${d.err?`<div class="err" role="alert">${ic('alert')}<span>같은 이름의 프로젝트가 있습니다. <button type="button" class="link" data-a="tomerge">그 프로젝트에 합치기…</button></span></div>`:'<div class="hint">바꾼 이름은 자동 감지로 되돌아가지 않습니다.</div>'}</div>`,'<button type="button" class="btn" data-a="shut">취소</button><button type="button" class="btn pri" data-a="dorename">바꾸기</button>');
+const mergeBox=(st,d)=>{const c=cnt(st,d.k),n=c.o+c.c;return box('프로젝트 합치기',`<div class="fld"><div class="lb"><label>「${esc(d.k)}」 프로젝트를 합칠 곳</label></div><select class="inp" data-i="mt" aria-label="합칠 프로젝트">${projs(st).filter(p=>p!==d.k).map(p=>`<option ${p===d.to?'selected':''}>${esc(p)}</option>`).join('')}</select></div><div class="sum"><b>세션 ${n}개를 옮깁니다</b><span class="muted">열린 세션 ${c.o}개 · 닫힌 세션 ${c.c}개</span></div><p style="margin:0" class="muted">합치면 「${esc(d.k)}」 프로젝트는 없어집니다. 그 저장소에서 새로 여는 세션도 「${esc(d.to)}」 프로젝트에 들어갑니다. 되돌릴 수 없습니다.</p>`,`<button type="button" class="btn" data-a="shut">취소</button><button type="button" class="btn pri" data-a="domerge">세션 ${n}개 옮기고 합치기</button>`)};
+
+/* editor, one for the dialog, the pane and the phone page */
+const draftOf=s=>({k:s.k,pr:s.pr,du:s.du,go:s.go,p:s.p||'',memo:s.memo||'',o:JSON.stringify([s.pr,s.du,s.go,s.p||'',s.memo||'']),err:null});
+const dirty=d=>d.bulk?!!(d.pr||d.du||d.go||d.p!=='keep'):JSON.stringify([d.pr,d.du,d.go,d.p,d.memo])!==d.o;
+const sug=(st,d)=>{const q=d.pr.trim().toLowerCase(),m=projs(st).filter(p=>p.toLowerCase().includes(q)),ex=projs(st).some(p=>p.toLowerCase()===q);
+ return m.map(p=>`<button type="button" data-a="pickpr" data-v="${esc(p)}"><span class="grow el">${esc(p)}</span><span class="muted xs">세션 ${cnt(st,p).o}개</span></button>`).join('')+(q&&!ex?`<button type="button" data-a="pickpr" data-v="${esc(d.pr.trim())}">${ic('plus')}<span class="el">「${esc(d.pr.trim())}」 새로 만들기</span></button>`:'')};
+const lim=(v,m)=>`${[...v].length} / ${m}`;
+function fields(st,d){const s=d.bulk?null:st.ss.find(x=>x.k===d.k),src=v=>s&&s.who&&v?WHO[s.who]:'',ph=d.bulk?'바꾸지 않음':'';
+ const opts=(d.bulk?[['keep','바꾸지 않음']]:[]).concat(PK.map(k=>[k,P[k][0]]),[['',d.bulk?'지우기':'없음']]);
+ return `<div class="fld"><div class="lb"><label>프로젝트</label><span>${src(d.pr)}</span></div><div class="combo"><input class="inp" data-i="pr" value="${esc(d.pr)}" placeholder="${ph||'이름을 쓰거나 고르세요'}" role="combobox" aria-expanded="false" aria-label="프로젝트" autocomplete="off"><div class="sug" data-part="sug" hidden></div></div></div>
+ <div class="fld"><div class="lb"><label>담당</label><span data-part="du-n">${d.bulk?'':lim(d.du,40)}</span></div><input class="inp" data-i="du" value="${esc(d.du)}" placeholder="${ph||'예: 서버 API'}" aria-label="담당" aria-invalid="${!!d.err}">${d.err?`<div class="err" role="alert">${ic('alert')}${d.err}</div>`:''}</div>
+ <div class="fld"><div class="lb"><label>목표</label><span data-part="go-n">${d.bulk?'':lim(d.go,500)}</span></div><textarea class="inp" rows="2" data-i="go" placeholder="${ph||'이 세션이 끝내야 하는 일'}" aria-label="목표">${esc(d.go)}</textarea></div>
+ <div class="fld"><div class="lb"><b>진행 상태</b><span>${s&&s.p?age(s.age)+' 보고':''}</span></div><div class="pills" role="radiogroup" aria-label="진행 상태">${opts.map(([k,t])=>`<button type="button" role="radio" aria-checked="${d.p===k}" data-a="dp" data-v="${k}">${t}</button>`).join('')}</div></div>
+ ${d.bulk?'':`<div class="fld"><div class="lb"><label>메모</label><span data-part="memo-n">${lim(d.memo,2000)}</span></div><textarea class="inp" rows="2" data-i="memo" aria-label="메모" placeholder="나만 보는 메모">${esc(d.memo)}</textarea><div class="hint">${ic('lock')}이 메모는 에이전트에게 보이지 않습니다.</div></div>`}`}
+const saveBtns=(d,c='취소')=>`${d.saved?'<span class="saved" role="status">저장했습니다</span>':''}<button type="button" class="btn" data-a="cancel">${c}</button><button type="button" class="btn pri" data-a="save" data-part="save" ${dirty(d)?'':'disabled'}>${d.bulk?d.n+'개에 '+(d.again?'다시 ':'')+'저장':'저장'}</button>`;
+function dlgHTML(st){const d=st.dlg;if(!d)return '';
+ if(d.t==='edit'){const s=st.ss.find(x=>x.k===st.d.k);return (st.phone?'':'<div class="scrim"></div>')+box('담당·목표 지정 — '+s.n,fields(st,st.d),saveBtns(st.d),st.phone?'full':'')}
+ return '<div class="scrim"></div>'+(d.t==='rename'?renameBox(st,d):mergeBox(st,d))}
+
+/* memory window */
+const HOLD='<p class="none">이 시안에서는 「세션」 탭만 보입니다.</p>';
+const histHTML=()=>`<div class="sub">이력</div><ul class="hist">${HIST.map(([f,w,t,a,b])=>`<li><div class="h1"><b>${f}</b><span>${w}</span><time>${t}</time></div><p>${a?`<s>${esc(a)}</s> → `:''}${esc(b)}</p></li>`).join('')}</ul><button type="button" class="btn sm" style="margin-top:6px">이전 이력 더 보기</button>`;
+const memSrc=st=>{const q=st.q.trim().toLowerCase();return (st.closed?CLOSED:st.ss).filter(s=>!q||[s.n,s.pr,s.du,s.go,s.cwd].join(' ').toLowerCase().includes(q))};
+const failBan=st=>st.fail?`<div class="ban" role="alert">${ic('alert')}<div><b>3개 가운데 1개에 저장하지 못했습니다</b><ul><li>cli: 세션을 찾지 못했습니다. 방금 닫혔을 수 있습니다.</li></ul><span class="xs">나머지 2개는 저장했습니다. 실패한 세션만 선택해 두었습니다.</span></div></div>`:'';
+function memPane(st){const n=st.sel.size;if(!n)return null;
+ if(n===1&&!st.fail){const k=[...st.sel][0];
+  if(st.closed){const s=CLOSED.find(x=>x.k===k);return {t:s.n,b:`<dl class="dl"><dt>닫힌 시각</dt><dd>${s.cl}</dd><dt>Workspace</dt><dd>Workspace-${s.ws}</dd><dt>프로젝트</dt><dd>${esc(s.pr)}</dd><dt>담당</dt><dd>${esc(s.du)}</dd><dt>목표</dt><dd>${esc(s.go)}</dd><dt>진행 상태</dt><dd>${chip(s)}</dd></dl><p class="hint">닫힌 세션은 보기만 할 수 있습니다.</p>${histHTML()}`,f:''}}
+  const s=st.ss.find(x=>x.k===k);if(!st.d||st.d.k!==k)st.d=draftOf(s);return {t:s.n,b:fields(st,st.d)+histHTML(),f:saveBtns(st.d)}}
+ if(!st.d||!st.d.bulk)st.d={bulk:true,pr:'',du:'',go:'',p:'keep',err:null};st.d.n=n;
+ return {t:st.fail?`남은 세션 ${n}개 다시 지정`:`세션 ${n}개 한꺼번에 지정`,b:failBan(st)+'<p class="muted" style="margin:0 0 14px">채운 칸만 바뀝니다. 비워 둔 칸은 세션마다 지금 값을 유지합니다.</p>'+fields(st,st.d),f:saveBtns(st.d,'선택 해제')}}
+const off=`<div class="none" style="margin:auto;max-width:460px">${ic('alert')}<b>세션 보드를 쓸 수 없습니다</b>서버가 기록 파일(sessions.db)을 열지 못했습니다. 까닭은 서버 로그에 있습니다.<br>「기억」과 「역할」 탭, 터미널은 그대로 쓸 수 있습니다.<br><button type="button" class="btn sm">${ic('refresh')}다시 시도</button></div>`;
+function mem(st){
+ const tabs=`<div class="mt" role="tablist">${['기억','역할','세션'].map(t=>`<button type="button" role="tab" aria-selected="${(st.mt||'세션')===t}" data-a="mt" data-k="${t}">${t}</button>`).join('')}</div>`;
+ const pane=memPane(st),L=memSrc(st),wide=!pane;
+ const tools=`<div class="tb"><div class="search" style="min-width:150px">${ic('search')}<input class="inp" type="search" data-i="q" value="${esc(st.q)}" placeholder="세션 검색" aria-label="세션 검색"></div><div class="scope" role="group" aria-label="세션 거르기"><button type="button" data-a="closed" data-v="" aria-pressed="${!st.closed}">열린 세션</button><button type="button" data-a="closed" data-v="1" aria-pressed="${st.closed}">닫힌 세션</button></div></div>`;
+ let body;
+ if((st.mt||'세션')!=='세션')body=HOLD;
+ else if(st.off)body=off;
+ else if(st.phone){
+  const sub=pane&&(st.page||st.closed);
+  body=`${tools}<div class="t-s" data-scroll="m" data-part="mlist">${memList(st)}</div>${!st.closed&&st.sel.size?`<div class="selbar"><b class="grow">${st.sel.size}개 선택됨</b><button type="button" class="btn" data-a="cancel">해제</button><button type="button" class="btn pri" data-a="page">${st.sel.size>1?'한꺼번에 지정…':'편집…'}</button></div>`:''}${sub?`<div class="page"><div class="b-h"><button type="button" class="back" data-a="mback">${ic('chevron-left')}목록</button><b class="el">${pane.t}</b></div><div class="x-b" data-scroll="p">${pane.b}</div>${pane.f?`<div class="x-f">${pane.f}</div>`:''}</div>`:''}`;
+ }else body=`<div class="panes"><div class="lst">${tools}<div class="cnt">${memCount(st)}</div><div class="t-s" data-scroll="m" data-part="mlist">${memList(st)}</div></div>${pane?`<div class="pane"><div class="x-h"><span class="grow el">${pane.t}</span><button type="button" class="ib" data-a="cancel" aria-label="편집 칸 닫기">${ic('close')}</button></div><div class="x-b" data-scroll="p">${pane.b}</div>${pane.f?`<div class="x-f">${pane.f}</div>`:''}</div>`:''}</div>`;
+ if(st.phone)return `<div class="x-h" style="min-height:52px"><span class="grow">에이전트 기억</span><button type="button" class="ib" aria-label="닫기">${ic('close')}</button></div>${tabs}${body}`;
+ return `<div class="win"><div class="x-h"><span class="grow">에이전트 기억</span><span class="ib">${ic('external')}</span><button type="button" class="ib" aria-label="닫기">${ic('close')}</button></div>${tabs}${body}</div>`;
+}
+const memCount=st=>st.sel.size>1&&!st.closed?`<b style="color:var(--fg-strong)">${st.sel.size}개 선택됨</b><button type="button" class="link" data-a="all">보이는 것 모두 선택</button><button type="button" class="link" data-a="cancel">선택 해제</button>`:`세션 ${memSrc(st).length}개`;
+function memList(st){const L=memSrc(st),wide=!st.sel.size;
+ if(!L.length)return '<p class="none"><b>맞는 세션이 없습니다</b>다른 말로 찾아 보세요.</p>';
+ if(st.phone)return L.map(s=>`<div class="m-row ${st.closed?'ro':''}">${st.closed?'':`<label><input type="checkbox" data-c="${s.k}" ${st.sel.has(s.k)?'checked':''} aria-label="${esc(s.n)} 선택"></label>`}<button type="button" data-a="row" data-k="${s.k}"><span class="l1"><b class="el">${esc(s.n)}</b><span class="w">${st.closed?'닫힘 · '+s.cl:'Workspace-'+s.ws}</span></span>${s.du||s.go?`<span class="l2">${esc(s.du)}${s.du&&s.go?' · ':''}<i>${esc(s.go)}</i></span>`:''}<span class="m2">${chip(s)}<span class="el">${esc(s.pr||NOP)}</span></span></button></div>`).join('');
+ const cols=wide?[['이름','17%'],['Workspace','13%'],['프로젝트','14%'],['담당','14%'],['목표',''],['진행 상태','96px']]:[['이름','28%'],['프로젝트',''],['담당',''],['진행 상태','96px']];
+ if(st.closed)cols.push(['닫힌 시각',wide?'126px':'122px']);
+ const cell=(s,c)=>({'이름':`<button type="button" class="nm" data-a="row" data-k="${s.k}">${esc(s.n)}</button>`,'Workspace':'Workspace-'+s.ws,'프로젝트':s.pr?esc(s.pr):'<span class="muted">없음</span>','담당':esc(s.du),'목표':`<span title="${esc(s.go)}">${esc(s.go)}</span>`,'진행 상태':s.p?chip(s):'<span class="muted">없음</span>','닫힌 시각':`<span class="xs">${s.cl}</span>`}[c]);
+ return `<table class="t"><thead><tr>${st.closed?'':`<th class="c"><input type="checkbox" data-c="*" aria-label="보이는 것 모두 선택" ${L.every(s=>st.sel.has(s.k))?'checked':''}></th>`}${cols.map(([c,w])=>`<th style="${w?'width:'+w:''}">${c}</th>`).join('')}</tr></thead><tbody>${L.map(s=>`<tr class="${st.sel.has(s.k)?'on':''}" data-a="row" data-k="${s.k}">${st.closed?'':`<td class="c"><input type="checkbox" data-c="${s.k}" ${st.sel.has(s.k)?'checked':''} aria-label="${esc(s.n)} 선택"></td>`}${cols.map(([c])=>`<td>${cell(s,c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+/* render */
+const VIEW={board:st=>shell(st,true,popHTML(st)+dlgHTML(st)),menu:st=>shell(st,false,popHTML(st)+dlgHTML(st)),mem};
+function render(id){const el=document.getElementById(id),st=F[id],sc={};el.querySelectorAll('[data-scroll]').forEach(x=>sc[x.dataset.scroll]=x.scrollTop);
+ el.innerHTML=VIEW[el.dataset.v](st);el.querySelectorAll('[data-scroll]').forEach(x=>x.scrollTop=sc[x.dataset.scroll]||0);
+ {const o=el.querySelector('.tab.on');if(o)o.parentElement.scrollLeft=o.offsetLeft+o.offsetWidth-o.parentElement.offsetLeft-o.parentElement.clientWidth+12}
+ const p=el.querySelector('[data-pop]');if(p&&st.pop.t!=='tab'){const W=el.clientWidth,H=el.clientHeight;p.style.left=Math.max(8,Math.min(st.pop.x,W-p.offsetWidth-8))+'px';if(st.pop.y+p.offsetHeight>H-8)p.style.top=Math.max(8,st.pop.y0-p.offsetHeight-4)+'px'}
+ {const u=el.querySelector('[data-sub]'),o=el.querySelector('.mi.open');if(u&&o){const a=at(el,o);u.style.left=p.offsetLeft+p.offsetWidth-2+'px';u.style.top=a.y0-5+'px'}}
+ st.ss.forEach(s=>delete s.flash)}
+const part=(el,n)=>el.querySelector('[data-part="'+n+'"]');
+function at(el,b){const f=el.getBoundingClientRect(),r=b.getBoundingClientRect();return{x:r.left-f.left,y:r.bottom-f.top+4,y0:r.top-f.top}}
+function put(st,k,v){const s=st.ss.find(x=>x.k===k);s.p=v||null;s.age=0;s.who='user';if(!s.at)s.wait=0;if(!s.at)s.why='';s.flash=true}
+const ACT={
+ toggle(st){st.open=!st.open},
+ fold(st,b){const k=b.dataset.k;st.fold.has(k)?st.fold.delete(k):st.fold.add(k)},
+ filter(st,b){const k=b.dataset.k;st.f.has(k)?st.f.delete(k):st.f.add(k)},
+ reset(st){st.q='';st.f.clear()},
+ go(st,b){const s=st.ss.find(x=>x.k===b.dataset.k);st.act=s.k;st.ws=s.ws;if(st.phone)st.open=false},
+ tab(st,b,el){st.act=b.dataset.k;if(el.dataset.v==='menu')st.pop={t:'tab',k:b.dataset.k,...at(el,b)}},
+ ws(st,b){st.ws=+b.dataset.k;st.act=st.ss.find(s=>s.ws===st.ws).k},
+ picker(st,b,el){st.pop={t:'picker',k:b.dataset.k,...at(el,b)}},
+ gmenu(st,b,el){st.pop={t:'gmenu',k:b.dataset.k,...at(el,b)}},
+ sub(st){st.pop.sub=!st.pop.sub},
+ set(st,b){put(st,b.dataset.k,b.dataset.v);st.pop=null},
+ shut(st){st.pop=null;st.dlg=null;st.d=null},
+ rename(st,b){st.pop=null;st.dlg={t:'rename',k:b.dataset.k,v:b.dataset.k}},
+ dorename(st){const d=st.dlg,v=d.v.trim();if(!v)return;if(v!==d.k&&projs(st).some(p=>p.toLowerCase()===v.toLowerCase())){d.err=true;return}st.ss.forEach(s=>{if(s.pr===d.k)s.pr=v});st.dlg=null},
+ tomerge(st){const d=st.dlg;st.dlg={t:'merge',k:d.k,to:projs(st).find(p=>p.toLowerCase()===d.v.trim().toLowerCase())}},
+ merge(st,b){st.pop=null;const k=b.dataset.k;st.dlg={t:'merge',k,to:k==='speckiwi-web'?'speckiwi':projs(st).find(p=>p!==k)}},
+ domerge(st){const d=st.dlg;st.ss.forEach(s=>{if(s.pr===d.k){s.pr=d.to;s.flash=true}});st.dlg=null},
+ edit(st,b){st.pop=null;st.dlg={t:'edit'};st.d=draftOf(st.ss.find(s=>s.k===b.dataset.k))},
+ dp(st,b){st.d.p=b.dataset.v;st.d.saved=false},
+ pickpr(st,b){st.d.pr=b.dataset.v;st.d.saved=false},
+ cancel(st){st.dlg=null;st.d=null;st.sel.clear();st.page=false;st.fail=false},
+ save(st,b,el){const d=st.d;if([...d.du.trim()].length>40){d.err='담당은 40자까지 쓸 수 있습니다. 지금 '+[...d.du.trim()].length+'자입니다.';return}d.err=null;
+  const ks=d.bulk?[...st.sel]:[d.k];ks.forEach(k=>{const s=st.ss.find(x=>x.k===k);if(d.bulk){if(d.pr)s.pr=d.pr.trim();if(d.du)s.du=d.du.trim();if(d.go)s.go=d.go.trim();if(d.p!=='keep')put(st,k,d.p)}else{s.pr=d.pr.trim();s.du=d.du.trim();s.go=d.go.trim();s.memo=d.memo;if((s.p||'')!==d.p)put(st,k,d.p);s.who='user'}});
+  if(el.dataset.v==='mem'&&!d.bulk){st.d=draftOf(st.ss.find(s=>s.k===d.k));st.d.saved=true}else{ACT.cancel(st)}},
+ mt(st,b){st.mt=b.dataset.k},
+ closed(st,b){st.closed=!!b.dataset.v;ACT.cancel(st)},
+ row(st,b){st.sel=new Set([b.dataset.k]);st.page=true;st.d=null;st.fail=false},
+ page(st){st.page=true},
+ mback(st){st.page=false;if(st.closed||st.sel.size===1){st.sel.clear();st.d=null}},
+ all(st){memSrc(st).forEach(s=>st.sel.add(s.k))},
+};
+document.addEventListener('click',e=>{
+ const g=e.target.closest('[data-seg]');
+ if(g){const[n,v]=g.dataset.seg.split(':');g.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===g));SEG[n](v);return}
+ if(e.target.matches('input[type=checkbox]'))return;
+ const b=e.target.closest('[data-a]'),el=e.target.closest('.frame');if(!b||!el)return;
+ ACT[b.dataset.a](F[el.id],b,el);render(el.id)});
+document.addEventListener('contextmenu',e=>{const b=e.target.closest('.tab'),el=e.target.closest('.frame');if(!b||!el||el.dataset.v==='mem')return;e.preventDefault();F[el.id].pop={t:'tab',k:b.dataset.k,...at(el,b)};render(el.id)});
+document.addEventListener('change',e=>{const c=e.target.dataset.c,el=e.target.closest('.frame');if(!el)return;const st=F[el.id];
+ if(c){if(c==='*')memSrc(st).forEach(s=>e.target.checked?st.sel.add(s.k):st.sel.delete(s.k));else e.target.checked?st.sel.add(c):st.sel.delete(c);st.page=false;st.fail=false;render(el.id)}
+ if(e.target.dataset.i==='mt'){st.dlg.to=e.target.value;render(el.id)}});
+document.addEventListener('input',e=>{const i=e.target.dataset.i,el=e.target.closest('.frame');if(!i||!el||i==='mt')return;const st=F[el.id],v=e.target.value;
+ if(i==='q'){st.q=v;const L=part(el,'list');if(L)L.innerHTML=boardList(st);const M=part(el,'mlist');if(M)M.innerHTML=memList(st);return}
+ if(i==='rn'){st.dlg.v=v;return}
+ st.d[i]=v;st.d.saved=false;const n=part(el,i+'-n'),mx={du:40,go:500,memo:2000}[i];if(n&&!st.d.bulk)n.textContent=lim(v,mx);
+ part(el,'save').disabled=!dirty(st.d);if(i==='pr'){const s=part(el,'sug');s.innerHTML=sug(st,st.d);s.hidden=!s.innerHTML}});
+document.addEventListener('focusin',e=>{if(e.target.dataset.i!=='pr')return;const el=e.target.closest('.frame'),st=F[el.id],s=part(el,'sug');s.innerHTML=sug(st,{pr:''});s.hidden=false;e.target.setAttribute('aria-expanded',true)});
+document.addEventListener('focusout',e=>{if(e.target.dataset.i!=='pr')return;const el=e.target.closest('.frame');setTimeout(()=>{const s=part(el,'sug');if(s&&!s.contains(document.activeElement))s.hidden=true},0)});
+document.addEventListener('mousedown',e=>{if(e.target.closest('.sug'))e.preventDefault()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;for(const id in F)if(F[id].pop||F[id].dlg){ACT.shut(F[id]);render(id)}});
+const both=(a,fn)=>[a+'-pc',a+'-ph'].forEach(id=>{const ph=F[id].phone;F[id]=mk(ph);fn(F[id]);render(id)});
+const SEG={
+ theme(v){document.body.className='t-'+v},
+ board(v){both('board',st=>{if(v==='nomatch'){st.q='결제'}else if(v==='folded'){st.fold.add('손이 필요함')}else if(v==='filter'){st.f=new Set(['blocked','review'])}else if(v!=='normal')st.mode=v})},
+ mark(v){tabMark=v;strips();['board-pc','board-ph','menu-pc','menu-ph'].forEach(render)},
+ stale(v){staleWide=v==='wide';['board-pc','board-ph'].forEach(render)},
+ menu(v){both('menu',st=>{const s=st.ss.find(x=>x.k==='api');if(v==='menu'||v==='sub')st.pop={t:'tab',k:'api',x:356,y:88,y0:50,sub:v==='sub'};else{st.dlg={t:'edit'};st.d=draftOf(s);if(v==='err'){st.d.du='서버 API와 데이터베이스 마이그레이션, 그리고 배포 스크립트까지 모두 맡는 세션';st.d.err='담당은 40자까지 쓸 수 있습니다. 지금 '+[...st.d.du].length+'자입니다.'}if(v==='new')st.d.pr='결제 서버'}});
+  if(v==='new')['menu-pc','menu-ph'].forEach(id=>{const el=document.getElementById(id),s=part(el,'sug');s.innerHTML=sug(F[id],F[id].d);s.hidden=false})},
+ mem(v){both('mem',st=>{if(v==='one'){st.sel=new Set(['api']);st.page=true}if(v==='bulk'||v==='fail'){st.sel=new Set(['bld','fe','cli']);st.page=v==='fail'}
+  if(v==='fail'){st.fail=true;st.sel=new Set(['cli']);st.ss.forEach(s=>{if(s.k==='bld'||s.k==='fe')s.du='릴리즈 준비'});st.d={bulk:true,again:true,pr:'',du:'릴리즈 준비',go:'',p:'keep',err:null}}if(v==='closed')st.closed=true;if(v==='off')st.off=true})},
+};
+function strips(){const ss=BASE.filter(s=>s.ws===1).slice(0,5);document.getElementById('strip-pc').innerHTML=tabsHTML(ss,'api');document.getElementById('strip-ph').innerHTML=tabsHTML(ss,'api',true)}
+for(const el of document.querySelectorAll('.frame')){F[el.id]=mk(el.classList.contains('ph'))}
+strips();SEG.board('normal');SEG.menu('sub');SEG.mem('list');
+{const st=mk(false),s=st.ss.find(x=>x.k==='fe');const set=(i,h)=>{const e=document.getElementById(i);e.innerHTML=h;e.inert=true};
+set('sp-pick',`<div class="pop" style="min-width:150px">${pickItems(s)}</div>`);set('sp-group',`<div class="pop">${gItems('speckiwi-web')}</div>`);
+set('sp-ren',renameBox(st,{k:'speckiwi-web',v:'speckiwi',err:true}));set('sp-mer',mergeBox(st,{k:'speckiwi-web',to:'speckiwi'}))}
+const h=new URLSearchParams(location.hash.slice(1));if(h.get('theme'))document.querySelector('[data-seg="theme:'+h.get('theme')+'"]').click();
+
+</script>
+</body>
+</html>

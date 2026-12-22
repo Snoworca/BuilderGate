@@ -1,0 +1,30 @@
+{
+  "tests": [
+    {
+      "file": "/tmp/claude-1000/s/622358901341/scratchpad/loopF/revise-min-options-final.test.ts",
+      "cites": "FR-DEC-023 AC-7",
+      "red": true,
+      "output": "AssertionError [ERR_ASSERTION]: the revise leaves item 1 with 2 options (b, z), so AC-7 does not refuse it — actual: false, expected: true (outcome: DECISION_INVALID operations[0].option 'removing option a leaves item 1 with fewer than 2 options')",
+      "description": "AC-7 refuses a revise that LEAVES a single/multiple item with fewer than 2 options. The implementation checks the count after each operation instead of the merged result, so replacing one option of a 2-option item (removeOption a + addOptions z in one call, final options b,z) is refused. The agent cannot swap an option in a 2-option item at all: add-first then remove works, remove-first then add does not."
+    }
+  ],
+  "probed": [
+    "schema chain v4->v7 upgrade keeps an old request searchable and revisable (parts rebuilt in constructor, versions start at 1)",
+    "every schema step is guarded by its version check",
+    "search parts are rewritten on every change path via the notifier wrapper; in-thread worker core index answers new text and drops removed text after revise (INT-3)",
+    "substring and index filters apply before limit; workspace scope key COALESCE(workspace_id,'')",
+    "decision search never requests the Kiwi model download; memory off detaches only the memory corpus",
+    "audit records only code and target id for ack/revise; search not audited; scopes write/write/read",
+    "DECISION_NOT_PERMITTED maps to 403; ack limited to requester or delivery target session",
+    "list unapplied filtered by caller session in MCP; ack removes from the list",
+    "submit and correct check requestVersion; markRead only raises seen version",
+    "revise refuses duplicate keys, re-adding removed keys, removing a draft-selected option, blank reason, non-boolean recommended, staged import",
+    "decision.get returns appliedAt/appliedNote/requestVersion/changes and versions on includeVersions",
+    "result text closingLines order and one-line sanitising of followUp and reason",
+    "SKILL.md covers revise/search/unapplied/ack (FR-DEC-002 AC-9..11); no 40+ char sentence shared with tool descriptions",
+    "draft with overallNote only (answers [] or absent) is saved; summary 200 code points; overall note locator searchable",
+    "frontend pruneRemovedOptions leaves the other option untouched; no left colour strip added in decision CSS",
+    "C-001/C-002 sealed files unchanged or resealed green; C-003 no decisionId or exported DecisionRequest name",
+    "PRD-29/30/33: no accept-suggestion path, decision.search separate from memory.recall"
+  ]
+}

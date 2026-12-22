@@ -51,7 +51,9 @@ const defaultSleep = (ms: number): Promise<void> => new Promise(resolve => setTi
  * Sends a gateway request. A paste request goes through unchanged. A submit request has its
  * trailing CR/LF removed and is sent as the text, then — after options.delay's base wait plus its
  * per-KB wait for each started 1024 characters, at most 10 s — a lone Enter. The Enter request
- * drops auditContext so one delivery is audited once. A rejected text write sends no Enter; a rejected Enter write is returned as the result.
+ * drops auditContext so one delivery is audited once. A rejected text write sends no Enter; a rejected Enter write is returned as the result,
+ * with textWritten: sending the same text again would type it twice.
+ * @req IR-MCP-007 AC-7
  */
 export async function submitWithSeparateEnter(
   submit: (request: Rec) => unknown,
@@ -72,7 +74,7 @@ export async function submitWithSeparateEnter(
   await (options.sleep ?? defaultSleep)(submitEnterDelayMs(text, options.delay));
   const { auditContext: _auditContext, ...enterRequest } = request;
   const enterResult = asRecord(await submit({ ...enterRequest, data: ENTER }));
-  return isAccepted(enterResult) ? textResult : enterResult;
+  return isAccepted(enterResult) ? textResult : { ...enterResult, textWritten: true };
 }
 
 function asRecord(value: unknown): Rec {

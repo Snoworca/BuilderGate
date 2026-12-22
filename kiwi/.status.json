@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T10:25:43.127Z",
+  "generatedAt": "2026-12-22T11:15:45.139Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "c6e03520fcd5aa94b32dbc0df0581c4c4f18526516c69f5e5bbe6008dcc843f9",
+    "value": "ea03549cee9369b02ec0af8dd1d1e457832dc0b48a5c3796170777044d3012b2",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "85b3c241084b0924e4cf5f57c4fa10024ebb1408576cad3e9a4ab68422901d38",
-        "size": 22129,
-        "mtimeMs": 1797927025393.1494
+        "sha256": "f49d8c7718d065594097ee586467c083a5912b188c324a962ba7c77752e2c554",
+        "size": 22722,
+        "mtimeMs": 1797937871754.5056
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "be38c7785b5a1e24100be383df98e56ed977646aafde286d13aa5fb381f660a1",
-        "size": 273969,
-        "mtimeMs": 1797906395289.9397
+        "sha256": "9e720525b86c0d5e1614d6a358925345cd52bb60a62b5291c266b8538a0f4c28",
+        "size": 314015,
+        "mtimeMs": 1797937871756.5066
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -116,15 +116,15 @@
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
-        "sha256": "31d4f9eace486e179ad4fa6d9f5712133b2751a784f0820012bc1b9f1c57bc0e",
-        "size": 269362,
-        "mtimeMs": 1797906395306.1326
+        "sha256": "81b05ac87f14742eca35539537b8bc46ce25b1d9379fbb4617aec19bd3872aa0",
+        "size": 319079,
+        "mtimeMs": 1797937871758.0112
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "0a1a61d16ecbabe72f970127afa69247d43221f78238758404757662c4d4fe49",
-        "size": 379473,
-        "mtimeMs": 1797924944943.6172
+        "sha256": "202b2ef8b97ca988182e09d0bfaf894a26301df5b39f8f7027525179121f339e",
+        "size": 470656,
+        "mtimeMs": 1797937871759.5796
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -134,9 +134,9 @@
       },
       {
         "path": "docs/spec/57.session-board.srs.md",
-        "sha256": "58dda524b10465fa20739fe37681d3327680acb77a75f92e6f5bbd27c05c7d71",
-        "size": 28545,
-        "mtimeMs": 1797935142976.2773
+        "sha256": "ffcdeab02059b65acc9e406bb32cf910350a49d77b22e150edb2ba85118866a0",
+        "size": 160020,
+        "mtimeMs": 1797938143086.775
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -151,7 +151,7 @@
       "ARCH": 19,
       "AITUI": 25,
       "BGSTAB": 46,
-      "MCP": 34,
+      "MCP": 36,
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
@@ -164,10 +164,10 @@
       "CMP": 3,
       "TODO": 9,
       "PASSKEY": 2,
-      "MEM": 28,
-      "DEC": 24,
+      "MEM": 33,
+      "DEC": 27,
       "WG": 3,
-      "SBOARD": 13
+      "SBOARD": 23
     },
     "constraint": {
       "ARCH": 1,
@@ -181,13 +181,14 @@
     "security": {
       "AITUI": 2,
       "BGSTAB": 1,
-      "MCP": 4,
+      "MCP": 5,
       "MDE": 2,
       "FOP": 3,
       "GIT": 2,
       "MSG": 2,
       "MEM": 3,
-      "DEC": 5
+      "DEC": 5,
+      "SBOARD": 1
     },
     "reliability": {
       "AITUI": 1,
@@ -203,8 +204,9 @@
     },
     "observability": {
       "BGSTAB": 13,
-      "MCP": 1,
-      "MEM": 1
+      "MCP": 2,
+      "MEM": 1,
+      "SBOARD": 1
     },
     "performance": {
       "BGSTAB": 34,
@@ -222,15 +224,17 @@
     },
     "interface": {
       "BGSTAB": 2,
-      "MCP": 6,
+      "MCP": 8,
       "MDE": 3,
       "FOP": 2,
       "MKB": 1,
       "MSG": 1,
-      "DEC": 9
+      "MEM": 1,
+      "DEC": 9,
+      "SBOARD": 2
     },
     "data": {
-      "MEM": 2,
+      "MEM": 3,
       "DEC": 1,
       "SBOARD": 10
     }

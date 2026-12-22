@@ -1,0 +1,325 @@
+{
+ "schema_version": "2.0.0",
+ "run_id": "2026-12-22.BuilderGate.session-board",
+ "title": "Session board stage 1: #418-#424",
+ "prd": "docs/prd/2026-12-22.session-board-stage1.prd.md",
+ "scope": {
+  "requirements": [
+   "DR-SBOARD-002",
+   "FR-SBOARD-004",
+   "FR-SBOARD-005",
+   "IR-SBOARD-001",
+   "FR-SBOARD-006",
+   "FR-SBOARD-007",
+   "FR-SBOARD-008",
+   "FR-SBOARD-009",
+   "FR-SBOARD-010",
+   "FR-SBOARD-011",
+   "SEC-SBOARD-001",
+   "FR-SBOARD-012",
+   "FR-SBOARD-013",
+   "OBS-SBOARD-001"
+  ],
+  "acs": [
+   "DR-SBOARD-002 AC-1",
+   "DR-SBOARD-002 AC-2",
+   "DR-SBOARD-002 AC-3",
+   "DR-SBOARD-002 AC-4",
+   "DR-SBOARD-002 AC-5",
+   "DR-SBOARD-002 AC-6",
+   "DR-SBOARD-002 AC-7",
+   "FR-SBOARD-004 AC-1",
+   "FR-SBOARD-004 AC-2",
+   "FR-SBOARD-004 AC-3",
+   "FR-SBOARD-004 AC-4",
+   "FR-SBOARD-004 AC-5",
+   "FR-SBOARD-004 AC-6",
+   "FR-SBOARD-004 AC-7",
+   "FR-SBOARD-005 AC-1",
+   "FR-SBOARD-005 AC-2",
+   "FR-SBOARD-005 AC-3",
+   "FR-SBOARD-005 AC-4",
+   "FR-SBOARD-005 AC-5",
+   "IR-SBOARD-001 AC-1",
+   "IR-SBOARD-001 AC-2",
+   "IR-SBOARD-001 AC-3",
+   "IR-SBOARD-001 AC-4",
+   "IR-SBOARD-001 AC-5",
+   "IR-SBOARD-001 AC-6",
+   "FR-SBOARD-006 AC-1",
+   "FR-SBOARD-006 AC-2",
+   "FR-SBOARD-006 AC-3",
+   "FR-SBOARD-006 AC-4",
+   "FR-SBOARD-006 AC-5",
+   "FR-SBOARD-006 AC-6",
+   "FR-SBOARD-006 AC-7",
+   "FR-SBOARD-007 AC-1",
+   "FR-SBOARD-007 AC-2",
+   "FR-SBOARD-007 AC-3",
+   "FR-SBOARD-007 AC-4",
+   "FR-SBOARD-007 AC-5",
+   "FR-SBOARD-008 AC-1",
+   "FR-SBOARD-008 AC-2",
+   "FR-SBOARD-008 AC-3",
+   "FR-SBOARD-008 AC-4",
+   "FR-SBOARD-008 AC-5",
+   "FR-SBOARD-009 AC-1",
+   "FR-SBOARD-009 AC-2",
+   "FR-SBOARD-009 AC-3",
+   "FR-SBOARD-009 AC-4",
+   "FR-SBOARD-009 AC-5",
+   "FR-SBOARD-009 AC-6",
+   "FR-SBOARD-010 AC-1",
+   "FR-SBOARD-010 AC-2",
+   "FR-SBOARD-010 AC-3",
+   "FR-SBOARD-010 AC-4",
+   "FR-SBOARD-010 AC-5",
+   "FR-SBOARD-010 AC-6",
+   "FR-SBOARD-011 AC-1",
+   "FR-SBOARD-011 AC-2",
+   "FR-SBOARD-011 AC-3",
+   "FR-SBOARD-011 AC-4",
+   "FR-SBOARD-011 AC-5",
+   "FR-SBOARD-011 AC-6",
+   "SEC-SBOARD-001 AC-1",
+   "SEC-SBOARD-001 AC-2",
+   "SEC-SBOARD-001 AC-3",
+   "SEC-SBOARD-001 AC-4",
+   "SEC-SBOARD-001 AC-5",
+   "FR-SBOARD-012 AC-1",
+   "FR-SBOARD-012 AC-2",
+   "FR-SBOARD-012 AC-3",
+   "FR-SBOARD-012 AC-4",
+   "FR-SBOARD-013 AC-1",
+   "FR-SBOARD-013 AC-2",
+   "FR-SBOARD-013 AC-3",
+   "FR-SBOARD-013 AC-4",
+   "FR-SBOARD-013 AC-5",
+   "FR-SBOARD-013 AC-6",
+   "OBS-SBOARD-001 AC-1",
+   "OBS-SBOARD-001 AC-2",
+   "OBS-SBOARD-001 AC-3",
+   "OBS-SBOARD-001 AC-4"
+  ]
+ },
+ "nodes": [
+  {
+   "wave": "wave-1",
+   "title": "Session fields, restore hand-over and REST (#418)",
+   "purpose": "Stores and rules for what a session is for, surviving close and restore, readable and writable over REST",
+   "acs": [
+    "DR-SBOARD-002 AC-1",
+    "DR-SBOARD-002 AC-2",
+    "DR-SBOARD-002 AC-3",
+    "DR-SBOARD-002 AC-4",
+    "DR-SBOARD-002 AC-5",
+    "DR-SBOARD-002 AC-6",
+    "DR-SBOARD-002 AC-7",
+    "FR-SBOARD-004 AC-1",
+    "FR-SBOARD-004 AC-2",
+    "FR-SBOARD-004 AC-3",
+    "FR-SBOARD-004 AC-4",
+    "FR-SBOARD-004 AC-5",
+    "FR-SBOARD-004 AC-6",
+    "FR-SBOARD-004 AC-7",
+    "FR-SBOARD-005 AC-1",
+    "FR-SBOARD-005 AC-2",
+    "FR-SBOARD-005 AC-3",
+    "FR-SBOARD-005 AC-4",
+    "FR-SBOARD-005 AC-5",
+    "IR-SBOARD-001 AC-1",
+    "IR-SBOARD-001 AC-2",
+    "IR-SBOARD-001 AC-3",
+    "IR-SBOARD-001 AC-4",
+    "IR-SBOARD-001 AC-5",
+    "IR-SBOARD-001 AC-6"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/session-board/waves/verify.sh passes"
+    }
+   ],
+   "files": [
+    "server/src/index.ts",
+    "server/src/services/SessionSnapshotService.ts",
+    "server/src/services/SessionSnapshotService.test.ts",
+    "server/src/services/sessionBoard/sessionBoardDatabase.ts",
+    "server/src/services/sessionBoard/sessionBoardFeature.ts",
+    "server/src/services/sessionBoard/sessionBoardFeature.test.ts"
+   ],
+   "description": "D-001..D-025, D-039, D-082, I-001, I-002; new files sessionMetaStore.ts, sessionDesk.ts, deltaBroadcaster.ts, routes/sessionMetaRoutes.ts and tests",
+   "github_issues": [
+    418
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/session-board/design/00.design.md and constraints.json (C-001..C-215)",
+    "Do not edit server/src/ws/WsRouter.ts, SessionManager.ts, WorkspaceService.ts or the other sealed files; index.ts and McpToolService.ts only where this node lists them; the host reseals the consumer manifest",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-2",
+   "title": "Optional Claude Code compact hook and its setting",
+   "purpose": "A switch, off by default, that installs the hook which prints the mission after a compaction",
+   "acs": [
+    "FR-SBOARD-013 AC-1",
+    "FR-SBOARD-013 AC-2",
+    "FR-SBOARD-013 AC-3",
+    "FR-SBOARD-013 AC-4",
+    "FR-SBOARD-013 AC-5",
+    "FR-SBOARD-013 AC-6"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/session-board/waves/verify.sh passes"
+    }
+   ],
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/Settings/settingsSearch.ts",
+    "frontend/src/components/UsageLimits/UsageLimitsForm.tsx",
+    "frontend/src/components/UsageLimits/usageLimitsModel.ts",
+    "frontend/src/components/UsageLimits/usageLimitsTypes.ts",
+    "frontend/src/services/apiErrorMessages.ts",
+    "frontend/tests/unit/usageLimitsModel.test.ts",
+    "frontend/tests/unit/usageLimitsPanelDom.test.ts",
+    "server/src/services/usage/UsageLimitsService.test.ts",
+    "server/src/services/usage/UsageLimitsService.ts",
+    "server/src/services/usage/usageSources.test.ts",
+    "server/src/services/usage/usageSources.ts"
+   ],
+   "description": "D-073..D-078, I-004",
+   "github_issues": [
+    423
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/session-board/design/00.design.md and constraints.json (C-001..C-215)",
+    "Do not edit server/src/ws/WsRouter.ts, SessionManager.ts, WorkspaceService.ts or the other sealed files; index.ts and McpToolService.ts only where this node lists them; the host reseals the consumer manifest",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file"
+   ],
+   "on_complete": []
+  },
+  {
+   "wave": "wave-3",
+   "title": "Report inbox, batching, MCP tools and counts",
+   "purpose": "Messages to role holders wait in an inbox, busy recipients get one line, agents get missions and report progress",
+   "acs": [
+    "FR-SBOARD-006 AC-1",
+    "FR-SBOARD-006 AC-2",
+    "FR-SBOARD-006 AC-3",
+    "FR-SBOARD-006 AC-4",
+    "FR-SBOARD-006 AC-5",
+    "FR-SBOARD-006 AC-6",
+    "FR-SBOARD-006 AC-7",
+    "FR-SBOARD-007 AC-1",
+    "FR-SBOARD-007 AC-2",
+    "FR-SBOARD-007 AC-3",
+    "FR-SBOARD-007 AC-4",
+    "FR-SBOARD-007 AC-5",
+    "FR-SBOARD-008 AC-1",
+    "FR-SBOARD-008 AC-2",
+    "FR-SBOARD-008 AC-3",
+    "FR-SBOARD-008 AC-4",
+    "FR-SBOARD-008 AC-5",
+    "FR-SBOARD-009 AC-1",
+    "FR-SBOARD-009 AC-2",
+    "FR-SBOARD-009 AC-3",
+    "FR-SBOARD-009 AC-4",
+    "FR-SBOARD-009 AC-5",
+    "FR-SBOARD-009 AC-6",
+    "FR-SBOARD-010 AC-1",
+    "FR-SBOARD-010 AC-2",
+    "FR-SBOARD-010 AC-3",
+    "FR-SBOARD-010 AC-4",
+    "FR-SBOARD-010 AC-5",
+    "FR-SBOARD-010 AC-6",
+    "FR-SBOARD-011 AC-1",
+    "FR-SBOARD-011 AC-2",
+    "FR-SBOARD-011 AC-3",
+    "FR-SBOARD-011 AC-4",
+    "FR-SBOARD-011 AC-5",
+    "FR-SBOARD-011 AC-6",
+    "SEC-SBOARD-001 AC-1",
+    "SEC-SBOARD-001 AC-2",
+    "SEC-SBOARD-001 AC-3",
+    "SEC-SBOARD-001 AC-4",
+    "SEC-SBOARD-001 AC-5",
+    "FR-SBOARD-012 AC-1",
+    "FR-SBOARD-012 AC-2",
+    "FR-SBOARD-012 AC-3",
+    "FR-SBOARD-012 AC-4",
+    "OBS-SBOARD-001 AC-1",
+    "OBS-SBOARD-001 AC-2",
+    "OBS-SBOARD-001 AC-3",
+    "OBS-SBOARD-001 AC-4"
+   ],
+   "done_when": [
+    {
+     "id": "DW-1",
+     "text": "Every AC of this node has a test citing '<REQ-ID> AC-<n>' that was red before the change and is green after"
+    },
+    {
+     "id": "DW-2",
+     "text": "docs/research/session-board/waves/verify.sh passes"
+    }
+   ],
+   "files": [
+    "server/src/index.ts",
+    "server/src/services/AgentLifecycleService.ts",
+    "server/src/services/McpFederation.ts",
+    "server/src/services/McpManagementTools.ts",
+    "server/src/services/McpSecurityContract.ts",
+    "server/src/services/McpToolService.ts",
+    "server/src/services/sessionBoard/sessionBoardFeature.ts",
+    "server/src/test-runner.ts"
+   ],
+   "description": "D-026..D-072, D-079..D-084, I-005..I-007",
+   "github_issues": [
+    419,
+    420,
+    421,
+    422,
+    424
+   ],
+   "cautions": [
+    "Follow the frozen design docs/research/session-board/design/00.design.md and constraints.json (C-001..C-215)",
+    "Do not edit server/src/ws/WsRouter.ts, SessionManager.ts, WorkspaceService.ts or the other sealed files; index.ts and McpToolService.ts only where this node lists them; the host reseals the consumer manifest",
+    "Memory safety: one process at a time, every node/tsx/tsc/test command under timeout 180 env NODE_OPTIONS=--max-old-space-size=2048, one test file per invocation",
+    "Never touch processes or ports 2001/2002/3333/3334; no servers started by the worker",
+    "Do not weaken or delete tests; no SRS/docs/spec edits; test-first (red before green)",
+    "Every new schema step is guarded by if (version < n) with a test opening the previous version file"
+   ],
+   "on_complete": []
+  }
+ ],
+ "edges": [
+  {
+   "from": "wave-1",
+   "to": "wave-3",
+   "reason": "needs the tables, the desk and index.ts"
+  },
+  {
+   "from": "wave-2",
+   "to": "wave-3",
+   "reason": "index.ts connects the hook installer"
+  }
+ ]
+}

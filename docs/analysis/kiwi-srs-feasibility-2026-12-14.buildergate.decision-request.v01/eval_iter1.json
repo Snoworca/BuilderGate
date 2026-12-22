@@ -1,0 +1,93 @@
+{
+  "run": "2026-12-14.buildergate.decision-request.v01",
+  "iteration": 1,
+  "checks": {
+    "score_label_consistency": "pass (91=27+18+14+14+9+9 high; 81=23+17+11+13+8+9 high; 72=19+16+10+12+7+8 medium; bands 80+/60-79)",
+    "mapping_conformance": "pass (high+no verification→evolving x2; medium→keep draft)",
+    "guard_verdict_honored": "pass (dry-run verdict pass, written=false, 0 errors)",
+    "golden_rule": "pass (git diff HEAD -- docs/spec empty)",
+    "blocker_substantiation": "pass (no blockers claimed; none missing)",
+    "dependency_cycle": "no depends_on cycle (024→023→022→DR-DEC-001); AC-level coupling see F-006",
+    "mean_score": "81.3 consistent"
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "severity": "MEDIUM",
+      "axis": "evidence_existence",
+      "req_id": "FR-DEC-022",
+      "evidence_path": "server/src/services/decision/decisionDatabase.ts:211",
+      "description": "decisionDatabase.ts:211 를 「버전 검사 없이 실행되는 v4 단계」로 인용했으나(implementability evidence, conditions[0]) 211행은 `if (version < 3) db.exec(SCHEMA_V3_STEP);` 로 가드된 v3 단계다. 가드 없는 v4 단계는 213행 `db.exec(SCHEMA_V4_STEP);` 이다. 주장 자체(v4 단계 무가드)는 사실이므로 판정은 유지되나 path:line 을 :213 으로 고쳐야 한다.",
+      "finding_hash": "9f2ab9b66d35c2da15e649da596fce65c8db5e3e"
+    },
+    {
+      "id": "F-002",
+      "severity": "MEDIUM",
+      "axis": "evidence_existence",
+      "req_id": "FR-DEC-022",
+      "evidence_path": "docs/spec/55.decision-request.srs.md:61",
+      "description": "dependency_health 근거 55.decision-request.srs.md:61 은 §3 제약 bullet(「입력란이 비어 기다리는 중」 신호 판정)으로 DR-DEC-001 이나 그 AC-14 와 무관하다. DR-DEC-001 AC-14(schema v5) 는 120행에 있다. 근거 행을 :120 으로 교체해야 한다.",
+      "finding_hash": "68111b0b5284011f8c4ab3459e38c1652cac64f5"
+    },
+    {
+      "id": "F-003",
+      "severity": "MEDIUM",
+      "axis": "evidence_existence",
+      "req_id": "FR-DEC-023",
+      "evidence_path": "docs/spec/55.decision-request.srs.md:62",
+      "description": "dependency_health 근거 55.decision-request.srs.md:62 는 빈 줄이다. 의도한 DR-DEC-001 AC-15(schema v6) 는 121행에 있다. 근거 행을 :121 로 교체해야 한다.",
+      "finding_hash": "2f5607625ad5f7d537e54a00f7f7aeb010342ff4"
+    },
+    {
+      "id": "F-004",
+      "severity": "MEDIUM",
+      "axis": "evidence_existence",
+      "req_id": "FR-DEC-024",
+      "evidence_path": "docs/spec/55.decision-request.srs.md:63",
+      "description": "dependency_health 근거 55.decision-request.srs.md:63 은 제목 「## 4. Requirements」 이다. 의도한 DR-DEC-001 AC-16(schema v7) 은 122행에 있다. 근거 행을 :122 로 교체해야 한다.",
+      "finding_hash": "cb6bd927573b3c126ba9a1905cd67c77b298c796"
+    },
+    {
+      "id": "F-005",
+      "severity": "LOW",
+      "axis": "evidence_existence",
+      "req_id": null,
+      "evidence_path": "docs/analysis/kiwi-srs-feasibility-2026-12-14.buildergate.decision-request.v01/synthesis.json",
+      "description": "synthesis.json dependency_chains[0].shared_dependency 가 같은 잘못된 근거를 옮겨 적었다: evidence 「55.decision-request.srs.md:61-63」(실제 DR-DEC-001 AC-14..16 은 120-122행), note 「v4 step at decisionDatabase.ts:211」(실제 213행). F-001..F-004 수정과 함께 고친다.",
+      "finding_hash": "f941b67b73a24ed248b38a81c33cd95cb2dde896"
+    },
+    {
+      "id": "F-006",
+      "severity": "MEDIUM",
+      "axis": "dependency_cycle",
+      "req_id": "FR-DEC-024",
+      "evidence_path": "docs/spec/54.agent-memory.srs.md:2086",
+      "description": "FR-DEC-024 의 판정과 synthesis 의존 사슬은 FR-MEM-019/020/023 을 「테스트가 green 으로 남아야 하는 구현된 요구」로만 다룬다. 그러나 FR-MEM-020 AC-7(2086행), FR-MEM-023 AC-4(2430행), FR-MEM-019 AC-8(2007행)은 이미 FR-DEC-024 AC-5 의 공유 검색 호스트를 전제로 고쳐져 미체크 상태이고, FR-DEC-024 AC-5 는 다시 FR-MEM-020 AC-7 을 인용한다. depends_on 순환은 아니지만(관계는 related_to) AC 수준의 양방향 결합이며, 메모리 요구들은 FR-DEC-024 구현 없이는 닫힐 수 없다. dependency_chains 에 이 역방향 의존을 적고, 같은 wave 에서 함께 닫아야 함을 conditions 에 명시해야 한다.",
+      "finding_hash": "6e775182b515381e19493121d679e0f80c2a3146"
+    },
+    {
+      "id": "F-007",
+      "severity": "LOW",
+      "axis": "status_conflict",
+      "req_id": "FR-DEC-024",
+      "evidence_path": "docs/spec/55.decision-request.srs.md:120",
+      "description": "의존 대상 DR-DEC-001(Status=implemented, 120-122행 AC-14..16 미체크)과 FR-MEM-019/020/023(Status=implemented, 위 AC 미체크)은 implemented 상태에 열린 AC 를 가진다. 평가 대상 3건의 status(planned)와 제안 stability(evolving/draft) 사이에는 충돌이 없으나, dependency_health 가 이들을 「built and workable」로 계산할 때 열린 AC 를 감점 없이 다뤘다(FR-DEC-022 14/15). 보고서에 의존 요구의 status 와 열린 AC 의 불일치를 한 줄 기록한다.",
+      "finding_hash": "fbc556072b8381b9037fa6463ca5ec11ed0e5bed"
+    },
+    {
+      "id": "F-008",
+      "severity": "LOW",
+      "axis": "ac_verifiability",
+      "req_id": "FR-DEC-023",
+      "evidence_path": "server/src/services/decision/DecisionService.ts:543-546",
+      "description": "conditions[1] 이 지적한 「revise 결과 본문이 다른 대기 요청과 doc_hash 가 같아지는 경우」의 동작이 FR-DEC-023 AC-1..AC-16 어디에도 정의되어 있지 않다. 중복 감지는 (requester_session_key, doc_hash, pending) 로 매칭한다(543-546행). 이 공백이 있는데도 ac_verifiability 13/15 로 감점이 없다. 차단 요인은 아니나 구현 전 AC 보강 또는 명시적 비대상 기록이 필요하다.",
+      "finding_hash": "76092e925a14e3a5d8b54ac9d55edd095769b907"
+    }
+  ],
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 5,
+    "low": 3
+  }
+}

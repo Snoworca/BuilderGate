@@ -1,0 +1,107 @@
+{
+ "run": "2026-12-18.buildergate.decision-request.v02",
+ "iteration": 1,
+ "checks": {
+  "1_score_label_consistency": {
+   "verdict": "pass",
+   "detail": "73 falls in 60-79 = medium; synthesis counts medium:1, mean 73."
+  },
+  "2_evidence_existence": {
+   "verdict": "pass_with_notes",
+   "detail": "All cited paths exist and match the claims: searchProtocol.ts:19-23 has no corpus id; searchWorkerCore.ts:24-25 one Bm25Index and one store, :65 openStore(message.dbPath); searchStore.ts:53-85 SQL hard-wired to memory_items; MemorySearch.ts:91-102 one class with failures/enabled/worker, :210-219 setEnabled(false) calls letWorkerGo (stops the worker); memoryFeature.ts:88-95 Kiwi gate built from dirname(memory.db), :108-109 returns before search when memory.db fails; bm25Index.ts:85-118 search needs scopeKeys and slices to limit; index.ts:1850-1858 memory feature start; design 66-76 = D-041..D-051, 85 = I-001, 90 = I-006; 55.srs:120-122 = DR-DEC-001 AC-14 [x], AC-15 [ ], AC-16 [ ]; decisionDatabase.ts:11 = version 5, wave-3 worktree :11 = version 6; consumer manifest :45 pins server/src/index.ts. Notes: one evidence entry has no line numbers (54.agent-memory.srs.md), and product_fit cites 55.srs:3531 which is the '#### Requirement' heading (statement at 3533)."
+  },
+  "3_ac_verifiability_ground": {
+   "verdict": "pass_with_notes",
+   "detail": "Rationale matches AC text at 55.srs:3551-3557 (AC-5 compound, AC-1 'at most limit' allows under-filled answers). Not mentioned: AC-1 'summary of its final answer' and 'short excerpt' have no defined length, AC-2 since/until boundaries (inclusive/exclusive) are unstated."
+  },
+  "4_dependency_cycles": {
+   "verdict": "pass",
+   "detail": "depends_on chain FR-DEC-024 -> FR-DEC-023 (55.srs:3486 depends_on FR-DEC-022) -> FR-DEC-022 (no depends_on, 55.srs:3382-3384). FR-MEM-* links are related_to only; no depends_on cycle. Mutual AC-level coupling with FR-MEM-019/020/021/023 is reported as reverse_coupling in synthesis."
+  },
+  "5_blocker_substantiation": {
+   "verdict": "pass",
+   "detail": "Empty blockers are defensible: FR-DEC-023/schema v6 is built in the wave-3 lane (worktree decisionDatabase.ts:11 = 6) and recorded as condition 1; no missing hard blocker found. '[DRAFT — pending decision]' in the title is a draft-tag convention used in other SRS files, not an open decision request."
+  },
+  "6_mapping_conformance": {
+   "verdict": "pass",
+   "detail": "medium -> keep (draft -> draft) as the caller instructed; the divergence from .kiwi/feasibility-policy.yaml (medium -> evolving) is disclosed in policy-resolved.json and synthesis."
+  },
+  "7_guard_verdict": {
+   "verdict": "pass",
+   "detail": "No mutation planned (total_mutations 0), dryrun guard not required; 'not-called (no change planned)' is consistent."
+  },
+  "8_status_conflict": {
+   "verdict": "warn",
+   "detail": "FR-DEC-024 planned+draft has no self conflict. But FR-MEM-019 (54.srs:1979), FR-MEM-020 (:2057), FR-MEM-021 (:2202), FR-MEM-023 (:2404) are Status=implemented with ACs reworded for the shared host and unticked (:2007, :2008, :2086, :2223, :2430), and current code still stops the whole worker on memory off (MemorySearch.ts:213-218). Keeping FR-DEC-024 at draft leaves these implemented requirements with open ACs that only FR-DEC-024 can close; synthesis mentions the coupling but does not raise it as a status-level warning."
+  },
+  "9_internal_coherence": {
+   "verdict": "pass",
+   "detail": "19+16+11+12+7+8 = 73 = score; eval-input, per-req-judgement, synthesis and mutation-plan agree."
+  },
+  "10_golden_rule": {
+   "verdict": "pass",
+   "detail": "git diff --stat HEAD -- docs/spec: only 55.decision-request.srs.md (2+/1-): DR-DEC-001 AC-15 text (request_version column) and a 2026-12-18 change note attributed to the wave-3 lane of run 2026-12-14.BuilderGate.decision-improvements. No FR-DEC-024 Stability line changed; the file was already modified before this run."
+  }
+ },
+ "findings": [
+  {
+   "id": "F-001",
+   "severity": "MEDIUM",
+   "axis": "8_status_conflict",
+   "req_id": "FR-DEC-024",
+   "evidence_path": "docs/spec/54.agent-memory.srs.md:2404, docs/spec/54.agent-memory.srs.md:2430, server/src/services/memory/search/MemorySearch.ts:213-218",
+   "description": "Four FR-MEM requirements are Status=implemented while their reworded shared-host ACs (FR-MEM-019 AC-8/AC-9, FR-MEM-020 AC-7, FR-MEM-021 AC-2, FR-MEM-023 AC-4) are unticked and the code still lets the whole worker go on memory off. Keeping FR-DEC-024 at draft blocks the only path that closes them. Synthesis should state this as a status-level warning, not only as reverse_coupling, so the user sees what the keep-draft choice holds back."
+  },
+  {
+   "id": "F-002",
+   "severity": "MEDIUM",
+   "axis": "3_ac_verifiability",
+   "req_id": "FR-DEC-024",
+   "evidence_path": "docs/spec/55.decision-request.srs.md:3551-3552",
+   "description": "ac_verifiability grounds omit three testability gaps in the AC text: the 'summary of its final answer' and 'short excerpt' have no defined length or form (AC-1), and since/until boundaries are not stated as inclusive or exclusive (AC-2). Score 12/15 is still defensible, but the grounds are incomplete and these should join condition 5."
+  },
+  {
+   "id": "F-003",
+   "severity": "MEDIUM",
+   "axis": "score_calibration",
+   "req_id": "FR-DEC-024",
+   "evidence_path": "server/src/services/memory/search/bm25Index.ts:85-118, docs/analysis/kiwi-srs-feasibility-2026-12-14.buildergate.decision-request.v01/per-req-judgement.json:177-228",
+   "description": "v02 finds two new gaps not in v01 (scope-key enumeration for unfiltered search; post-filtering after a part-limited BM25 search, bm25Index.ts:118) and says the design does not specify result shaping, yet implementability (19) and evidence_strength (16) are unchanged from v01. The new gaps argue for 1-2 points lower on one of these axes; the label stays medium."
+  },
+  {
+   "id": "F-004",
+   "severity": "LOW",
+   "axis": "2_evidence_existence",
+   "req_id": "FR-DEC-024",
+   "evidence_path": "docs/spec/54.agent-memory.srs.md:2086, docs/spec/54.agent-memory.srs.md:2430",
+   "description": "dependency_health cites 'docs/spec/54.agent-memory.srs.md (FR-MEM-020 AC-7, FR-MEM-023 AC-4)' without line numbers; the lines are 2086 and 2430 (FR-MEM-019 AC-8/AC-9 at 2007-2008 and FR-MEM-021 AC-2 at 2223 back condition 3 too)."
+  },
+  {
+   "id": "F-005",
+   "severity": "LOW",
+   "axis": "2_evidence_existence",
+   "req_id": "FR-DEC-024",
+   "evidence_path": "docs/spec/55.decision-request.srs.md:3531",
+   "description": "product_fit cites line 3531, which is the '#### Requirement' heading; the statement is on line 3533."
+  },
+  {
+   "id": "F-006",
+   "severity": "LOW",
+   "axis": "4_dependency_cycles",
+   "req_id": "FR-DEC-024",
+   "evidence_path": "docs/spec/55.decision-request.srs.md:3545, docs/spec/55.decision-request.srs.md:3568-3572",
+   "description": "FR-DEC-024 Trace Links list FR-MEM-017/020/023 but not FR-MEM-019 or FR-MEM-021, although the Rationale 'Excluded' line and condition 3 name their ACs as the memory side of the shared worker. Not a cycle; a trace gap only."
+  }
+ ],
+ "summary": {
+  "critical": 0,
+  "high": 0,
+  "medium": 3,
+  "low": 3
+ },
+ "score_opinion": {
+  "direction": "too_high",
+  "suggested_score": 71,
+  "reason": "Arithmetic and label are correct, but v02 found two new design gaps (unfiltered search must enumerate every scope key; filters and limit applied after a part-limited BM25 search, bm25Index.ts:118) and kept implementability 19 and evidence_strength 16 exactly as in v01. One or two points lower fits the evidence; the label stays medium and the mapping outcome (keep draft) does not change."
+ }
+}

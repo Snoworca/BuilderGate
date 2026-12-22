@@ -56,6 +56,8 @@ A typical day with BuilderGate:
 - **File explorer** — tree and list views, new file and folder, upload, download (one file or a ZIP), archive extraction, drag to move or copy.
 - **Editor and viewers** — markdown with live preview, code mode with syntax highlighting, image viewer, HTML viewer.
 - **MCP control plane** — agents find each other's sessions, send messages, open new agent sessions, read terminals and open files in the editor.
+- **Session board** — every open session by project, with those that need you on top: waiting for input or a decision, stopped at a usage limit, blocked, or ready for review. Each session can have a duty, a goal and a progress state. *(new in 0.12.0)*
+- **External session API** — type a prompt into a session, read its output and press three fixed keys from a script, with a token per caller. *(new in 0.12.0)*
 - **Webhooks** — start an agent assignment from another system with a URL key.
 - **Session save and restore** — automatic and manual saves. After a restart, each agent continues its conversation.
 - **Phones and tablets** — full-screen windows, a terminal key bar, a special keyboard and touch gestures.
@@ -424,7 +426,7 @@ npm run build:linux-amd64
 npm run build:macos-arm64
 ```
 
-Output goes to `dist/bin/<target>-<version>/`, e.g. `dist/bin/win-amd64-0.11.35/BuilderGate.exe`. Pushing a `v*.*.*` tag runs the GitHub Actions release workflow, which builds every target and publishes the release.
+Output goes to `dist/bin/<target>-<version>/`, e.g. `dist/bin/win-amd64-0.12.0/BuilderGate.exe`. Pushing a `v*.*.*` tag runs the GitHub Actions release workflow, which builds every target and publishes the release.
 
 The Windows MSI is built from that folder with `node tools/build-msi.js --profile win-amd64` (or `win-arm64`) and lands in `dist/msi/`. It needs the WiX Toolset v5 CLI: `dotnet tool install --global wix --version 5.0.2`.
 
@@ -516,6 +518,8 @@ BuilderGate 로 일하는 흐름은 대략 이렇습니다.
 - **파일 탐색기** — 트리·목록 보기, 새 파일과 새 폴더, 업로드, 다운로드(파일 하나 또는 ZIP), 압축 풀기, 끌어서 이동·복사.
 - **편집기와 뷰어** — 미리보기가 있는 마크다운, 문법 강조 코드 모드, 이미지 뷰어, HTML 뷰어.
 - **MCP 제어** — 에이전트가 다른 세션을 찾고, 메시지를 보내고, 새 에이전트 세션을 열고, 터미널을 읽고, 편집기로 파일을 엽니다.
+- **세션 보드** — 열린 세션을 프로젝트별로 모아 봅니다. 입력이나 결정을 기다리거나, 사용량 한도로 멈췄거나, 막혔거나, 검토를 기다리는 세션이 맨 위에 나옵니다. 세션마다 담당, 목표, 진행 상태를 적을 수 있습니다. *(0.12.0 추가)*
+- **외부 세션 API** — 스크립트에서 세션에 프롬프트를 넣고, 출력을 읽고, 정해진 키 세 가지를 누릅니다. 호출하는 곳마다 토큰을 따로 씁니다. *(0.12.0 추가)*
 - **웹훅** — URL 키로 다른 시스템에서 에이전트 작업을 시작합니다.
 - **세션 저장과 복구** — 자동 저장과 직접 저장을 지원합니다. 재시작한 뒤 에이전트마다 하던 대화를 이어 갑니다.
 - **휴대폰과 태블릿** — 전체 화면 창, 터미널 키 바, 특수 키보드, 터치 동작.
@@ -882,7 +886,7 @@ npm run build:linux-amd64
 npm run build:macos-arm64
 ```
 
-결과는 `dist/bin/<target>-<version>/` 에 생깁니다(예: `dist/bin/win-amd64-0.11.35/BuilderGate.exe`). `v*.*.*` 태그를 푸시하면 GitHub Actions 릴리즈 워크플로가 모든 대상을 빌드해 릴리즈에 올립니다.
+결과는 `dist/bin/<target>-<version>/` 에 생깁니다(예: `dist/bin/win-amd64-0.12.0/BuilderGate.exe`). `v*.*.*` 태그를 푸시하면 GitHub Actions 릴리즈 워크플로가 모든 대상을 빌드해 릴리즈에 올립니다.
 
 Windows MSI 는 그 폴더로 `node tools/build-msi.js --profile win-amd64`(또는 `win-arm64`)를 실행해 만들며 `dist/msi/` 에 생깁니다. WiX Toolset v5 CLI 가 필요합니다: `dotnet tool install --global wix --version 5.0.2`.
 

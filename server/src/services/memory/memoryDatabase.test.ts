@@ -179,7 +179,7 @@ test('DR-MEM-002 AC-2/AC-3/AC-7: one role per sessionKey, one lead for the whole
   }
 });
 
-test('DR-MEM-002 AC-8/AC-10: new history events include demoted and deduplicated; the old replace-* rows still fit', async () => {
+test('DR-MEM-002 AC-8 AC-10: the history takes the events in use and still fits the rows older servers wrote', async () => {
   const db = await openOrFail(':memory:');
   const add = (event: string, actorKind = 'session') => db.prepare(
     'INSERT INTO role_registry_history (session_key, role, event, actor_kind, actor_session_key, approval_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -244,6 +244,56 @@ test('DR-MEM-002 AC-7/AC-10: a version 2 file keeps its roles (registered by a s
       assert.throws(() => db.prepare("INSERT INTO role_registry (session_key, role, registered_by_kind, registered_by_session_key, registered_at) VALUES ('k4', 'lead', 'user', NULL, ?)").run(NOW), /UNIQUE/);
     } finally {
       db.close();
+    }
+  });
+});
+
+test('DR-MEM-003 AC-1: a version 3 file moves to version 4 with its items unchanged and both kinds session', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'memory.db');
+    const first = await openOrFail(file);
+    insertItem(first, 'global', '', 'kept');
+    insertItem(first, 'workspace', 'w', 'kept too');
+    first.prepare("INSERT INTO role_registry (session_key, role, registered_by_kind, registered_at) VALUES ('k1', 'lead', 'user', ?)").run(NOW);
+    // Turn the file back into what a version 3 server wrote.
+    first.exec('ALTER TABLE memory_items DROP COLUMN author_kind');
+    first.exec('ALTER TABLE memory_items DROP COLUMN updated_by_kind');
+    const read = 'SELECT id, content, author_session_key, author_alias, created_at, updated_at, updated_by_session_key FROM memory_items ORDER BY id';
+    const before = JSON.stringify(first.prepare(read).all());
+    first.exec('PRAGMA user_version = 3');
+    first.close();
+    const db = await openOrFail(file);
+    try {
+      assert.equal((db.prepare('PRAGMA user_version').get() as Row).user_version, 4);
+      assert.equal(JSON.stringify(db.prepare(read).all()), before);
+      const kinds = db.prepare('SELECT author_kind, updated_by_kind FROM memory_items').all() as Row[];
+      assert.equal(kinds.map((row) => `${row.author_kind}/${row.updated_by_kind}`).join(), 'session/session,session/session');
+      assert.equal((db.prepare('SELECT session_key FROM role_registry').get() as Row).session_key, 'k1');
+      assert.throws(() => db.exec("UPDATE memory_items SET author_kind = 'robot'"), /CHECK/);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test('DR-MEM-003 AC-1: a move to version 4 that fails leaves the version 3 file as it was', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'memory.db');
+    const first = await openOrFail(file);
+    insertItem(first, 'global', '', 'kept');
+    // updated_by_kind is there already, so the second of the two new columns is refused.
+    first.exec('ALTER TABLE memory_items DROP COLUMN author_kind');
+    first.exec('PRAGMA user_version = 3');
+    first.close();
+    assert.equal((await openMemoryDatabase(file)).ok, false);
+    const sqlite = await loadSqlite();
+    const check = new sqlite!.DatabaseSync(file);
+    try {
+      assert.equal((check.prepare('PRAGMA user_version').get() as Row).user_version, 3);
+      const columns = (check.prepare('PRAGMA table_info(memory_items)').all() as Row[]).map((row) => row.name);
+      assert.equal(columns.includes('author_kind'), false);
+    } finally {
+      check.close();
     }
   });
 });

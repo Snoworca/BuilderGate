@@ -20,7 +20,7 @@ test('FR-MEM-020 AC-7: a worker that exits by itself is reported with its exit c
     const port = startSearchWorker(file);
     const reason = await new Promise<string>((resolve) => {
       port.onExit(resolve);
-      port.post({ type: 'removed', id: 1 });
+      port.post({ type: 'removed', corpus: 'memory', id: 1 });
     });
     assert.match(reason, /code 3/);
   } finally {
@@ -34,7 +34,7 @@ test('FR-MEM-020 AC-7: a worker that throws is reported as failed', async () => 
     const port = startSearchWorker(file);
     const reason = await new Promise<string>((resolve) => {
       port.onExit(resolve);
-      port.post({ type: 'removed', id: 1 });
+      port.post({ type: 'removed', corpus: 'memory', id: 1 });
     });
     assert.match(reason, /boom/);
   } finally {
@@ -43,16 +43,16 @@ test('FR-MEM-020 AC-7: a worker that throws is reported as failed', async () => 
 });
 
 test('FR-MEM-019 AC-9: terminate is not reported as a failure, and messages come back', async () => {
-  const { file, dispose } = workerFile("const { parentPort } = require('node:worker_threads'); parentPort.on('message', (m) => parentPort.postMessage({ type: 'fatal', message: 'echo ' + m.type }));");
+  const { file, dispose } = workerFile("const { parentPort } = require('node:worker_threads'); parentPort.on('message', (m) => parentPort.postMessage({ type: 'fatal', corpus: m.corpus, message: 'echo ' + m.type }));");
   try {
     const port = startSearchWorker(file);
     let exited = false;
     port.onExit(() => { exited = true; });
     const reply = await new Promise((resolve) => {
       port.onMessage(resolve);
-      port.post({ type: 'changed', id: 1 });
+      port.post({ type: 'changed', corpus: 'memory', id: 1 });
     });
-    assert.deepEqual(reply, { type: 'fatal', message: 'echo changed' });
+    assert.deepEqual(reply, { type: 'fatal', corpus: 'memory', message: 'echo changed' });
     await port.terminate();
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.equal(exited, false);

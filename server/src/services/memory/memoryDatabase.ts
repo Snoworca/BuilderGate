@@ -6,7 +6,8 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 // @req CON-MEM-001 AC-6
 // @req FR-MEM-019 AC-1
 // @req DR-MEM-002 AC-7 AC-8
-export const MEMORY_SCHEMA_VERSION = 3;
+// @req DR-MEM-003 AC-1
+export const MEMORY_SCHEMA_VERSION = 4;
 
 export const MEMORY_STORE_UNAVAILABLE = 'MEMORY_STORE_UNAVAILABLE';
 
@@ -99,6 +100,14 @@ DROP TABLE role_registry_history;
 ALTER TABLE role_registry_history_v3 RENAME TO role_registry_history;
 `;
 
+// @req DR-MEM-003 AC-1 AC-2
+// Whether a session or the browser user wrote and last changed an item. The session key columns are NOT NULL
+// and SQLite cannot change that in place, so a user leaves '' in them.
+const SCHEMA_V4 = `
+ALTER TABLE memory_items ADD COLUMN author_kind TEXT NOT NULL DEFAULT 'session' CHECK (author_kind IN ('session', 'user'));
+ALTER TABLE memory_items ADD COLUMN updated_by_kind TEXT NOT NULL DEFAULT 'session' CHECK (updated_by_kind IN ('session', 'user'));
+`;
+
 const SCHEMA_TABLES = ['memory_items', 'role_registry', 'role_registry_history'];
 
 const unavailable = (reason: string): MemoryDatabaseOpenResult => ({ ok: false, code: MEMORY_STORE_UNAVAILABLE, reason });
@@ -144,7 +153,8 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
     inTransaction(db, () => {
       if (version < 1) db.exec(SCHEMA_V1);
       if (version < 2) db.exec(SCHEMA_V2);
-      db.exec(SCHEMA_V3);
+      if (version < 3) db.exec(SCHEMA_V3);
+      db.exec(SCHEMA_V4);
       db.exec(`PRAGMA user_version = ${MEMORY_SCHEMA_VERSION}`);
     });
   }

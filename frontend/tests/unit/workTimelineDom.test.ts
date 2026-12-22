@@ -23,7 +23,7 @@ mock.module('../../src/contexts/WebSocketContext.tsx', {
 });
 const asked: string[] = [];
 let answer: (from: string) => Promise<unknown> = async () => null;
-mock.module('../../src/services/api.ts', { namedExports: { sessionBoardApi: { waiting: async () => ({ sessions: [], now: new Date().toISOString() }), timeline: (from: string) => { asked.push(from); return answer(from); } } } });
+mock.module('../../src/services/api.ts', { namedExports: { sessionBoardApi: { waiting: async () => ({ sessions: [], now: new Date().toISOString() }), timeline: (from: string) => { asked.push(from); return answer(from); } }, sessionMetaApi: {} } });
 
 const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 const { installCatalog } = await import('../../src/i18n/i18n.ts');
@@ -57,7 +57,7 @@ const went: string[] = [];
 function Desk({ isMobile = false }: { isMobile?: boolean }) {
   return h(React.Fragment, null,
     h(SideDockArea, { side: 'right' }),
-    h(SessionBoardPanel, { board: useSessionBoard(), isMobile, onGoToTerminal: (key: string) => { went.push(key); }, onOpenDecision: () => {} }));
+    h(SessionBoardPanel, { board: useSessionBoard(), tabs: [], workspaces: [], count: 0, isMobile, onGoToTerminal: (key: string) => { went.push(key); }, onOpenDecision: () => {} }));
 }
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
 let root: ReturnType<typeof createRoot> | null = null;
@@ -85,7 +85,7 @@ const press = async (node: HTMLElement | null) => {
   await settle();
 };
 
-test('FR-SBOARD-023 AC-1 the board starts with the waiting sessions, and the timeline is asked for only when it is shown', async () => {
+test('FR-SBOARD-023 AC-1 the board starts with the sessions, and the timeline is asked for only when it is shown', async () => {
   answer = async () => timeline(lead(work()));
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -93,7 +93,7 @@ test('FR-SBOARD-023 AC-1 the board starts with the waiting sessions, and the tim
   await act(async () => { sessionBoardPanelStore.setOpen(true); });
   await act(async () => { root!.render(h(Desk, {})); });
   await settle();
-  assert.equal(all('[role="tab"]').find((node) => node.getAttribute('aria-selected') === 'true')?.textContent, 'Needs you');
+  assert.equal(all('[role="tab"]').find((node) => node.getAttribute('aria-selected') === 'true')?.textContent, 'Sessions');
   assert.deepEqual(asked, []);
   await press(byText('[role="tab"]', 'Timeline'));
   assert.deepEqual(asked, [rangeStart('today', new Date()).toISOString()]);

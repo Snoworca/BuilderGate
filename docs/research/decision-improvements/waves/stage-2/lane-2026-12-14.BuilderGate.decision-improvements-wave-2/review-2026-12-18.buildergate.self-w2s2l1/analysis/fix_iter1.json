@@ -1,0 +1,53 @@
+{
+ "iter": 1,
+ "fixes": [
+  {
+   "finding_id": "FND-001",
+   "files_changed": [
+    {
+     "path": "server/src/services/decision/DecisionService.ts",
+     "line_range": "1387-1391"
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.test.ts",
+     "line_range": "1478-1488"
+    }
+   ],
+   "test": "server/src/services/decision/DecisionService.test.ts:FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes",
+   "red_output": "✖ FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes (18.569435ms)\n  AssertionError [ERR_ASSERTION]: \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n  + actual - expected\n  \n  + 'DECISION_INVALID'\n  - 'DECISION_NOT_PERMITTED'\n              ^\n  ",
+   "green": true
+  },
+  {
+   "finding_id": "FND-002",
+   "files_changed": [
+    {
+     "path": "server/src/services/decision/DecisionService.ts",
+     "line_range": "534-534"
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.test.ts",
+     "line_range": "1490-1502"
+    }
+   ],
+   "test": "server/src/services/decision/DecisionService.test.ts:FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused with DECISION_INVALID naming note",
+   "red_output": "✖ FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused with DECISION_INVALID naming note (6.918657ms)\n  AssertionError [ERR_ASSERTION]: U+0085\n  \n  true !== false\n  \n      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-2/server/src/services/decision/DecisionService.test.ts:1497:12)\n      at async Test.run (node:internal/test_runner/test:1409:7)\n      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {",
+   "green": true
+  },
+  {
+   "finding_id": "FND-003",
+   "files_changed": [
+    {
+     "path": "frontend/src/components/decision/DecisionList.tsx",
+     "line_range": "166-203"
+    },
+    {
+     "path": "frontend/tests/unit/decisionApplied.test.ts",
+     "line_range": "183-211"
+    }
+   ],
+   "test": "frontend/tests/unit/decisionApplied.test.ts:FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes",
+   "red_output": "✖ FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes (155.280608ms)\n  AssertionError [ERR_ASSERTION]: false: after the feed changes\n  + actual - expected\n  \n  + ''\n  - 'dismiss refused'\n  \n      at TestContext.<anonymous> (/home/beom/work/git/BuilderGate/.claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-2/frontend/tests/unit/decisionApplied.test.ts:203:14)",
+   "green": true
+  }
+ ]
+}

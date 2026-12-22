@@ -13,7 +13,7 @@
  * @req REL-GIT-001 AC-1 AC-2 AC-3 AC-4 AC-7
  * @req NFR-GIT-003 AC-1 AC-2 AC-3
  */
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   GitApiError, type BranchList, type CreateResult, type DeleteCheck, type DeleteResult, type GitClient, type JobError, type JobStart,
   type LocalBranch, type RemoteDeleteCheck, type RemoteDeleteResult, type RemoteRestoreResult, type RestoreResult, type SubmoduleCheck,
@@ -26,6 +26,7 @@ import {
   remoteDeleteDoneLines, remoteDeleteLines, restoredEverywhere, shortRef, stopLines, submoduleResultLines, submoduleTargetLines, switchResultLines, upstreamErrorText,
   type NoticeLine,
 } from './gitWriteModel.ts';
+import { useEscape } from '../dialog/useEscape.ts';
 import { WindowDialog } from '../dialog/WindowDialog.tsx';
 import { Button, DialogFooter } from '../ui';
 import { Icon } from '../common';
@@ -167,19 +168,6 @@ function Lines({ lines }: { lines: NoticeLine[] }) {
   );
 }
 
-function useEscape(active: boolean, onEscape: () => void) {
-  const ref = useRef(onEscape);
-  ref.current = onEscape;
-  return useMemo(() => ({
-    active,
-    onKeyDown: (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return false;
-      ref.current();
-      return true;
-    },
-  }), [active]);
-}
-
 const DIALOG_RECT = { x: 200, y: 120, width: 480, height: 260 };
 const DIALOG_MIN = { width: 360, height: 160 };
 
@@ -188,7 +176,7 @@ function GitAskDialog({ spec, onDone }: { spec: AskSpec; onDone: (a: AskAnswer |
   const id = useId();
   const [typed, setTyped] = useState('');
   const [checked, setChecked] = useState(spec.check?.initial ?? false);
-  const capture = useEscape(true, () => onDone(null));
+  const capture = useEscape(() => onDone(null));
   return (
     <WindowDialog
       fitContent
@@ -259,7 +247,7 @@ function GitCreateDialog({ state, job, onSubmit, onCancel, onStop }: {
   const id = useId();
   const [name, setName] = useState('');
   const [switchOn, setSwitchOn] = useState(true);
-  const capture = useEscape(true, () => { if (!state.busy) onCancel(); });
+  const capture = useEscape(() => { if (!state.busy) onCancel(); });
   const ready = !state.busy && name.trim() !== '';
   const submit = () => { if (ready) onSubmit(name.trim(), switchOn); };
   return (
@@ -316,7 +304,7 @@ function GitPickDialog({ load, onPick, onCancel }: { load: () => Promise<BranchL
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [sel, setSel] = useState<string | null>(null);
-  const capture = useEscape(true, onCancel);
+  const capture = useEscape(onCancel);
   useEffect(() => {
     let live = true;
     load().then((b) => { if (live) setList(b.local.filter((x) => !x.current)); }, (e) => { if (live) setError(codeText(jobErrorOf(e).code)); });

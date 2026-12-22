@@ -1,0 +1,204 @@
+{
+ "wave": "wave-4",
+ "round": 3,
+ "verdict": "fail",
+ "acs": [
+  {
+   "id": "FR-DEC-024 AC-1",
+   "verdict": "not-met",
+   "evidence": "server/src/services/decision/decisionSearch.ts:208-218 locateQuery tries every cut prefix (down to 2 Hangul code points) at word starts before trying any needle anywhere, so a cut such as 프로 of 프로젝트를 at the start of an unrelated word (프로그램은) wins over the whole word 프로젝트 found inside the compound 신규프로젝트가 that the index matched; red: /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionExcerptCutProbe.test.ts (index-mode and unit test both red; control /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionExcerptCutControl.test.ts green shows the index matches the part only through 신규프로젝트가). Round-1 and round-2 red probes are now green (decisionSearchProbe.test.ts 2/2, decisionExcerptKiwiProbe.test.ts 1/1); limit/default/filters/schema parts green; decisionSearch.test.ts 24/24"
+  },
+  {
+   "id": "FR-DEC-024 AC-2",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:1875 search accepts(); probe /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionSearchProbe.test.ts second test green; decisionSearch.test.ts 24/24"
+  },
+  {
+   "id": "FR-DEC-024 AC-3",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:681 notifier wrapper rewrites parts on every change; decisionSearch.test.ts AC-3 cases green"
+  },
+  {
+   "id": "FR-DEC-024 AC-4",
+   "verdict": "met",
+   "evidence": "searchStore.ts:49 SEARCH_TABLES decision_search_parts; searchWorkerCore one analyzer per worker; searchWorkerCorpora.test.ts 2/2, searchCorpusPlacement.test.ts 1/1"
+  },
+  {
+   "id": "FR-DEC-024 AC-5",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts:137 SearchHost (idle stop, failure count, restart once); searchHost.test.ts 12/12, searchHostCorpusFailure.test.ts 9/9, sharedSearchWorkerLife.test.ts 6/6"
+  },
+  {
+   "id": "FR-DEC-024 AC-6",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts:682-686 DecisionCorpusSearch.boot calls checkOnDisk and boots again on onAvailable; kiwiModelStore.ts:227 checkOnDisk never fetches; boot is always called at startup (decisionFeature.ts searchIndex?.boot). Round-1 red probe /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionKiwiPresentProbe.test.ts passes again in round 3 (modelAvailable=true phase=present workersStarted=1 fetches=0); kiwiModelStore.test.ts 11/11, searchHost.test.ts 12/12"
+  },
+  {
+   "id": "FR-DEC-024 AC-7",
+   "verdict": "met",
+   "evidence": "decisionSearch.ts DecisionSearchIndex port; grep of server/src/services/decision/*.ts (non-test) finds no import of memory/ code"
+  },
+  {
+   "id": "DR-DEC-001 AC-16",
+   "verdict": "met",
+   "evidence": "decisionDatabase.ts:183 SCHEMA_V7_STEP, :278 guarded by version < 7; decisionDatabase.test.ts 58/58"
+  },
+  {
+   "id": "IR-DEC-002 AC-1",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:264 search schema additionalProperties false; McpDecisionTools.test.ts 114/114"
+  },
+  {
+   "id": "SEC-DEC-001 AC-10",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:341 search under mcp:decisions.read, ack/revise under write; same callMcpDecisionTool requester/scope/peer-relay path; McpDecisionTools.test.ts green"
+  },
+  {
+   "id": "SEC-DEC-001 AC-11",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:732 AUDITED_BY_ID (search not listed, targetBinding id only); McpToolService withAudit records reason code only"
+  },
+  {
+   "id": "FR-MEM-019 AC-8",
+   "verdict": "met",
+   "evidence": "searchStore.ts:49 per-corpus tables, writes only search_terms/search_analyzer; searchCorpusPlacement.test.ts green"
+  },
+  {
+   "id": "FR-MEM-019 AC-9",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts SearchHost.armIdle 10 min across both corpora; decisionFeature.ts:79 boot only when stale; decisionFeatureSearchBoot.test.ts 2/2, sharedSearchWorkerLife.test.ts 6/6"
+  },
+  {
+   "id": "FR-MEM-020 AC-7",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts:561 setEnabled resets host failures and boots (same as the base re-enable behaviour, as the AC says); memorySearchWorkerFailure.test.ts 4/4"
+  },
+  {
+   "id": "FR-MEM-021 AC-2",
+   "verdict": "met",
+   "evidence": "memorySearchStateMeaning.test.ts 4/4"
+  },
+  {
+   "id": "FR-MEM-023 AC-4",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts SearchHost.detach memory only; memoryDisabledSharedSearch.test.ts 7/7"
+  },
+  {
+   "id": "FR-DEC-002 AC-9",
+   "verdict": "met",
+   "evidence": "server/src/mcp-skills/decision-request/SKILL.md:118-124; McpDecisionTools.test.ts green"
+  },
+  {
+   "id": "FR-DEC-002 AC-10",
+   "verdict": "met",
+   "evidence": "SKILL.md:127, :236"
+  },
+  {
+   "id": "FR-DEC-002 AC-11",
+   "verdict": "met",
+   "evidence": "SKILL.md:26"
+  },
+  {
+   "id": "FR-DEC-005 AC-1",
+   "verdict": "met",
+   "evidence": "decisionTerminalText.ts:283 closingLines (followUp, revised, ack before decision.get); DecisionService.ts:1394 revisedOf; decisionTerminalText.test.ts 37/37, DecisionServiceResultLines.test.ts 3/3"
+  },
+  {
+   "id": "IR-DEC-001 AC-5",
+   "verdict": "met",
+   "evidence": "decisionChangedBroadcast.test.ts 3/3"
+  }
+ ],
+ "prd_items": [
+  {
+   "id": "PRD-2",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-12",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-13",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-14",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-15",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-16",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-17",
+   "verdict": "not-met"
+  },
+  {
+   "id": "PRD-18",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-19",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-23",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-25",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-27",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-42",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-30",
+   "verdict": "met"
+  }
+ ],
+ "findings": [
+  {
+   "disposition": "drop",
+   "summary": "Round-2 finding: FR-DEC-024 AC-1 index match of 캐시를 inside 로컬캐시가 gave an excerpt from the start of the part.",
+   "red_test": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionExcerptKiwiProbe.test.ts",
+   "output": "mode=index matched=true excerpt=... 결국 로컬캐시가 필요했습니다.\n✔ FR-DEC-024 AC-1: an index match of 캐시를 inside 로컬캐시가 gives an excerpt that shows the match\nℹ tests 1 ℹ pass 1 ℹ fail 0",
+   "reason": "Closed by 1042943c (merged in 988035be): cut prefixes are now also tried anywhere. The round-2 red probe is green."
+  },
+  {
+   "disposition": "drop",
+   "summary": "Round-1 findings (캐시 in 로컬캐시를 excerpt; Kiwi model on disk unchecked while memory is off).",
+   "red_test": "/tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionSearchProbe.test.ts and /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionKiwiPresentProbe.test.ts",
+   "output": "decisionSearchProbe: tests 2 pass 2 fail 0; decisionKiwiPresentProbe: modelAvailable=true phase=present hostRunning=true workersStarted=1 fetches=0, tests 1 pass 1 fail 0",
+   "reason": "Still green at 988035be."
+  },
+  {
+   "disposition": "keep",
+   "summary": "FR-DEC-024 AC-1 / PRD-17: locateQuery (decisionSearch.ts:208-218) builds one needle list (whole query, whole words, then every cut down to 2 Hangul / 3 other code points) and tries the whole list at word starts before trying any needle anywhere. So a short cut of a query word that starts an unrelated word wins over the whole query word found inside a Korean compound. Query 프로젝트를, background \"프로그램은 아직 정하지 않았습니다. \" + filler + \"결국 신규프로젝트가 필요했습니다.\": the real Kiwi index answers mode=index and matches the background part only through 신규프로젝트가 (control without it: no match), but the excerpt is centred on 프로그램은 (cut 프로) and does not contain the match.",
+   "red_test": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionExcerptCutProbe.test.ts",
+   "output": "mode=index matched=true excerpt=프로그램은 아직 정하지 않았습니다. 이 문단은 배경 설명을 길게 ... 이 문단은 배경 설명을 길게 \nunit excerpt=프로그램은 아직 정하지 않았습니다. 이 문단은 ...\n✖ FR-DEC-024 AC-1: an index match of 프로젝트를 inside 신규프로젝트가 gives an excerpt that shows the match, not an unrelated word starting with 프로\n  AssertionError [ERR_ASSERTION]: the excerpt shows the place the index matched\n  false !== true\n  at decisionExcerptCutProbe.test.ts:52:12\n✖ FR-DEC-024 AC-1 (unit): excerpt for 프로젝트를 over 프로그램은 ... 신규프로젝트가 shows 프로젝트\n  AssertionError [ERR_ASSERTION]: the excerpt shows 신규프로젝트가\n  false !== true\nℹ tests 2 ℹ pass 0 ℹ fail 2\n(control /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionExcerptCutControl.test.ts: mode=index matched=false, pass 1/1)",
+   "reason": "Red end-to-end test with the real Kiwi worker plus a red unit test of decisionSearchExcerpt; the control proves the only match in the part is inside 신규프로젝트가, so the excerpt is not \"around the match\" as AC-1 requires. Same class of defect as rounds 1 and 2: the needle ordering puts a word-start cut ahead of an exact in-compound occurrence."
+  },
+  {
+   "disposition": "drop",
+   "summary": "PERF-MEM-001 AC-1 and PERF-MEM-001 AC-2 / PERF-MEM-002 AC-1(d) (memorySearchPerf.test.ts) fail in the full regression run.",
+   "red_test": "cd server && timeout 900 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test --test-concurrency=1 src/services/decision/*.test.ts src/services/memory/*.test.ts src/services/memory/search/*.test.ts",
+   "output": "✖ PERF-MEM-001 AC-1: p95 of 100 four-word recalls over 20,000 items is at most 50 ms; ✖ PERF-MEM-001 AC-2 / PERF-MEM-002 AC-1(d): p95 57.68 ms; 652 tests, 650 pass, 2 fail",
+   "reason": "Timing-only on a loaded machine; round 1 showed the base 57d4d4e3 fails the same perf tests (p95 base 81.72 ms). The round-3 fix touches only the excerpt locator, not the recall path. Not attributable to the diff."
+  }
+ ],
+ "regression": {
+  "command": "cd server && timeout 900 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test --test-concurrency=1 src/services/decision/*.test.ts src/services/memory/*.test.ts src/services/memory/search/*.test.ts (652 tests: 650 pass, 2 fail = timing-only PERF-MEM tests that also fail at base; log /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/regression-r3.log); server tsc --noEmit exit 0; the 21 test files the diff added or changed each pass alone",
+  "exit_code": 1
+ }
+}

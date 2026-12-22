@@ -1,0 +1,165 @@
+{
+ "run_id": "2026-12-22.BuilderGate.session-board",
+ "constraints": [
+  {
+   "id": "C-001",
+   "rule": "Do not edit sealed sources: server/src/ws/WsRouter.ts, server/src/ws/wsSendPolicy.ts, server/src/services/TerminalResourcePolicy.ts, server/src/services/TerminalResourcePolicyCanary.ts, server/src/benchmarks/terminalFairnessCharacterization.ts, server/src/benchmarks/fairSchedulerAuthorityLocator.ts. Broadcast only by calling broadcastAll on app.get('wsRouter').",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-002",
+   "rule": "server/src/index.ts and server/src/services/McpToolService.ts are hash-pinned by the consumer manifest (docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json). Reseal once with tools/wave3/terminal-resource-consumer-manifest-reseal.ts --reseal as the last step before the commit that touches them, then run npm run check:consumer-manifest; do not reseal while other edits are still pending. Do not edit frontend/src/contexts/WebSocketContext.tsx or frontend/src/components/Terminal/TerminalView.tsx (also pinned).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-007",
+   "rule": "i18n: every UI string in both frontend/public/locales/messages.en.json and messages.ko.json with the same keys; no Korean literals in src; no t()/tn() at module load; no phonology-dependent particle right after a placeholder; agent-written text is not translated; the ko catalog does not transliterate Workspace; run frontend/tests/unit/i18nGuards.test.ts.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-02.BuilderGate.decision-request"
+  },
+  {
+   "id": "C-103",
+   "rule": "Verification servers use port 2222 with MCP 23333 (LAN 23334); never stop or touch the production daemon on 2001/2002/3333/3334.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-14.BuilderGate.decision-improvements"
+  },
+  {
+   "id": "C-104",
+   "rule": "At most two subagents at the same time in this run (user instruction).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-14.BuilderGate.decision-improvements"
+  },
+  {
+   "id": "C-201",
+   "rule": "server/src/services/SessionManager.ts must not change (issue #418 and PRD-79); WorkspaceService.addTab and its restart paths are not changed to add environment variables.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-202",
+   "rule": "server/data/workspaces.json must not change, and its content is never read into or copied to sessions.db (PRD-55). Tests use temporary data folders.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-203",
+   "rule": "No DatabaseSync, node:sqlite import or synchronous fs/child_process call in server/src/services/WorkspaceService.ts or server/src/services/SessionSnapshotService.ts (asyncFileProcessing.test.ts); SessionSnapshotService only calls the optional onTabReplaced callback, and all sqlite access stays inside server/src/services/sessionBoard/.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-204",
+   "rule": "server/src/index.ts keeps exactly one '.onTabUpdated(' call and the decision retry line inside it unchanged (decision/decisionDelivery.test.ts); the session board uses onTabsRemoved and its own ticks.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-205",
+   "rule": "Every new code: 'X' literal in server/src/routes/*.ts or index.ts has an API_ERROR_KEYS entry in frontend/src/services/apiErrorMessages.ts and an apiError.X key in both locale catalogs (frontend/tests/unit/apiErrorMessages.test.ts).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-206",
+   "rule": "node:test assertions compare primitives only: assert.equal / assert.strictEqual on strings, numbers and booleans (serialize with JSON.stringify or compare fields one by one); no deepEqual/deepStrictEqual on objects or arrays.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-207",
+   "rule": "New code does not use property names that equal resourceLimits leaf names (for example maxEntries); use names such as retentionRows, so server/src/services/TerminalResourcePolicy.test.ts does not see unregistered call sites. Run that test from server/ with npx tsx --test.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-208",
+   "rule": "The built MCP server instructions with a realistic alias suffix stay at or below 4,096 characters (McpServerInstructionsLength.test.ts); the session board addition is at most 600 characters.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-209",
+   "rule": "No approval-flow strings (USER_APPROVAL_REQUIRED and the others McpMemoryTools.test.ts lists) in index.ts or McpToolService.ts, and the body parser mount order in index.ts is unchanged (FileServiceWrite.test.ts).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-210",
+   "rule": "Every schema step in sessionBoardDatabase.ts is guarded by `if (version < n)` and has a test that opens a file of the previous version; opening never throws and a failure disables only the session board.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-211",
+   "rule": "Logs, audit lines and lead_input_hourly never contain message bodies, summaries, notes or user memos; only ids, session keys, aliases, counts and code-point totals.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-212",
+   "rule": "The compact hook is never installed by default: claudeCompactHook defaults to false in data/usage-limits.json and is not a config.json5 key; config.schema.ts, SettingsService.ts, RuntimeConfigStore.ts, settings.types.ts and settingsInventory.json are not edited for it.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-213",
+   "rule": "mcp:session.open is not added to DEFAULT_MCP_SCOPES or FIXED_MCP_ACCESS_KEY_SCOPES; mcp:board.read and mcp:board.write go to DEFAULT_MCP_SCOPES only; the four board tools are in LOCAL_ONLY_TOOLS.",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-214",
+   "rule": "File ownership for parallel lanes: McpToolService.ts only in group B, index.ts only in group C, frontend files and locale catalogs only in group D (design 00.design.md, Parallel work groups).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  },
+  {
+   "id": "C-215",
+   "rule": "Do not change the meaning, columns or tests of session_state_spans, session_board_clock, /api/session-board/waiting or the session-board:changed event (PR #464, another contributor).",
+   "applies_to": [
+    "all"
+   ],
+   "origin": "2026-12-22.BuilderGate.session-board"
+  }
+ ]
+}
