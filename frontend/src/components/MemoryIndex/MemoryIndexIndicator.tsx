@@ -1,7 +1,7 @@
 // The memory index indicator: a quiet pill at the left end of the header's right-hand icons, shown
 // only while the memory search index has been getting ready for 3 seconds or more and the socket is
-// up. It cannot be pressed and never takes focus; hovering explains it. While it fades out it keeps
-// the face it had. docs/design/memory-search-indexing.html (A).
+// up. Pressing it opens the memory window; appearing, it moves no focus, and hovering explains it.
+// While it fades out it keeps the face it had. docs/design/memory-search-indexing.html (A).
 // @req FR-MEM-022 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
 import { useEffect, useId, useReducer } from 'react';
 import { Tooltip } from '../ui/Tooltip';
@@ -33,7 +33,7 @@ function indicatorReducer(state: IndicatorState, event: IndicatorEvent): Indicat
 /** The ring's circumference: r = 6 in a 16-unit box. */
 const RING = 2 * Math.PI * 6;
 
-export function MemoryIndexIndicator({ store, clock = screenClock }: { store: MemorySearchStore; clock?: IndicatorClock }) {
+export function MemoryIndexIndicator({ store, onOpen, clock = screenClock }: { store: MemorySearchStore; onOpen: () => void; clock?: IndicatorClock }) {
   const view = useMemorySearchView(store);
   const [{ phase, shown }, dispatch] = useReducer(indicatorReducer, { phase: 'hidden', shown: null });
   const tipId = useId();
@@ -72,27 +72,29 @@ export function MemoryIndexIndicator({ store, clock = screenClock }: { store: Me
               </span>
             )}
           >
-            <span
-              className="memory-index-pill"
-              role="progressbar"
-              aria-label={preparing}
-              aria-describedby={tipId}
-              aria-valuemin={counted !== null ? 0 : undefined}
-              aria-valuemax={counted?.total}
-              aria-valuenow={counted?.done}
-              aria-valuetext={progressText ?? undefined}
-            >
-              {percent === null ? (
-                <span className="ui-spinner memory-index-spinner" aria-hidden="true" />
-              ) : (
-                <svg className="memory-index-ring" viewBox="0 0 16 16" aria-hidden="true">
-                  <circle className="memory-index-ring-track" cx="8" cy="8" r="6" />
-                  <circle className="memory-index-ring-arc" cx="8" cy="8" r="6" strokeDasharray={RING.toFixed(2)} strokeDashoffset={(RING * (1 - percent / 100)).toFixed(2)} />
-                </svg>
-              )}
-              <span className="memory-index-label">{preparing}</span>
-              {percent !== null && <span className="memory-index-percent">{percent}%</span>}
-            </span>
+            <button type="button" className="memory-index-open" aria-label={t('memory.indexStatus.open')} aria-describedby={tipId} onClick={onOpen}>
+              <span
+                className="memory-index-pill"
+                role="progressbar"
+                aria-label={preparing}
+                aria-describedby={tipId}
+                aria-valuemin={counted !== null ? 0 : undefined}
+                aria-valuemax={counted?.total}
+                aria-valuenow={counted?.done}
+                aria-valuetext={progressText ?? undefined}
+              >
+                {percent === null ? (
+                  <span className="ui-spinner memory-index-spinner" aria-hidden="true" />
+                ) : (
+                  <svg className="memory-index-ring" viewBox="0 0 16 16" aria-hidden="true">
+                    <circle className="memory-index-ring-track" cx="8" cy="8" r="6" />
+                    <circle className="memory-index-ring-arc" cx="8" cy="8" r="6" strokeDasharray={RING.toFixed(2)} strokeDashoffset={(RING * (1 - percent / 100)).toFixed(2)} />
+                  </svg>
+                )}
+                <span className="memory-index-label">{preparing}</span>
+                {percent !== null && <span className="memory-index-percent">{percent}%</span>}
+              </span>
+            </button>
           </Tooltip>
         </span>
       )}

@@ -23,6 +23,9 @@ export const MEMORY_SEARCH_STATUS_EVENT = 'memory:search-status';
 // @req FR-MEM-012 AC-2
 export const ROLE_SWEEP_INTERVAL_MS = 60_000;
 
+/** FR-MEM-029 AC-1: the WebSocket event that names the memories a saved change touched. */
+export const MEMORY_CHANGED_EVENT = 'memory:changed';
+
 export interface MemoryFeatureDeps {
   /** data/memory.db under the server working directory; ':memory:' in tests. */
   file: string;
@@ -58,6 +61,8 @@ export type MemoryFeature =
   | {
     ok: true;
     memoryControl: McpMemoryControl;
+    /** IR-MEM-001: the memory window's REST. */
+    memory: MemoryService;
     roles: RoleRegistry;
     leadSessionKey: () => string | null;
     /** FR-MCP-031: message.send's to: "lead" | "coordinator". */
@@ -143,7 +148,15 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   // @req FR-MEM-023 AC-4
   if (memoryEnabled()) search.boot();
   else search.setEnabled(false);
-  const memory = new MemoryService({ db, now, tabOf: lookup.tabOf, workspaceExists: lookup.workspaceExists, search });
+  const memory = new MemoryService({
+    db,
+    now,
+    tabOf: lookup.tabOf,
+    workspaceExists: lookup.workspaceExists,
+    search,
+    // @req FR-MEM-029 AC-1 AC-2
+    onChanged: (change) => deps.broadcast(MEMORY_CHANGED_EVENT, change),
+  });
   const roles = new RoleRegistry({
     db,
     now,
@@ -183,6 +196,7 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   return {
     ok: true,
     memoryControl: { memory, roles },
+    memory,
     roles,
     leadSessionKey: () => roles.leadSessionKey(),
     findRoleRecipient: createRoleRecipientFinder({ roles, tabOf: lookup.tabOf, workspaces: () => deps.workspaces.getState().workspaces }),

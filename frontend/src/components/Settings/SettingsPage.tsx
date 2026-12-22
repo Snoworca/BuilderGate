@@ -78,6 +78,8 @@ interface Props {
   onBack: () => void;
   /** FR-MEM-023 AC-8: the memory search state App reads, for the memory card's reason line. */
   memorySearch?: MemorySearchStore;
+  /** FR-MEM-030 AC-1: opens the memory window from the memory card. */
+  onOpenMemoryViewer?: () => void;
   isMobile?: boolean;
 }
 
@@ -109,7 +111,7 @@ const NO_MEMORY_SEARCH = createMemorySearchStore();
 /** FR-UIDS-027 AC-1: the card ids the search keeps; null shows every card. */
 const SettingsCardFilter = createContext<ReadonlySet<string> | null>(null);
 
-export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, isMobile = false }: Props) {
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, onOpenMemoryViewer, isMobile = false }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -866,6 +868,11 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                   onChange={(checked) => updateDraft((next) => { if (next.memory) next.memory.enabled = checked; })}
                 />
                 <MemoryProblemLine store={memorySearch} />
+                {onOpenMemoryViewer && (
+                  <div className="settings-field-row">
+                    <Button size="md" data-testid="settings-memory-open" onClick={onOpenMemoryViewer}>{t('settings.memory.open')}</Button>
+                  </div>
+                )}
               </Card>
             )}
 

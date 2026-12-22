@@ -1239,7 +1239,7 @@ function setupRoutes(): void {
   // FR-MEM-021 AC-1 AC-3, FR-MEM-023 AC-7: the memory search state, also when memory.db could not be opened.
   app.use('/api/memory', authMiddleware, createMemoryRoutes(() => (memoryFeature?.ok
     ? memoryFeature.searchStatus()
-    : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date()))));
+    : unavailableSearchStatus(memoryFeature?.reason ?? 'memory.db has not been opened', new Date())), memoryFeature?.ok ? memoryFeature.memory : undefined));
   app.use('/api/usage-limits', authMiddleware, createUsageLimitsRoutes(usageLimitsService));
   // FR-DEC-001 AC-1 AC-9: the decision window, through DecisionService; 503 while decisions.db is off.
   // SEC-DEC-004 AC-1: frame tokens are issued behind the JWT; the frame route takes them without one.

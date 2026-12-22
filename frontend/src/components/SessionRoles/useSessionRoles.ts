@@ -9,9 +9,7 @@ import { roleApi } from '../../services/api.ts';
 import type { RoleMenuOptions } from '../../utils/contextMenuBuilder.ts';
 import { newerSnapshot, readRoleSnapshot, roleActionHolds, roleMenuActions } from './roleModel.ts';
 import type { RoleMenuAction, RoleNotice } from './roleModel.ts';
-import type { RoleSnapshot } from './roleTypes.ts';
-
-export const ROLES_CHANGED_EVENT = 'roles:changed';
+import { ROLES_CHANGED_EVENT, type RoleSnapshot } from './roleTypes.ts';
 
 /** How long a notice over the bottom bar stays. docs/design/session-roles-menu.html ② */
 export const ROLE_NOTICE_MS = 4000;

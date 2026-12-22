@@ -4,6 +4,8 @@
 // @req FR-MEM-007 AC-5
 // @req FR-MEM-013 FR-MEM-014
 
+export const ROLES_CHANGED_EVENT = 'roles:changed';
+
 export type SessionRole = 'lead' | 'coordinator';
 
 export interface RoleItem {

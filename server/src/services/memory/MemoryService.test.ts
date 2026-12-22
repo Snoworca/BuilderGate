@@ -55,7 +55,7 @@ test('DR-MEM-001 AC-1/AC-5/FR-MEM-001 AC-3: remember stores the caller as author
     const [item] = ok(await memory.recall('key-b', { scope: 'global' })).memories as Rec[];
     assert.equal(item.id, saved.memory.id);
     assert.equal(item.content, 'pnpm 을 쓴다');
-    assert.deepEqual(item.author, { sessionKey: 'key-a', alias: 'Alpha', tabOpen: true });
+    assert.deepEqual(item.author, { kind: 'session', sessionKey: 'key-a', alias: 'Alpha', tabOpen: true });
     assert.equal(item.createdAt, saved.memory.createdAt);
     assert.equal(item.updatedAt, saved.memory.createdAt);
   });
@@ -118,7 +118,7 @@ test('DR-MEM-001 AC-8: items outlive the author tab and the workspace; recall by
     workspaces.delete('ws-1');
     const found = ok(await memory.recall('key-b', { scope: 'workspace', workspaceId: 'ws-1' })).memories as Rec[];
     assert.deepEqual(found.map((item) => item.content), ['ws note']);
-    assert.deepEqual(found[0].author, { sessionKey: 'key-a', alias: 'Alpha', tabOpen: false });
+    assert.deepEqual(found[0].author, { kind: 'session', sessionKey: 'key-a', alias: 'Alpha', tabOpen: false });
   });
 });
 

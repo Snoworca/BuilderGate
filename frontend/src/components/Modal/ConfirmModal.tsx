@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from '../common/Icon';
 import { BusyLabel } from '../ui';
 import './ConfirmModal.css';
@@ -25,6 +25,8 @@ interface Props {
   hideConfirm?: boolean;
   /** Start on the least destructive action and keep Tab inside the dialog. */
   initialFocus?: 'cancel';
+  /** Drawn under the message, e.g. what the answer is about. */
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -40,6 +42,7 @@ export function ConfirmModal({
   error = null,
   hideConfirm = false,
   initialFocus,
+  children,
   onConfirm,
   onCancel,
 }: Props) {
@@ -98,6 +101,7 @@ export function ConfirmModal({
       >
         <h2 className="modal-title" id={titleId}>{title}</h2>
         <p className="confirm-message" id={messageId} aria-live="polite">{message}</p>
+        {children}
         {error && (
           <div className="ui-inline-alert" role="alert">
             <span className="ui-inline-alert-icon"><Icon name="alert" /></span>

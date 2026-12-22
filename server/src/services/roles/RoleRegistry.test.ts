@@ -49,6 +49,27 @@ const roleOf = (roles: RoleRegistry, key: string) => {
 };
 const coordinatorKeys = (roles: RoleRegistry) => (ok(roles.list()).coordinators as Rec[]).map((item) => item.sessionKey);
 
+test('FR-MEM-032 AC-1: the history is read newest first, 50 at a time with a cursor, naming open tabs', async () => {
+  await withRoles(({ roles, tabs }) => {
+    for (let n = 0; n < 30; n += 1) {
+      ok(roles.register('B', { sessionKey: 'A' }));
+      ok(roles.clearByUser('A', 'coordinator'));
+    }
+    tabs.delete('B');
+    const first = roles.history(undefined)!;
+    assert.equal(first.items.length, 50);
+    const [unregistered, registered] = first.items;
+    assert.equal(JSON.stringify([unregistered.event, unregistered.role, unregistered.session, unregistered.actor]),
+      JSON.stringify(['unregistered', 'coordinator', { sessionKey: 'A', alias: 'Alpha' }, { kind: 'user', sessionKey: null, alias: null }]));
+    assert.equal(JSON.stringify(registered.actor), JSON.stringify({ kind: 'session', sessionKey: 'B', alias: null }));
+    const second = roles.history(first.nextCursor!)!;
+    assert.equal(second.items.length, 10);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map((item) => item.id)).size, 60);
+    assert.equal(roles.history('x'), null);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 // FR-MEM-024: MCP registers coordinators only
 

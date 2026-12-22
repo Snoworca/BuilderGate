@@ -8,6 +8,7 @@ import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
 import { readRoleChangeAnswer, roleChangeRequest, type RoleChangeAnswer, type RoleMenuAction } from '../components/SessionRoles/roleModel.ts';
 import { readSearchStatus, type MemorySearchStatus } from '../components/MemoryIndex/memorySearchModel.ts';
+import { lostRequest, readMemoryAnswer, type MemoryAnswer, type MemoryItem, type MemoryPage, type MemoryViewerClient, type RoleHistoryPage } from '../components/MemoryViewer/memoryViewerModel.ts';
 import type { Contact, Invite, InvitePolicy, LanStatus, MessengerSettingsPatch, MessengerSettingsView, MessengerState, Room, RoomDetail, RoomSummary, RoomVisibility, SearchResult, SendResult } from '../components/Messenger/messengerTypes.ts';
 import { messengerErrorKey, messengerErrorParams } from '../components/Messenger/messengerErrors.ts';
 import type { PostAttachment } from '../components/Messenger/attachmentModel.ts';
@@ -1433,6 +1434,36 @@ export const memoryApi = {
     if (!res.ok) throw await parseError(res);
     return readSearchStatus(await res.json());
   },
+};
+
+// IR-MEM-001 / FR-MEM-032: the memory window. A refusal and a lost request are answers the window shows.
+async function memoryViewerCall<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, pick: (data: Record<string, unknown>) => T, body?: unknown): Promise<MemoryAnswer<T>> {
+  try {
+    const res = await authFetch(`${API_BASE}${path}`, {
+      method,
+      headers: body === undefined ? getAuthHeaders() : { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return readMemoryAnswer(res.status, await res.json().catch(() => null), pick);
+  } catch {
+    return { ok: false, refusal: lostRequest() };
+  }
+}
+
+// @req IR-MEM-001 AC-1 AC-2 AC-3 AC-4 AC-5
+// @req FR-MEM-032 AC-1
+export const memoryViewerApi: MemoryViewerClient = {
+  browse: ({ scope, workspaceId, query, cursor }) => {
+    const params = new URLSearchParams({ scope });
+    if (workspaceId) params.set('workspaceId', workspaceId);
+    if (query) params.set('q', query);
+    if (cursor) params.set('cursor', cursor);
+    return memoryViewerCall('GET', `/memory/items?${params}`, (data) => data as unknown as MemoryPage);
+  },
+  add: (input) => memoryViewerCall('POST', '/memory/items', (data) => data.memory as MemoryItem, input),
+  replace: (id, input) => memoryViewerCall('PATCH', `/memory/items/${id}`, (data) => data.memory as MemoryItem, input),
+  remove: (ids) => memoryViewerCall('DELETE', '/memory/items', (data) => data.removed as number[], { ids }),
+  roleHistory: (cursor) => memoryViewerCall('GET', `/roles/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, (data) => data as unknown as RoleHistoryPage),
 };
 
 // FR-LOOP-001 AC-5 / FR-LOOP-006: Tools › Loop.

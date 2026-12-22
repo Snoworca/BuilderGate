@@ -49,6 +49,10 @@ function serverCodes(): string[] {
   const decisionRoutes = read('routes/decisionRoutes.ts');
   const decisionTable = decisionRoutes.slice(decisionRoutes.indexOf('FAILURE_STATUS'), decisionRoutes.indexOf('}', decisionRoutes.indexOf('FAILURE_STATUS')));
   for (const m of decisionTable.matchAll(/^\s+([A-Z][A-Z0-9_]+):/gm)) codes.add(m[1]);
+  // IR-MEM-001: the memory routes answer the codes of their status table.
+  const memoryRoutes = read('routes/memoryRoutes.ts');
+  const memoryTable = memoryRoutes.slice(memoryRoutes.indexOf('{', memoryRoutes.indexOf('STATUS_OF_CODE')), memoryRoutes.indexOf('};', memoryRoutes.indexOf('STATUS_OF_CODE')));
+  for (const m of memoryTable.matchAll(/([A-Z][A-Z0-9_]+):/g)) codes.add(m[1]);
   for (const rel of BROWSER_FACING) {
     for (const m of read(rel).matchAll(/code:\s*'([A-Z][A-Z0-9_]+)'/g)) codes.add(m[1]);
   }
