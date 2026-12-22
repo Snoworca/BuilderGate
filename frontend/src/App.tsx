@@ -520,7 +520,7 @@ function AppContent() {
     wmRef.current.addTab(wsId, request.shell, undefined, request.cwd);
   }, []);
 
-  // FR-ARCH-018 AC-1/AC-2: Alt+Shift+T, from a terminal or from anywhere else in the app.
+  // FR-ARCH-018 AC-1/AC-2: Alt+Shift+N, from a terminal or from anywhere else in the app.
   // FR-ARCH-018 AC-2: the key reaches here from a terminal and from the window alike. A tab made
   // behind a modal dialog or the settings screen would open out of sight, so neither makes one.
   const newTabKeyBlocked = () => screenRef.current !== 'workspace' || document.querySelector('[aria-modal="true"]') !== null;
