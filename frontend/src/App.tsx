@@ -1884,7 +1884,7 @@ function AppContent() {
 
       {memoryViewerOpen && (
         <Suspense fallback={<LazyWindowFallback />}>
-        <MemoryViewerWindow surface={isTouchInput ? 'mobile' : 'window'} client={memoryViewerApi} onClose={() => setMemoryViewerOpen(false)} workspaces={wm.workspaces} activeWorkspaceId={wm.activeWorkspaceId} memorySearch={memorySearch} roles={sessionRoles.snapshot} />
+        <MemoryViewerWindow surface={isTouchInput ? 'mobile' : 'window'} client={memoryViewerApi} onClose={() => setMemoryViewerOpen(false)} workspaces={wm.workspaces} tabs={wm.tabs} activeWorkspaceId={wm.activeWorkspaceId} memorySearch={memorySearch} roles={sessionRoles.snapshot} />
         </Suspense>
       )}
 

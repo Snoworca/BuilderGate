@@ -375,6 +375,7 @@
     "tests/unit/sessionBoardDom.test.ts",
     "tests/unit/sessionMetaDom.test.ts",
     "tests/unit/sessionMetaEditorDom.test.ts",
+    "tests/unit/sessionsTabDom.test.ts",
     "tests/unit/mobileTouchTargets.test.ts",
     "tests/unit/authRefreshRace.test.ts",
     "tests/unit/splitWebSocketLifecycle.test.ts",

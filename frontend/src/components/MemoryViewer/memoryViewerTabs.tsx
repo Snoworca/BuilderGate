@@ -6,10 +6,14 @@ import type { RoleSnapshot } from '../SessionRoles/roleTypes.ts';
 import { MemoryTab } from './MemoryTab.tsx';
 import type { MemoryViewerClient, MemoryWorkspace } from './memoryViewerModel.ts';
 import { RolesTab } from './RolesTab.tsx';
+import type { SessionTabInfo } from './sessionRows.ts';
+import { SessionsTab } from './SessionsTab.tsx';
 
 export interface MemoryViewerTabProps {
   client: MemoryViewerClient;
   workspaces: readonly MemoryWorkspace[];
+  /** The tabs of every Workspace. */
+  tabs: readonly SessionTabInfo[];
   activeWorkspaceId: string | null;
   memorySearch: MemorySearchStore;
   roles: RoleSnapshot | null;
@@ -24,4 +28,5 @@ export interface MemoryViewerTabProps {
 export const MEMORY_VIEWER_TABS: ReadonlyArray<{ id: string; titleKey: MessageKey; Panel: ComponentType<MemoryViewerTabProps> }> = [
   { id: 'memory', titleKey: 'memoryViewer.tab.memory', Panel: MemoryTab },
   { id: 'roles', titleKey: 'memoryViewer.tab.roles', Panel: RolesTab },
+  { id: 'sessions', titleKey: 'memoryViewer.tab.sessions', Panel: SessionsTab },
 ];

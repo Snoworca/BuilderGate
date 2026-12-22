@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconButton } from '../common/IconButton';
 import type { DecisionSurface } from '../decision/decisionSurface.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
-import { ConfirmModal } from '../Modal';
+import { useAskLeave, type AskLeave } from '../Modal/useAskLeave.tsx';
 import { createHistoryBackClose, windowHistoryEnv } from '../Todo/todoPanelBack.ts';
 import { t } from '../../i18n/i18n.ts';
 import { MEMORY_VIEWER_TABS, type MemoryViewerTabProps } from './memoryViewerTabs.tsx';
@@ -66,46 +66,67 @@ function MemoryViewerFrame({ surface, dirty, onClose, children }: { surface: Mem
   );
 }
 
+type BackRef = MemoryViewerTabProps['backRef'];
+
+interface TabPanelProps extends Omit<MemoryViewerTabProps, 'askLeave' | 'onDirtyChange'> {
+  tab: (typeof MEMORY_VIEWER_TABS)[number];
+  hidden: boolean;
+  dirty: boolean;
+  askLeave: AskLeave['askLeave'];
+  onDirtyChange: (id: string, dirty: boolean) => void;
+}
+
+/** One tab, which knows only of its own unsaved text. */
+function TabPanel({ tab: { id, titleKey, Panel }, hidden, dirty, askLeave, onDirtyChange, ...props }: TabPanelProps) {
+  const ask = useCallback((leave: () => void) => askLeave(dirty, leave), [askLeave, dirty]);
+  const changeDirty = useCallback((next: boolean) => onDirtyChange(id, next), [onDirtyChange, id]);
+  return (
+    <div className="memory-tabpanel" role="tabpanel" aria-label={t(titleKey)} hidden={hidden}>
+      <Panel {...props} askLeave={ask} onDirtyChange={changeDirty} />
+    </div>
+  );
+}
+
+function withMember(ids: ReadonlySet<string>, id: string, member: boolean): ReadonlySet<string> {
+  if (ids.has(id) === member) return ids;
+  return new Set(member ? [...ids, id] : [...ids].filter((one) => one !== id));
+}
+
 export function MemoryViewerWindow({ surface, onClose, ...tabProps }: MemoryViewerWindowProps) {
   const phone = surface === 'mobile';
   const [tab, setTab] = useState(MEMORY_VIEWER_TABS[0].id);
   /** A tab is drawn from its first visit on, so what was typed in it survives a look at another. */
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set([tab]));
-  const [dirty, setDirty] = useState(false);
-  const [leaving, setLeaving] = useState<{ leave: () => void } | null>(null);
-  const memoryBackRef = useRef<() => boolean>(() => false);
+  const [dirtyTabs, setDirtyTabs] = useState<ReadonlySet<string>>(new Set());
+  const [backRefs] = useState(() => new Map<string, BackRef>(MEMORY_VIEWER_TABS.map(({ id }) => [id, { current: () => false }])));
+  const { askLeave, question } = useAskLeave();
 
-  const askLeave = useCallback((leave: () => void) => {
-    if (dirty) setLeaving({ leave });
-    else leave();
-  }, [dirty]);
-  const close = () => askLeave(onClose);
-  useHistoryBack(phone, () => { if (tab !== MEMORY_VIEWER_TABS[0].id || !memoryBackRef.current()) close(); });
+  const onDirtyChange = useCallback((id: string, dirty: boolean) => setDirtyTabs((ids) => withMember(ids, id, dirty)), []);
+  const dirty = dirtyTabs.size > 0;
+  const close = () => askLeave(dirty, onClose);
+  useHistoryBack(phone, () => { if (!backRefs.get(tab)?.current()) close(); });
 
   return (
     <MemoryViewerFrame surface={surface} dirty={dirty} onClose={close}>
       <div className="memory-tabs" role="tablist" aria-label={t('memoryViewer.title')}>
         {MEMORY_VIEWER_TABS.map(({ id, titleKey }) => (
-          <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => { setTab(id); setVisited((seen) => new Set([...seen, id])); }}>{t(titleKey)}</button>
+          <button key={id} type="button" role="tab" aria-selected={id === tab} onClick={() => { setTab(id); setVisited((seen) => withMember(seen, id, true)); }}>{t(titleKey)}</button>
         ))}
       </div>
-      {MEMORY_VIEWER_TABS.filter(({ id }) => visited.has(id)).map(({ id, titleKey, Panel }) => (
-        <div key={id} className="memory-tabpanel" role="tabpanel" aria-label={t(titleKey)} hidden={id !== tab}>
-          <Panel {...tabProps} phone={phone} askLeave={askLeave} onDirtyChange={setDirty} backRef={memoryBackRef} />
-        </div>
-      ))}
-      {leaving !== null && (
-        <ConfirmModal
-          title={t('memoryViewer.discard.title')}
-          message={t('memoryViewer.discard.message')}
-          confirmLabel={t('memoryViewer.discard.confirm')}
-          cancelLabel={t('memoryViewer.discard.keep')}
-          destructive
-          initialFocus="cancel"
-          onConfirm={() => { setLeaving(null); leaving.leave(); }}
-          onCancel={() => setLeaving(null)}
+      {MEMORY_VIEWER_TABS.filter(({ id }) => visited.has(id)).map((one) => (
+        <TabPanel
+          key={one.id}
+          {...tabProps}
+          tab={one}
+          phone={phone}
+          hidden={one.id !== tab}
+          dirty={dirtyTabs.has(one.id)}
+          askLeave={askLeave}
+          onDirtyChange={onDirtyChange}
+          backRef={backRefs.get(one.id)!}
         />
-      )}
+      ))}
+      {question}
     </MemoryViewerFrame>
   );
 }
