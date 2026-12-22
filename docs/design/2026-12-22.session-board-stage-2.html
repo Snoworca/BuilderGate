@@ -103,7 +103,7 @@ code{font-family:var(--font-mono);font-size:.92em}
 .chip.acc{border-color:var(--accent);color:var(--accent-text);background:var(--accent-tint)}
 .chip.warn{border-color:var(--warn);color:var(--warn-text);background:var(--warn-tint)}
 .chip.ok{border-color:var(--ok);color:var(--ok-text);background:var(--ok-tint)}
-.chip.none{border-style:dashed;color:var(--fg-muted);font-weight:400}
+.chip.nostate{border-style:dashed;color:var(--fg-muted);font-weight:400}
 button.chip:hover{border-color:var(--fg-muted)}
 .stale .chip{background:transparent;border-color:var(--line);color:var(--fg-muted);font-weight:400}
 .stale .age{color:var(--fg-muted);opacity:.75}
@@ -399,7 +399,7 @@ const F={};
 let tabMark='text',staleWide=false;
 
 /* pieces */
-const chip=(s,btn)=>{const[t,c]=s.p?P[s.p]:['상태 없음','none'];
+const chip=(s,btn)=>{const[t,c]=s.p?P[s.p]:['상태 없음','nostate'];
  return btn?`<button type="button" class="chip ${c}" data-a="picker" data-k="${s.k}" aria-haspopup="menu" aria-label="진행 상태 바꾸기: ${t}">${t}${ic('chevron-down')}</button>`:`<span class="chip ${c}">${t}</span>`};
 const role=r=>r?`<span class="role ${r}" role="img" aria-label="${r==='crown'?'리드 세션':'코디네이터'}" title="${r==='crown'?'리드 세션':'코디네이터'}">${ic(r)}</span>`:'';
 const mark=(s,m=tabMark)=>s.p==='blocked'||s.p==='review'?(m==='text'
