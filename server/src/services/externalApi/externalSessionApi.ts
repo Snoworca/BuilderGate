@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { searchMcpSessions } from '../McpSessionRegistryContract.js';
+import { inputOutcomeOf } from '../McpGatewayDeliveryResult.js';
 import { buildRoomPaste } from '../messenger/pasteFrame.js';
 import { defuseSenderTag } from '../senderTag.js';
 import { parseMcpKeys } from '../terminalKeys.js';
@@ -146,7 +147,8 @@ export function createExternalSessionApi(deps: ExternalSessionApiDeps): External
     if ('refused' in sent) return sent;
     trace.assignmentId = assignmentId;
     const routedTo = input.session === undefined ? 'lead' : 'named';
-    return { status: 202, body: { assignmentId, session: idOf(session), routedTo, submitted: input.submit && sent.status !== 'held', status: sent.status } };
+    const accepted = { assignmentId, session: idOf(session), routedTo, submitted: input.submit && sent.status !== 'held' && !sent.unentered, status: sent.status };
+    return { status: 202, body: sent.unentered ? { ...accepted, message: unenteredMessage(session) } : accepted };
   }
 
   /** Text that runs nothing when it is typed without Enter; null when its line breaks would. */
@@ -157,9 +159,12 @@ export function createExternalSessionApi(deps: ExternalSessionApiDeps): External
   }
 
   /** Typed at once, for a lead or a coordinator too: a report inbox is for message.send. @req IR-MCP-007 AC-4 AC-5 */
-  async function deliver(session: ExternalSession, content: Record<string, unknown>): Promise<{ status: 'delivered' | 'held' } | Refusal> {
+  async function deliver(session: ExternalSession, content: Record<string, unknown>): Promise<{ status: 'delivered' | 'held'; unentered?: boolean } | Refusal> {
     const result = await deps.deliver({ ...content, sessionKey: session.sessionKey, source: 'external-api', actor: { type: 'external-api' } });
-    if (result.ok === true) return { status: result.status === 'held' ? 'held' : 'delivered' };
+    const outcome = inputOutcomeOf(result);
+    // @req IR-MCP-007 AC-7
+    if (outcome === 'unentered') return { status: 'delivered', unentered: true };
+    if (outcome !== 'refused') return { status: outcome === 'held' ? 'held' : 'delivered' };
     if (result.code === 'INPUT_REJECTED_REPLAY_PENDING') return refuse('REPLAY_PENDING', 'The session is restoring its screen; try again shortly');
     if (GONE_CODES.includes(result.code)) return refuse('TARGET_NOT_LIVE', 'The terminal of that session is not running');
     return refuse('DELIVERY_FAILED', 'The session did not take the input');
@@ -242,6 +247,11 @@ function isInRange(token: ExternalApiTokenView, session: ExternalSession): boole
 
 function idOf({ sessionKey, name }: ExternalSession): { sessionKey: string; name: string } {
   return { sessionKey, name };
+}
+
+function unenteredMessage({ sessionKey }: ExternalSession): string {
+  return 'The text is typed in the input line of the session, but its Enter was refused. Do not send it again. '
+    + `Press Enter with POST /sessions/${encodeURIComponent(sessionKey)}/control {"action":"enter"}, which needs session:control`;
 }
 
 interface PromptInput { rawPrompt: string; prompt: string; submit: boolean; session: string | undefined }

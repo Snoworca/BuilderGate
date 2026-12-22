@@ -737,7 +737,7 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6
   heldLines: {
     textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),
-    done: (sessionKey, line, typed) => sessionDesk?.agents.heldLines.done(sessionKey, line, typed),
+    done: (sessionKey, line, outcome) => sessionDesk?.agents.heldLines.done(sessionKey, line, outcome),
   },
   onHeld: (sessionKey) => {
     startMcpHeldTicker();
@@ -839,12 +839,7 @@ function createTrustedPaster(
       readReplayState: () => readMcpReplayState(targetBinding),
       evaluateInputPolicy: () => ({ ok: true }),
     });
-    let textWritten = false;
-    const result = await submitWithSeparateEnter((request) => {
-      const answer = gateway.submitInput(request);
-      textWritten ||= isAccepted(answer);
-      return answer;
-    }, {
+    const result = await submitWithSeparateEnter((request) => gateway.submitInput(request), {
       target: { sessionKey },
       data: framed.body,
       actor: { type: actorType, sessionKey: '0', scopes: ['mcp:message.paste', 'mcp:message.submit'] },
@@ -853,7 +848,7 @@ function createTrustedPaster(
       source,
     }, { delay: currentSubmitEnterDelay() });
     // FR-MSG-004 AC-6/AC-8: the gateway's refusal code (e.g. INPUT_REJECTED_REPLAY_PENDING) decides retry and receipt reason.
-    return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten });
+    return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten: result.textWritten === true });
   };
 }
 

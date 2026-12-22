@@ -11,7 +11,7 @@ test('FR-SBOARD-010 AC-2 the desk reads every coordinator of a workspace from th
   assert.equal(`${off.leadSessionKey()} ${off.coordinatorsOf('w1').length}`, 'null 0');
 });
 
-test('FR-SBOARD-008 AC-3 AC-5 a waiting report goes through the input gateway, and its answer is told', async () => {
+test('FR-SBOARD-008 AC-3 AC-5 AC-8 a waiting report goes through the input gateway, and its answer is told', async () => {
   const sent: Array<Record<string, any>> = [];
   let answer: Record<string, unknown> = { ok: true, status: 'delivered' };
   const deliver = reportDelivery(async (delivery) => { sent.push(delivery); return answer; });
@@ -22,6 +22,8 @@ test('FR-SBOARD-008 AC-3 AC-5 a waiting report goes through the input gateway, a
   assert.equal(sent[1].deliveryMode, 'paste');
   answer = { ok: false, code: 'TARGET_NOT_LIVE' };
   assert.equal(await deliver('LEAD', 'text', true), 'refused');
+  answer = { ok: false, code: 'INPUT_REJECTED_REPLAY_PENDING', textWritten: true };
+  assert.equal(await deliver('LEAD', 'text', true), 'unentered', 'FR-SBOARD-008 AC-8');
   const broken = reportDelivery(async () => { throw new Error('gone'); });
   assert.equal(await broken('LEAD', 'text', true), 'refused');
 });
@@ -45,7 +47,7 @@ test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.
     'assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,',
     'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',
     'textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),',
-    'done: (sessionKey, line, typed) => sessionDesk?.agents.heldLines.done(sessionKey, line, typed),',
+    'done: (sessionKey, line, outcome) => sessionDesk?.agents.heldLines.done(sessionKey, line, outcome),',
     'deliver: reportDelivery(createMcpGatewayDelivery()),',
     'sessionBoard: sessionDesk?.agents,',
     'setClaudeCompactHook: (on) => usageSources.setClaudeCompactHook(on),',

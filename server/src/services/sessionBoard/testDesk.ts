@@ -1,5 +1,6 @@
 // A desk over an in-memory sessions.db with hand-moved tabs, roles, terminals and ticks, for the tests of this folder.
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import type { AgentDesk, AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { openSessionBoardDatabase } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
@@ -26,7 +27,7 @@ export interface TestDesk {
   /** The sessions that show a choice prompt, where a typed line would answer it. */
   prompting: Set<string>;
   waiting: Array<Pick<WaitingSession, 'sessionKey' | 'state'>>;
-  terminal: { answer: 'typed' | 'held' | 'refused' };
+  terminal: { answer: InputOutcome };
   typed: Array<{ to: string; text: string; submit: boolean }>;
   clock: { at: string };
   tick(ms: number): Promise<void>;
@@ -63,7 +64,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
       },
       holdReasons: (key) => [...(busy.has(key) ? ['SESSION_BUSY'] : []), ...(prompting.has(key) ? ['AWAITING_INPUT'] : [])],
       deliver: async (to, text, submit) => {
-        if (terminal.answer === 'typed') typed.push({ to, text, submit });
+        if (terminal.answer === 'typed' || terminal.answer === 'unentered') typed.push({ to, text, submit });
         return terminal.answer;
       },
     },

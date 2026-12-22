@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { ExternalApiTokenView } from './externalApiTokenStore.js';
 import { createSessionInputGateway, submitMcpDeliveryInput } from '../SessionInputGateway.js';
+import { buildMcpGatewayDeliveryResponse } from '../McpGatewayDeliveryResult.js';
 import { submitWithSeparateEnter } from '../submitDelivery.js';
 import { createExternalSessionApi, type ExternalCall, type ExternalSession, type ExternalSessionApiDeps } from './externalSessionApi.js';
 
@@ -243,6 +244,29 @@ test('IR-MCP-007 AC-4: a refused delivery keeps its reason', async () => {
     assert.equal(refused.code, answered);
     assert.equal((await call({ kind: 'control', session: 'k-api', body: { action: 'enter' } })).code, answered);
   }
+});
+
+test('IR-MCP-007 AC-7: when only the Enter is refused the answer is 202, not submitted, and says to press Enter instead of sending again', async () => {
+  const writes: string[] = [];
+  const gateway = createSessionInputGateway({
+    writeInput: (write) => { writes.push(String(write.data)); return true; },
+    resolveTarget: () => ({ ok: true, binding: { sessionKey: 'k-api', currentSessionId: 'id-k-api' } }),
+    // The browser reconnects between the text and its Enter.
+    readReplayState: () => ({ replayPending: writes.length > 0, screenRepairPending: false }),
+  });
+  const { input } = setup({
+    deliver: async ({ source, sessionKey, prompt, actor, deliveryMode: mode }) => {
+      const request = { target: { sessionKey }, data: prompt, actor, delivery: { mode, submit: mode === 'submit' }, replayPolicy: 'reject' };
+      return buildMcpGatewayDeliveryResponse(await submitWithSeparateEnter((one: Rec) => submitMcpDeliveryInput(gateway, one, source), request, { sleep: async () => undefined }));
+    },
+  });
+  const typed = await input({ session: 'k-api', prompt: 'deploy' });
+  assert.equal(writes.join(), '[from: external:ci] deploy');
+  assert.equal(`${typed.status} ${typed.code} ${typed.body.submitted}`, '202 OK false');
+  assert.match(typed.body.message, /do not send it again.*POST \/sessions\/k-api\/control.*"enter"/i);
+  assert.equal(typed.trace.assignmentId, typed.body.assignmentId);
+  const refused = await input({ session: 'k-api', prompt: 'deploy' });
+  assert.equal(`${refused.status} ${refused.code} ${writes.length}`, '409 REPLAY_PENDING 1', 'nothing typed: sending again is right');
 });
 
 test('IR-MCP-007 AC-5: a lead and a coordinator get the prompt typed at once, like any session', async () => {

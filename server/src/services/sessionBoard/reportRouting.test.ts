@@ -1,6 +1,7 @@
 // FR-SBOARD-006, FR-SBOARD-008, OBS-SBOARD-001: which messages become reports, what is typed for them and when.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import type { AgentMessage } from './agentDesk.js';
 import { withTestDesk, type TestDesk } from './testDesk.js';
 
@@ -12,7 +13,7 @@ const message = (over: Partial<AgentMessage> = {}): AgentMessage => {
 };
 
 /** Takes a message and types it the way McpToolService does. */
-function send({ agents, typed }: TestDesk, over: Partial<AgentMessage> = {}, outcome: 'typed' | 'held' | 'refused' = 'typed'): string {
+function send({ agents, typed }: TestDesk, over: Partial<AgentMessage> = {}, outcome: InputOutcome = 'typed'): string {
   const taken = agents.takeMessage(message(over));
   if (!taken) return 'none';
   if (taken.text === null) return `${taken.id} held`;
@@ -217,6 +218,32 @@ test('FR-SBOARD-008 AC-5 items a terminal refuses stay queued, also a message th
   });
 });
 
+test('FR-SBOARD-008 AC-8 a report whose text is typed but whose Enter is refused is not typed again, and stays unread in the inbox', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    const flush = async () => { bench.terminal.answer = 'typed'; await bench.tick(2_000); };
+    assert.equal(send(bench, {}, 'unentered'), 'R-1 held', 'a message typed at once');
+    await flush();
+    assert.equal(bench.typed.length, 0);
+    bench.busy.add('LEAD');
+    send(bench);
+    bench.busy.clear();
+    bench.terminal.answer = 'unentered';
+    await bench.tick(2_000);
+    await flush();
+    assert.equal(bench.typed.length, 1, 'a waiting report');
+    send(bench, {}, 'held');
+    bench.agents.heldLines.done('LEAD', `${TAG} hello`, 'unentered');
+    await flush();
+    assert.equal(bench.typed.length, 1, 'a line the gateway kept back');
+    bench.terminal.answer = 'unentered';
+    await bench.agents.setProgress('W', TAG, { state: 'done', summary: 's' });
+    await flush();
+    assert.equal(bench.typed.length, 2, 'a progress report');
+    assert.equal(bench.reports().map((row) => `${row.delivery} ${row.read_at}`).join(), Array(4).fill('held null').join());
+  });
+});
+
 test('FR-SBOARD-008 AC-5 a closed tab drops its queue and the report stays unread', async () => {
   await withTestDesk(async (bench) => {
     bench.roles.lead = 'LEAD';
@@ -335,7 +362,7 @@ test('FR-SBOARD-006 AC-8 a message the gateway typed later is then raw, read and
     assert.equal(countedInputs(bench), '');
     const line = `${TAG} hello`;
     assert.equal(bench.agents.heldLines.textNow('LEAD', line), line);
-    bench.agents.heldLines.done('LEAD', line, true);
+    bench.agents.heldLines.done('LEAD', line, 'typed');
     assert.equal(`${bench.reports()[0].delivery} ${bench.reports()[0].read_at}`, `raw ${bench.clock.at}`);
     assert.equal(countedInputs(bench), 'raw:1:5');
     assert.equal(bench.agents.heldLines.textNow('LEAD', 'no report'), 'no report', 'other lines are typed as they are');
@@ -353,10 +380,10 @@ test('FR-SBOARD-006 AC-8 a waiting line the gateway keeps back is settled when i
     await bench.tick(2_000);
     const line = '[BuilderGate inbox] reports 2: 2 messages — R-1, R-2 — read with buildergate.session.inbox {"action":"list","status":"unread"}';
     assert.equal(bench.agents.heldLines.textNow('LEAD', line), line);
-    bench.agents.heldLines.done('LEAD', line, false);
+    bench.agents.heldLines.done('LEAD', line, 'refused');
     assert.equal(bench.reports().map((row) => row.delivery).join(), 'held,held');
     await bench.tick(2_000);
-    bench.agents.heldLines.done('LEAD', line, true);
+    bench.agents.heldLines.done('LEAD', line, 'typed');
     assert.equal(bench.reports().map((row) => row.delivery).join(), 'batched,batched');
     assert.equal(countedInputs(bench), 'batched:1:10');
   });
@@ -377,7 +404,7 @@ test('FR-SBOARD-008 AC-6 a line the gateway keeps back names only the reports st
     bench.agents.readReport('LEAD', 2);
     const line = '[BuilderGate inbox] reports 2: 2 messages — R-2, R-3 — read with buildergate.session.inbox {"action":"list","status":"unread"}';
     assert.equal(bench.agents.heldLines.textNow('LEAD', line), `${TAG} second`);
-    bench.agents.heldLines.done('LEAD', line, true);
+    bench.agents.heldLines.done('LEAD', line, 'typed');
     assert.equal(bench.reports().map((row) => row.delivery).join(), 'held,held,raw');
   });
 });

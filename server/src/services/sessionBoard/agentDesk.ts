@@ -1,8 +1,9 @@
 // The session board as agents use it: who supervises whom, reports and their inbox, progress, missions and the board.
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import type { HeldLines } from '../mainConversationDelivery.js';
+import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import { LeadInputMetrics, SEVERAL_SENDERS, type LeadInput } from './leadInputMetrics.js';
-import { isShort, ReportQueue, reportForm, type InputOutcome, type ReportInput } from './reportRouting.js';
+import { isShort, ReportQueue, reportForm, type ReportInput } from './reportRouting.js';
 import type { AgentSessionMeta } from './sessionDesk.js';
 import { FIELD_LIMITS, type DeskTab, type MetaChanges, type MetaWriter, type MetaWriteResult, type ProgressState, type WriteRefusal } from './sessionMetaStore.js';
 import { oneLine, reportName, SessionReportsStore, type Inbox, type InboxOwner, type ReportRole, type ReportStatus, type WholeReport } from './sessionReportsStore.js';
@@ -389,7 +390,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
           return line;
         }
       },
-      done: (sessionKey, line, typed) => queue.gatewayDone(sessionKey, line, typed),
+      done: (sessionKey, line, outcome) => queue.gatewayDone(sessionKey, line, outcome),
     },
     flushReports: () => queue.flush(),
     dropReports: (sessionKeys) => sessionKeys.forEach((key) => queue.drop(key)),
