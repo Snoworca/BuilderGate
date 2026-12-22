@@ -20,7 +20,13 @@ const { useSessionMetaMenu } = await import('../../src/components/SessionMeta/us
 const { buildTerminalContextMenuItems } = await import('../../src/utils/contextMenuBuilder.ts');
 const { WorkspaceTabBar } = await import('../../src/components/Workspace/WorkspaceTabBar.tsx');
 type ContextMenuItem = import('../../src/components/ContextMenu/ContextMenu.tsx').ContextMenuItem;
+const { SessionMetaMenuDialogs } = await import('../../src/components/SessionMeta/SessionMetaMenuDialogs.tsx');
+const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
 const h = React.createElement;
+
+let phone = false;
+const plainMatchMedia = window.matchMedia;
+window.matchMedia = ((query: string) => ({ ...plainMatchMedia(query), matches: phone && query === MOBILE_LAYOUT_QUERY })) as typeof window.matchMedia;
 
 const meta = (over: Record<string, unknown> = {}) => ({
   sessionKey: 'A', tabId: 't-A', workspaceId: 'w1', project: { id: 1, name: 'Alpha' }, duty: 'Server API', goal: 'Ship it',
@@ -31,10 +37,14 @@ const project = (id: number, name: string) => ({ id, name, nameSource: 'user', r
 const stored = (one: never = meta()) => sessionMetaStore.update(() => ({ kind: 'ready', failed: false, sessions: new Map([['A', one]]), projects: [project(1, 'Alpha'), project(2, 'Beta')] }));
 
 const requests: string[] = [];
+/** Holds the answers back until it is resolved. */
+let slow: Promise<void> | null = null;
 let answer: { status: number; body: unknown } = { status: 200, body: {} };
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   requests.push(`${init?.method ?? 'GET'} ${String(input)} ${String(init?.body ?? '')}`);
-  return new Response(JSON.stringify(answer.body), { status: answer.status });
+  const { status, body } = answer;
+  await slow;
+  return new Response(JSON.stringify(body), { status });
 }) as typeof fetch;
 
 let root: ReturnType<typeof createRoot> | null = null;
@@ -56,6 +66,8 @@ test.afterEach(async () => {
   closed = 0;
   requests.length = 0;
   answer = { status: 200, body: {} };
+  slow = null;
+  phone = false;
   document.body.replaceChildren();
   sessionMetaStore.update(() => NO_SESSION_META);
 });
@@ -82,8 +94,8 @@ async function type(field: keyof typeof FIELD, value: string) {
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 }
-const key = (field: keyof typeof FIELD, name: string) => act(async () => {
-  control(field)!.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+const key = (field: keyof typeof FIELD, name: string, ctrlKey = false) => act(async () => {
+  control(field)!.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, ctrlKey, bubbles: true, cancelable: true }));
 });
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
 const optionWords = () => options().map((one) => one.textContent).join('|');
@@ -270,4 +282,32 @@ test('FR-SBOARD-015 AC-5 closing the editor with unsaved text asks first', async
   await press(en['common.cancel']);
   await press(en['memoryViewer.discard.confirm']);
   assert.equal(closed, 1);
+});
+
+test('FR-SBOARD-015 AC-6 Ctrl+Enter saves the project chosen in the list, not the letters typed to find it', async () => {
+  stored();
+  await openEditor();
+  await type('project', 'bet');
+  await key('project', 'ArrowDown');
+  answer = { status: 200, body: { session: meta() } };
+  await key('project', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), 'PATCH /api/session-meta/A {"project":"Beta"}');
+  assert.equal(closed, 1);
+});
+
+test('FR-SBOARD-015 AC-6 Ctrl+Enter saves a project chosen without typing, and does not save the one the session has', async () => {
+  stored();
+  await openEditor();
+  answer = { status: 200, body: { session: meta() } };
+  await act(async () => { control('project')!.focus(); });
+  await key('project', 'ArrowDown');
+  await key('project', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), '', 'Alpha is the present one');
+  await key('project', 'ArrowDown');
+  await key('project', 'ArrowUp');
+  await key('project', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), 'PATCH /api/session-meta/A {"project":"Beta"}');
 });
