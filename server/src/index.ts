@@ -1227,9 +1227,9 @@ function setupRoutes(): void {
   app.use('/api/todos', authMiddleware, createTodoRoutes(todoService));
   // FR-SBOARD-003: the sessions that need the user's hand; 503 while sessions.db is off.
   app.use('/api/session-board', authMiddleware, createSessionBoardRoutes(() => sessionBoardFeature));
-  // IR-SBOARD-001: the session fields and projects, set by the signed-in user.
   // OBS-SBOARD-001 AC-2: before /api/session-meta, whose /:sessionKey takes any name.
   app.use('/api/session-meta/diagnostics', authMiddleware, createLeadInputRoutes(sessionDesk?.agents));
+  // IR-SBOARD-001: the session fields and projects, set by the signed-in user.
   app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(sessionDesk));
   app.use('/api/projects', authMiddleware, createProjectRoutes(sessionDesk));
   // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
