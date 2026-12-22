@@ -5,7 +5,8 @@ import path from 'node:path';
 import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
 
 // @req DR-SBOARD-001 AC-1
-export const SESSION_BOARD_SCHEMA_VERSION = 1;
+// @req DR-SBOARD-002 AC-1
+export const SESSION_BOARD_SCHEMA_VERSION = 2;
 
 export type SessionBoardDatabaseOpenResult = { ok: true; db: SqliteDatabase } | { ok: false; reason: string };
 
@@ -33,6 +34,100 @@ CREATE INDEX session_state_spans_ended ON session_state_spans (ended_at);
 CREATE TABLE session_board_clock (
   id           INTEGER PRIMARY KEY CHECK (id = 1),
   last_seen_at TEXT NOT NULL
+);
+`;
+
+const SOURCES = "('user', 'supervisor', 'self', 'system')";
+const PROGRESS_STATES = "('in_progress', 'blocked', 'review', 'done')";
+
+// @req DR-SBOARD-002 AC-3 AC-4 AC-5
+// What each session is for, what it reported and what was typed into role holders. Lengths of the session fields are
+// checked where they are written (sessionMetaStore), which also names the field that is wrong.
+const SCHEMA_V2 = `
+CREATE TABLE projects (
+  id                 INTEGER PRIMARY KEY,
+  name               TEXT NOT NULL,
+  name_key           TEXT NOT NULL UNIQUE,
+  root_path          TEXT,
+  git_common_dir_key TEXT,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+);
+CREATE TABLE session_meta (
+  session_key            TEXT PRIMARY KEY,
+  tab_id                 TEXT NOT NULL,
+  workspace_id           TEXT,
+  project_id             INTEGER REFERENCES projects (id),
+  project_source         TEXT CHECK (project_source IN ${SOURCES}),
+  duty_label             TEXT,
+  duty_source            TEXT CHECK (duty_source IN ${SOURCES}),
+  goal                   TEXT,
+  goal_source            TEXT CHECK (goal_source IN ${SOURCES}),
+  progress_state         TEXT CHECK (progress_state IN ${PROGRESS_STATES}),
+  progress_summary       TEXT,
+  progress_reported_at   TEXT,
+  progress_source        TEXT CHECK (progress_source IN ${SOURCES}),
+  agent_note             TEXT,
+  agent_note_source      TEXT CHECK (agent_note_source IN ${SOURCES}),
+  user_memo              TEXT,
+  user_memo_source       TEXT CHECK (user_memo_source IN ${SOURCES}),
+  supervisor_session_key TEXT,
+  last_cwd               TEXT,
+  created_at             TEXT NOT NULL,
+  updated_at             TEXT NOT NULL,
+  closed_at              TEXT
+);
+CREATE INDEX session_meta_tab ON session_meta (tab_id);
+CREATE INDEX session_meta_closed ON session_meta (closed_at);
+CREATE TABLE board_history (
+  id                INTEGER PRIMARY KEY,
+  session_key       TEXT NOT NULL,
+  field             TEXT NOT NULL CHECK (field IN ('project', 'duty', 'goal', 'progress', 'agent_note', 'user_memo', 'supervisor')),
+  old_value         TEXT,
+  new_value         TEXT,
+  source            TEXT NOT NULL CHECK (source IN ${SOURCES}),
+  actor_session_key TEXT,
+  at                TEXT NOT NULL
+);
+CREATE INDEX board_history_session ON board_history (session_key);
+CREATE TABLE session_key_lineage (
+  old_session_key TEXT NOT NULL,
+  new_session_key TEXT NOT NULL,
+  old_tab_id      TEXT NOT NULL,
+  new_tab_id      TEXT NOT NULL,
+  reason          TEXT NOT NULL CHECK (reason IN ('restore', 'rekey')),
+  at              TEXT NOT NULL,
+  PRIMARY KEY (old_session_key, new_session_key)
+);
+CREATE TABLE session_reports (
+  id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_session_key     TEXT NOT NULL,
+  sender_alias           TEXT NOT NULL,
+  recipient_session_key  TEXT,
+  recipient_role         TEXT CHECK (recipient_role IN ('lead', 'coordinator')),
+  recipient_workspace_id TEXT,
+  kind                   TEXT NOT NULL CHECK (kind IN ('message', 'progress')),
+  state                  TEXT CHECK (state IN ${PROGRESS_STATES}),
+  summary                TEXT NOT NULL,
+  body                   TEXT NOT NULL,
+  body_chars             INTEGER NOT NULL,
+  delivery               TEXT NOT NULL CHECK (delivery IN ('raw', 'notice', 'held', 'batched', 'stored')),
+  received_at            TEXT NOT NULL,
+  read_at                TEXT,
+  handled_at             TEXT,
+  handled_note           TEXT CHECK (length(handled_note) <= 200)
+);
+CREATE INDEX session_reports_recipient ON session_reports (recipient_session_key, handled_at);
+CREATE INDEX session_reports_received ON session_reports (received_at);
+CREATE TABLE lead_input_hourly (
+  hour_start            TEXT NOT NULL,
+  recipient_session_key TEXT NOT NULL,
+  sender_session_key    TEXT NOT NULL,
+  kind                  TEXT NOT NULL CHECK (kind IN ('raw', 'notice', 'batched')),
+  count                 INTEGER NOT NULL,
+  typed_chars           INTEGER NOT NULL,
+  source_chars          INTEGER NOT NULL,
+  PRIMARY KEY (hour_start, recipient_session_key, sender_session_key, kind)
 );
 `;
 
@@ -64,10 +159,17 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
   if (version > SESSION_BOARD_SCHEMA_VERSION) return `sessions.db schema ${version} is newer than this server (${SESSION_BOARD_SCHEMA_VERSION})`;
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
+  // @req DR-SBOARD-002 AC-1 AC-2: each step writes its own number, so a failed one leaves the version before it.
   if (version < 1) {
     inTransaction(db, () => {
       db.exec(SCHEMA_V1);
-      db.exec(`PRAGMA user_version = ${SESSION_BOARD_SCHEMA_VERSION}`);
+      db.exec('PRAGMA user_version = 1');
+    });
+  }
+  if (version < 2) {
+    inTransaction(db, () => {
+      db.exec(SCHEMA_V2);
+      db.exec('PRAGMA user_version = 2');
     });
   }
   return undefined;
