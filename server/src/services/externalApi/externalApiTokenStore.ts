@@ -43,7 +43,8 @@ export type TokenStoreRefusal = {
   message: string;
 };
 export type TokenAuthentication =
-  | { status: 'ok' | 'expired' | 'revoked'; token: ExternalApiTokenView }
+  | { status: 'ok'; token: ExternalApiTokenView }
+  | { status: 'expired' | 'revoked'; token: ExternalApiTokenView }
   | { status: 'invalid' };
 
 export interface ExternalApiTokenStore {
