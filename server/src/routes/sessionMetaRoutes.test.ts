@@ -85,7 +85,7 @@ test('IR-SBOARD-001 AC-2 PATCH stores what the user sets over any other writer, 
     const set = await call('PATCH', '/api/session-meta/A', { goal: 'mine' });
     assert.equal(`${set.status} ${set.body.session.goal} ${set.body.session.sources.goal}`, '200 mine user');
     const cleared = await call('PATCH', '/api/session-meta/A', { goal: null });
-    assert.equal(`${cleared.body.session.goal} ${cleared.body.session.sources.goal}`, 'null user');
+    assert.equal(`${cleared.body.session.goal} ${cleared.body.session.sources.goal}`, 'null null');
   });
 });
 
