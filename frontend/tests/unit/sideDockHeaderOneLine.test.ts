@@ -26,7 +26,7 @@ test('FR-TODO-002 AC-6: the to-do header keeps its whole title; its buttons and 
   const button = /flex:\s*0 1 22px;\s*min-width:\s*(\d+)px/u.exec(rule(HEADER + ' .icon-button'));
   assert.equal(button?.[1], '20', 'the buttons shrink a little and stay on screen');
   assert.match(rule(HEADER), /container-type:\s*inline-size/u);
-  const narrow = css.slice(css.indexOf('@container (max-width: 330px)'));
+  const narrow = css.slice(css.indexOf('@container (max-width: 342px)'));
   assert.match(rule(HEADER + ' .todo-panel__done-labels', narrow), /display:\s*none/u, 'a narrow header drops the text of the toggle');
   assert.match(css.slice(css.indexOf('@media (pointer: coarse)')), /flex-basis:\s*var\(--ctl-touch\)/u, 'on touch the buttons start at a finger');
 });
