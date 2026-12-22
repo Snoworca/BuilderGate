@@ -1,9 +1,14 @@
 // FR-SBOARD-004: what each session is for, over sessions.db. Decides who may write a field and keeps who changed what.
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
+import { codePoints } from './sessionReportsStore.js';
+
+export const PROGRESS_STATES = ['in_progress', 'blocked', 'review', 'done'] as const;
+/** The most code points each field takes; for progress, its summary. */
+export const FIELD_LIMITS = { project: 80, duty: 40, goal: 500, progress: 200, agentNote: 200, userMemo: 2_000 } as const;
 
 export type WriteSource = 'user' | 'supervisor' | 'self' | 'system';
 export type MetaField = 'project' | 'duty' | 'goal' | 'progress' | 'agentNote' | 'userMemo';
-export type ProgressState = 'in_progress' | 'blocked' | 'review' | 'done';
+export type ProgressState = typeof PROGRESS_STATES[number];
 export type WriteRefusal = 'FIELD_SET_BY_USER' | 'FIELD_SET_BY_SUPERVISOR' | 'FIELD_SET_BY_SELF' | 'FIELD_NOT_SELF_WRITABLE';
 
 /** An open tab, as the workspace service keeps it. */
@@ -84,9 +89,7 @@ const VALUE_COLUMNS: Record<MetaField, readonly string[]> = {
 const RANK: Record<WriteSource, number> = { user: 4, supervisor: 3, self: 2, system: 1 };
 const SET_BY: Record<Exclude<WriteSource, 'system'>, WriteRefusal> = { user: 'FIELD_SET_BY_USER', supervisor: 'FIELD_SET_BY_SUPERVISOR', self: 'FIELD_SET_BY_SELF' };
 const SELF_WRITABLE: ReadonlySet<MetaField> = new Set(['project', 'progress', 'agentNote']);
-const PROGRESS_STATES: ReadonlySet<unknown> = new Set(['in_progress', 'blocked', 'review', 'done']);
 
-const PROJECT_NAME_LIMIT = 80;
 const ROOT_PATH_LIMIT = 4_096;
 
 const DAY_MS = 86_400_000;
@@ -111,7 +114,7 @@ export function checkFieldWrite(field: MetaField, currentSource: WriteSource | n
   return null;
 }
 
-const codePoints = (text: string) => [...text].length;
+export const isProgressState = (value: unknown): value is ProgressState => (PROGRESS_STATES as readonly unknown[]).includes(value);
 
 /** The trimmed text, or undefined when it is not one of 1 to `limit` code points. */
 function label(value: unknown, limit: number): string | undefined {
@@ -130,18 +133,18 @@ const rootPathOf = (value: unknown) => (value === null ? null : label(value, ROO
 
 function progress(value: unknown): MetaChanges['progress'] | undefined {
   const { state, summary } = (value ?? {}) as Record<string, unknown>;
-  const text = label(summary, 200);
-  return PROGRESS_STATES.has(state) && text !== undefined ? { state: state as ProgressState, summary: text } : undefined;
+  const text = label(summary, FIELD_LIMITS.progress);
+  return isProgressState(state) && text !== undefined ? { state, summary: text } : undefined;
 }
 
 // @req DR-SBOARD-002 AC-3 AC-4
 const CLEAN: Record<MetaField, (value: unknown) => unknown> = {
-  project: (value) => label(value, PROJECT_NAME_LIMIT),
-  duty: (value) => label(value, 40),
-  goal: (value) => label(value, 500),
+  project: (value) => label(value, FIELD_LIMITS.project),
+  duty: (value) => label(value, FIELD_LIMITS.duty),
+  goal: (value) => label(value, FIELD_LIMITS.goal),
   progress,
-  agentNote: (value) => note(value, 200),
-  userMemo: (value) => note(value, 2_000),
+  agentNote: (value) => note(value, FIELD_LIMITS.agentNote),
+  userMemo: (value) => note(value, FIELD_LIMITS.userMemo),
 };
 
 // @req DR-SBOARD-002 AC-3
@@ -259,14 +262,26 @@ export class SessionMetaStore {
       .run(tab.id, tab.workspaceId, cwd, this.now().toISOString(), tab.sessionKey).changes !== 0;
   }
 
+  // @req FR-SBOARD-005 AC-7
+  /** The session that has now what was kept for a tab: the last one its save was restored into. */
+  heirOf(tabId: string): string | undefined {
+    const first = this.db.prepare('SELECT session_key AS key FROM session_meta WHERE tab_id = ? ORDER BY closed_at IS NULL DESC, created_at DESC, rowid DESC LIMIT 1')
+      .get(tabId) as { key: string } | undefined;
+    const next = this.db.prepare('SELECT new_session_key AS key FROM session_key_lineage WHERE old_session_key = ? ORDER BY at DESC, rowid DESC LIMIT 1');
+    // A sessionKey may come back, so a key is followed once.
+    const followed = new Set<string>();
+    let heir = first?.key;
+    for (let key = heir; key !== undefined && !followed.has(key); key = (next.get(key) as { key: string } | undefined)?.key) {
+      followed.add(key);
+      if (this.get(key)) heir = key;
+    }
+    return heir;
+  }
+
   // @req FR-SBOARD-005 AC-2
-  /** Hands the fields last kept for a tab to the tab that replaced it; answers the sessions whose row changed. */
-  inherit(oldTabId: string, tab: DeskTab): string[] {
-    return inTransaction(this.db, () => {
-      const old = this.db.prepare('SELECT session_key FROM session_meta WHERE tab_id = ? ORDER BY closed_at IS NULL DESC, created_at DESC, rowid DESC LIMIT 1')
-        .get(oldTabId) as { session_key: string } | undefined;
-      return old && old.session_key !== tab.sessionKey ? this.handOver(old.session_key, tab, 'restore') : [];
-    });
+  /** Hands the fields of a session to the tab that replaced it; answers the sessions whose row changed. */
+  inherit(oldKey: string, tab: DeskTab): string[] {
+    return inTransaction(this.db, () => this.handOver(oldKey, tab, 'restore'));
   }
 
   // @req FR-SBOARD-005 AC-4
@@ -340,7 +355,7 @@ export class SessionMetaStore {
 
   // @req IR-SBOARD-001 AC-3
   createProject(changes: ProjectChanges): ProjectResult {
-    const name = label(changes.name, PROJECT_NAME_LIMIT);
+    const name = label(changes.name, FIELD_LIMITS.project);
     const rootPath = rootPathOf(changes.rootPath ?? null);
     if (name === undefined || rootPath === undefined) return { ok: false, code: 'INVALID_VALUE' };
     if (this.projectByKey(projectNameKey(name))) return { ok: false, code: 'PROJECT_NAME_TAKEN' };
@@ -351,7 +366,7 @@ export class SessionMetaStore {
   updateProject(id: number, changes: ProjectChanges): ProjectResult {
     const known = this.db.prepare(`${SELECT_PROJECT} WHERE id = ?`).get(id) as Project | undefined;
     if (!known) return { ok: false, code: 'PROJECT_NOT_FOUND' };
-    const name = changes.name === undefined ? known.name : label(changes.name, PROJECT_NAME_LIMIT);
+    const name = changes.name === undefined ? known.name : label(changes.name, FIELD_LIMITS.project);
     const rootPath = changes.rootPath === undefined ? known.rootPath : rootPathOf(changes.rootPath);
     if (name === undefined || rootPath === undefined) return { ok: false, code: 'INVALID_VALUE' };
     const nameKey = projectNameKey(name);
@@ -368,7 +383,8 @@ export class SessionMetaStore {
     for (const field of FIELDS) {
       const value = values[field];
       if (value === undefined) continue;
-      columns[`${STORED_NAME[field]}_source`] = source;
+      // @req FR-SBOARD-004 AC-8
+      columns[`${STORED_NAME[field]}_source`] = value === null ? null : source;
       if (field === 'project') {
         const { project, created } = value === null ? { project: null, created: false } : this.projectNamed(value as string, at);
         columns.project_id = project?.id ?? null;

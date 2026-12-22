@@ -386,3 +386,34 @@ test('FR-MCP-034 AC-4: a session whose check throws does not stop the others', a
   assert.deepEqual(typed, ['good']);
   assert.equal(lines.length, 1);
 });
+
+test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 the board says what is typed for a line kept back, and hears whether it was', async () => {
+  let screen = VIEW_INPUT;
+  let accepted = true;
+  const typed: string[] = [];
+  const heard: string[] = [];
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen }), log: () => undefined });
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'hold' },
+    held,
+    exclusive: createSessionLocks(),
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: accepted }; },
+    heldLines: {
+      textNow: (_key, line) => (line === 'read' ? null : line.toUpperCase()),
+      done: (key, line, ok) => { heard.push([key, line, ok].join(' ')); },
+    },
+  });
+  for (const prompt of ['one', 'read', 'two']) await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt });
+  assert.equal(heard.length, 0);
+  screen = MAIN;
+  await held.tick();
+  assert.equal(typed.join(), 'ONE,TWO');
+  assert.equal(heard.join(), 'K one true,K two true');
+  accepted = false;
+  screen = VIEW_INPUT;
+  await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: 'three' });
+  screen = MAIN;
+  await held.tick();
+  assert.equal(heard.at(-1), 'K three false');
+});

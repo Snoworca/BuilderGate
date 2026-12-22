@@ -54,9 +54,13 @@ function batchLine(items: readonly ReportInput[]): string {
     + ` — ${shown.join(', ')} — read with buildergate.session.inbox {"action":"list","status":"unread"}`;
 }
 
+const lineOf = (items: readonly ReportInput[]): string => (items.length === 1 ? items[0].text : batchLine(items));
+
 /** The inputs that wait for their recipient, in memory: after a restart the reports are still unread in the inbox. */
 export class ReportQueue {
-  private readonly waiting = new Map<string, ReportInput[]>();
+  private readonly waiting = new Map<string, readonly ReportInput[]>();
+  /** Typed by the gateway later; `line` is what it was given. */
+  private readonly atGateway = new Map<string, Array<{ line: string; items: readonly ReportInput[] }>>();
   private readonly flushing = new Set<string>();
 
   constructor(private readonly deps: ReportQueueDeps) {}
@@ -80,25 +84,68 @@ export class ReportQueue {
   // @req FR-SBOARD-008 AC-5
   drop(sessionKey: string): void {
     this.waiting.delete(sessionKey);
+    this.atGateway.delete(sessionKey);
   }
 
   /** Records what became of an input typed for one report. */
   settle(item: ReportInput, outcome: InputOutcome): 'raw' | 'notice' | 'held' {
     if (outcome === 'typed') {
-      try {
-        this.deps.reports.delivered(item.id, item.form);
-        this.deps.metrics.typed(item.recipient, item.sender, item.form, item.text, [item.prompt]);
-      } catch (error) {
-        // It is typed already: an error to the sender would make it send the same again.
-        console.warn('[SessionBoard] could not record a typed report:', error);
-      }
+      this.record([item]);
       return item.form;
     }
     if (outcome === 'refused') this.hold(item);
+    else this.keepAtGateway(item.recipient, [item]);
     return 'held';
   }
 
-  // @req FR-SBOARD-008 AC-3 AC-4 AC-5
+  // @req FR-SBOARD-008 AC-6
+  /** What the gateway types now for a line it kept back: null when all its reports were read meanwhile. */
+  textNow(sessionKey: string, line: string): string | null {
+    const kept = this.atGateway.get(sessionKey)?.find((one) => one.line === line);
+    if (!kept) return line;
+    kept.items = this.unread(kept.items);
+    if (kept.items.length > 0) return lineOf(kept.items);
+    this.takeFromGateway(sessionKey, line);
+    return null;
+  }
+
+  // @req FR-SBOARD-006 AC-8
+  /** The gateway typed a line it had kept back, or the terminal refused it. */
+  gatewayDone(sessionKey: string, line: string, typed: boolean): void {
+    const items = this.takeFromGateway(sessionKey, line);
+    if (items.length === 0) return;
+    if (typed) this.record(items);
+    else items.forEach((item) => this.hold(item));
+  }
+
+  private keepAtGateway(sessionKey: string, items: readonly ReportInput[]): void {
+    this.atGateway.set(sessionKey, [...(this.atGateway.get(sessionKey) ?? []), { line: lineOf(items), items }]);
+  }
+
+  private takeFromGateway(sessionKey: string, line: string): readonly ReportInput[] {
+    const lines = this.atGateway.get(sessionKey) ?? [];
+    const kept = lines.find((one) => one.line === line);
+    this.atGateway.set(sessionKey, lines.filter((one) => one !== kept));
+    return kept?.items ?? [];
+  }
+
+  private unread(items: readonly ReportInput[]): readonly ReportInput[] {
+    return items.filter((item) => this.deps.reports.isUnread(item.id));
+  }
+
+  private record(items: readonly ReportInput[]): void {
+    const [first] = items;
+    const [form, sender] = items.length === 1 ? [first.form, first.sender] as const : ['batched', SEVERAL_SENDERS] as const;
+    try {
+      for (const item of items) this.deps.reports.delivered(item.id, form);
+      this.deps.metrics.typed(first.recipient, sender, form, lineOf(items), items.map((item) => item.prompt));
+    } catch (error) {
+      // It is typed already: an error to the sender would make it send the same again.
+      console.warn('[SessionBoard] could not record a typed report:', error);
+    }
+  }
+
+  // @req FR-SBOARD-008 AC-3 AC-4 AC-5 AC-6
   flush(): void {
     for (const sessionKey of [...this.waiting.keys()]) {
       if (!this.deps.isOpen(sessionKey)) this.drop(sessionKey);
@@ -112,20 +159,18 @@ export class ReportQueue {
   }
 
   private async flushOne(sessionKey: string): Promise<void> {
-    const items = this.waiting.get(sessionKey)!;
-    const batch = items.length > 1;
-    const text = batch ? batchLine(items) : items[0].text;
-    const outcome = await this.deps.deliver(sessionKey, text, items.some((item) => item.submit));
+    const items = this.unread(this.waiting.get(sessionKey)!);
+    this.keepWaiting(sessionKey, items);
+    if (items.length === 0) return;
+    const outcome = await this.deps.deliver(sessionKey, lineOf(items), items.some((item) => item.submit));
     if (outcome === 'refused') return;
-    const later = (this.waiting.get(sessionKey) ?? []).slice(items.length);
-    if (later.length > 0) this.waiting.set(sessionKey, later);
+    this.keepWaiting(sessionKey, (this.waiting.get(sessionKey) ?? []).slice(items.length));
+    if (outcome === 'typed') this.record(items);
+    else this.keepAtGateway(sessionKey, items);
+  }
+
+  private keepWaiting(sessionKey: string, items: readonly ReportInput[]): void {
+    if (items.length > 0) this.waiting.set(sessionKey, items);
     else this.waiting.delete(sessionKey);
-    if (!batch) {
-      this.settle(items[0], outcome);
-      return;
-    }
-    if (outcome !== 'typed') return;
-    for (const item of items) this.deps.reports.delivered(item.id, 'batched');
-    this.deps.metrics.typed(sessionKey, SEVERAL_SENDERS, 'batched', text, items.map((item) => item.prompt));
   }
 }

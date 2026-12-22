@@ -57,7 +57,7 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { startSessionBoardFeature, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { isAgentSession } from './services/sessionBoard/agentPresence.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
-import { reportDelivery, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
+import { reportDelivery, reportHoldReasons, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
 import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
 import { createLeadInputRoutes } from './routes/leadInputRoutes.js';
 import { createProjectRoutes, createSessionMetaRoutes } from './routes/sessionMetaRoutes.js';
@@ -734,6 +734,11 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   exclusive: mcpSessionExclusive,
   sessionIdOf: mcpCurrentSessionId,
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
+  // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6
+  heldLines: {
+    textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),
+    done: (sessionKey, line, typed) => sessionDesk?.agents.heldLines.done(sessionKey, line, typed),
+  },
   onHeld: (sessionKey) => {
     startMcpHeldTicker();
     console.warn('[MCP Held]', JSON.stringify({ sessionKey, reason: 'TARGET_SUBAGENT_VIEW' }));
@@ -1999,8 +2004,8 @@ async function startServer(): Promise<void> {
       agents: {
         workspaces: () => workspaceService.getState().workspaces,
         roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),
-        // FR-SBOARD-008 AC-1
-        holdReasons: (sessionKey) => decisionHoldReasons(readDecisionTerminal(sessionKey), false),
+        // FR-SBOARD-008 AC-1 AC-7
+        holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),
         deliver: reportDelivery(createMcpGatewayDelivery()),
       },
       decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
