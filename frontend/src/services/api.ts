@@ -14,6 +14,7 @@ import type { PostAttachment } from '../components/Messenger/attachmentModel.ts'
 import { createRoomFileUploadPort } from '../components/Messenger/attachmentTransport.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
+import type { DecisionTelegramState, DecisionTelegramUpdate } from '../components/Settings/decisionTelegramTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
 import {
   decisionDeliveryCall,
@@ -1504,6 +1505,38 @@ export const usageLimitsApi = {
     });
     if (!res.ok) throw await parseError(res);
     return res.json();
+  },
+};
+
+// IR-DEC-009: answering decision requests in Telegram.
+export const decisionTelegramApi = {
+  get: async (): Promise<DecisionTelegramState> => {
+    const res = await authFetch(`${API_BASE}/decision-telegram`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  saveSettings: async (update: DecisionTelegramUpdate): Promise<DecisionTelegramState> => {
+    const res = await authFetch(`${API_BASE}/decision-telegram/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(update),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  test: async (values: { botToken: string; chatId: string; lang: string }): Promise<{ ok: boolean; error?: string }> => {
+    const res = await authFetch(`${API_BASE}/decision-telegram/test`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(values),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  // @req FR-DEC-024 AC-1
+  /** The user is at this screen. Lost reports do no harm: the next one follows in half a minute. */
+  reportActivity: (): void => {
+    void authFetch(`${API_BASE}/decision-telegram/activity`, { method: 'POST', headers: getAuthHeaders() }).catch(() => undefined);
   },
 };
 

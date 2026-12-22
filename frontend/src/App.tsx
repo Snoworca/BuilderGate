@@ -26,7 +26,9 @@ import {
   useResetLatchWhenNotMobile,
   useSpecialKeyboardPanel,
 } from './components/MobileKeyboard';
-import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, fileApi, loopApi, sessionApi } from './services/api';
+import { commandPresetApi, decisionApi, decisionBatchApi, decisionListApi, decisionTelegramApi, fileApi, loopApi, sessionApi } from './services/api';
+import { poppedWindows, subscribePopouts } from './components/popout/popoutStore';
+import { watchScreenActivity } from './utils/screenActivity';
 import { decisionBatchOthers } from './components/decision/decisionBatchModel';
 import { MessageBox } from './components/dialog/MessageBox';
 import { decideTerminalPathOpen, subscribeTerminalPathOpen } from './utils/terminalPathOpen';
@@ -276,6 +278,10 @@ function AppContent() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+  // @req FR-DEC-024 AC-1: a decision request goes to Telegram at once while nobody uses a screen.
+  useEffect(() => watchScreenActivity({
+    page: window, popouts: poppedWindows, onPopoutsChanged: subscribePopouts, report: decisionTelegramApi.reportActivity,
+  }), []);
   const [screen, setScreen] = useState<'workspace' | 'settings'>('workspace');
   // @req PERF-BGSTAB-034 AC-1: the settings page's code loads on its first visit.
   const [settingsVisited, setSettingsVisited] = useState(false);

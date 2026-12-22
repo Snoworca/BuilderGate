@@ -22,8 +22,9 @@ export interface DecisionFeatureDeps {
   };
   /** To every signed-in browser (WsRouter.broadcastAll). */
   broadcast: (type: string, data: object) => void;
-  /** After each change of a request, for what this server itself keeps by it. @req FR-SBOARD-001 AC-3 */
-  onChanged?: () => void;
+  // @req FR-DEC-024 AC-5
+  /** Told the id of every request registered or changed, before the change returns to its caller. */
+  onChanged?: (id: string) => void;
   now?: () => Date;
   /** Typing into agent terminals; refuses until terminal delivery is connected. */
   paster?: DecisionPaster;
@@ -67,7 +68,11 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
         deps.broadcast(DECISIONS_CHANGED_EVENT, change === 'created'
           ? { id, pending: service.pendingCount(), created: true }
           : { id, pending: service.pendingCount() });
-        deps.onChanged?.();
+        try {
+          deps.onChanged?.(id);
+        } catch (error) {
+          console.warn('[Decision] a change listener failed:', error instanceof Error ? error.message : error);
+        }
       },
     },
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
