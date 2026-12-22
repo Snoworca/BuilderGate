@@ -222,19 +222,19 @@ export const TODO_SHORTCUT_BINDING: TerminalShortcutBinding = {
 };
 
 /**
- * FR-ARCH-018 AC-1: Alt+Shift+T opens a new tab like the tab bar + button. Ctrl+N and Ctrl+T are
+ * FR-ARCH-018 AC-1: Alt+Shift+N opens a new tab like the tab bar + button. Ctrl+N and Ctrl+T are
  * the browser's in an ordinary tab, and Ctrl+letters belong to the shell. Matched by code like
- * Alt+T, so Hangul mode matches; a user binding on the same key wins, and the action can be bound
+ * Alt+N, so Hangul mode matches; a user binding on the same key wins, and the action can be bound
  * to another key (Ctrl+N in an installed app window, where the browser hands it to the page).
  */
 export const NEW_TAB_SHORTCUT_BINDING: TerminalShortcutBinding = {
   ...COMPOSER_SHORTCUT_BINDING,
-  id: 'builtin:new-tab:alt-shift-t',
-  key: 'T',
-  code: 'KeyT',
+  id: 'builtin:new-tab:alt-shift-n',
+  key: 'N',
+  code: 'KeyN',
   shiftKey: true,
   action: { type: 'new-tab' },
-  description: 'Alt+Shift+T -> open a new tab',
+  description: 'Alt+Shift+N -> open a new tab',
 };
 
 function matchBuiltInGlobalShortcut(event: TerminalShortcutKeyDescriptor): TerminalShortcutBinding | undefined {
