@@ -1,4 +1,4 @@
-// FR-DEC-022 AC-9: the applied mark on decided rows of the decision list and the unapplied-only filter, drawn under
+// FR-DEC-025 AC-9: the applied mark on decided rows of the decision list and the unapplied-only filter, drawn under
 // jsdom with a fake list client (no network). Compares strings, numbers and booleans only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,14 +79,14 @@ async function render(element: React.ReactElement) {
 const rowEl = (container: Element, id: string) => container.querySelector('[data-decision-row="' + id + '"]');
 const rowIds = (container: Element) => [...container.querySelectorAll('[data-decision-row]')].map((el) => el.getAttribute('data-decision-row')).join(',');
 
-test('FR-DEC-022 AC-9 every label of the applied mark and the filter is a key of both catalogs', () => {
+test('FR-DEC-025 AC-9 every label of the applied mark and the filter is a key of both catalogs', () => {
   for (const key of KEYS) {
     assert.equal(typeof en[key] === 'string' && en[key] !== '', true, 'en ' + key);
     assert.equal(typeof ko[key] === 'string' && ko[key] !== '', true, 'ko ' + key);
   }
 });
 
-test('FR-DEC-022 AC-9 a decided row shows an applied mark with its time and note, or a not-applied mark; other rows show none', async () => {
+test('FR-DEC-025 AC-9 a decided row shows an applied mark with its time and note, or a not-applied mark; other rows show none', async () => {
   const { client } = fakeClient([]);
   const { container, cleanup } = await render(h(DecisionList, { rows: ROWS, workspaceId: 'w1', client, nowMs: NOW }));
   try {
@@ -111,14 +111,14 @@ test('FR-DEC-022 AC-9 a decided row shows an applied mark with its time and note
   }
 });
 
-test('FR-DEC-022 AC-9 the applied time reads as a date and time in the UI language, and an unreadable value is shown as it is', () => {
+test('FR-DEC-025 AC-9 the applied time reads as a date and time in the UI language, and an unreadable value is shown as it is', () => {
   const iso = '2026-12-14T09:30:00.000Z';
   assert.equal(decisionAppliedTimeText(iso, 'ko'), new Intl.DateTimeFormat('ko', { dateStyle: 'medium', timeStyle: 'short' }).format(Date.parse(iso)));
   assert.equal(decisionAppliedTimeText(iso, 'en') === decisionAppliedTimeText(iso, 'ko'), false);
   assert.equal(decisionAppliedTimeText('not a time', 'en'), 'not a time');
 });
 
-test('FR-DEC-022 AC-9 the unapplied-only filter lists the rows GET /api/decisions?status=unapplied answers, and turning it off shows the feed again', async () => {
+test('FR-DEC-025 AC-9 the unapplied-only filter lists the rows GET /api/decisions?status=unapplied answers, and turning it off shows the feed again', async () => {
   const { client, calls } = fakeClient([ROWS[2], ROWS[3]]);
   const { container, cleanup } = await render(h(DecisionList, { rows: ROWS, workspaceId: 'w1', client, nowMs: NOW }));
   try {
@@ -139,7 +139,7 @@ test('FR-DEC-022 AC-9 the unapplied-only filter lists the rows GET /api/decision
   }
 });
 
-test('FR-DEC-022 AC-9 a change of the feed reads the unapplied list again while the filter is on', async () => {
+test('FR-DEC-025 AC-9 a change of the feed reads the unapplied list again while the filter is on', async () => {
   const { client, calls } = fakeClient([ROWS[2]]);
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -159,7 +159,7 @@ test('FR-DEC-022 AC-9 a change of the feed reads the unapplied list again while 
   }
 });
 
-test('FR-DEC-022 AC-9 a failed read of the unapplied list shows its error until a later read succeeds', async () => {
+test('FR-DEC-025 AC-9 a failed read of the unapplied list shows its error until a later read succeeds', async () => {
   const { client } = fakeClient([ROWS[2]], true);
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -180,7 +180,7 @@ test('FR-DEC-022 AC-9 a failed read of the unapplied list shows its error until 
   }
 });
 
-test('FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes', async () => {
+test('FR-DEC-025 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes', async () => {
   for (const withUnappliedRead of [false, true]) {
     const client = {
       listAll: async () => ROWS as DecisionListRow[],
@@ -208,7 +208,7 @@ test('FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close withou
   }
 });
 
-test('FR-DEC-022 AC-9 while the unapplied list is being read the list does not say it is empty', async () => {
+test('FR-DEC-025 AC-9 while the unapplied list is being read the list does not say it is empty', async () => {
   let release: (rows: DecisionListRow[]) => void = () => {};
   const client = {
     listAll: async () => ROWS as DecisionListRow[],
@@ -227,7 +227,7 @@ test('FR-DEC-022 AC-9 while the unapplied list is being read the list does not s
   }
 });
 
-test('FR-DEC-022 AC-9 every new decision class of the applied mark and the filters has a rule in DecisionWindow.css, without a left colour strip', () => {
+test('FR-DEC-025 AC-9 every new decision class of the applied mark and the filters has a rule in DecisionWindow.css, without a left colour strip', () => {
   const css = readText('../../src/components/decision/DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
   for (const name of ['decision-list-filters', 'decision-applied', 'is-applied', 'is-not-applied', 'decision-applied-label', 'decision-applied-tip', 'decision-applied-note']) {
     assert.equal(new RegExp('\\.' + name + '(?![\\w-])').test(css), true, name + ' has a rule');

@@ -1889,7 +1889,7 @@ async function startServer(): Promise<void> {
       onChange: () => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll('todos:changed', {}),
     });
     await todoService.initialize();
-    // FR-DEC-024 AC-5 (D-051): one search worker host, made once, for memory search and decision search.
+    // FR-DEC-027 AC-5 (D-051): one search worker host, made once, for memory search and decision search.
     const memoryFile = path.resolve('./data/memory.db');
     const searchHost = createSharedSearchHost(memoryFile);
     // #287 (CON-MEM-001): after the workspaces, so the role check never reads an empty tab list.

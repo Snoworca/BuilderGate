@@ -1,6 +1,6 @@
-// FR-DEC-022 AC-9: the list window's unapplied-only filter reads GET /api/decisions?status=unapplied
+// FR-DEC-025 AC-9: the list window's unapplied-only filter reads GET /api/decisions?status=unapplied
 // through decisionListApi, sent with the signed-in browser's token.
-// @req FR-DEC-022
+// @req FR-DEC-025
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decisionListApi } from '../../src/services/api.ts';
@@ -33,8 +33,8 @@ async function withFetch(run: (calls: Array<{ url: string; method: string; auth:
   }
 }
 
-// @req FR-DEC-022 AC-9
-test('FR-DEC-022 AC-9: decisionListApi offers listUnapplied, which reads GET /api/decisions?status=unapplied with the browser token', async () => {
+// @req FR-DEC-025 AC-9
+test('FR-DEC-025 AC-9: decisionListApi offers listUnapplied, which reads GET /api/decisions?status=unapplied with the browser token', async () => {
   assert.equal(typeof decisionListApi.listUnapplied, 'function');
   await withFetch(async (calls) => {
     const rows = await decisionListApi.listUnapplied?.();

@@ -1,4 +1,4 @@
-// The main-thread side of the search worker (#300, FR-DEC-024 AC-5). One process-level SearchHost owns the worker's
+// The main-thread side of the search worker (#300, FR-DEC-027 AC-5). One process-level SearchHost owns the worker's
 // life: started on the first request of either corpus (or at boot when items of either corpus wait for analysis), ended after
 // ten minutes without a request of either corpus, restarted once after a failure (FR-MEM-019 AC-9, FR-MEM-020 AC-7).
 // One client per corpus: MemorySearch decides whether a recall is answered by BM25 or by the substring ranking
@@ -22,7 +22,7 @@ export type KiwiBytesResult = { ok: true; bytes: KiwiBytes } | { ok: false; reas
 export interface KiwiModelPort {
   available(): boolean;
   request(): void;
-  /** FR-DEC-024 AC-6: checks a model already in the data folder against its pinned hashes; never fetches. */
+  /** FR-DEC-027 AC-6: checks a model already in the data folder against its pinned hashes; never fetches. */
   checkOnDisk(): void;
   status(): { phase: 'present' | 'missing' | 'checking' | 'downloading' | 'failed'; reason: string | null };
   onAvailable(listener: () => void): void;
@@ -49,7 +49,7 @@ interface MemorySearchClientDeps {
   publish: (status: SearchStatus) => void;
 }
 
-/** The shared host of the server (FR-DEC-024 AC-5), or the worker parts to build a host of its own. */
+/** The shared host of the server (FR-DEC-027 AC-5), or the worker parts to build a host of its own. */
 export type MemorySearchDeps = MemorySearchClientDeps & ({ host: SearchHost } | SearchHostDeps);
 
 // @req FR-MEM-021 AC-1
@@ -78,7 +78,7 @@ export const SEARCH_WORKER_IDLE_MS = 10 * 60_000;
 export const RECALL_READY_WAIT_MS = 5_000;
 export const RECALL_WAIT_REMAINING_MAX = 200;
 // @req FR-MEM-020 AC-7
-// @req FR-DEC-024 AC-5
+// @req FR-DEC-027 AC-5
 const FAILURES_BEFORE_GIVING_UP = 2;
 /** #300 review M-1: starting and loading (Kiwi start-up plus the stored terms) end within this, or fail. */
 export const SEARCH_WORKER_STARTUP_LIMIT_MS = 30_000;
@@ -118,7 +118,7 @@ export type SearchHostRequest = 'active' | 'started' | 'joined' | 'failed' | 'mo
 /** 'dropped': the worker went away before it answered; 'unavailable': the corpus is not loaded on a worker. */
 export type SearchHostAnswer = { total: number; hits: SearchHit[] } | SearchHostRefusal;
 type SearchHostRefusal = 'failed' | 'dropped' | 'unavailable';
-// @req FR-DEC-024 AC-1
+// @req FR-DEC-027 AC-1
 /** offsets[i]: where the analyzer found the first term of the query in texts[i] (SearchAnalyzer.firstTermAt), or null. */
 export type SearchHostLocated = { offsets: Array<number | null> } | SearchHostRefusal;
 /** What the worker answers a search or a locate with. */
@@ -135,7 +135,7 @@ interface AttachedCorpus {
   failures: number;
 }
 
-// @req FR-DEC-024 AC-5
+// @req FR-DEC-027 AC-5
 /**
  * The one search worker of the process: it starts the worker, stops it after ten minutes without a request of either
  * corpus, gates the Kiwi model (it never asks for a download; the memory client does) and holds the worker's
@@ -222,7 +222,7 @@ export class SearchHost {
   request(corpus: SearchCorpus): SearchHostRequest {
     const attached = this.corpora.get(corpus);
     if (!attached) return 'failed';
-    // @req FR-DEC-024 AC-5: a corpus whose own store failed twice in a row stays failed; the worker goes on for the other.
+    // @req FR-DEC-027 AC-5: a corpus whose own store failed twice in a row stays failed; the worker goes on for the other.
     if (attached.failures >= FAILURES_BEFORE_GIVING_UP) return 'failed';
     this.armIdle();
     if (this.running()) {
@@ -231,7 +231,7 @@ export class SearchHost {
       return 'joined';
     }
     if (this.failures >= FAILURES_BEFORE_GIVING_UP) return 'failed';
-    // @req FR-DEC-024 AC-6: no worker without the model; asking for the download is left to the caller.
+    // @req FR-DEC-027 AC-6: no worker without the model; asking for the download is left to the caller.
     const model = this.deps.kiwiModel;
     if (model && !model.available()) return 'model-missing';
     this.start(corpus);
@@ -247,7 +247,7 @@ export class SearchHost {
     return this.ask(corpus, (requestId) => ({ type: 'search', corpus, requestId, query, scopeKeys, limit }));
   }
 
-  // @req FR-DEC-024 AC-1
+  // @req FR-DEC-027 AC-1
   locate(corpus: SearchCorpus, query: string, texts: string[]): Promise<SearchHostLocated> {
     return this.ask(corpus, (requestId) => ({ type: 'locate', corpus, requestId, query, texts }));
   }
@@ -286,7 +286,7 @@ export class SearchHost {
   }
 
   // @req FR-MEM-020 AC-8
-  // @req FR-DEC-024 AC-5
+  // @req FR-DEC-027 AC-5
   /**
    * A state or a corpus-scoped fatal of one init. A message for a later init means the inits before it finished. The
    * head's own loading leaves its deadline alone; indexing stops it; its end makes the next init the head with a fresh one.
@@ -387,7 +387,7 @@ export class SearchHost {
   }
 
   // @req FR-MEM-021 AC-2
-  // @req FR-DEC-024 AC-5: the init of one corpus failed; the worker stays for the other corpus.
+  // @req FR-DEC-027 AC-5: the init of one corpus failed; the worker stays for the other corpus.
   private failCorpus(corpus: SearchCorpus, attached: AttachedCorpus, reason: string): void {
     attached.wanted = false;
     this.release(corpus, attached);
@@ -578,7 +578,7 @@ export class MemorySearch {
   }
 
   // @req FR-MEM-023 AC-4
-  // @req FR-DEC-024 AC-5: off detaches the memory corpus only; on again resets the host failure count and boots.
+  // @req FR-DEC-027 AC-5: off detaches the memory corpus only; on again resets the host failure count and boots.
   setEnabled(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
@@ -666,7 +666,7 @@ export class MemorySearch {
 /** How a decision search was answered: by the BM25 index, or not (the caller then matches by substring). */
 export type DecisionCorpusAnswer = { mode: 'index'; total: number; hits: SearchHit[] } | { mode: 'substring' };
 
-// @req FR-DEC-024 AC-5 AC-6
+// @req FR-DEC-027 AC-5 AC-6
 /**
  * The decision corpus client. It never waits for the index and never asks for the Kiwi model: until its index is
  * ready (or while the model is absent) it answers substring and asks the host to start, so the next search can use it.
@@ -694,7 +694,7 @@ export class DecisionCorpusSearch {
   }
 
   // @req FR-MEM-019 AC-9
-  // @req FR-DEC-024 AC-6: while the Kiwi model is absent nothing starts and no download is asked for; a model an earlier
+  // @req FR-DEC-027 AC-6: while the Kiwi model is absent nothing starts and no download is asked for; a model an earlier
   // run left in the data folder is checked without fetching, and the boot goes on once it (or a download by memory) is there.
   /** At boot: starts the shared worker only when decision parts wait for analysis by the analyzer it will use. */
   boot(countStale: (analyzerId: string) => number): void {
@@ -716,7 +716,7 @@ export class DecisionCorpusSearch {
     return { mode: 'index', total: answer.total, hits: answer.hits };
   }
 
-  // @req FR-DEC-024 AC-1
+  // @req FR-DEC-027 AC-1
   /** Where the analyzer finds the first term of the query in each text; null while the index cannot answer. */
   async locate(query: string, texts: readonly string[]): Promise<Array<number | null> | null> {
     if (this.state !== 'ready') return null;

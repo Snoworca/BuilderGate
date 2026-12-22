@@ -1,4 +1,4 @@
-// FR-DEC-024: searching decision requests and their explanation conversations by content. A real DecisionService on an
+// FR-DEC-027: searching decision requests and their explanation conversations by content. A real DecisionService on an
 // in-memory decisions.db, a hand-set clock and, where the index is under test, a stand-in DecisionSearchIndex (C-009).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,7 +86,7 @@ const codePoints = (text: string): number => Array.from(text).length;
 
 // ---- AC-3 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-024 AC-3 DR-DEC-001 AC-16: registering a request writes one search part for its title, background, every item and every option', async () => {
+test('FR-DEC-027 AC-3 DR-DEC-001 AC-16: registering a request writes one search part for its title, background, every item and every option', async () => {
   const h = await harness();
   const id = h.register();
   assert.equal(h.parts(id).map((part) => part.locator).join(','),
@@ -98,7 +98,7 @@ test('FR-DEC-024 AC-3 DR-DEC-001 AC-16: registering a request writes one search 
   assert.equal(h.parts(loose).every((part) => part.workspace_id === null), true, 'a request with no workspace keeps workspace_id null');
 });
 
-test('FR-DEC-024 AC-3: a draft, a question, an agent answer and a decision rewrite the parts, so a search finds the new text', async () => {
+test('FR-DEC-027 AC-3: a draft, a question, an agent answer and a decision rewrite the parts, so a search finds the new text', async () => {
   const h = await harness();
   const id = h.register();
   assert.equal((await h.found({ query: 'tmpfs' })).length, 0);
@@ -116,7 +116,7 @@ test('FR-DEC-024 AC-3: a draft, a question, an agent answer and a decision rewri
   assert.equal(JSON.stringify(await h.found({ query: 'tmpfs' })), JSON.stringify([id + ' item 3 answer']), 'the decision keeps the draft answer it did not replace');
 });
 
-test('FR-DEC-024 AC-3: Decide again and a revise rewrite the parts, so removed text is no longer found', async () => {
+test('FR-DEC-027 AC-3: Decide again and a revise rewrite the parts, so removed text is no longer found', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const id = h.register();
@@ -137,7 +137,7 @@ test('FR-DEC-024 AC-3: Decide again and a revise rewrite the parts, so removed t
   assert.equal((await h.found({ query: 'first answer' })).length, 0);
 });
 
-test('FR-DEC-024 AC-3: filling the draft from an imported result rewrites the answer parts', async () => {
+test('FR-DEC-027 AC-3: filling the draft from an imported result rewrites the answer parts', async () => {
   const h = await harness();
   const id = h.register();
   const docHash = String((h.db.prepare('SELECT doc_hash FROM decision_requests WHERE id = ?').get(id) as Rec).doc_hash);
@@ -151,7 +151,7 @@ test('FR-DEC-024 AC-3: filling the draft from an imported result rewrites the an
 
 // ---- AC-1 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-024 AC-1: a search returns at most limit requests, 10 by default and at most 20, each with id, title, status, summary and matches', async () => {
+test('FR-DEC-027 AC-1: a search returns at most limit requests, 10 by default and at most 20, each with id, title, status, summary and matches', async () => {
   const h = await harness();
   const ids: string[] = [];
   for (let i = 1; i <= 22; i += 1) {
@@ -180,7 +180,7 @@ test('FR-DEC-024 AC-1: a search returns at most limit requests, 10 by default an
   assert.equal(JSON.stringify(first.matches), JSON.stringify([{ locator: 'title', excerpt: 'Deploy plan 22' }]));
 });
 
-test('FR-DEC-024 AC-1: the summary is at most 200 code points of the answer result text, and an excerpt at most 160 code points around the match', async () => {
+test('FR-DEC-027 AC-1: the summary is at most 200 code points of the answer result text, and an excerpt at most 160 code points around the match', async () => {
   const h = await harness();
   const long = '가'.repeat(400) + ' needle in the middle ' + '나'.repeat(400);
   const id = h.register({ ...REQUEST, background: long });
@@ -197,7 +197,7 @@ test('FR-DEC-024 AC-1: the summary is at most 200 code points of the answer resu
   assert.equal(String(match.excerpt).includes('needle in the middle'), true, 'the excerpt is taken around the match');
 });
 
-test('FR-DEC-024 AC-1: with the index the answer says index, ranks the matched parts by score and groups them by request', async () => {
+test('FR-DEC-027 AC-1: with the index the answer says index, ranks the matched parts by score and groups them by request', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const a = h.register({ ...REQUEST, title: 'Alpha cache' });
@@ -214,7 +214,7 @@ test('FR-DEC-024 AC-1: with the index the answer says index, ranks the matched p
   assert.equal(index.searches[0].limit >= h.parts(a).length + h.parts(b).length, true, 'the index is asked for every matching part, so filters never shrink the answer');
 });
 
-test('FR-DEC-024 AC-1 AC-2: filters are applied before the limit cut, so they never shrink the answer while more matching requests exist', async () => {
+test('FR-DEC-027 AC-1 AC-2: filters are applied before the limit cut, so they never shrink the answer while more matching requests exist', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const cancelled: string[] = [];
@@ -234,7 +234,7 @@ test('FR-DEC-024 AC-1 AC-2: filters are applied before the limit cut, so they ne
 
 // ---- AC-2 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-024 AC-2: status, requester session, workspace and a half-open period keep only the requests that match', async () => {
+test('FR-DEC-027 AC-2: status, requester session, workspace and a half-open period keep only the requests that match', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const early = h.register({ ...REQUEST, title: 'Topic early' });
@@ -267,7 +267,7 @@ test('FR-DEC-024 AC-2: status, requester session, workspace and a half-open peri
 
 // ---- AC-6 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-024 AC-6: while the index cannot answer, search answers by substring', async () => {
+test('FR-DEC-027 AC-6: while the index cannot answer, search answers by substring', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const id = h.register({ ...REQUEST, title: 'Logs rotation' });
@@ -279,7 +279,7 @@ test('FR-DEC-024 AC-6: while the index cannot answer, search answers by substrin
 
 // ---- AC-7 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-024 AC-7: no file of the decision module imports memory search code; DecisionService reaches search through DecisionSearchIndex', () => {
+test('FR-DEC-027 AC-7: no file of the decision module imports memory search code; DecisionService reaches search through DecisionSearchIndex', () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const files = readdirSync(here).filter((name) => name.endsWith('.ts'));
   assert.equal(files.includes('decisionSearch.ts'), true, 'the port lives in the decision module');
@@ -293,7 +293,7 @@ test('FR-DEC-024 AC-7: no file of the decision module imports memory search code
   assert.equal(/export interface DecisionSearchIndex\b/.test(port), true);
 });
 
-test('FR-DEC-024 AC-1 AC-3 DR-DEC-001 AC-16: a request stored before the version 7 upgrade is found once the service starts on the upgraded file', async (t) => {
+test('FR-DEC-027 AC-1 AC-3 DR-DEC-001 AC-16: a request stored before the version 7 upgrade is found once the service starts on the upgraded file', async (t) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'decision-search-backfill-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'decisions.db');
@@ -324,7 +324,7 @@ test('FR-DEC-024 AC-1 AC-3 DR-DEC-001 AC-16: a request stored before the version
 
 // ---- AC-1 excerpt position ----------------------------------------------------------------------
 
-test('FR-DEC-024 AC-1: an excerpt of a part stored in NFD holds the match, not the first 160 code points of the part', async () => {
+test('FR-DEC-027 AC-1: an excerpt of a part stored in NFD holds the match, not the first 160 code points of the part', async () => {
   const h = await harness();
   const background = 'x'.repeat(300) + ' 결정'.normalize('NFD');
   const id = h.register({ ...REQUEST, background });
@@ -338,7 +338,7 @@ test('FR-DEC-024 AC-1: an excerpt of a part stored in NFD holds the match, not t
   assert.equal(decisionSearchExcerpt(background, '결정').normalize('NFC').includes('결정'), true, 'decisionSearchExcerpt finds the NFD match');
 });
 
-test('FR-DEC-024 AC-1 AC-4: with the index, an excerpt is centered on a word the analyzer matched in another form (Korean particle, English inflection)', async () => {
+test('FR-DEC-027 AC-1 AC-4: with the index, an excerpt is centered on a word the analyzer matched in another form (Korean particle, English inflection)', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const korean = h.register({ ...REQUEST, title: 'Korean', background: '배경 설명 '.repeat(60) + '캐시 저장소 결정은 다음 주에 한다.' });
@@ -359,7 +359,7 @@ test('FR-DEC-024 AC-1 AC-4: with the index, an excerpt is centered on a word the
   assert.equal(decisionSearchExcerpt('a'.repeat(300) + ' zzz', 'qqqq').startsWith('aaa'), true, 'no word of the query matches: the excerpt starts at the part start');
 });
 
-test('FR-DEC-024 AC-1: with more than one query word, the excerpt is centered on the word the index matched, not on a shared prefix of an unmatched word earlier in the part', () => {
+test('FR-DEC-027 AC-1: with more than one query word, the excerpt is centered on the word the index matched, not on a shared prefix of an unmatched word earlier in the part', () => {
   const content = 'The relevant team met on Monday. ' + 'filler words '.repeat(30) + 'the note says we ship on Friday.';
   const excerpt = decisionSearchExcerpt(content, 'release notes');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
@@ -368,7 +368,7 @@ test('FR-DEC-024 AC-1: with more than one query word, the excerpt is centered on
   assert.equal(inside.includes('note says'), true, 'a prefix inside another word is not a match: ' + inside.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: building an excerpt stays fast for a 20,000-code-point query against a 16,000-code-point part', () => {
+test('FR-DEC-027 AC-1: building an excerpt stays fast for a 20,000-code-point query against a 16,000-code-point part', () => {
   const content = ('a'.repeat(40) + 'b ').repeat(400) + ' the cache store keeps the sessions.';
   const query = 'stores ' + 'a'.repeat(20000);
   const started = performance.now();
@@ -378,31 +378,31 @@ test('FR-DEC-024 AC-1: building an excerpt stays fast for a 20,000-code-point qu
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
 });
 
-test('FR-DEC-024 AC-1: a query word is matched only at the start of a word, so store finds cache store, not the store inside restore', () => {
+test('FR-DEC-027 AC-1: a query word is matched only at the start of a word, so store finds cache store, not the store inside restore', () => {
   const excerpt = decisionSearchExcerpt('We restore backups nightly. ' + 'filler words '.repeat(30) + 'the cache store keeps the sessions.', 'store');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('cache store'), true, 'the excerpt shows cache store for the query store: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: punctuation around a query word is not part of the word, so "store" in quotes finds cache store', () => {
+test('FR-DEC-027 AC-1: punctuation around a query word is not part of the word, so "store" in quotes finds cache store', () => {
   const excerpt = decisionSearchExcerpt('We back up nightly. ' + 'filler words '.repeat(30) + 'the cache store keeps the sessions.', '"store"');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('cache store'), true, 'the excerpt shows cache store for the query "store": ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits where the script changes is located, so 호출 finds API호출', () => {
+test('FR-DEC-027 AC-1 AC-4: a word the analyzer splits where the script changes is located, so 호출 finds API호출', () => {
   const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the API호출 failed twice.', '호출');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('API호출 failed'), true, 'the excerpt shows API호출 for the query 호출: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits at an underscore is located, so store finds backup_store', () => {
+test('FR-DEC-027 AC-1 AC-4: a word the analyzer splits at an underscore is located, so store finds backup_store', () => {
   const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the backup_store keeps the sessions.', 'store');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('backup_store keeps'), true, 'the excerpt shows backup_store for the query store: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: a query found only inside a word (캐시 in 로컬캐시를) gives an excerpt that shows the place it matched', () => {
+test('FR-DEC-027 AC-1: a query found only inside a word (캐시 in 로컬캐시를) gives an excerpt that shows the place it matched', () => {
   const content = '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시를 쓰기로 했습니다.';
   const excerpt = decisionSearchExcerpt(content, '캐시');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
@@ -411,14 +411,14 @@ test('FR-DEC-024 AC-1: a query found only inside a word (캐시 in 로컬캐시�
   assert.equal(later.includes('cache store'), true, 'a match at a word start still comes first: ' + later.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: a query word with another particle found only inside a word (캐시를 in 로컬캐시가) gives an excerpt that shows the place it matched', () => {
+test('FR-DEC-027 AC-1: a query word with another particle found only inside a word (캐시를 in 로컬캐시가) gives an excerpt that shows the place it matched', () => {
   const content = '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시가 필요했습니다.';
   const excerpt = decisionSearchExcerpt(content, '캐시를');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('로컬캐시가'), true, 'the excerpt shows 로컬캐시가 for the query 캐시를: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1 AC-6: a substring search for a part of a Korean compound word returns an excerpt holding the match', async () => {
+test('FR-DEC-027 AC-1 AC-6: a substring search for a part of a Korean compound word returns an excerpt holding the match', async () => {
   const h = await harness();
   const id = h.register({ ...REQUEST, background: '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 로컬캐시를 쓰기로 했습니다.' });
   const answer = await h.search({ query: '캐시' });
@@ -431,20 +431,20 @@ test('FR-DEC-024 AC-1 AC-6: a substring search for a part of a Korean compound w
   assert.equal(excerpt.includes('캐시'), true, 'the excerpt shows the place the query matched: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1 AC-4: a word the analyzer splits where lower case turns upper is located, so store finds backupStore', () => {
+test('FR-DEC-027 AC-1 AC-4: a word the analyzer splits where lower case turns upper is located, so store finds backupStore', () => {
   const excerpt = decisionSearchExcerpt('filler words '.repeat(30) + 'the backupStore keeps the sessions.', 'store');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('backupStore keeps'), true, 'the excerpt shows backupStore for the query store: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: a query word found inside a compound (프로젝트를 in 신규프로젝트가) wins over a shorter cut of it at the start of an unrelated word (프로 of 프로그램은)', () => {
+test('FR-DEC-027 AC-1: a query word found inside a compound (프로젝트를 in 신규프로젝트가) wins over a shorter cut of it at the start of an unrelated word (프로 of 프로그램은)', () => {
   const content = '프로그램은 아직 정하지 않았습니다. ' + '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8) + '결국 신규프로젝트가 필요했습니다.';
   const excerpt = decisionSearchExcerpt(content, '프로젝트를');
   assert.equal(codePoints(excerpt) <= 160, true, String(codePoints(excerpt)));
   assert.equal(excerpt.includes('신규프로젝트가'), true, 'the excerpt shows 신규프로젝트가 for the query 프로젝트를: ' + excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: given the offset the analyzer matched at, the excerpt is centered there, counted in UTF-16 units of the part in NFC', () => {
+test('FR-DEC-027 AC-1: given the offset the analyzer matched at, the excerpt is centered there, counted in UTF-16 units of the part in NFC', () => {
   const filler = 'This paragraph only pads the background with plain words about nothing in particular. '.repeat(3);
   const english = 'Many students joined the team. ' + filler + 'Later we  study\n the cache.';
   const excerpt = decisionSearchExcerpt(english, 'studies', english.normalize('NFC').indexOf('study'));
@@ -460,7 +460,7 @@ test('FR-DEC-024 AC-1: given the offset the analyzer matched at, the excerpt is 
   assert.equal(astralExcerpt.includes('target'), true, 'an offset after astral code points is counted in UTF-16 units: ' + astralExcerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1: with the index, each shown part is centered on the offset the index reports for it; a part it reports none for falls back to the text needle', async () => {
+test('FR-DEC-027 AC-1: with the index, each shown part is centered on the offset the index reports for it; a part it reports none for falls back to the text needle', async () => {
   const index = new RecordingIndex();
   const h = await harness({ index });
   const background = 'Many students joined the team. ' + 'filler words '.repeat(30) + 'Later we study the cache.';

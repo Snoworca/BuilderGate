@@ -1,4 +1,4 @@
-// FR-DEC-023: DecisionService.revise changes a pending request in place: one transaction rewrites the body and its hash,
+// FR-DEC-026: DecisionService.revise changes a pending request in place: one transaction rewrites the body and its hash,
 // raises requestVersion and stores the version with its reason; the draft stays. In-memory database, a hand-set clock and
 // a recording notifier (C-009). The route tests serve the routes without a TCP port.
 import test from 'node:test';
@@ -82,7 +82,7 @@ const ADD_REDIS_ALTERNATIVE = { op: 'addOptions', item: 1, options: [{ key: 'sql
 
 // ---- AC-2 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-2: a registered request has requestVersion 1, kept apart from the answer revision, in the record and in the request_version column', async () => {
+test('FR-DEC-026 AC-2: a registered request has requestVersion 1, kept apart from the answer revision, in the record and in the request_version column', async () => {
   const h = await harness();
   const decision = h.current();
   assert.equal(decision.requestVersion, 1);
@@ -95,7 +95,7 @@ test('FR-DEC-023 AC-2: a registered request has requestVersion 1, kept apart fro
 
 // ---- AC-1 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-1: a revise by the requester rewrites request_json, form_types and doc_hash, raises requestVersion and stores one version row in one go', async () => {
+test('FR-DEC-026 AC-1: a revise by the requester rewrites request_json, form_types and doc_hash, raises requestVersion and stores one version row in one go', async () => {
   const h = await harness();
   const before = String(h.row().request_json);
   h.advance(60_000);
@@ -119,7 +119,7 @@ test('FR-DEC-023 AC-1: a revise by the requester rewrites request_json, form_typ
   }));
 });
 
-test('FR-DEC-023 AC-1: a revise may name the explanation answer it came from, stored with its version; an answer that does not exist is refused', async () => {
+test('FR-DEC-026 AC-1: a revise may name the explanation answer it came from, stored with its version; an answer that does not exist is refused', async () => {
   const h = await harness();
   h.db.prepare("INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state) VALUES ('Q1', ?, 1, 'why?', ?, 'asked', 'delivered')")
     .run(h.id, h.nowIso());
@@ -136,7 +136,7 @@ test('FR-DEC-023 AC-1: a revise may name the explanation answer it came from, st
 
 // ---- AC-3 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-3: only the exact requester session may revise; another session is refused with DECISION_NOT_PERMITTED and nothing changes', async () => {
+test('FR-DEC-026 AC-3: only the exact requester session may revise; another session is refused with DECISION_NOT_PERMITTED and nothing changes', async () => {
   const h = await harness();
   const before = h.snapshot();
   for (const sessionKey of ['key-b', 'key-a ', 'KEY-A', '']) {
@@ -147,7 +147,7 @@ test('FR-DEC-023 AC-3: only the exact requester session may revise; another sess
   assert.equal(h.changed.length, 0);
 });
 
-test('FR-DEC-023 AC-3: a request that is not pending is refused with DECISION_STATE_CONFLICT carrying its current state, and nothing changes', async () => {
+test('FR-DEC-026 AC-3: a request that is not pending is refused with DECISION_STATE_CONFLICT carrying its current state, and nothing changes', async () => {
   const h = await harness();
   const submitted = h.service.submit(h.id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['mem'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }] }) as unknown as Rec;
   assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));
@@ -166,7 +166,7 @@ const resultText = (id: string, hash: string): string => 'My decision.\n-----\nB
   + Buffer.from(JSON.stringify({ v: 1, id, hash, by: 'Kim Lee', at: '2026-12-14T09:30:00.000Z', lang: 'en',
     answers: [{ itemNo: 1, itemKey: 'store', selectedOptionKeys: ['mem'], otherText: null, text: null, note: null, via: 'user' }], overallNote: null }), 'utf8').toString('base64url') + ';';
 
-test('FR-DEC-023 AC-4: while a staged result waits the revise is refused with DECISION_STATE_CONFLICT and nothing changes', async () => {
+test('FR-DEC-026 AC-4: while a staged result waits the revise is refused with DECISION_STATE_CONFLICT and nothing changes', async () => {
   const h = await harness();
   const staged = h.service.stageImportedResult(h.id, resultText(h.id, String(h.row().doc_hash)), 'user') as unknown as Rec;
   assert.equal(staged.ok, true, JSON.stringify(staged).slice(0, 300));
@@ -177,7 +177,7 @@ test('FR-DEC-023 AC-4: while a staged result waits the revise is refused with DE
   assert.equal(h.snapshot(), before);
 });
 
-test('FR-DEC-023 AC-4: a result file exported before a revise is refused with DECISION_RESULT_STALE after it, because the revise changed doc_hash', async () => {
+test('FR-DEC-026 AC-4: a result file exported before a revise is refused with DECISION_RESULT_STALE after it, because the revise changed doc_hash', async () => {
   const h = await harness();
   const exported = h.service.exportHtml(h.id, { theme: 'light', lang: 'en', diagrams: [] }) as unknown as Rec;
   assert.equal(exported.ok, true, JSON.stringify(exported).slice(0, 200));
@@ -190,7 +190,7 @@ test('FR-DEC-023 AC-4: a result file exported before a revise is refused with DE
 
 // ---- AC-5 AC-6 ----------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-5: each of the six operations applies: add options, edit an option, remove an option, add items, edit an item and edit the background', async () => {
+test('FR-DEC-026 AC-5: each of the six operations applies: add options, edit an option, remove an option, add items, edit an item and edit the background', async () => {
   const h = await harness();
   okOf(h.revise([
     ADD_REDIS_ALTERNATIVE,
@@ -212,7 +212,7 @@ test('FR-DEC-023 AC-5: each of the six operations applies: add options, edit an 
   assert.equal(stored.background, 'Sessions are lost on every restart.');
 });
 
-test('FR-DEC-023 AC-5: editing a field to null removes it, and a field the operation does not offer is refused with DECISION_INVALID and its JSON path', async () => {
+test('FR-DEC-026 AC-5: editing a field to null removes it, and a field the operation does not offer is refused with DECISION_INVALID and its JSON path', async () => {
   const h = await harness();
   okOf(h.revise([{ op: 'editOption', item: 1, option: 'file', set: { description: null } }]));
   assert.equal(JSON.stringify(storedRequest(h).items[0].options[1]), JSON.stringify({ key: 'file', label: 'File' }));
@@ -239,7 +239,7 @@ test('FR-DEC-023 AC-5: editing a field to null removes it, and a field the opera
   assert.equal(h.snapshot(), before);
 });
 
-test('FR-DEC-023 AC-6: added items and options go at the end; every existing key, the order, the item types and min and max stay as they were', async () => {
+test('FR-DEC-026 AC-6: added items and options go at the end; every existing key, the order, the item types and min and max stay as they were', async () => {
   const h = await harness();
   okOf(h.revise([
     { op: 'addOptions', item: 2, options: [{ key: 'mac', label: 'macOS' }] },
@@ -261,7 +261,7 @@ test('FR-DEC-023 AC-6: added items and options go at the end; every existing key
 
 // ---- AC-7 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-7: removing an option the stored draft selected is refused as a whole with DECISION_INVALID naming that option, and nothing changes', async () => {
+test('FR-DEC-026 AC-7: removing an option the stored draft selected is refused as a whole with DECISION_INVALID naming that option, and nothing changes', async () => {
   const h = await harness();
   const saved = h.service.saveDraft(h.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['redis'] }] }) as unknown as Rec;
   assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300));
@@ -273,7 +273,7 @@ test('FR-DEC-023 AC-7: removing an option the stored draft selected is refused a
   assert.equal(h.snapshot(), before);
 });
 
-test('FR-DEC-023 AC-7: a removal that leaves a single or multiple item with fewer than 2 options is refused naming that option, and nothing changes', async () => {
+test('FR-DEC-026 AC-7: a removal that leaves a single or multiple item with fewer than 2 options is refused naming that option, and nothing changes', async () => {
   const h = await harness();
   const before = h.snapshot();
   const multiple = h.revise([{ op: 'removeOption', item: 2, option: 'win' }]);
@@ -289,7 +289,7 @@ test('FR-DEC-023 AC-7: a removal that leaves a single or multiple item with fewe
   assert.equal(JSON.stringify(storedRequest(h).items[0].options.map((option: Rec) => option.key)), '["mem","file"]');
 });
 
-test('FR-DEC-023 AC-7: the 2-option minimum is checked on what the whole revise leaves, so removing first and adding after is applied', async () => {
+test('FR-DEC-026 AC-7: the 2-option minimum is checked on what the whole revise leaves, so removing first and adding after is applied', async () => {
   const h = await harness();
   okOf(h.revise([
     { op: 'removeOption', item: 2, option: 'win' },
@@ -303,7 +303,7 @@ test('FR-DEC-023 AC-7: the 2-option minimum is checked on what the whole revise 
   assert.equal(Number(h.current().requestVersion), 2);
 });
 
-test('FR-DEC-023 AC-7: the same revise with the additions first gives the same result, so the order of operations does not change it', async () => {
+test('FR-DEC-026 AC-7: the same revise with the additions first gives the same result, so the order of operations does not change it', async () => {
   const h = await harness();
   okOf(h.revise([
     { op: 'addOptions', item: 2, options: [{ key: 'mac', label: 'macOS' }] },
@@ -316,7 +316,7 @@ test('FR-DEC-023 AC-7: the same revise with the additions first gives the same r
   assert.equal(JSON.stringify(storedRequest(h).items[1].options.map((option: Rec) => option.key)), '["linux","mac"]');
 });
 
-test('FR-DEC-023 AC-7: a revise that ends with 1 option on an item is still refused naming the removed option, whatever comes after it, and nothing changes', async () => {
+test('FR-DEC-026 AC-7: a revise that ends with 1 option on an item is still refused naming the removed option, whatever comes after it, and nothing changes', async () => {
   const h = await harness();
   const before = h.snapshot();
   const multiple = h.revise([{ op: 'removeOption', item: 2, option: 'win' }, { op: 'editItem', item: 2, set: { question: 'Which platforms?' } }]);
@@ -338,7 +338,7 @@ test('FR-DEC-023 AC-7: a revise that ends with 1 option on an item is still refu
 
 // ---- AC-8 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-8: the merged request is checked by checkDecisionRequest, the validator of registration, and a refusal stores nothing', async () => {
+test('FR-DEC-026 AC-8: the merged request is checked by checkDecisionRequest, the validator of registration, and a refusal stores nothing', async () => {
   const h = await harness();
   const before = h.snapshot();
   const many = Array.from({ length: 8 }, (_unused, index) => ({ key: 'o' + index, label: 'Option ' + index }));
@@ -358,7 +358,7 @@ test('FR-DEC-023 AC-8: the merged request is checked by checkDecisionRequest, th
 
 // ---- AC-9 ---------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-9: a missing reason, one over 200 code points or one with a line break is refused with DECISION_INVALID; 200 code points are taken', async () => {
+test('FR-DEC-026 AC-9: a missing reason, one over 200 code points or one with a line break is refused with DECISION_INVALID; 200 code points are taken', async () => {
   const h = await harness();
   const before = h.snapshot();
   for (const reason of [undefined, null, '', '   ', 7, 'a'.repeat(201), '\u{1F600}'.repeat(201), 'two\nlines', 'two\rlines', 'two\u2028lines']) {
@@ -372,7 +372,7 @@ test('FR-DEC-023 AC-9: a missing reason, one over 200 code points or one with a 
 
 // ---- AC-10 --------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-10: a revise tells the screens through the notifier and keeps the stored draft answers and notes as they were', async () => {
+test('FR-DEC-026 AC-10: a revise tells the screens through the notifier and keeps the stored draft answers and notes as they were', async () => {
   const h = await harness();
   const saved = h.service.saveDraft(h.id, {
     answers: [{ itemNo: 1, selectedOptionKeys: ['mem'], note: 'keep it simple' }, { itemNo: 3, selectedOptionKeys: [], text: 'nothing' }],
@@ -393,7 +393,7 @@ test('FR-DEC-023 AC-10: a revise tells the screens through the notifier and keep
 
 // ---- AC-11 AC-13 --------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-11: the read carries requestVersion and every change after the seen version, by kind, with the values before and after', async () => {
+test('FR-DEC-026 AC-11: the read carries requestVersion and every change after the seen version, by kind, with the values before and after', async () => {
   const h = await harness();
   okOf(h.revise([
     { op: 'editItem', item: 1, set: { question: 'Where should the session cache live?' } },
@@ -417,7 +417,7 @@ test('FR-DEC-023 AC-11: the read carries requestVersion and every change after t
   ]));
 });
 
-test('FR-DEC-023 AC-13: the read-mark call with a requestVersion stores it as seen_request_version and clears the changes; read again before that, the changes are still there', async () => {
+test('FR-DEC-026 AC-13: the read-mark call with a requestVersion stores it as seen_request_version and clears the changes; read again before that, the changes are still there', async () => {
   const h = await harness();
   okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
   assert.equal((h.current().changes as Rec[]).length, 1);
@@ -435,7 +435,7 @@ test('FR-DEC-023 AC-13: the read-mark call with a requestVersion stores it as se
   }
 });
 
-test('FR-DEC-023 AC-13: marking only the seen version leaves the unread explanation answers unread', async () => {
+test('FR-DEC-026 AC-13: marking only the seen version leaves the unread explanation answers unread', async () => {
   const h = await harness();
   h.db.prepare("INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state) VALUES ('Q1', ?, 1, 'why?', ?, 'asked', 'delivered')")
     .run(h.id, h.nowIso());
@@ -450,7 +450,7 @@ test('FR-DEC-023 AC-13: marking only the seen version leaves the unread explanat
 
 const FULL_ANSWERS = [{ itemNo: 1, selectedOptionKeys: ['mem'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }];
 
-test('FR-DEC-023 AC-14: Decide with a requestVersion other than the current one is refused with DECISION_STATE_CONFLICT and the current record, deciding nothing', async () => {
+test('FR-DEC-026 AC-14: Decide with a requestVersion other than the current one is refused with DECISION_STATE_CONFLICT and the current record, deciding nothing', async () => {
   const h = await harness();
   okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
   const before = h.snapshot();
@@ -466,7 +466,7 @@ test('FR-DEC-023 AC-14: Decide with a requestVersion other than the current one 
   assert.equal(String((decided.decision as Rec).status), 'decided');
 });
 
-test('FR-DEC-023 AC-14: a requestVersion that is not a whole number from 1 is refused with DECISION_ANSWER_INVALID, and draft saves are not checked against requestVersion', async () => {
+test('FR-DEC-026 AC-14: a requestVersion that is not a whole number from 1 is refused with DECISION_ANSWER_INVALID, and draft saves are not checked against requestVersion', async () => {
   const h = await harness();
   for (const wrong of ['1', 0, 1.5, null]) {
     assert.equal(codeOf(h.service.submit(h.id, { answers: FULL_ANSWERS, requestVersion: wrong }) as unknown as Rec), 'DECISION_ANSWER_INVALID', JSON.stringify(wrong));
@@ -477,7 +477,7 @@ test('FR-DEC-023 AC-14: a requestVersion that is not a whole number from 1 is re
   assert.equal(String(h.row().status), 'pending');
 });
 
-test('FR-DEC-023 AC-14: Decide again carries the requestVersion too, a stale one refused with DECISION_STATE_CONFLICT', async () => {
+test('FR-DEC-026 AC-14: Decide again carries the requestVersion too, a stale one refused with DECISION_STATE_CONFLICT', async () => {
   const h = await harness();
   assert.equal(codeOf(h.service.submit(h.id, { answers: FULL_ANSWERS, requestVersion: 1 }) as unknown as Rec), 'ok');
   h.db.prepare("UPDATE decision_requests SET delivery_state = 'delivered' WHERE id = ?").run(h.id);
@@ -490,7 +490,7 @@ test('FR-DEC-023 AC-14: Decide again carries the requestVersion too, a stale one
 
 // ---- AC-15 --------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-15: a read with includeVersions returns every stored version with its reason and time; without it no versions are carried', async () => {
+test('FR-DEC-026 AC-15: a read with includeVersions returns every stored version with its reason and time; without it no versions are carried', async () => {
   const h = await harness();
   h.advance(1000);
   const first = h.nowIso();
@@ -524,7 +524,7 @@ async function withRoutes(run: (h: Awaited<ReturnType<typeof harness>>, call: (m
   });
 }
 
-test('FR-DEC-023 AC-11 AC-13 AC-15: GET /api/decisions/:id carries requestVersion and the changes, includeVersions=1 adds the versions, and the read-mark call takes the seen version', async () => {
+test('FR-DEC-026 AC-11 AC-13 AC-15: GET /api/decisions/:id carries requestVersion and the changes, includeVersions=1 adds the versions, and the read-mark call takes the seen version', async () => {
   await withRoutes(async (h, call) => {
     okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
     const plain = await call('GET', '/api/decisions/' + h.id);
@@ -543,7 +543,7 @@ test('FR-DEC-023 AC-11 AC-13 AC-15: GET /api/decisions/:id carries requestVersio
   });
 });
 
-test('FR-DEC-023 AC-14: POST /api/decisions/:id/submit with a stale requestVersion answers 409 DECISION_STATE_CONFLICT with the current record', async () => {
+test('FR-DEC-026 AC-14: POST /api/decisions/:id/submit with a stale requestVersion answers 409 DECISION_STATE_CONFLICT with the current record', async () => {
   await withRoutes(async (h, call) => {
     okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
     const stale = await call('POST', '/api/decisions/' + h.id + '/submit', { answers: FULL_ANSWERS, requestVersion: 1 });
@@ -556,7 +556,7 @@ test('FR-DEC-023 AC-14: POST /api/decisions/:id/submit with a stale requestVersi
 });
 
 
-test('FR-DEC-023 AC-6: a revise cannot change an item min or max; each is refused with DECISION_INVALID and its JSON path, and nothing changes', async () => {
+test('FR-DEC-026 AC-6: a revise cannot change an item min or max; each is refused with DECISION_INVALID and its JSON path, and nothing changes', async () => {
   const h = await harness();
   const before = h.snapshot();
   for (const field of ['min', 'max', 'maxLength', 'type', 'key']) {
@@ -567,7 +567,7 @@ test('FR-DEC-023 AC-6: a revise cannot change an item min or max; each is refuse
   assert.equal(h.snapshot(), before);
 });
 
-test('FR-DEC-023 AC-11: the changes start after the seen version; a revise after the user marked version 2 seen shows only what version 3 changed', async () => {
+test('FR-DEC-026 AC-11: the changes start after the seen version; a revise after the user marked version 2 seen shows only what version 3 changed', async () => {
   const h = await harness();
   okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
   assert.equal((h.service.markExplanationsRead(h.id, undefined, 2) as unknown as Rec).ok, true);
@@ -579,7 +579,7 @@ test('FR-DEC-023 AC-11: the changes start after the seen version; a revise after
   ]));
 });
 
-test('FR-DEC-023 AC-6 AC-7: an option key removed by a revise cannot come back in the same revise, so a draft choice never points at a different option', async () => {
+test('FR-DEC-026 AC-6 AC-7: an option key removed by a revise cannot come back in the same revise, so a draft choice never points at a different option', async () => {
   const h = await harness();
   assert.equal((h.service.saveDraft(h.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['redis'] }] }) as unknown as Rec).ok, true);
   const before = h.snapshot();
@@ -613,7 +613,7 @@ test('DR-DEC-001 AC-4: after two revises through DecisionService request_json ho
 
 // ---- AC-14: Decide needs the version on screen ------------------------------------------------
 
-test('FR-DEC-023 AC-14: Decide and Decide again without a requestVersion are refused with DECISION_ANSWER_INVALID, deciding nothing, while a draft save needs none', async () => {
+test('FR-DEC-026 AC-14: Decide and Decide again without a requestVersion are refused with DECISION_ANSWER_INVALID, deciding nothing, while a draft save needs none', async () => {
   const h = await harness();
   const before = h.snapshot();
   const missing = h.service.submit(h.id, { answers: FULL_ANSWERS }) as unknown as Rec;
@@ -628,7 +628,7 @@ test('FR-DEC-023 AC-14: Decide and Decide again without a requestVersion are ref
   assert.equal(Number(h.row().revision), 1, 'Decide again without the version decides nothing');
 });
 
-test('FR-DEC-023 AC-14: POST /api/decisions/:id/submit without a requestVersion answers DECISION_ANSWER_INVALID and the request stays pending', async () => {
+test('FR-DEC-026 AC-14: POST /api/decisions/:id/submit without a requestVersion answers DECISION_ANSWER_INVALID and the request stays pending', async () => {
   await withRoutes(async (h, call) => {
     const missing = await call('POST', '/api/decisions/' + h.id + '/submit', { answers: FULL_ANSWERS });
     assert.equal(missing.status, 400, JSON.stringify(missing.json).slice(0, 300));
@@ -641,7 +641,7 @@ test('FR-DEC-023 AC-14: POST /api/decisions/:id/submit without a requestVersion 
 
 // ---- AC-12: the banner names the reason of the latest revise ------------------------------------
 
-test('FR-DEC-023 AC-12: the read carries reviseReason, the reason of the latest revise the user has not seen, and null when there is none', async () => {
+test('FR-DEC-026 AC-12: the read carries reviseReason, the reason of the latest revise the user has not seen, and null when there is none', async () => {
   const h = await harness();
   assert.equal(h.current().reviseReason, null, 'never revised');
   okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
@@ -652,7 +652,7 @@ test('FR-DEC-023 AC-12: the read carries reviseReason, the reason of the latest 
   assert.equal(h.current().reviseReason, null, 'once the latest version is seen, no banner reason');
 });
 
-test('FR-DEC-023 AC-12: GET /api/decisions/:id carries reviseReason for the banner of the window', async () => {
+test('FR-DEC-026 AC-12: GET /api/decisions/:id carries reviseReason for the banner of the window', async () => {
   await withRoutes(async (h, call) => {
     okOf(h.revise([ADD_REDIS_ALTERNATIVE]));
     const plain = await call('GET', '/api/decisions/' + h.id);

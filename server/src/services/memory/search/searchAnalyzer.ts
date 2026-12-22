@@ -20,7 +20,7 @@ export interface SearchAnalyzer {
   readonly kind: SearchAnalyzerKind;
   /** The terms of a text in the order they occur, repeats kept. */
   analyze(text: string): string[];
-  // @req FR-DEC-024 AC-1
+  // @req FR-DEC-027 AC-1
   /**
    * Where the earliest term of the text that is one of terms starts, in UTF-16 code units of text.normalize('NFC');
    * null when no term of the text is one of them. It reads the same terms analyze gives.

@@ -1,4 +1,4 @@
-// FR-MEM-019 AC-9: the worker shared by memory and decision search (FR-DEC-024 AC-5) counts both corpora: it ends ten
+// FR-MEM-019 AC-9: the worker shared by memory and decision search (FR-DEC-027 AC-5) counts both corpora: it ends ten
 // minutes after the last request of either corpus, and at boot it starts only when one of them has items to re-analyze.
 // The worker, the Kiwi model gate, the clock and the timers are stand-ins.
 import test from 'node:test';
@@ -117,7 +117,7 @@ test('FR-MEM-019 AC-9: while the Kiwi model is absent the decision boot starts n
   r.decision.boot(() => 5);
   await r.advance(0);
   assert.equal(r.workers.length, 0);
-  assert.equal(gate.requests, 0, 'FR-DEC-024 AC-6: decision search never starts a model download');
+  assert.equal(gate.requests, 0, 'FR-DEC-027 AC-6: decision search never starts a model download');
   assert.equal(r.memory.status().state, 'idle');
 });
 

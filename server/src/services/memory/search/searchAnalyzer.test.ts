@@ -169,7 +169,7 @@ function positionedKiwi(): KoreanTokenizer {
 }
 const queryTermsOf = (analyzer: SearchAnalyzer, query: string): Set<string> => new Set(toQueryTerms(analyzer.analyze(query)));
 
-test('FR-DEC-024 AC-1 FR-MEM-017: firstTermAt is the UTF-16 offset, in the text in NFC, of the earliest term of the text that is a query term', () => {
+test('FR-DEC-027 AC-1 FR-MEM-017: firstTermAt is the UTF-16 offset, in the text in NFC, of the earliest term of the text that is a query term', () => {
   for (const analyzer of [createKiwiAnalyzer(positionedKiwi()), basicAnalyzer]) {
     const at = (text: string, query: string): number | null => analyzer.firstTermAt(text, queryTermsOf(analyzer, query));
     const english = 'Many students joined. \u{1F600} Later we study the cache.';
@@ -186,7 +186,7 @@ test('FR-DEC-024 AC-1 FR-MEM-017: firstTermAt is the UTF-16 offset, in the text 
   }
 });
 
-test('FR-DEC-024 AC-1 FR-MEM-017: firstTermAt reads the same terms analyze gives, so the terms it offers are those of analyze', () => {
+test('FR-DEC-027 AC-1 FR-MEM-017: firstTermAt reads the same terms analyze gives, so the terms it offers are those of analyze', () => {
   const kiwi = createKiwiAnalyzer(positionedKiwi());
   const text = 'один API호출 backup_store 회의를 studies';
   for (const analyzer of [kiwi, basicAnalyzer]) {

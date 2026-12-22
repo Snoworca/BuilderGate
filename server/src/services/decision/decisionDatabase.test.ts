@@ -732,10 +732,10 @@ test('DR-DEC-001 AC-12: a decisions.db of schema version 8 is still refused and 
 });
 
 
-// FR-DEC-022: schema version 5 adds the applied mark of a decided request (DR-DEC-001 AC-14).
+// FR-DEC-025: schema version 5 adds the applied mark of a decided request (DR-DEC-001 AC-14).
 const APPLIED_COLUMNS = ['applied_at', 'applied_note', 'applied_by_session_key', 'applied_revision'];
 
-test('FR-DEC-022 AC-1: a new decisions.db holds nullable applied_at, applied_note, applied_by_session_key and applied_revision on decision_requests, null for a new request', async () => {
+test('FR-DEC-025 AC-1: a new decisions.db holds nullable applied_at, applied_note, applied_by_session_key and applied_revision on decision_requests, null for a new request', async () => {
   const db = await openOrFail(':memory:');
   try {
     const info = db.prepare('PRAGMA table_info(decision_requests)').all() as Row[];
@@ -753,7 +753,7 @@ test('FR-DEC-022 AC-1: a new decisions.db holds nullable applied_at, applied_not
   }
 });
 
-test('FR-DEC-022 AC-1: a version 3 decisions.db is upgraded in place to the applied columns, keeping its rows', async () => {
+test('FR-DEC-025 AC-1: a version 3 decisions.db is upgraded in place to the applied columns, keeping its rows', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
@@ -870,10 +870,10 @@ test('DR-DEC-001 AC-14: a decisions.db of schema version 8 is still refused and 
   });
 });
 
-// FR-DEC-023 AC-1 AC-2, DR-DEC-001 AC-15: schema version 6 adds the versions of a request body and the version the user has seen.
+// FR-DEC-026 AC-1 AC-2, DR-DEC-001 AC-15: schema version 6 adds the versions of a request body and the version the user has seen.
 const VERSION_COLUMNS = ['request_id', 'version', 'body_before', 'body_after', 'reason', 'question_id', 'answer_seq', 'created_at'];
 
-test('FR-DEC-023 AC-1 AC-2: a new decisions.db holds decision_request_versions and request_version and seen_request_version on decision_requests, both 1 for a new request', async () => {
+test('FR-DEC-026 AC-1 AC-2: a new decisions.db holds decision_request_versions and request_version and seen_request_version on decision_requests, both 1 for a new request', async () => {
   const db = await openOrFail(':memory:');
   try {
     assert.equal(DECISION_SCHEMA_VERSION, 7);
@@ -892,7 +892,7 @@ test('FR-DEC-023 AC-1 AC-2: a new decisions.db holds decision_request_versions a
   }
 });
 
-test('FR-DEC-023 AC-2 DR-DEC-001 AC-15: a version 5 decisions.db opens at version 7 in place, its rows kept at request version 1 with no stored versions', async () => {
+test('FR-DEC-026 AC-2 DR-DEC-001 AC-15: a version 5 decisions.db opens at version 7 in place, its rows kept at request version 1 with no stored versions', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const id = await writeOldVersionFile(file, 5);
@@ -1068,10 +1068,10 @@ for (const newer of [8, 9] as const) {
   });
 }
 
-// FR-DEC-024 AC-3 AC-4, DR-DEC-001 AC-16: schema version 7 adds decision_search_parts (constraint C-101: a version 6 file opens).
+// FR-DEC-027 AC-3 AC-4, DR-DEC-001 AC-16: schema version 7 adds decision_search_parts (constraint C-101: a version 6 file opens).
 const SEARCH_PART_COLUMNS = ['id', 'request_id', 'locator', 'content', 'content_hash', 'workspace_id', 'updated_at', 'search_terms', 'search_analyzer'];
 
-test('FR-DEC-024 AC-3 AC-4 DR-DEC-001 AC-16: a version 6 decisions.db opens at version 7 in place, its rows kept, with decision_search_parts', async () => {
+test('FR-DEC-027 AC-3 AC-4 DR-DEC-001 AC-16: a version 6 decisions.db opens at version 7 in place, its rows kept, with decision_search_parts', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const id = await writeOldVersionFile(file, 6);

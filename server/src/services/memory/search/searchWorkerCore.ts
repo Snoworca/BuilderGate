@@ -1,6 +1,6 @@
 // What the search worker does, without the worker: Kiwi, the databases and the message port are passed in, so the
 // logic runs in a test thread as it does on the worker (FR-MEM-019, FR-MEM-020). One worker serves the memory and the
-// decision corpus with one analyzer, each corpus with its own BM25 index and store (FR-DEC-024 AC-4 AC-5).
+// decision corpus with one analyzer, each corpus with its own BM25 index and store (FR-DEC-027 AC-4 AC-5).
 import { Bm25Index } from './bm25Index.js';
 import { basicAnalyzer, createKiwiAnalyzer, toQueryTerms, type KoreanTokenizer, type SearchAnalyzer } from './searchAnalyzer.js';
 import type { FromSearchWorker, KiwiBytes, SearchCorpus, SearchProgress, ToSearchWorker } from './searchProtocol.js';
@@ -25,7 +25,7 @@ interface CorpusIndex {
   store: SearchStore;
 }
 
-// @req FR-DEC-024 AC-5
+// @req FR-DEC-027 AC-5
 export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(message: ToSearchWorker): Promise<void> } {
   const yieldNow = deps.yieldNow ?? (() => new Promise<void>((resolve) => setImmediate(resolve)));
   const corpora = new Map<SearchCorpus, CorpusIndex>();
@@ -59,7 +59,7 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
 
   // @req FR-MEM-019 AC-7
   // @req FR-MEM-020 AC-1 AC-3
-  // @req FR-DEC-024 AC-4 AC-5: Kiwi is loaded by the first init only; every corpus uses that one analyzer.
+  // @req FR-DEC-027 AC-4 AC-5: Kiwi is loaded by the first init only; every corpus uses that one analyzer.
   async function settleAnalyzer(message: Extract<ToSearchWorker, { type: 'init' }>): Promise<void> {
     if (analyzerSettled) return;
     analyzerSettled = true;
@@ -123,7 +123,7 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
     deps.post({ type: 'searched', corpus: message.corpus, requestId: message.requestId, total: result.total, hits: result.hits });
   }
 
-  // @req FR-DEC-024 AC-1: the same analyzer and query terms as search, so the offset is where the index matched.
+  // @req FR-DEC-027 AC-1: the same analyzer and query terms as search, so the offset is where the index matched.
   function locate(message: Extract<ToSearchWorker, { type: 'locate' }>): void {
     if (!corpora.has(message.corpus)) throw new Error(`the ${message.corpus} corpus is not loaded`);
     const terms = new Set(toQueryTerms(analyzer.analyze(message.query)));
@@ -169,7 +169,7 @@ export function createSearchWorkerCore(deps: SearchWorkerCoreDeps): { receive(me
   }
 
   // @req FR-MEM-019 AC-10: the messages of a corpus run one at a time in arrival order; a ready corpus is answered
-  // while the other corpus indexes (FR-MEM-020 AC-5, FR-DEC-024 AC-5), and the inits run one after the other, so Kiwi
+  // while the other corpus indexes (FR-MEM-020 AC-5, FR-DEC-027 AC-5), and the inits run one after the other, so Kiwi
   // is settled by the first and the host's start-up limit sees them in order (FR-MEM-020 AC-8).
   return {
     receive(message) {

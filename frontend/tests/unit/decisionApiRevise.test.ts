@@ -1,6 +1,6 @@
-// FR-DEC-023 AC-13 AC-15: the decision adapter of the window sends the seen requestVersion through the read-mark call and
+// FR-DEC-026 AC-13 AC-15: the decision adapter of the window sends the seen requestVersion through the read-mark call and
 // asks for the stored versions with includeVersions=1. A fake fetch records the URL, method and body; strings only.
-// @req FR-DEC-023
+// @req FR-DEC-026
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decisionApi } from '../../src/services/api.ts';
@@ -35,7 +35,7 @@ async function withFetch(reply: unknown, run: (calls: Call[]) => Promise<void>) 
   }
 }
 
-test('FR-DEC-023 AC-13: the read-mark call sends the seen requestVersion to POST /api/decisions/:id/explanations/read, with answeredThrough when given', async () => {
+test('FR-DEC-026 AC-13: the read-mark call sends the seen requestVersion to POST /api/decisions/:id/explanations/read, with answeredThrough when given', async () => {
   const markRead = decisionApi.explanation?.markRead;
   assert.equal(typeof markRead, 'function');
   await withFetch({ explanations: [] }, async (calls) => {
@@ -51,7 +51,7 @@ test('FR-DEC-023 AC-13: the read-mark call sends the seen requestVersion to POST
   });
 });
 
-test('FR-DEC-023 AC-15: a read that asks for the change history appends includeVersions=1; a plain read does not', async () => {
+test('FR-DEC-026 AC-15: a read that asks for the change history appends includeVersions=1; a plain read does not', async () => {
   await withFetch({ decision: { id: 'DR-0042' } }, async (calls) => {
     const withVersions = await decisionApi.get('DR-0042', { includeVersions: true });
     assert.equal(withVersions.ok, true);

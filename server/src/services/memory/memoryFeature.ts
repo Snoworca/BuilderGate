@@ -48,7 +48,7 @@ export interface MemoryFeatureDeps {
   memoryEnabled?: () => boolean;
   /** The search worker and the Kiwi files; the built assets by default (CON-MEM-004). */
   search?: SearchAssetDeps;
-  /** FR-DEC-024 AC-5: the process-level search host shared with decision search; search is not used when given. */
+  /** FR-DEC-027 AC-5: the process-level search host shared with decision search; search is not used when given. */
   searchHost?: SearchHost;
 }
 
@@ -105,7 +105,7 @@ export function builtSearchAssets(file: string, overrides: { assets?: MemorySear
   };
 }
 
-// @req FR-DEC-024 AC-5 AC-6
+// @req FR-DEC-027 AC-5 AC-6
 /**
  * The one search host of the server, made once at start-up and handed to the memory and the decision feature. It
  * opens no database itself, so decision search works when memory is off or memory.db cannot be opened.
@@ -114,7 +114,7 @@ export function createSharedSearchHost(memoryFile: string, overrides: { search?:
   return new SearchHost({ ...(overrides.search ?? builtSearchAssets(memoryFile)), setTimer: overrides.setTimer ?? realTimer });
 }
 
-// @req FR-DEC-024 AC-5 AC-7
+// @req FR-DEC-027 AC-5 AC-7
 /** The decision corpus client on the shared host, as the decision feature's search index factory. */
 export function decisionSearchIndexOn(host: SearchHost): (dbPath: string) => DecisionCorpusSearch {
   return (dbPath) => new DecisionCorpusSearch(host, dbPath);

@@ -1,4 +1,4 @@
-// FR-DEC-024 AC-4 AC-5: the search worker core serves the memory and the decision corpus with one Kiwi, each corpus with
+// FR-DEC-027 AC-4 AC-5: the search worker core serves the memory and the decision corpus with one Kiwi, each corpus with
 // its own BM25 index and store. memory.db and decisions.db are real; only Kiwi is a stand-in.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,7 +73,7 @@ function harness(dbs: Record<SearchCorpus, SqliteDatabase>, yieldNow?: () => Pro
   };
 }
 
-test('FR-DEC-024 AC-5: one core loads Kiwi once and keeps one index per corpus, so equal ids of the two corpora never mix', async () => {
+test('FR-DEC-027 AC-5: one core loads Kiwi once and keeps one index per corpus, so equal ids of the two corpora never mix', async () => {
   const memory = await memoryDb();
   const decisions = await decisionsDb();
   const memoryId = memoryItem(memory, '배포 절차 메모');
@@ -97,7 +97,7 @@ test('FR-DEC-024 AC-5: one core loads Kiwi once and keeps one index per corpus, 
   assert.equal(JSON.stringify(await h.search('memory', '배포', [''])), JSON.stringify([memoryId]), 'detaching one corpus keeps the other');
 });
 
-test('FR-DEC-024 AC-4: decision parts are analyzed by the memory search analyzer, ranked by BM25, and their terms and analyzer id are stored in decisions.db', async () => {
+test('FR-DEC-027 AC-4: decision parts are analyzed by the memory search analyzer, ranked by BM25, and their terms and analyzer id are stored in decisions.db', async () => {
   const decisions = await decisionsDb();
   const plain = decisionPart(decisions, 'DR-0001', 'title', '배포 일정 확인 필요 회의', null);
   const identifier = decisionPart(decisions, 'DR-0002', 'item 1', 'decisionSearchIndex 를 쓴다 배포 배포', 'ws-1');
@@ -128,7 +128,7 @@ function holdableYield() {
 
 const ticks = async (n = 20) => { for (let i = 0; i < n; i += 1) await new Promise<void>((resolve) => setImmediate(resolve)); };
 
-test('FR-MEM-019 AC-10 FR-DEC-024 AC-5: while one corpus is being indexed, a search and a locate of the other, ready corpus are answered; the indexing corpus\'s own search waits for its init', async () => {
+test('FR-MEM-019 AC-10 FR-DEC-027 AC-5: while one corpus is being indexed, a search and a locate of the other, ready corpus are answered; the indexing corpus\'s own search waits for its init', async () => {
   const memory = await memoryDb();
   const decisions = await decisionsDb();
   const memoryId = memoryItem(memory, '배포 절차 메모');
@@ -155,7 +155,7 @@ test('FR-MEM-019 AC-10 FR-DEC-024 AC-5: while one corpus is being indexed, a sea
   assert.equal(decisionReply.total, 120, 'the decision search ran on the finished index');
 });
 
-test('FR-MEM-020 AC-8 FR-DEC-024 AC-5: the inits of the two corpora still run one after the other, and Kiwi loads once', async () => {
+test('FR-MEM-020 AC-8 FR-DEC-027 AC-5: the inits of the two corpora still run one after the other, and Kiwi loads once', async () => {
   const memory = await memoryDb();
   const decisions = await decisionsDb();
   for (let i = 0; i < REANALYSIS_BATCH + 10; i += 1) memoryItem(memory, '메모 ' + i);
@@ -223,7 +223,7 @@ function hostOverCore(dbs: Record<SearchCorpus, SqliteDatabase>, yieldNow: () =>
   };
 }
 
-test('FR-MEM-020 AC-5 FR-DEC-024 AC-5: a recall with the memory index ready is answered from the index within 5 s while the decision corpus is being indexed', async () => {
+test('FR-MEM-020 AC-5 FR-DEC-027 AC-5: a recall with the memory index ready is answered from the index within 5 s while the decision corpus is being indexed', async () => {
   const memory = await memoryDb();
   const decisions = await decisionsDb();
   memoryItem(memory, '배포 메모');
@@ -248,7 +248,7 @@ test('FR-MEM-020 AC-5 FR-DEC-024 AC-5: a recall with the memory index ready is a
   assert.equal(whileIndexing, 'bm25', 'the ready memory index answers while the decision corpus indexes');
 });
 
-test('FR-DEC-024 AC-5 AC-6: a decision search with its index ready is answered while the memory corpus is being indexed', async () => {
+test('FR-DEC-027 AC-5 AC-6: a decision search with its index ready is answered while the memory corpus is being indexed', async () => {
   const memory = await memoryDb();
   const decisions = await decisionsDb();
   for (let i = 0; i < 120; i += 1) memoryItem(memory, '배포 메모 ' + i);

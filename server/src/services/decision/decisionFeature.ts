@@ -32,7 +32,7 @@ export interface DecisionFeatureDeps {
   terminal?: DecisionTerminal;
   /** Runs the backstop tick; setInterval when not given. */
   scheduler?: DecisionScheduler;
-  /** FR-DEC-024 AC-5 AC-7: the search index over decisions.db; without it search answers by substring. */
+  /** FR-DEC-027 AC-5 AC-7: the search index over decisions.db; without it search answers by substring. */
   searchIndex?: DecisionSearchIndexFactory;
 }
 

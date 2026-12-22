@@ -28,9 +28,9 @@ export interface DecisionTerminalFrame {
   explanations(count: number, itemNos: readonly number[]): string;
   /** FR-DEC-005 AC-1: the followUp the agent wrote with the request. */
   followUp(text: string): string;
-  /** FR-DEC-005 AC-1: how many times the request was revised (FR-DEC-023) and the reason of the last revise. */
+  /** FR-DEC-005 AC-1: how many times the request was revised (FR-DEC-026) and the reason of the last revise. */
   revised(times: number, lastReason: string): string;
-  /** FR-DEC-005 AC-1: call buildergate.decision.ack after applying the decision (FR-DEC-022). */
+  /** FR-DEC-005 AC-1: call buildergate.decision.ack after applying the decision (FR-DEC-025). */
   ack(id: string): string;
   reread(id: string): string;
   cut: string;
@@ -162,9 +162,9 @@ export interface DecisionResultSource {
   withdrawnQuestions?: readonly DecisionWithdrawnQuestion[];
   /** FR-DEC-005 AC-7 AC-8: the name an imported result carried, and whether the decision differs from that result. */
   decidedBy?: DecisionDecider;
-  /** FR-DEC-005 AC-1 / FR-DEC-023: the version of the request body; above 1 the result says how often it was revised. */
+  /** FR-DEC-005 AC-1 / FR-DEC-026: the version of the request body; above 1 the result says how often it was revised. */
   requestVersion?: number;
-  /** FR-DEC-005 AC-1 / FR-DEC-023: the reason of the last revise. */
+  /** FR-DEC-005 AC-1 / FR-DEC-026: the reason of the last revise. */
   reviseReason?: string | null;
 }
 

@@ -89,7 +89,7 @@ function deliveryMarkText(mark: DecisionRowDeliveryMark): string {
   return t('decision.batch.mark.soon');
 }
 
-// @req FR-DEC-022 AC-9
+// @req FR-DEC-025 AC-9
 /** Applied, with its time and note on hover or focus, or not applied: the chip at the end of a decided row. */
 function DecisionAppliedMark({ mark }: { mark: DecisionAppliedView }) {
   const tipId = useId();
@@ -164,7 +164,7 @@ function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleM
 // @req FR-DEC-008 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7
 export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = false, docked }: DecisionListProps) {
   const [onlyHere, setOnlyHere] = useState(false);
-  // @req FR-DEC-022 AC-9: the rows GET /api/decisions?status=unapplied answered, read again whenever the feed changes.
+  // @req FR-DEC-025 AC-9: the rows GET /api/decisions?status=unapplied answered, read again whenever the feed changes.
   const [unappliedOnly, setUnappliedOnly] = useState(false);
   const [unappliedRows, setUnappliedRows] = useState<readonly DecisionListSource[] | null>(null);
   const [unappliedError, setUnappliedError] = useState<string | null>(null);

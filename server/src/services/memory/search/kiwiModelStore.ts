@@ -150,7 +150,7 @@ export interface KiwiModelGate {
   modelDir(): string | null;
   /** The memory search needs the model: check or fetch it in the background, unless waiting out a backoff. */
   request(): void;
-  /** FR-DEC-024 AC-6: check a folder an earlier run left in the data folder against the pinned hashes; never fetches. */
+  /** FR-DEC-027 AC-6: check a folder an earlier run left in the data folder against the pinned hashes; never fetches. */
   checkOnDisk(): void;
   status(): { phase: KiwiModelPhase; reason: string | null };
   onAvailable(listener: () => void): void;

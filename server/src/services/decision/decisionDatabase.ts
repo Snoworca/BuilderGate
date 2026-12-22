@@ -7,7 +7,7 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
-// @req FR-DEC-022 AC-1
+// @req FR-DEC-025 AC-1
 export const DECISION_SCHEMA_VERSION = 7;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
@@ -146,7 +146,7 @@ const SCHEMA_V4_STEP = `
 ALTER TABLE decision_requests ADD COLUMN decided_by_agent TEXT;
 `;
 
-// @req FR-DEC-022 AC-1
+// @req FR-DEC-025 AC-1
 // Version 5 adds the applied mark of a decided request: when and by which session the agent said it applied the decision,
 // its optional one-line note and the answer revision it applied. All four stay NULL until then; there is no new status.
 const SCHEMA_V5_STEP = `
@@ -156,7 +156,7 @@ ALTER TABLE decision_requests ADD COLUMN applied_by_session_key TEXT;
 ALTER TABLE decision_requests ADD COLUMN applied_revision INTEGER;
 `;
 
-// @req FR-DEC-023 AC-1 AC-2 AC-13 AC-15
+// @req FR-DEC-026 AC-1 AC-2 AC-13 AC-15
 /** The bodies a revise replaced, with its reason; the version an agent revised to and the one the user has seen. */
 const SCHEMA_V6_STEP = `
 CREATE TABLE decision_request_versions (
@@ -174,7 +174,7 @@ ALTER TABLE decision_requests ADD COLUMN request_version INTEGER NOT NULL DEFAUL
 ALTER TABLE decision_requests ADD COLUMN seen_request_version INTEGER NOT NULL DEFAULT 1;
 `;
 
-// @req FR-DEC-024 AC-3 AC-4
+// @req FR-DEC-027 AC-3 AC-4
 // @req DR-DEC-001 AC-16
 /**
  * The searchable parts of every request, one row per locator: the search worker reads content and writes search_terms
@@ -195,11 +195,11 @@ CREATE TABLE decision_search_parts (
 CREATE INDEX decision_search_parts_by_request ON decision_search_parts (request_id, locator);
 `;
 
-// @req FR-DEC-022 AC-7
+// @req FR-DEC-025 AC-7
 /** WHERE condition of a decided request the agent has not marked applied. */
 const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
 
-// @req FR-DEC-022 AC-5
+// @req FR-DEC-025 AC-5
 /** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
 export const DECISION_APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
 
@@ -270,9 +270,9 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       // @req FR-DEC-005 AC-7 AC-8
       // @req DR-DEC-001 AC-14
       if (version < 4) db.exec(SCHEMA_V4_STEP);
-      // @req FR-DEC-022 AC-1
+      // @req FR-DEC-025 AC-1
       if (version < 5) db.exec(SCHEMA_V5_STEP);
-      // @req FR-DEC-023 AC-1 AC-2
+      // @req FR-DEC-026 AC-1 AC-2
       if (version < 6) db.exec(SCHEMA_V6_STEP);
       // @req DR-DEC-001 AC-16
       if (version < 7) db.exec(SCHEMA_V7_STEP);
@@ -390,14 +390,14 @@ export function insertDecisionRequest(db: SqliteDatabase, request: NewDecisionRe
   return getDecisionRequest(db, id) as DecisionRequestRecord;
 }
 
-// @req FR-DEC-023 AC-2 AC-13
+// @req FR-DEC-026 AC-2 AC-13
 /** The version of a request's body and the version the user has seen; undefined when there is no such request. */
 export function getDecisionVersionState(db: SqliteDatabase, id: string): { requestVersion: number; seenRequestVersion: number } | undefined {
   const row = db.prepare('SELECT request_version, seen_request_version FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
   return row ? { requestVersion: Number(row.request_version), seenRequestVersion: Number(row.seen_request_version) } : undefined;
 }
 
-// @req FR-DEC-023 AC-11 AC-15
+// @req FR-DEC-026 AC-11 AC-15
 /** One stored revise of a request body. */
 export interface DecisionVersionRow {
   version: number;
@@ -408,7 +408,7 @@ export interface DecisionVersionRow {
   createdAt: string;
 }
 
-// @req FR-DEC-023 AC-11 AC-15
+// @req FR-DEC-026 AC-11 AC-15
 /** The stored revises of a request, oldest first. */
 export function listDecisionVersions(db: SqliteDatabase, id: string): DecisionVersionRow[] {
   return (db.prepare(`SELECT version, body_before, reason, question_id, answer_seq, created_at FROM decision_request_versions
@@ -422,7 +422,7 @@ export function listDecisionVersions(db: SqliteDatabase, id: string): DecisionVe
   }));
 }
 
-// @req FR-DEC-023 AC-1
+// @req FR-DEC-026 AC-1
 /** What a revise writes: the new body, the version it was made from and why. */
 export interface DecisionBodyRevision {
   body: string;
@@ -433,7 +433,7 @@ export interface DecisionBodyRevision {
   createdAt: string;
 }
 
-// @req FR-DEC-023 AC-1 AC-3
+// @req FR-DEC-026 AC-1 AC-3
 // @req DR-DEC-001 AC-4
 /**
  * Rewrites the body, its title, form types and hash and raises request_version in one transaction with the version row,
@@ -456,7 +456,7 @@ export function reviseDecisionBody(db: SqliteDatabase, id: string, revision: Dec
   });
 }
 
-// @req FR-DEC-023 AC-13
+// @req FR-DEC-026 AC-13
 /** Raises the version the user has seen to at most the current one; never lowers it. True when it changed. */
 export function markDecisionVersionSeen(db: SqliteDatabase, id: string, version: number): boolean {
   return Number(db.prepare(`UPDATE decision_requests SET seen_request_version = ?
@@ -490,7 +490,7 @@ export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus
   return (rows as Row[]).map(toDecisionRequestRecord);
 }
 
-// @req FR-DEC-022 AC-7
+// @req FR-DEC-025 AC-7
 /**
  * The decided requests without an applied mark, oldest first, without their bodies; with a session key, only those it
  * asked for or received.
@@ -513,13 +513,13 @@ export const NOT_APPLIED: DecisionAppliedMark = Object.freeze({ appliedAt: null,
 
 const appliedMarkOf = (row: Row): DecisionAppliedMark => ({ appliedAt: textOrNull(row.applied_at), appliedNote: textOrNull(row.applied_note) });
 
-// @req FR-DEC-022 AC-8
+// @req FR-DEC-025 AC-8
 export function getDecisionAppliedMark(db: SqliteDatabase, id: string): DecisionAppliedMark {
   const row = db.prepare('SELECT applied_at, applied_note FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
   return row ? appliedMarkOf(row) : NOT_APPLIED;
 }
 
-// @req FR-DEC-022 AC-8
+// @req FR-DEC-025 AC-8
 /** The applied mark of every request that has one, by id; a request missing from the map is not applied. */
 export function listDecisionAppliedMarks(db: SqliteDatabase): Map<string, DecisionAppliedMark> {
   const rows = db.prepare('SELECT id, applied_at, applied_note FROM decision_requests WHERE applied_at IS NOT NULL').all() as Row[];
@@ -656,7 +656,7 @@ const toSearchPart = (row: Row): DecisionSearchPartRow => ({
   id: Number(row.id), requestId: String(row.request_id), locator: String(row.locator), content: String(row.content), workspaceId: textOrNull(row.workspace_id),
 });
 
-// @req FR-DEC-024 AC-3
+// @req FR-DEC-027 AC-3
 /**
  * Brings the parts of one request to the given list in one transaction: a part whose text or workspace changed is
  * rewritten with its terms cleared, so the worker analyzes it again; a part no longer in the list is deleted.
@@ -689,14 +689,14 @@ export function rewriteDecisionSearchParts(
   });
 }
 
-// @req FR-DEC-024 AC-2
+// @req FR-DEC-027 AC-2
 /** The scope keys of the stored parts: each workspace id, and '' for the requests with no workspace. */
 export function listDecisionSearchScopeKeys(db: SqliteDatabase): string[] {
   return (db.prepare("SELECT DISTINCT COALESCE(workspace_id, '') AS scope_key FROM decision_search_parts ORDER BY scope_key").all() as Row[])
     .map((row) => String(row.scope_key));
 }
 
-// @req FR-DEC-024 AC-3
+// @req FR-DEC-027 AC-3
 // @req DR-DEC-001 AC-16
 /** The requests that have no search part yet, as those stored before the version 7 upgrade. */
 export function listDecisionRequestIdsWithoutSearchParts(db: SqliteDatabase): string[] {

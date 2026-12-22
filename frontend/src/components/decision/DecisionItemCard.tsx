@@ -48,13 +48,13 @@ export interface DecisionItemCardProps {
   explanations?: readonly DecisionExplanationView[];
   /** FR-DEC-012 AC-13: the request still takes questions. */
   canExplain?: boolean;
-  /** FR-DEC-023 AC-12: what the agent's revise changed in this item and its options. */
+  /** FR-DEC-026 AC-12: what the agent's revise changed in this item and its options. */
   changes?: readonly DecisionBodyChange[];
 }
 
 const NO_CHANGES: readonly DecisionBodyChange[] = Object.freeze([]);
 
-// @req FR-DEC-023 AC-12
+// @req FR-DEC-026 AC-12
 /** The label of each field a change line can name; the key of an unknown field is shown as it is. */
 const CHANGE_FIELD_LABEL = {
   question: 'decision.revise.field.question',
@@ -68,7 +68,7 @@ const CHANGE_FIELD_LABEL = {
   background: 'decision.revise.field.background',
 } satisfies Record<string, MessageKey>;
 
-// @req FR-DEC-023 AC-12
+// @req FR-DEC-026 AC-12
 function changeValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return t('decision.revise.empty');
   if (typeof value === 'boolean') return value ? t('decision.revise.on') : t('decision.revise.off');
@@ -76,7 +76,7 @@ function changeValue(value: unknown): string {
   return String(value);
 }
 
-// @req FR-DEC-023 AC-12
+// @req FR-DEC-026 AC-12
 /** The badge beside a title that says what the agent's revise did to it. */
 export function DecisionChangeMark({ change }: { change: DecisionBodyChange }) {
   const label = change.kind === 'removed' ? t('decision.revise.removed')
@@ -85,7 +85,7 @@ export function DecisionChangeMark({ change }: { change: DecisionBodyChange }) {
   return <span className="decision-change-mark" data-kind={change.kind}>{label}</span>;
 }
 
-// @req FR-DEC-023 AC-12
+// @req FR-DEC-026 AC-12
 /** One before → after line for each field an edit changed. */
 export function DecisionChangeLines({ change }: { change: DecisionBodyChange }) {
   if (change.kind !== 'edited' || change.before === null || change.after === null) return null;
@@ -105,7 +105,7 @@ export function DecisionChangeLines({ change }: { change: DecisionBodyChange }) 
   );
 }
 
-// @req FR-DEC-023 AC-12
+// @req FR-DEC-026 AC-12
 /** An option the agent's revise removed: shown struck through, with no control. */
 function RemovedOptionRow({ change }: { change: DecisionBodyChange }) {
   const before = change.before ?? {};
@@ -134,7 +134,7 @@ function kindLabel(item: DecisionDocItem): string {
 
 // @req FR-DEC-003 AC-3 AC-4 AC-6
 /** One agent option: the whole row is the click target, a decline option looks like any other. */
-// @req FR-DEC-023 AC-12
+// @req FR-DEC-026 AC-12
 function OptionRow({ item, option, choice, readOnly, name, onChange, change }: {
   item: DecisionDocItem;
   option: DecisionDocOption;
@@ -214,7 +214,7 @@ export const DecisionItemCard = memo(function DecisionItemCard({
   const laterIsRadio = item.type === 'single';
   const filled = choice.recommendedFill === true;
   const filledMark = filled ? <Chip tone="accent" className="decision-item-filled">{t('decision.item.recommendedFill')}</Chip> : null;
-  // @req FR-DEC-023 AC-12: a card the revise touched is tinted, with its marks beside the title and its before → after lines.
+  // @req FR-DEC-026 AC-12: a card the revise touched is tinted, with its marks beside the title and its before → after lines.
   const itemChanges = changes.filter((change) => change.target === 'item');
   const changed = changes.length > 0 ? 'true' : undefined;
   const itemMarks = itemChanges.map((change) => <DecisionChangeMark key={change.kind} change={change} />);

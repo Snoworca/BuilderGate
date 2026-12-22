@@ -1,5 +1,5 @@
 // The worker's own view of memory.db or decisions.db (PERF-MEM-002: the worker opens its own connection and writes the
-// re-analysis itself). It reads items and writes only search_terms and search_analyzer (FR-MEM-019 AC-8, FR-DEC-024 AC-4).
+// re-analysis itself). It reads items and writes only search_terms and search_analyzer (FR-MEM-019 AC-8, FR-DEC-027 AC-4).
 import { inTransaction, type SqliteDatabase } from '../../../utils/nodeSqlite.js';
 import type { SearchCorpus } from './searchProtocol.js';
 
@@ -38,14 +38,14 @@ export interface SearchStore {
   close(): void;
 }
 
-// @req FR-DEC-024 AC-4 AC-5
+// @req FR-DEC-027 AC-4 AC-5
 /** Where a corpus keeps its items: the table and the SQL expression of an item's scope key (a closed set, D-045). */
 export interface SearchTable {
   readonly table: 'memory_items' | 'decision_search_parts';
   readonly scopeKey: string;
 }
 
-/** A decision part with no workspace has scope key '', searched only without a workspace filter (FR-DEC-024 AC-2). */
+/** A decision part with no workspace has scope key '', searched only without a workspace filter (FR-DEC-027 AC-2). */
 export const SEARCH_TABLES: Readonly<Record<SearchCorpus, SearchTable>> = {
   memory: { table: 'memory_items', scopeKey: 'workspace_id' },
   decision: { table: 'decision_search_parts', scopeKey: "COALESCE(workspace_id, '')" },
@@ -64,7 +64,7 @@ const toItem = (row: ItemRow): ItemToAnalyze => ({
   id: Number(row.id), content: row.content, contentHash: row.content_hash, scopeKey: row.scope_key, updatedAt: row.updated_at,
 });
 
-// @req FR-DEC-024 AC-4
+// @req FR-DEC-027 AC-4
 export function createSqliteSearchStore(db: SqliteDatabase, source: SearchTable): SearchStore {
   const { table, scopeKey } = source;
   const columns = `id, content, content_hash, ${scopeKey} AS scope_key, updated_at`;

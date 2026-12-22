@@ -1,4 +1,4 @@
-// FR-DEC-023: the decision window shows what an agent revised in a pending request, lets the user mark it seen, keeps the
+// FR-DEC-026: the decision window shows what an agent revised in a pending request, lets the user mark it seen, keeps the
 // draft saver from sending a removed option, and lists the stored versions. Rendered under jsdom with a fake decision
 // client (no network) and a faked socket. Compares strings, numbers and booleans only.
 import test, { mock } from 'node:test';
@@ -190,7 +190,7 @@ const marks = (element: Element | null | undefined) => [...(element?.querySelect
 
 // ---- catalog and style ------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-12: every label of the revise marks, the change line, the confirm button and the history is a key of both catalogs', () => {
+test('FR-DEC-026 AC-12: every label of the revise marks, the change line, the confirm button and the history is a key of both catalogs', () => {
   for (const key of KEYS) {
     assert.equal(typeof en[key] === 'string' && en[key] !== '', true, 'en ' + key);
     assert.equal(typeof ko[key] === 'string' && ko[key] !== '', true, 'ko ' + key);
@@ -202,7 +202,7 @@ test('FR-DEC-023 AC-12: every label of the revise marks, the change line, the co
 const cssText = readText('../../src/components/decision/DecisionWindow.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const cssRules = [...cssText.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1].trim(), body: match[2] }));
 
-test('FR-DEC-023 AC-12: every new class of the revise marks has a rule in DecisionWindow.css, with a tint on the changed card and no left colour strip', () => {
+test('FR-DEC-026 AC-12: every new class of the revise marks has a rule in DecisionWindow.css, with a tint on the changed card and no left colour strip', () => {
   for (const name of ['decision-revised', 'decision-revised-text', 'decision-revised-confirm', 'decision-change-mark', 'decision-diffline', 'decision-diffline-field',
     'decision-diffline-before', 'decision-diffline-after', 'decision-history', 'decision-history-list', 'decision-history-entry', 'decision-history-version',
     'decision-history-time', 'decision-history-reason', 'decision-item-divider']) {
@@ -215,7 +215,7 @@ test('FR-DEC-023 AC-12: every new class of the revise marks has a rule in Decisi
   assert.equal(revise.some((rule) => /border-left|inset/.test(rule.body)), false, 'no left colour strip on a revise mark');
 });
 
-test('FR-DEC-023 AC-16: the explanation answer card has no left colour strip, and item cards and list rows are parted by a 1px var(--line) line', () => {
+test('FR-DEC-026 AC-16: the explanation answer card has no left colour strip, and item cards and list rows are parted by a 1px var(--line) line', () => {
   const answerRules = cssRules.filter((rule) => /\.decision-explain-answer(?![\w-])/.test(rule.selector));
   assert.equal(answerRules.length > 0, true);
   assert.equal(answerRules.some((rule) => /border-left|inset/.test(rule.body)), false, 'no left strip on the explanation answer');
@@ -225,7 +225,7 @@ test('FR-DEC-023 AC-16: the explanation answer card has no left colour strip, an
   assert.equal(listRow.some((rule) => /border-bottom:\s*1px solid var\(--line\)/.test(rule.body)), true, 'list rows are parted by one line');
 });
 
-test('FR-DEC-023 AC-16: the window draws one divider between each two item cards, none before the first', async () => {
+test('FR-DEC-026 AC-16: the window draws one divider between each two item cards, none before the first', async () => {
   const state = fake(record({ changes: [], requestVersion: 1 }));
   const { container } = await openWindow(state);
   const items = container.querySelector('.decision-items');
@@ -235,7 +235,7 @@ test('FR-DEC-023 AC-16: the window draws one divider between each two item cards
 
 // ---- marks ------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-12: a changed item card is tinted with a Changed mark and a before and after line; other cards are not', async () => {
+test('FR-DEC-026 AC-12: a changed item card is tinted with a Changed mark and a before and after line; other cards are not', async () => {
   const state = fake();
   const { container } = await openWindow(state);
   const first = card(container, 1);
@@ -256,7 +256,7 @@ test('FR-DEC-023 AC-12: a changed item card is tinted with a Changed mark and a 
   assert.equal(textOf(added?.querySelector('.decision-item-head .decision-change-mark')), msg('decision.revise.itemAdded'));
 });
 
-test('FR-DEC-023 AC-12: an edited option shows its before and after, an added option a New option mark, a removed option stays as a struck row without a control', async () => {
+test('FR-DEC-026 AC-12: an edited option shows its before and after, an added option a New option mark, a removed option stays as a struck row without a control', async () => {
   const state = fake();
   const { container } = await openWindow(state);
   const edited = option(container, 1, 'b');
@@ -275,7 +275,7 @@ test('FR-DEC-023 AC-12: an edited option shows its before and after, an added op
   assert.equal(option(container, 1, 'a')?.getAttribute('data-change'), null);
 });
 
-test('FR-DEC-023 AC-12: the marks are drawn in the UI language', async () => {
+test('FR-DEC-026 AC-12: the marks are drawn in the UI language', async () => {
   installCatalog('ko', ko);
   const state = fake();
   const { container } = await openWindow(state);
@@ -286,7 +286,7 @@ test('FR-DEC-023 AC-12: the marks are drawn in the UI language', async () => {
 
 // ---- AC-13 ------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-13: Mark changes seen sends the shown requestVersion through the read-mark call and the marks go once the request is read again', async () => {
+test('FR-DEC-026 AC-13: Mark changes seen sends the shown requestVersion through the read-mark call and the marks go once the request is read again', async () => {
   const state = fake();
   const { container } = await openWindow(state);
   const banner = container.querySelector('.decision-revised');
@@ -300,7 +300,7 @@ test('FR-DEC-023 AC-13: Mark changes seen sends the shown requestVersion through
   assert.equal(card(container, 1)?.getAttribute('data-changed'), null);
 });
 
-test('FR-DEC-023 AC-13: closing and opening the window again before confirming keeps the marks', async () => {
+test('FR-DEC-026 AC-13: closing and opening the window again before confirming keeps the marks', async () => {
   const state = fake();
   const first = await openWindow(state);
   assert.equal(first.container.querySelectorAll('.decision-change-mark').length > 0, true);
@@ -311,7 +311,7 @@ test('FR-DEC-023 AC-13: closing and opening the window again before confirming k
   assert.equal(state.reads.length, 0, 'nothing was marked seen');
 });
 
-test('FR-DEC-023 AC-13 AC-14: Decide sends the shown requestVersion and, the decision taken, marks that version seen', async () => {
+test('FR-DEC-026 AC-13 AC-14: Decide sends the shown requestVersion and, the decision taken, marks that version seen', async () => {
   const state = fake(record({ draft: [] }));
   const { container } = await openWindow(state);
   await click(option(container, 1, 'a')?.querySelector('input'));
@@ -325,7 +325,7 @@ test('FR-DEC-023 AC-13 AC-14: Decide sends the shown requestVersion and, the dec
 
 // ---- AC-10 ------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-10: a reread after a revise removes a removed option from the local choices and from the draft that waits to be saved again', async () => {
+test('FR-DEC-026 AC-10: a reread after a revise removes a removed option from the local choices and from the draft that waits to be saved again', async () => {
   const before = structuredClone(revised) as typeof revised;
   before.items[0].options.push({ key: 'c', label: 'Do not persist' });
   const state = fake(record({ request: before, requestVersion: 1, changes: [] }));
@@ -343,7 +343,7 @@ test('FR-DEC-023 AC-10: a reread after a revise removes a removed option from th
   assert.equal(sent.some((answer) => answer.selectedOptionKeys.includes('c')), false, 'the retried draft no longer names the removed option');
 });
 
-test('FR-DEC-023 AC-10: the draft saver forgets a removed option in an answer that waits and in one whose save failed, until the item is answered again', async () => {
+test('FR-DEC-026 AC-10: the draft saver forgets a removed option in an answer that waits and in one whose save failed, until the item is answered again', async () => {
   const sent: string[] = [];
   let fail = true;
   let release: () => void = () => undefined;
@@ -372,7 +372,7 @@ test('FR-DEC-023 AC-10: the draft saver forgets a removed option in an answer th
 
 // ---- AC-15 ------------------------------------------------------------------------------------
 
-test('FR-DEC-023 AC-15: a revised request has a folded Change history that reads every version with includeVersions when opened', async () => {
+test('FR-DEC-026 AC-15: a revised request has a folded Change history that reads every version with includeVersions when opened', async () => {
   const state = fake();
   const { container } = await openWindow(state);
   const history = container.querySelector('details.decision-history') as HTMLDetailsElement | null;
@@ -393,7 +393,7 @@ test('FR-DEC-023 AC-15: a revised request has a folded Change history that reads
   assert.equal(entries[0].querySelector('.decision-history-time')?.getAttribute('dateTime'), '2026-12-14T03:10:00.000Z');
 });
 
-test('FR-DEC-023 AC-15: while the Change history is open, a new revise reads the versions again and lists the newest version with its reason', async () => {
+test('FR-DEC-026 AC-15: while the Change history is open, a new revise reads the versions again and lists the newest version with its reason', async () => {
   const state = fake();
   const { container } = await openWindow(state);
   const history = container.querySelector('details.decision-history') as HTMLDetailsElement | null;
@@ -416,7 +416,7 @@ test('FR-DEC-023 AC-15: while the Change history is open, a new revise reads the
   assert.equal(textOf(entries[1]?.querySelector('.decision-history-reason')), 'Keep the phone signed in');
 });
 
-test('FR-DEC-023 AC-15: a request never revised has no Change history and no marks', async () => {
+test('FR-DEC-026 AC-15: a request never revised has no Change history and no marks', async () => {
   const state = fake(record({ requestVersion: 1, changes: [] }));
   const { container } = await openWindow(state);
   assert.equal(container.querySelector('.decision-history'), null);
@@ -425,7 +425,7 @@ test('FR-DEC-023 AC-15: a request never revised has no Change history and no mar
 });
 
 
-test('FR-DEC-023 AC-10: a reread after a revise keeps every other unsaved choice on screen and in the draft that waits to be saved again', async () => {
+test('FR-DEC-026 AC-10: a reread after a revise keeps every other unsaved choice on screen and in the draft that waits to be saved again', async () => {
   const before = structuredClone(revised) as typeof revised;
   before.items[0].options.push({ key: 'c', label: 'Do not persist' });
   const state = fake(record({ request: before, requestVersion: 1, changes: [] }));
@@ -444,7 +444,7 @@ test('FR-DEC-023 AC-10: a reread after a revise keeps every other unsaved choice
   assert.equal(retried.some((entry) => entry.startsWith('1:') && entry.includes('c')), false, 'the removed option is not sent: ' + JSON.stringify(retried));
 });
 
-test('FR-DEC-023 AC-16: the explanation answer card is tinted and bordered like a changed card of AC-12, instead of a left strip', () => {
+test('FR-DEC-026 AC-16: the explanation answer card is tinted and bordered like a changed card of AC-12, instead of a left strip', () => {
   const answer = cssRules.filter((rule) => /^\.decision-explain-answer$/.test(rule.selector));
   assert.equal(answer.some((rule) => /background:\s*color-mix\(in srgb, var\(--bg-surface\), var\(--accent\) \d+%\)/.test(rule.body)), true, 'tinted');
   assert.equal(answer.some((rule) => /border:\s*1px solid var\(--line\)/.test(rule.body)), true, 'one 1px border all round');
@@ -453,7 +453,7 @@ test('FR-DEC-023 AC-16: the explanation answer card is tinted and bordered like 
 
 // ---- banner reason (variant 1 of the mockup) ------------------------------------------------------
 
-test('FR-DEC-023 AC-12: the revise banner follows variant 1: a dot, the bold notice and the reason of the latest revise', async () => {
+test('FR-DEC-026 AC-12: the revise banner follows variant 1: a dot, the bold notice and the reason of the latest revise', async () => {
   const state = fake(record({ reviseReason: 'Redis is not in production' } as Partial<DecisionRecord>));
   const { container } = await openWindow(state);
   const text = container.querySelector('.decision-revised .decision-revised-text');
@@ -462,7 +462,7 @@ test('FR-DEC-023 AC-12: the revise banner follows variant 1: a dot, the bold not
   assert.equal(textOf(text?.querySelector('.decision-revised-reason')), msg('decision.revise.reason', { reason: 'Redis is not in production' }));
 });
 
-test('FR-DEC-023 AC-12: without a reason the banner shows no reason part, and the reason prefix is a key of both catalogs ending in its placeholder', async () => {
+test('FR-DEC-026 AC-12: without a reason the banner shows no reason part, and the reason prefix is a key of both catalogs ending in its placeholder', async () => {
   const state = fake(record({ reviseReason: null } as Partial<DecisionRecord>));
   const { container } = await openWindow(state);
   assert.equal(container.querySelectorAll('.decision-revised-reason').length, 0);
@@ -473,7 +473,7 @@ test('FR-DEC-023 AC-12: without a reason the banner shows no reason part, and th
   assert.equal(ko['decision.revise.reason'], '— 이유: {reason}');
 });
 
-test('FR-DEC-023 AC-12: the dot and the reason of the banner have rules in DecisionWindow.css, with no left colour strip', () => {
+test('FR-DEC-026 AC-12: the dot and the reason of the banner have rules in DecisionWindow.css, with no left colour strip', () => {
   for (const name of ['decision-revised-dot', 'decision-revised-reason']) {
     const rules = cssRules.filter((rule) => new RegExp('\\.' + name + '(?![\\w-])').test(rule.selector));
     assert.equal(rules.length > 0, true, name + ' has a rule');
@@ -493,7 +493,7 @@ function explanation(id: string, readAt: string | null, body: string): DecisionE
   } as DecisionExplanationView;
 }
 
-test('FR-DEC-023 AC-16: an explanation answer card has a head with its author and, while unread, the badge of AC-12 beside it; a read answer has no badge', async () => {
+test('FR-DEC-026 AC-16: an explanation answer card has a head with its author and, while unread, the badge of AC-12 beside it; a read answer has no badge', async () => {
   const state = fake(record({ changes: [], requestVersion: 1 }));
   const list = [explanation('Q1', null, 'Unread answer.'), explanation('Q2', '2026-12-14T03:07:00.000Z', 'Read answer.')];
   state.client.explanation!.list = async () => ({ ok: true, explanations: structuredClone(list) });
@@ -509,7 +509,7 @@ test('FR-DEC-023 AC-16: an explanation answer card has a head with its author an
   assert.equal(read?.querySelectorAll('.decision-change-mark').length, 0, 'a read answer has no badge');
 });
 
-test('FR-DEC-023 AC-16: the head of the explanation answer card has a rule in DecisionWindow.css and no left colour strip', () => {
+test('FR-DEC-026 AC-16: the head of the explanation answer card has a rule in DecisionWindow.css and no left colour strip', () => {
   const head = cssRules.filter((rule) => /\.decision-explain-answer-head(?![\w-])/.test(rule.selector));
   assert.equal(head.some((rule) => /display:\s*flex/.test(rule.body)), true, 'the head lines up the author and the badge');
   assert.equal(head.some((rule) => /border-left|inset/.test(rule.body)), false);

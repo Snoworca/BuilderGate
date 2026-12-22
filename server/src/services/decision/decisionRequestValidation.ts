@@ -896,11 +896,11 @@ class RequestWalk {
 const join = (path: string, field: string): string => (path === '' ? field : `${path}.${field}`);
 
 
-// @req FR-DEC-023 AC-5 AC-7
+// @req FR-DEC-026 AC-5 AC-7
 /** A refusal naming the JSON path of what is wrong, as checkDecisionRequest names one. */
 export const decisionInvalidAt = (path: string, reason: string): DecisionRequestInvalid => invalid(path, reason);
 
-// @req FR-DEC-023 AC-5
+// @req FR-DEC-026 AC-5
 /** The revise operations, each with the only arguments it takes. */
 const REVISE_OPERATION_FIELDS: Readonly<Record<string, readonly string[]>> = {
   addOptions: ['op', 'item', 'options'],
@@ -913,13 +913,13 @@ const REVISE_OPERATION_FIELDS: Readonly<Record<string, readonly string[]>> = {
 const OPTION_EDIT_FIELDS = ['label', 'description', 'pros', 'cons', 'recommended', 'recommendReason'];
 const ITEM_EDIT_FIELDS = ['question', 'detail'];
 
-// @req FR-DEC-023 AC-1 AC-7
+// @req FR-DEC-026 AC-1 AC-7
 /** A revised request, with the options the revise took away and the path of the operation that removed each. */
 export type DecisionRevised =
   | { ok: true; request: Rec; removed: Array<{ itemNo: number; optionKey: string; path: string }> }
   | DecisionRequestInvalid;
 
-// @req FR-DEC-023 AC-5 AC-6 AC-7
+// @req FR-DEC-026 AC-5 AC-6 AC-7
 /**
  * Applies the revise operations to a copy of the request: options and items are added at the end only, an option is
  * named by its key and an item by its number from 1, and only the offered fields can be set (null removes one). Keys,
@@ -974,7 +974,7 @@ function applyOperation(revised: Rec, items: Rec[], operation: Rec, at: string, 
   const options = item.options as Rec[];
   if (operation.op === 'addOptions') {
     if (!Array.isArray(operation.options) || operation.options.length === 0) return invalid(join(at, 'options'), 'options must be a list of at least one option');
-    // @req FR-DEC-023 AC-6 AC-7: a key this revise removed stays removed, so no draft choice can point at a new option.
+    // @req FR-DEC-026 AC-6 AC-7: a key this revise removed stays removed, so no draft choice can point at a new option.
     const back = operation.options.findIndex((option) => isRecord(option) && removed.some((entry) => entry.itemNo === itemNo && entry.optionKey === option.key));
     if (back >= 0) {
       return invalid(join(at, `options[${back}].key`), `option ${String((operation.options[back] as Rec).key)} was removed by this revise and cannot be added back`);
@@ -1001,7 +1001,7 @@ function setFields(target: Rec, set: unknown, allowed: readonly string[], at: st
   return undefined;
 }
 
-// @req FR-DEC-023 AC-11
+// @req FR-DEC-026 AC-11
 /** One change between two versions of a request; an edit carries only the fields that differ, absent ones as null. */
 export interface DecisionBodyChange {
   target: 'background' | 'item' | 'option';
@@ -1021,7 +1021,7 @@ const differingFields = (before: Rec, after: Rec, fields: readonly string[]): { 
   };
 };
 
-// @req FR-DEC-023 AC-11
+// @req FR-DEC-026 AC-11
 /**
  * What changed from one version of a request to another: the background, then item by item (paired by position, a
  * revise only appends) its question and detail and its options (paired by key: edited and removed in the earlier

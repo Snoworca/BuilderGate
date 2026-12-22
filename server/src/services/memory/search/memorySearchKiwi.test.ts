@@ -205,7 +205,7 @@ test('FR-MEM-020 AC-1: with the model folder pointing nowhere the worker uses th
   }
 });
 
-// FR-DEC-024 AC-1: decision search on the same real worker. The index matches a part through the analyzer (갔습니다 and
+// FR-DEC-027 AC-1: decision search on the same real worker. The index matches a part through the analyzer (갔습니다 and
 // 가기로 share the verb 가, studies and study share the stem studi); the excerpt must show the place it matched.
 const KO_FILLER = '이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. '.repeat(8);
 const EN_FILLER = 'This paragraph only pads the background with plain words about nothing in particular. '.repeat(3);
@@ -262,7 +262,7 @@ async function backgroundMatch(key: keyof typeof DECISION_BACKGROUNDS, query: st
   return { mode: String(answer.mode), matched: match !== undefined, excerpt: String(match?.excerpt ?? '') };
 }
 
-test('FR-DEC-024 AC-1: an index match of 갔습니다 through 가기로 (the same verb 가) gives an excerpt that shows 가기로', async () => {
+test('FR-DEC-027 AC-1: an index match of 갔습니다 through 가기로 (the same verb 가) gives an excerpt that shows 가기로', async () => {
   const r = await backgroundMatch('ko', '갔습니다');
   assert.equal(r.mode, 'index');
   assert.equal(r.matched, true, 'the index matched the background part');
@@ -270,13 +270,13 @@ test('FR-DEC-024 AC-1: an index match of 갔습니다 through 가기로 (the sam
   assert.equal(r.excerpt.includes('가기로'), true, 'the excerpt shows the place the index matched: ' + r.excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1 (control): without 가기로 the index does not match the background part for 갔습니다', async () => {
+test('FR-DEC-027 AC-1 (control): without 가기로 the index does not match the background part for 갔습니다', async () => {
   const r = await backgroundMatch('koControl', '갔습니다');
   assert.equal(r.mode, 'index');
   assert.equal(r.matched, false);
 });
 
-test('FR-DEC-024 AC-1: an index match of studies through study gives an excerpt that shows study, not students', async () => {
+test('FR-DEC-027 AC-1: an index match of studies through study gives an excerpt that shows study, not students', async () => {
   const r = await backgroundMatch('en', 'studies');
   assert.equal(r.mode, 'index');
   assert.equal(r.matched, true, 'the index matched the background part');
@@ -284,7 +284,7 @@ test('FR-DEC-024 AC-1: an index match of studies through study gives an excerpt 
   assert.equal(r.excerpt.includes('study the cache'), true, 'the excerpt shows the place the index matched: ' + r.excerpt.slice(0, 40));
 });
 
-test('FR-DEC-024 AC-1 (control): without study the index does not match the background part for studies', async () => {
+test('FR-DEC-027 AC-1 (control): without study the index does not match the background part for studies', async () => {
   const r = await backgroundMatch('enControl', 'studies');
   assert.equal(r.mode, 'index');
   assert.equal(r.matched, false);

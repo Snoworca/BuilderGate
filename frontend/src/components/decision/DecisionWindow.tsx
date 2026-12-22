@@ -399,7 +399,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     } else if (next.status !== 'pending' && next.answers.length > 0 && correctingRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.answers));
     }
-    // @req FR-DEC-023 AC-10: an option the agent removed leaves the choices on screen and the draft waiting to be saved.
+    // @req FR-DEC-026 AC-10: an option the agent removed leaves the choices on screen and the draft waiting to be saved.
     if (next.status === 'pending' && choicesRef.current !== null) {
       const pruned = pruneRemovedOptions(nextDoc, choicesRef.current);
       if (pruned.removed.length > 0) {
@@ -697,7 +697,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     submittingRef.current = true;
     const answers = doc.items.map((item, index) => answerOf(item, current[index] ?? EMPTY_CHOICE));
     lastSubmittedRef.current = answers;
-    // @req FR-DEC-023 AC-13 AC-14: the version on screen goes with the decision, and once taken its changes count as seen.
+    // @req FR-DEC-026 AC-13 AC-14: the version on screen goes with the decision, and once taken its changes count as seen.
     const shownVersion = recordRef.current?.requestVersion;
     const changesShown = (recordRef.current?.changes?.length ?? 0) > 0;
     // @req FR-DEC-007 AC-2
@@ -990,7 +990,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     return byItem;
   }, [explanations]);
 
-  // @req FR-DEC-023 AC-12
+  // @req FR-DEC-026 AC-12
   /** Each item's changes from the agent's revise, the same arrays while the changes do not, so a memoized card is not drawn again. */
   const changesKey = JSON.stringify(record?.changes ?? []);
   const changesByItem = useMemo(() => {
@@ -1002,7 +1002,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
   }, [changesKey]);
   const backgroundChange = useMemo(() => (JSON.parse(changesKey) as DecisionBodyChange[]).find((change) => change.target === 'background'), [changesKey]);
 
-  // @req FR-DEC-023 AC-13
+  // @req FR-DEC-026 AC-13
   /** Mark changes seen: the version on screen is stored as seen, then the request is read again without the marks. */
   const confirmChanges = useCallback(() => {
     const version = recordRef.current?.requestVersion;
@@ -1014,7 +1014,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     }, () => undefined);
   }, [explainClient, id, takeExplanations, rereadRecord]);
 
-  // @req FR-DEC-023 AC-15
+  // @req FR-DEC-026 AC-15
   /** The stored revises, read when the change history is opened and again on each new requestVersion while it is open; null until then. */
   const [versions, setVersions] = useState<DecisionVersionEntry[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -1215,7 +1215,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
             </Button>
           </p>
         ) : null}
-        {/* @req FR-DEC-023 AC-12 AC-13: the agent changed the request; the marks stay until the user confirms them. */}
+        {/* @req FR-DEC-026 AC-12 AC-13: the agent changed the request; the marks stay until the user confirms them. */}
         {(record.changes?.length ?? 0) > 0 && (
           <p className="decision-revised" role="status">
             <span className="decision-revised-text">
@@ -1231,7 +1231,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
             <Button size="md" className="decision-revised-confirm" onClick={confirmChanges}>{t('decision.revise.confirm')}</Button>
           </p>
         )}
-        {/* @req FR-DEC-023 AC-15 */}
+        {/* @req FR-DEC-026 AC-15 */}
         {(record.requestVersion ?? 1) > 1 && (
           <details className="decision-history" onToggle={trackHistoryOpen}>
             <summary>{t('decision.revise.history')}</summary>
@@ -1300,7 +1300,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
             );
             // @req FR-DEC-010 AC-5: the phone view hides every item but the current one.
             if (paged) return <div key={item.no} className="decision-step" hidden={currentStep !== index}>{itemCard}</div>;
-            // @req FR-DEC-023 AC-16: one 1px line between two cards.
+            // @req FR-DEC-026 AC-16: one 1px line between two cards.
             return index === 0 ? itemCard : [<hr key={'divider-' + item.no} className="decision-item-divider" />, itemCard];
           })}
         </div>

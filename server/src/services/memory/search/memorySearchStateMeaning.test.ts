@@ -1,5 +1,5 @@
 // FR-MEM-021 AC-2: the memory search state describes the memory corpus, not the search worker shared with decision
-// search (FR-DEC-024 AC-5). The worker may start, index and fail for the decision corpus while memory stays idle;
+// search (FR-DEC-027 AC-5). The worker may start, index and fail for the decision corpus while memory stays idle;
 // memory is failed only when the memory corpus itself cannot use the worker. The worker, the clock and the timers are stand-ins.
 import test from 'node:test';
 import assert from 'node:assert/strict';

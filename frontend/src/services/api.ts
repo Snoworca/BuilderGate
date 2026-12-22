@@ -1334,7 +1334,7 @@ const explanationApi: DecisionExplanationClient = {
   ask: (id, itemNo, body) => explanationCall('POST', id, `/items/${itemNo}/explanations`, body),
   withdraw: (id, questionId) => explanationCall('DELETE', id, `/explanations/${encodeURIComponent(questionId)}`),
   act: (id, questionId, action, sessionKey) => explanationCall('POST', id, `/explanations/${encodeURIComponent(questionId)}`, sessionKey === undefined ? { action } : { action, sessionKey }),
-  // @req FR-DEC-023 AC-13
+  // @req FR-DEC-026 AC-13
   markRead: (id, answeredThrough, requestVersion) => explanationCall('POST', id, '/explanations/read', answeredThrough === undefined && requestVersion === undefined
     ? undefined
     : { ...(answeredThrough === undefined ? {} : { answeredThrough }), ...(requestVersion === undefined ? {} : { requestVersion }) }),
@@ -1343,7 +1343,7 @@ const explanationApi: DecisionExplanationClient = {
 export const decisionApi: DecisionClient = {
   /** null on a server that could not open its decision store (503). */
   list: () => listDecisionRows(''),
-  // @req FR-DEC-023 AC-15
+  // @req FR-DEC-026 AC-15
   get: (id, options) => decisionCall('GET', decisionPath(id) + (options?.includeVersions === true ? '?includeVersions=1' : '')),
   saveDraft: (id, body) => decisionCall('PUT', `${decisionPath(id)}/draft`, body),
   submit: (id, body) => decisionCall('POST', `${decisionPath(id)}/submit`, body),

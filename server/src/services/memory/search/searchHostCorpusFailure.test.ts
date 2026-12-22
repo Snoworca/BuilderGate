@@ -1,4 +1,4 @@
-// FR-DEC-024 AC-5, FR-MEM-020 AC-8, FR-MEM-021 AC-2: how the shared search host treats the start-up limit and a
+// FR-DEC-027 AC-5, FR-MEM-020 AC-8, FR-MEM-021 AC-2: how the shared search host treats the start-up limit and a
 // failure that belongs to one corpus. The worker, the clock and the timers are stand-ins; the stand-in worker answers the
 // inits in the order they were posted, as the real worker handles its messages one at a time (FR-MEM-019 AC-10).
 import test from 'node:test';
@@ -62,7 +62,7 @@ const ready = (corpus: SearchCorpus): FromSearchWorker => ({ type: 'state', corp
 const indexing = (corpus: SearchCorpus, done: number): FromSearchWorker =>
   ({ type: 'state', corpus, state: 'indexing', analyzer: 'kiwi', reason: null, progress: { done, total: 3000 } });
 
-test('FR-DEC-024 AC-5 FR-MEM-020 AC-8: after memory is turned off and on, the corpus that starts the worker is initialised first, so a joining corpus never makes its start-up limit run out while the worker indexes', async () => {
+test('FR-DEC-027 AC-5 FR-MEM-020 AC-8: after memory is turned off and on, the corpus that starts the worker is initialised first, so a joining corpus never makes its start-up limit run out while the worker indexes', async () => {
   const r = rig({ stale: 1 });
   r.memory.setEnabled(false);
   r.memory.setEnabled(true);
@@ -79,7 +79,7 @@ test('FR-DEC-024 AC-5 FR-MEM-020 AC-8: after memory is turned off and on, the co
   assert.equal(JSON.stringify(observed), JSON.stringify({ inits: 'memory,decision', terminated: false, memory: 'indexing', workers: 1 }));
 });
 
-test('FR-MEM-021 AC-2 FR-DEC-024 AC-5: an init error of the decision corpus fails the decision corpus only; memory stays ready on the same worker, and two in a row leave decision failed', async () => {
+test('FR-MEM-021 AC-2 FR-DEC-027 AC-5: an init error of the decision corpus fails the decision corpus only; memory stays ready on the same worker, and two in a row leave decision failed', async () => {
   const r = rig();
   const answered = new Set<ToSearchWorker>();
   /** Answers each new init: memory loads, the decision store is locked. */
@@ -109,7 +109,7 @@ test('FR-MEM-021 AC-2 FR-DEC-024 AC-5: an init error of the decision corpus fail
   }));
 });
 
-test('FR-MEM-021 AC-2 FR-DEC-024 AC-5: a fatal that names no corpus is still a failure of the whole worker', async () => {
+test('FR-MEM-021 AC-2 FR-DEC-027 AC-5: a fatal that names no corpus is still a failure of the whole worker', async () => {
   const r = rig();
   r.memory.touch();
   await r.advance(0);
@@ -124,7 +124,7 @@ test('FR-MEM-021 AC-2 FR-DEC-024 AC-5: a fatal that names no corpus is still a f
 
 const loading = (corpus: SearchCorpus): FromSearchWorker => ({ type: 'state', corpus, state: 'loading', analyzer: 'kiwi', reason: null, progress: null });
 
-test('FR-MEM-023 AC-4 FR-DEC-024 AC-5: memory turned off while it loads hands the start-up limit to the decision corpus, whose init waits behind the memory init; the limit starts from the decision corpus\'s own first state, so the worker and the decision corpus stay', async () => {
+test('FR-MEM-023 AC-4 FR-DEC-027 AC-5: memory turned off while it loads hands the start-up limit to the decision corpus, whose init waits behind the memory init; the limit starts from the decision corpus\'s own first state, so the worker and the decision corpus stay', async () => {
   const r = rig();
   r.memory.touch();
   await r.decision.search('q', [''], 10);
@@ -146,7 +146,7 @@ test('FR-MEM-023 AC-4 FR-DEC-024 AC-5: memory turned off while it loads hands th
   assert.equal(JSON.stringify(observed), JSON.stringify({ inits: 'memory,decision', whileMemoryIndexes: false, decisionLoading29s: false, decisionLoading31s: true, workers: 1 }));
 });
 
-test('FR-MEM-023 AC-4 FR-DEC-024 AC-5: the start-up limit handed to the decision corpus before the worker said anything stops once the worker answers for the memory init ahead of it', async () => {
+test('FR-MEM-023 AC-4 FR-DEC-027 AC-5: the start-up limit handed to the decision corpus before the worker said anything stops once the worker answers for the memory init ahead of it', async () => {
   const r = rig();
   r.memory.touch();
   await r.decision.search('q', [''], 10);
@@ -166,7 +166,7 @@ test('FR-MEM-023 AC-4 FR-DEC-024 AC-5: the start-up limit handed to the decision
   assert.equal(JSON.stringify(observed), JSON.stringify({ whileMemoryIndexes: false, decisionLoading31s: true, workers: 1 }));
 });
 
-test('FR-MEM-020 AC-8 FR-DEC-024 AC-5: a worker that never answers still fails after the start-up limit when the corpus that started it is turned off', async () => {
+test('FR-MEM-020 AC-8 FR-DEC-027 AC-5: a worker that never answers still fails after the start-up limit when the corpus that started it is turned off', async () => {
   const r = rig();
   r.memory.touch();
   await r.decision.search('q', [''], 10);
@@ -206,7 +206,7 @@ test('FR-MEM-020 AC-8: the corpus\'s own loading message does not restart the st
   assert.equal(JSON.stringify(observed), JSON.stringify({ memory: 'failed', terminated: true, workers: 1 }));
 });
 
-test('FR-MEM-020 AC-8 FR-DEC-024 AC-5: indexing has no time limit, and a corpus that joins while the worker indexes does not make the start time out', async () => {
+test('FR-MEM-020 AC-8 FR-DEC-027 AC-5: indexing has no time limit, and a corpus that joins while the worker indexes does not make the start time out', async () => {
   const r = rig({ stale: 1 });
   r.memory.touch();
   await r.advance(0);

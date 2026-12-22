@@ -1,4 +1,4 @@
-// FR-DEC-024 AC-5 AC-6: one process-level search host serves the memory and the decision corpus from one worker.
+// FR-DEC-027 AC-5 AC-6: one process-level search host serves the memory and the decision corpus from one worker.
 // The worker, the Kiwi model gate, the clock and the timers are stand-ins.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -103,7 +103,7 @@ async function decisionIndexAnswer(r: ReturnType<typeof rig>, hits: Array<{ id: 
   return pending;
 }
 
-test('FR-DEC-024 AC-5: memory and decision search share one worker that gets the Kiwi bytes once, and every message names its corpus', async () => {
+test('FR-DEC-027 AC-5: memory and decision search share one worker that gets the Kiwi bytes once, and every message names its corpus', async () => {
   const r = await bothReady();
   assert.equal(r.workers.length, 1, 'one worker thread for both corpora');
   assert.equal(JSON.stringify(r.worker().inits()), JSON.stringify(['memory', 'decision']));
@@ -124,7 +124,7 @@ test('FR-DEC-024 AC-5: memory and decision search share one worker that gets the
   assert.equal(tail.join(','), 'changed:memory,changed:decision,removed:decision');
 });
 
-test('FR-DEC-024 AC-5: each corpus keeps its own state; the decision corpus becoming ready leaves memory as it was', async () => {
+test('FR-DEC-027 AC-5: each corpus keeps its own state; the decision corpus becoming ready leaves memory as it was', async () => {
   const r = rig();
   await r.decision.search('q', [''], 10);
   await r.advance(0);
@@ -139,7 +139,7 @@ test('FR-DEC-024 AC-5: each corpus keeps its own state; the decision corpus beco
   assert.equal(r.memory.status().state, 'ready');
 });
 
-test('FR-DEC-024 AC-5: the worker stops after 10 minutes without a request of either corpus', async () => {
+test('FR-DEC-027 AC-5: the worker stops after 10 minutes without a request of either corpus', async () => {
   const r = await bothReady();
   await r.advance(9 * 60_000);
   assert.equal((await decisionIndexAnswer(r, [])).mode, 'index');
@@ -153,7 +153,7 @@ test('FR-DEC-024 AC-5: the worker stops after 10 minutes without a request of ei
   assert.equal(r.workers.length, 2, 'the next search starts it again');
 });
 
-test('FR-DEC-024 AC-5: the host holds the only failure count: after a failure the next search of either corpus restarts the worker once, two in a row leave it failed', async () => {
+test('FR-DEC-027 AC-5: the host holds the only failure count: after a failure the next search of either corpus restarts the worker once, two in a row leave it failed', async () => {
   const r = await bothReady();
   r.worker().crash();
   assert.equal(r.memory.status().state, 'failed');
@@ -168,7 +168,7 @@ test('FR-DEC-024 AC-5: the host holds the only failure count: after a failure th
   assert.equal(r.memory.status().state, 'failed');
 });
 
-test('FR-DEC-024 AC-5: turning memory off detaches only the memory corpus; the worker goes on serving decision search', async () => {
+test('FR-DEC-027 AC-5: turning memory off detaches only the memory corpus; the worker goes on serving decision search', async () => {
   const r = await bothReady();
   r.memory.setEnabled(false);
   assert.equal(r.worker().terminated, false);
@@ -180,7 +180,7 @@ test('FR-DEC-024 AC-5: turning memory off detaches only the memory corpus; the w
   assert.equal(r.worker().posted.some(({ message }) => message.type === 'changed' && message.corpus === 'memory'), false, 'a detached corpus sends nothing');
 });
 
-test('FR-DEC-024 AC-5 FR-MEM-020 AC-7: turning memory on again resets the host failure count and starts the host when it is not running', async () => {
+test('FR-DEC-027 AC-5 FR-MEM-020 AC-7: turning memory on again resets the host failure count and starts the host when it is not running', async () => {
   const r = await bothReady({ stale: 1 });
   r.memory.setEnabled(false);
   r.worker().crash();
@@ -196,7 +196,7 @@ test('FR-DEC-024 AC-5 FR-MEM-020 AC-7: turning memory on again resets the host f
   assert.equal(JSON.stringify(r.worker().inits()), JSON.stringify(['memory']));
 });
 
-test('FR-DEC-024 AC-6: decision search answers by substring while the Kiwi model is absent and never asks for it', async () => {
+test('FR-DEC-027 AC-6: decision search answers by substring while the Kiwi model is absent and never asks for it', async () => {
   const gate = new FakeGate();
   const r = rig({ gate });
   for (let i = 0; i < 3; i += 1) {
@@ -209,7 +209,7 @@ test('FR-DEC-024 AC-6: decision search answers by substring while the Kiwi model
   assert.equal(gate.requests, 1, 'memory asks for the model as before');
 });
 
-test('FR-DEC-024 AC-6: with memory turned off decision search still starts the worker and answers from its index', async () => {
+test('FR-DEC-027 AC-6: with memory turned off decision search still starts the worker and answers from its index', async () => {
   const r = rig();
   r.memory.setEnabled(false);
   assert.equal((await r.decision.search('q', [''], 10)).mode, 'substring');
@@ -220,7 +220,7 @@ test('FR-DEC-024 AC-6: with memory turned off decision search still starts the w
   assert.equal(r.memory.status().state, 'disabled');
 });
 
-test('FR-DEC-024 AC-6: with no memory client at all, as when memory.db cannot be opened, decision search starts the shared host by itself', async () => {
+test('FR-DEC-027 AC-6: with no memory client at all, as when memory.db cannot be opened, decision search starts the shared host by itself', async () => {
   const workers: FakeWorker[] = [];
   let clock = 0;
   const host = new SearchHost({
@@ -244,7 +244,7 @@ test('FR-DEC-024 AC-6: with no memory client at all, as when memory.db cannot be
   assert.equal(workers[0].terminated, true, 'the last corpus leaving stops the worker');
 });
 
-test('FR-DEC-024 AC-5: a corpus that joins a worker busy indexing the other corpus does not time the shared worker out', async () => {
+test('FR-DEC-027 AC-5: a corpus that joins a worker busy indexing the other corpus does not time the shared worker out', async () => {
   const r = rig({ stale: 3000 });
   r.memory.touch();
   await r.advance(0);
@@ -293,7 +293,7 @@ async function settle(check: () => boolean, ms = 5_000): Promise<void> {
   while (!check() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 10));
 }
 
-test('FR-DEC-024 AC-6: with memory off, a Kiwi model an earlier run left in the data folder is checked at decision boot and the decision index starts, with no download', async () => {
+test('FR-DEC-027 AC-6: with memory off, a Kiwi model an earlier run left in the data folder is checked at decision boot and the decision index starts, with no download', async () => {
   const r = diskModel('good');
   try {
     r.decision.boot(() => 3);
@@ -307,7 +307,7 @@ test('FR-DEC-024 AC-6: with memory off, a Kiwi model an earlier run left in the 
   }
 });
 
-test('FR-DEC-024 AC-6: with memory off, a Kiwi model file on disk that fails its hash check leaves decision search on substring, with no worker and no download', async () => {
+test('FR-DEC-027 AC-6: with memory off, a Kiwi model file on disk that fails its hash check leaves decision search on substring, with no worker and no download', async () => {
   for (const onDisk of ['bad', 'none'] as const) {
     const r = diskModel(onDisk);
     try {
@@ -325,7 +325,7 @@ test('FR-DEC-024 AC-6: with memory off, a Kiwi model file on disk that fails its
   }
 });
 
-test('FR-DEC-024 AC-1: the decision corpus asks the worker where the query terms start in the shown parts; it answers null when its index is not ready or the worker goes away', async () => {
+test('FR-DEC-027 AC-1: the decision corpus asks the worker where the query terms start in the shown parts; it answers null when its index is not ready or the worker goes away', async () => {
   const idle = rig();
   assert.equal(await idle.decision.locate('배포', ['배포 절차']), null, 'no ready index: no offsets');
   const r = await bothReady();

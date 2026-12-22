@@ -1,10 +1,10 @@
-// Searching decision requests by content (FR-DEC-024). The port to the search index is defined here, in the decision
+// Searching decision requests by content (FR-DEC-027). The port to the search index is defined here, in the decision
 // module, so DecisionService never reaches memory search code (AC-7); the parts of a request, the excerpts and the
 // substring ranking used while the index cannot answer are plain functions over the stored request.
 import { textOf } from './decisionRequestText.js';
 import type { DecisionSearchPartInput, DecisionSearchPartRow } from './decisionDatabase.js';
 
-// @req FR-DEC-024 AC-1
+// @req FR-DEC-027 AC-1
 export const DECISION_SEARCH_LIMIT_DEFAULT = 10;
 export const DECISION_SEARCH_LIMIT_MAX = 20;
 export const DECISION_SEARCH_EXCERPT_MAX = 160;
@@ -15,7 +15,7 @@ export const DECISION_SEARCH_MATCHES_PER_REQUEST = 5;
 /** The index answered with ranked part ids, or it cannot answer yet and the caller matches by substring. */
 export type DecisionIndexAnswer = { mode: 'index'; total: number; hits: Array<{ id: number; score: number }> } | { mode: 'substring' };
 
-// @req FR-DEC-024 AC-6 AC-7
+// @req FR-DEC-027 AC-6 AC-7
 /** The search index of decision_search_parts, as DecisionService sees it. */
 export interface DecisionSearchIndex {
   /** The part was written or rewritten; the index analyzes it again. */
@@ -23,7 +23,7 @@ export interface DecisionSearchIndex {
   removed(partId: number): void;
   /** scopeKeys: the workspace ids to search, '' for the requests with no workspace. */
   search(query: string, scopeKeys: readonly string[], limit: number): Promise<DecisionIndexAnswer>;
-  // @req FR-DEC-024 AC-1
+  // @req FR-DEC-027 AC-1
   /**
    * Where the analyzer the index uses finds the first term of the query in each text, as a UTF-16 offset into the text
    * in NFC; null for a text with none of them. Null overall while the index cannot answer.
@@ -75,7 +75,7 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const joined = (values: readonly unknown[]): string => values.flatMap((value) => (Array.isArray(value) ? value : [value]))
   .map(textOf).map((text) => text.trim()).filter((text) => text !== '').join('\n');
 
-// @req FR-DEC-024 AC-3
+// @req FR-DEC-027 AC-3
 /**
  * The parts of a request: title, background, each item, each option with its description, the answers with their
  * notes (the decided answers, or the draft while there are none), the overall note, and the explanation questions and
@@ -229,7 +229,7 @@ export function firstCodePoints(text: string, n: number): string {
   return Array.from(text).slice(0, n).join('');
 }
 
-// @req FR-DEC-024 AC-6
+// @req FR-DEC-027 AC-6
 /** How often the query occurs in the text; 0 when it does not. */
 export function substringScore(content: string, query: string): number {
   const needle = folded(query.trim());
@@ -240,7 +240,7 @@ export function substringScore(content: string, query: string): number {
   return count;
 }
 
-// @req FR-DEC-024 AC-1
+// @req FR-DEC-027 AC-1
 /**
  * At most DECISION_SEARCH_EXCERPT_MAX code points of the part, whitespace folded to single spaces, starting a little
  * before the place the index matched: matchedAt, a UTF-16 offset into the part in NFC (DecisionSearchIndex.locate).
@@ -265,7 +265,7 @@ export interface RankedDecisionPart {
   score: number;
 }
 
-// @req FR-DEC-024 AC-1 AC-2
+// @req FR-DEC-027 AC-1 AC-2
 /**
  * Groups ranked parts by request in the order of each request's best part, keeps the requests the filter accepts and
  * only then cuts to limit, so a filter never shrinks the answer while more matching requests exist. At most

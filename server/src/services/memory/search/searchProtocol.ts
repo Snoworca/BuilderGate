@@ -1,11 +1,11 @@
-// The messages between the main thread and the search worker (FR-MEM-019, PERF-MEM-002, FR-DEC-024 AC-5).
+// The messages between the main thread and the search worker (FR-MEM-019, PERF-MEM-002, FR-DEC-027 AC-5).
 // The worker handles the messages of each corpus one at a time in the order they arrive, and the inits one after the other (FR-MEM-019 AC-10).
 import type { SearchAnalyzerKind } from './searchAnalyzer.js';
 import type { SearchHit } from './bm25Index.js';
 
 export type SearchIndexState = 'idle' | 'starting' | 'loading' | 'indexing' | 'ready' | 'failed' | 'unavailable' | 'disabled';
 
-// @req FR-DEC-024 AC-5
+// @req FR-DEC-027 AC-5
 /** The closed set of corpora one worker serves, each with its own BM25 index and store. */
 export const SEARCH_CORPORA = ['memory', 'decision'] as const;
 export type SearchCorpus = (typeof SEARCH_CORPORA)[number];
@@ -27,7 +27,7 @@ export type ToSearchWorker =
   | { type: 'changed'; corpus: SearchCorpus; id: number }
   | { type: 'removed'; corpus: SearchCorpus; id: number }
   | { type: 'search'; corpus: SearchCorpus; requestId: number; query: string; scopeKeys: string[]; limit: number }
-  // @req FR-DEC-024 AC-1: where the analyzer finds the first term of the query in each text (the shown parts of a search).
+  // @req FR-DEC-027 AC-1: where the analyzer finds the first term of the query in each text (the shown parts of a search).
   | { type: 'locate'; corpus: SearchCorpus; requestId: number; query: string; texts: string[] }
   | { type: 'detach'; corpus: SearchCorpus };
 

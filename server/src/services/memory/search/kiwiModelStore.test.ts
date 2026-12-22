@@ -203,7 +203,7 @@ function placeModel(dir: string, manifest: KiwiModelManifest, contents: Record<s
   return target;
 }
 
-test('FR-DEC-024 AC-6 / OPS-MEM-001 AC-4: checkOnDisk uses a model an earlier run left in the data folder once its hashes match, and fetches nothing', async () => {
+test('FR-DEC-027 AC-6 / OPS-MEM-001 AC-4: checkOnDisk uses a model an earlier run left in the data folder once its hashes match, and fetches nothing', async () => {
   const { manifest, fetchImpl, calls } = await fakeRelease({ 'a.mdl': 'alpha', 'b.txt': 'beta' });
   const dir = tempDir();
   try {
@@ -223,7 +223,7 @@ test('FR-DEC-024 AC-6 / OPS-MEM-001 AC-4: checkOnDisk uses a model an earlier ru
   }
 });
 
-test('FR-DEC-024 AC-6 / OPS-MEM-001 AC-4: checkOnDisk with a file that does not match deletes it, stays unavailable and fetches nothing; a later request still downloads', async () => {
+test('FR-DEC-027 AC-6 / OPS-MEM-001 AC-4: checkOnDisk with a file that does not match deletes it, stays unavailable and fetches nothing; a later request still downloads', async () => {
   const { manifest, fetchImpl, calls } = await fakeRelease({ 'a.mdl': 'alpha', 'b.txt': 'beta' });
   const dir = tempDir();
   try {
@@ -243,7 +243,7 @@ test('FR-DEC-024 AC-6 / OPS-MEM-001 AC-4: checkOnDisk with a file that does not 
   }
 });
 
-test('FR-DEC-024 AC-6 / OPS-MEM-001 AC-2: checkOnDisk with no folder fetches nothing, and a request made while it runs still downloads', async () => {
+test('FR-DEC-027 AC-6 / OPS-MEM-001 AC-2: checkOnDisk with no folder fetches nothing, and a request made while it runs still downloads', async () => {
   const { manifest, fetchImpl, calls } = await fakeRelease({ 'a.mdl': 'alpha' });
   const dir = tempDir();
   try {

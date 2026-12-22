@@ -255,7 +255,7 @@ test('FR-MEM-017 AC-7: items analyzed by the previous rules version are analyzed
   assert.deepEqual((await h.search('Привет')).hits.map((hit) => hit.id), [id]);
 });
 
-test('FR-DEC-024 AC-1: a locate message answers, for each text, the offset of its first term that is a term of the analyzed query', async () => {
+test('FR-DEC-027 AC-1: a locate message answers, for each text, the offset of its first term that is a term of the analyzed query', async () => {
   const db = await memoryDb();
   const h = harness(db);
   await h.send({ type: 'init', corpus: 'memory', dbPath: ':memory:', kiwi: KIWI, kiwiUnavailableReason: null });

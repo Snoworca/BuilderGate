@@ -121,7 +121,7 @@ export interface DecisionServiceDeps {
   terminal?: DecisionTerminal;
   /** IR-DEC-008 AC-4: the waits of a batch between the results of one session; a timer when not given. */
   sleep?: (ms: number) => Promise<void>;
-  /** FR-DEC-024 AC-6 AC-7: the search index; without it search answers by substring. */
+  /** FR-DEC-027 AC-6 AC-7: the search index; without it search answers by substring. */
   searchIndex?: DecisionSearchIndex;
 }
 
@@ -154,7 +154,7 @@ export interface DecisionDraftInput {
   pressEnter?: unknown;
   /** Submit only: the revision of the decision the screen read; given, the submit is Decide again (FR-DEC-013 AC-2). */
   expectedRevision?: unknown;
-  /** Submit only: the version of the request body the screen showed; a stale one is refused (FR-DEC-023 AC-14). */
+  /** Submit only: the version of the request body the screen showed; a stale one is refused (FR-DEC-026 AC-14). */
   requestVersion?: unknown;
 }
 
@@ -167,13 +167,13 @@ export interface DecisionDeliveryActionInput {
 
 export type DecisionDeliveryOutcome = { ok: true; decision: DecisionRecord; delivery: DecisionDeliveryView } | DecisionFailure;
 
-// @req FR-DEC-022 AC-1 AC-4
+// @req FR-DEC-025 AC-1 AC-4
 /** What the agent says when it marks a decision applied: an optional one-line note. */
 export interface DecisionAckInput {
   note?: unknown;
 }
 
-// @req FR-DEC-022 AC-4
+// @req FR-DEC-025 AC-4
 /** The longest ack note, in characters (code points). */
 export const DECISION_ACK_NOTE_MAX_CHARS = 200;
 
@@ -198,7 +198,7 @@ export const DECISION_STATUS_TRANSITIONS: Readonly<Record<DecisionStatus, readon
   superseded: [],
 };
 
-// @req FR-DEC-022 AC-7
+// @req FR-DEC-025 AC-7
 /** unapplied: the decided requests without an applied mark, of the calling session when there is one. */
 export const DECISION_LIST_FILTERS = [...DECISION_STATUSES, 'all', 'unapplied'] as const;
 export type DecisionListFilter = (typeof DECISION_LIST_FILTERS)[number];
@@ -255,17 +255,17 @@ export interface DecisionRecord extends DecisionRequestRecord, DecisionAppliedMa
   answers: DecisionAnswerRecord[];
   /** The checked result waiting to be applied; null when none is staged and for every request that is not pending (FR-DEC-018 AC-13). */
   stagedImport: DecisionStagedImport | null;
-  /** The version of the request body: 1 as registered, raised by every revise (FR-DEC-023 AC-2). */
+  /** The version of the request body: 1 as registered, raised by every revise (FR-DEC-026 AC-2). */
   requestVersion: number;
-  /** What the revises changed after the version the user has seen; empty when there is nothing new (FR-DEC-023 AC-11). */
+  /** What the revises changed after the version the user has seen; empty when there is nothing new (FR-DEC-026 AC-11). */
   changes: DecisionBodyChange[];
-  /** The reason of the latest revise while its changes are unseen, for the banner of the window; null otherwise (FR-DEC-023 AC-12). */
+  /** The reason of the latest revise while its changes are unseen, for the banner of the window; null otherwise (FR-DEC-026 AC-12). */
   reviseReason: string | null;
-  /** Every stored revise, read only when asked for (FR-DEC-023 AC-15). */
+  /** Every stored revise, read only when asked for (FR-DEC-026 AC-15). */
   versions?: DecisionVersionEntry[];
 }
 
-// @req FR-DEC-023 AC-15
+// @req FR-DEC-026 AC-15
 /** One stored revise of a request as a read shows it. */
 export interface DecisionVersionEntry {
   version: number;
@@ -275,7 +275,7 @@ export interface DecisionVersionEntry {
   answerSeq: number | null;
 }
 
-// @req FR-DEC-023 AC-1 AC-5 AC-9
+// @req FR-DEC-026 AC-1 AC-5 AC-9
 /** A revise: why, the operations, and the explanation answer it came from when there is one. */
 export interface DecisionReviseInput {
   reason?: unknown;
@@ -283,7 +283,7 @@ export interface DecisionReviseInput {
   explanation?: unknown;
 }
 
-// @req FR-DEC-023 AC-1 AC-3 AC-5 AC-8
+// @req FR-DEC-026 AC-1 AC-3 AC-5 AC-8
 export type DecisionReviseOutcome = DecisionOutcome | DecisionRequestInvalid | DecisionRequestTooLarge;
 
 // @req FR-DEC-018 AC-10
@@ -339,7 +339,7 @@ export type DecisionFailure =
   | { ok: false; code: 'DECISION_EXPORT_NO_FOLDER'; reason: string }
   /** No batch of Send all has this id, or it was dropped after it ended (IR-DEC-008 AC-6). */
   | { ok: false; code: 'DECISION_BATCH_NOT_FOUND'; id: string }
-  /** The ack caller is neither the session that asked nor the one the result went to; nothing changed (FR-DEC-022 AC-3). */
+  /** The ack caller is neither the session that asked nor the one the result went to; nothing changed (FR-DEC-025 AC-3). */
   | { ok: false; code: 'DECISION_NOT_PERMITTED'; id: string };
 
 /** One thing checked on an imported result; the answers entry also counts the items it answers. */
@@ -455,7 +455,7 @@ export type DecisionListing =
   | { ok: true; decisions: DecisionListRow[] }
   | Extract<DecisionFailure, { code: 'DECISION_INVALID' }>;
 
-/** FR-DEC-024 AC-1: the input of buildergate.decision.search. */
+/** FR-DEC-027 AC-1: the input of buildergate.decision.search. */
 export interface DecisionSearchInput {
   query?: unknown;
   status?: unknown;
@@ -547,7 +547,7 @@ const PENDING_ONLY = "status = 'pending'";
 /** WHERE condition of Decide again: a decided request at the expected revision (the one parameter) whose delivery ended. */
 const CORRECTABLE = "status = 'decided' AND revision = ? AND delivery_state IN ('delivered', 'recorded')";
 
-// @req FR-DEC-022 AC-1 AC-2
+// @req FR-DEC-025 AC-1 AC-2
 /** A request the agent may mark applied: decided, its delivery in any state. */
 const ACKABLE = "status = 'decided' AND delivery_state IN ('waiting', 'failed', 'delivered', 'recorded')";
 /** CORRECTABLE as a test of a row already read. */
@@ -605,7 +605,7 @@ type CheckedSearchInput = {
   ok: true; query: string; status?: DecisionStatus; requesterSessionKey?: string; workspace?: string; since?: number; until?: number; limit: number;
 };
 
-// @req FR-DEC-024 AC-1 AC-2
+// @req FR-DEC-027 AC-1 AC-2
 /** The search input checked field by field; a refusal names the field. */
 function searchInputOf(input: DecisionSearchInput): CheckedSearchInput | Extract<DecisionSearchOutcome, { ok: false }> {
   const refuse = (path: string, reason: string): Extract<DecisionSearchOutcome, { ok: false }> => ({ ok: false, code: 'DECISION_INVALID', path, reason });
@@ -637,15 +637,15 @@ const noteTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DE
 // @req IR-DEC-001 AC-8
 const textTooLong = (reason: string): DecisionFailure => ({ ok: false, code: 'DECISION_TEXT_TOO_LONG', reason });
 
-// @req FR-DEC-022 AC-4
+// @req FR-DEC-025 AC-4
 /** Why an ack note is refused: not text, more than one line, or over DECISION_ACK_NOTE_MAX_CHARS; null is no note. */
 function ackNoteProblem(note: unknown): string | undefined {
   if (note === null) return undefined;
   return oneLineProblem('note', note, DECISION_ACK_NOTE_MAX_CHARS);
 }
 
-// @req FR-DEC-022 AC-4
-// @req FR-DEC-023 AC-9
+// @req FR-DEC-025 AC-4
+// @req FR-DEC-026 AC-9
 /** Why a one-line text is refused: not text, more than one line, or over max code points. */
 function oneLineProblem(name: string, value: unknown, max: number): string | undefined {
   if (typeof value !== 'string') return `${name} must be text`;
@@ -654,15 +654,15 @@ function oneLineProblem(name: string, value: unknown, max: number): string | und
   return undefined;
 }
 
-// @req FR-DEC-023 AC-9
+// @req FR-DEC-026 AC-9
 /** The longest reason a revise may give, in code points. */
 export const DECISION_REVISE_REASON_MAX_CHARS = 200;
 
-// @req FR-DEC-023 AC-14
+// @req FR-DEC-026 AC-14
 /** A requestVersion a screen may send: a whole number from 1. */
 const isRequestVersion = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
-// @req FR-DEC-022 AC-3
+// @req FR-DEC-025 AC-3
 /** Exactly the stored requester or delivery-target session key. */
 const mayAck = (row: Pick<DecisionRequestRecord, 'requesterSessionKey' | 'deliveryTargetSessionKey'>, sessionKey: string): boolean =>
   sessionKey !== '' && (row.requesterSessionKey === sessionKey || row.deliveryTargetSessionKey === sessionKey);
@@ -678,7 +678,7 @@ export class DecisionService {
 
   constructor(private readonly deps: DecisionServiceDeps) {
     const { db, clock, paster, notifier, terminal } = deps;
-    // @req FR-DEC-024 AC-3: every change of a request rewrites its search parts before it is announced.
+    // @req FR-DEC-027 AC-3: every change of a request rewrites its search parts before it is announced.
     this.deps = { ...deps, notifier: { changed: (id, change) => { this.rewriteSearchParts(id); notifier.changed(id, change); } } };
     this.delivery = new DecisionDelivery({
       db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
@@ -700,7 +700,7 @@ export class DecisionService {
       newId: () => randomUUID(),
       notifier: deps.notifier,
     });
-    // @req FR-DEC-024 AC-3
+    // @req FR-DEC-027 AC-3
     // @req DR-DEC-001 AC-16
     for (const id of listDecisionRequestIdsWithoutSearchParts(db)) this.rewriteSearchParts(id);
   }
@@ -744,7 +744,7 @@ export class DecisionService {
   }
 
   // @req FR-DEC-001 AC-1
-  // @req FR-DEC-023 AC-15
+  // @req FR-DEC-026 AC-15
   get(id: string, options: { includeVersions?: boolean } = {}): DecisionOutcome {
     const current = this.outcome(id);
     if (!current.ok || options.includeVersions !== true) return current;
@@ -757,7 +757,7 @@ export class DecisionService {
   // @req FR-DEC-008 AC-2
   // @req FR-DEC-009 AC-1
   /** Longest wait first. Nothing is ever removed: a pending request older than a day is only marked stale. */
-  // @req FR-DEC-022 AC-7 AC-8
+  // @req FR-DEC-025 AC-7 AC-8
   /** unapplied keeps to the requests callerSessionKey asked for or received; without a caller (the REST list) every session's. */
   list(filter: unknown = 'pending', callerSessionKey?: string): DecisionListing {
     if (!DECISION_LIST_FILTERS.includes(filter as DecisionListFilter)) {
@@ -967,7 +967,7 @@ export class DecisionService {
    * answeredThrough, the answeredAt of the latest answer the window showed, a question with an answer stored after it
    * stays unread, so an answer that arrives while the mark is on its way keeps its dot (D-095, D-097).
    */
-  // @req FR-DEC-023 AC-13
+  // @req FR-DEC-026 AC-13
   markExplanationsRead(id: string, answeredThrough?: unknown, requestVersion?: unknown): DecisionExplanationsOutcome {
     const { db, clock, notifier } = this.deps;
     const versions = getDecisionVersionState(db, id);
@@ -1292,7 +1292,7 @@ export class DecisionService {
    */
   // @req FR-DEC-006 AC-2
   // @req FR-DEC-013 AC-2
-  // @req FR-DEC-023 AC-14
+  // @req FR-DEC-026 AC-14
   submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
     const version = this.checkRequestVersion(id, input);
     if (!version.ok) return version;
@@ -1400,7 +1400,7 @@ export class DecisionService {
   }
 
   // @req FR-DEC-005 AC-1
-  // @req FR-DEC-023 AC-1
+  // @req FR-DEC-026 AC-1
   /** The version of the request body and the reason of its last revise, for the revised line of the result text. */
   private revisedOf(id: string): Pick<DecisionResultSource, 'requestVersion' | 'reviseReason'> {
     const state = getDecisionVersionState(this.deps.db, id);
@@ -1547,7 +1547,7 @@ export class DecisionService {
     return cancelled;
   }
 
-  // @req FR-DEC-023 AC-14
+  // @req FR-DEC-026 AC-14
   /**
    * The requestVersion a submit carries: a missing one or a value that is not a whole number from 1 is
    * DECISION_ANSWER_INVALID, and one other than the current version is refused with the current record, whose changes
@@ -1562,7 +1562,7 @@ export class DecisionService {
     return { ok: true, requestVersion: input.requestVersion };
   }
 
-  // @req FR-DEC-023 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9 AC-10
+  // @req FR-DEC-026 AC-1 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9 AC-10
   /**
    * The requester changes its pending request in place: the operations are applied to the stored body, the draft keeps
    * every answer (an option the draft chose cannot be removed), the merged body passes the registration validator, and
@@ -1596,7 +1596,7 @@ export class DecisionService {
     return this.changed(id, { ok: true, request: revised.request });
   }
 
-  // @req FR-DEC-023 AC-1
+  // @req FR-DEC-026 AC-1
   /** The explanation answer a revise names, {question, seq}, which must be an answer given to this request. */
   private explanationSource(id: string, explanation: unknown): { ok: true; questionId: string | null; answerSeq: number | null } | DecisionRequestInvalid {
     if (explanation === undefined || explanation === null) return { ok: true, questionId: null, answerSeq: null };
@@ -1610,7 +1610,7 @@ export class DecisionService {
     return { ok: true, questionId: fields!.question as string, answerSeq: fields!.seq as number };
   }
 
-  // @req FR-DEC-022 AC-1 AC-2 AC-3 AC-4 AC-6
+  // @req FR-DEC-025 AC-1 AC-2 AC-3 AC-4 AC-6
   /**
    * The agent applied the decision: stores when, by which session, the note and the answer revision, through one
    * conditional update that leaves the status and the delivery as they are. Only the session that asked or the one the
@@ -1878,7 +1878,7 @@ export class DecisionService {
     return current.ok ? { ok: false, code: 'DECISION_STATE_CONFLICT', decision: current.decision } : current;
   }
 
-  // @req FR-DEC-024 AC-1 AC-2 AC-6
+  // @req FR-DEC-027 AC-1 AC-2 AC-6
   /**
    * Finds requests by the text of their parts: through the index when it can answer, else by substring. Parts are
    * ranked, grouped by request and filtered before the cut to limit. Each request carries its final answer summary.
@@ -1909,7 +1909,7 @@ export class DecisionService {
     };
     const groups = groupDecisionParts(ranked, accepts, limit);
     const shown = groups.flatMap((group) => group.parts);
-    // @req FR-DEC-024 AC-1: with the index, each excerpt is centred where the index's analyzer matched the part.
+    // @req FR-DEC-027 AC-1: with the index, each excerpt is centred where the index's analyzer matched the part.
     const offsets = answer.mode === 'index' && searchIndex && shown.length > 0
       ? await searchIndex.locate(query, shown.map((part) => part.content))
       : null;
@@ -1930,7 +1930,7 @@ export class DecisionService {
     });
   }
 
-  // @req FR-DEC-024 AC-6: ranked by how often the query occurs, the newer request first on a tie.
+  // @req FR-DEC-027 AC-6: ranked by how often the query occurs, the newer request first on a tie.
   private substringRanked(query: string, workspace: string | undefined, rowOf: (id: string) => DecisionRequestRecord | undefined): RankedDecisionPart[] {
     const createdOf = (id: string): string => rowOf(id)?.createdAt ?? '';
     return listDecisionSearchParts(this.deps.db, workspace)
@@ -1949,7 +1949,7 @@ export class DecisionService {
     return result.ok ? firstCodePoints(result.text, DECISION_SEARCH_SUMMARY_MAX) : '';
   }
 
-  // @req FR-DEC-024 AC-3
+  // @req FR-DEC-027 AC-3
   /** Rewrites the search parts of one request and hands the changed and removed parts to the index. */
   private rewriteSearchParts(id: string): void {
     const { db, clock, searchIndex } = this.deps;
@@ -2002,7 +2002,7 @@ export class DecisionService {
     };
   }
 
-  // @req FR-DEC-023 AC-2 AC-11 AC-12
+  // @req FR-DEC-026 AC-2 AC-11 AC-12
   /** The version of the body, what changed after the version the user has seen, and the reason of the latest unseen revise. */
   private versionView(id: string, request: unknown): { requestVersion: number; changes: DecisionBodyChange[]; reviseReason: string | null } {
     const state = getDecisionVersionState(this.deps.db, id) ?? { requestVersion: 1, seenRequestVersion: 1 };

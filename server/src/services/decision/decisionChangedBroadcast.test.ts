@@ -1,5 +1,5 @@
 // IR-DEC-001 AC-5: the decision feature tells every screen through decisions:changed, with the id and the pending count,
-// when a request is superseded, marked as applied (FR-DEC-022 ack) or revised (FR-DEC-023). The other causes are pinned
+// when a request is superseded, marked as applied (FR-DEC-025 ack) or revised (FR-DEC-026). The other causes are pinned
 // in decisionFeature.test.ts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,7 +54,7 @@ test('IR-DEC-001 AC-5 a request superseded by its replacement broadcasts decisio
   });
 });
 
-test('IR-DEC-001 AC-5 an ack (FR-DEC-022) broadcasts decisions:changed with the id and the pending count, and a refused ack broadcasts nothing', async () => {
+test('IR-DEC-001 AC-5 an ack (FR-DEC-025) broadcasts decisions:changed with the id and the pending count, and a refused ack broadcasts nothing', async () => {
   await withFeature(async (ready, seen, mark) => {
     const registered = ready.service.register({ body: body('Pick one'), requester });
     const id = registered.ok ? registered.decision.id : '';
@@ -75,7 +75,7 @@ test('IR-DEC-001 AC-5 an ack (FR-DEC-022) broadcasts decisions:changed with the 
   });
 });
 
-test('IR-DEC-001 AC-5 a revise (FR-DEC-023) broadcasts decisions:changed with the id and the pending count, and a refused revise broadcasts nothing', async () => {
+test('IR-DEC-001 AC-5 a revise (FR-DEC-026) broadcasts decisions:changed with the id and the pending count, and a refused revise broadcasts nothing', async () => {
   await withFeature(async (ready, seen, mark) => {
     const registered = ready.service.register({ body: body('Pick one'), requester });
     const id = registered.ok ? registered.decision.id : '';

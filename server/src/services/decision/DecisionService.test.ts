@@ -1367,7 +1367,7 @@ test('IR-DEC-001 AC-8 while the stored request cannot be read the per-item text 
 });
 
 
-// ---- FR-DEC-022: the applied mark of a decided request -------------------------------------------------------------
+// ---- FR-DEC-025: the applied mark of a decided request -------------------------------------------------------------
 
 const APPLIED_SQL = 'SELECT status, delivery_state, applied_at, applied_note, applied_by_session_key, applied_revision FROM decision_requests WHERE id = ?';
 const appliedRow = (h: Harness, id: string): string => JSON.stringify({ ...(h.realPrepare(APPLIED_SQL).get(id) as Record<string, unknown>) });
@@ -1384,7 +1384,7 @@ function decidedIn(h: Harness, state: 'waiting' | 'failed' | 'delivered' | 'reco
   return id;
 }
 
-test('FR-DEC-022 AC-1 ack on a decided request in every delivery state stores the applied mark with the answer revision and keeps status and delivery state', async () => {
+test('FR-DEC-025 AC-1 ack on a decided request in every delivery state stores the applied mark with the answer revision and keeps status and delivery state', async () => {
   for (const state of ['waiting', 'failed', 'delivered', 'recorded'] as const) {
     const h = await harness();
     const id = decidedIn(h, state);
@@ -1398,7 +1398,7 @@ test('FR-DEC-022 AC-1 ack on a decided request in every delivery state stores th
   }
 });
 
-test('FR-DEC-022 AC-1 the applied revision is the answer revision at the moment of the ack', async () => {
+test('FR-DEC-025 AC-1 the applied revision is the answer revision at the moment of the ack', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   assert.equal(h.service.submit(id, { requestVersion: 1, expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
@@ -1408,7 +1408,7 @@ test('FR-DEC-022 AC-1 the applied revision is the answer revision at the moment 
   assert.equal(row.applied_revision, 2);
 });
 
-test('FR-DEC-022 AC-2 ack on a pending, cancelled, dismissed or superseded request is refused with DECISION_STATE_CONFLICT carrying the current state, and nothing changes', async () => {
+test('FR-DEC-025 AC-2 ack on a pending, cancelled, dismissed or superseded request is refused with DECISION_STATE_CONFLICT carrying the current state, and nothing changes', async () => {
   const h = await harness();
   const pending = h.register(requesterA, body('Pending one'));
   const cancelled = h.register(requesterA, body('Cancelled one'));
@@ -1430,7 +1430,7 @@ test('FR-DEC-022 AC-2 ack on a pending, cancelled, dismissed or superseded reque
   }
 });
 
-test('FR-DEC-022 AC-3 ack from a session that is neither the requester nor the delivery target is refused with DECISION_NOT_PERMITTED, mapped to HTTP 403 and in both catalogs', async () => {
+test('FR-DEC-025 AC-3 ack from a session that is neither the requester nor the delivery target is refused with DECISION_NOT_PERMITTED, mapped to HTTP 403 and in both catalogs', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   const before = appliedRow(h, id);
@@ -1447,7 +1447,7 @@ test('FR-DEC-022 AC-3 ack from a session that is neither the requester nor the d
   }
 });
 
-test('FR-DEC-022 AC-3 the delivery target session, which is not the requester, may ack', async () => {
+test('FR-DEC-025 AC-3 the delivery target session, which is not the requester, may ack', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   h.realPrepare('UPDATE decision_requests SET delivery_target_session_key = ? WHERE id = ?').run('key-b', id);
@@ -1457,7 +1457,7 @@ test('FR-DEC-022 AC-3 the delivery target session, which is not the requester, m
   assert.equal(h.service.ack(id, {}, { sessionKey: 'key-a' }).ok, true, 'the requester may still ack');
 });
 
-test('FR-DEC-022 AC-4 a note longer than 200 code points or with a line break is refused with DECISION_INVALID naming note; an omitted note is stored as null', async () => {
+test('FR-DEC-025 AC-4 a note longer than 200 code points or with a line break is refused with DECISION_INVALID naming note; an omitted note is stored as null', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   const before = appliedRow(h, id);
@@ -1475,7 +1475,7 @@ test('FR-DEC-022 AC-4 a note longer than 200 code points or with a line break is
   assert.equal((h.realPrepare(APPLIED_SQL).get(id) as { applied_note: string | null }).applied_note, null, 'an omitted note is null');
 });
 
-test('FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes', async () => {
+test('FR-DEC-025 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   const before = appliedRow(h, id);
@@ -1487,7 +1487,7 @@ test('FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NO
   }
 });
 
-test('FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused with DECISION_INVALID naming note', async () => {
+test('FR-DEC-025 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused with DECISION_INVALID naming note', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   const before = appliedRow(h, id);
@@ -1501,7 +1501,7 @@ test('FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form 
   }
 });
 
-test('FR-DEC-022 AC-5 Decide again clears the applied mark, and a correction that loses keeps it', async () => {
+test('FR-DEC-025 AC-5 Decide again clears the applied mark, and a correction that loses keeps it', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   assert.equal(h.service.ack(id, { note: 'done' }, { sessionKey: 'key-a' }).ok, true);
@@ -1512,7 +1512,7 @@ test('FR-DEC-022 AC-5 Decide again clears the applied mark, and a correction tha
   assert.equal(appliedRow(h, id), JSON.stringify({ status: 'decided', delivery_state: 'waiting', applied_at: null, applied_note: null, applied_by_session_key: null, applied_revision: null }));
 });
 
-test('FR-DEC-022 AC-5 cancelling a waiting delivery clears the applied mark with the move back to pending', async () => {
+test('FR-DEC-025 AC-5 cancelling a waiting delivery clears the applied mark with the move back to pending', async () => {
   const h = await harness();
   const id = decidedIn(h, 'waiting');
   assert.equal(h.service.ack(id, { note: 'done' }, { sessionKey: 'key-a' }).ok, true);
@@ -1520,7 +1520,7 @@ test('FR-DEC-022 AC-5 cancelling a waiting delivery clears the applied mark with
   assert.equal(appliedRow(h, id), JSON.stringify({ status: 'pending', delivery_state: 'none', applied_at: null, applied_note: null, applied_by_session_key: null, applied_revision: null }));
 });
 
-test('FR-DEC-022 AC-5 the applied columns are cleared by the same conditional UPDATE that records the correction or the cancel', async () => {
+test('FR-DEC-025 AC-5 the applied columns are cleared by the same conditional UPDATE that records the correction or the cancel', async () => {
   for (const kind of ['correct', 'cancel'] as const) {
     const h = await harness();
     const id = decidedIn(h, kind === 'correct' ? 'delivered' : 'waiting');
@@ -1542,7 +1542,7 @@ test('FR-DEC-022 AC-5 the applied columns are cleared by the same conditional UP
   }
 });
 
-test('FR-DEC-022 AC-6 a successful ack tells the notifier; a refused ack does not', async () => {
+test('FR-DEC-025 AC-6 a successful ack tells the notifier; a refused ack does not', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   h.changed.length = 0;
@@ -1552,7 +1552,7 @@ test('FR-DEC-022 AC-6 a successful ack tells the notifier; a refused ack does no
   assert.equal(h.changed.join(','), id);
 });
 
-test('FR-DEC-022 AC-7 list unapplied with a caller session returns that session\'s decided requests without an applied mark; without one, every session\'s', async () => {
+test('FR-DEC-025 AC-7 list unapplied with a caller session returns that session\'s decided requests without an applied mark; without one, every session\'s', async () => {
   const h = await harness();
   const mineOpen = decidedIn(h, 'delivered');
   const mineApplied = decidedIn(h, 'recorded');
@@ -1571,7 +1571,7 @@ test('FR-DEC-022 AC-7 list unapplied with a caller session returns that session\
   assert.equal(ids(listRows(h.service, 'unapplied')), [mineOpen, mineWaiting, theirs, targetedToMe].sort().join(','), 'the REST list has no session: every session');
 });
 
-test('FR-DEC-022 AC-8 list rows and get carry appliedAt and appliedNote, null while unapplied', async () => {
+test('FR-DEC-025 AC-8 list rows and get carry appliedAt and appliedNote, null while unapplied', async () => {
   const h = await harness();
   const id = decidedIn(h, 'delivered');
   const rowOf = () => listRows(h.service, 'all').find((row) => row.id === id) as unknown as { appliedAt: unknown; appliedNote: unknown };

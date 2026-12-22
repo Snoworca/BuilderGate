@@ -1,4 +1,4 @@
-// The search worker of the memory and decision corpora (PERF-MEM-002, FR-DEC-024 AC-5). Bundled into one CommonJS file by
+// The search worker of the memory and decision corpora (PERF-MEM-002, FR-DEC-027 AC-5). Bundled into one CommonJS file by
 // server/tools/memory-search-assets.mjs and started with eval (CON-MEM-004 AC-6).
 import { parentPort } from 'node:worker_threads';
 import initKiwi from 'kiwi-nlp/dist/build/kiwi-wasm.js';
