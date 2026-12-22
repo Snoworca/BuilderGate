@@ -34,6 +34,7 @@ const { createRoot } = await import('react-dom/client');
 const { SideDockArea } = await import('../../src/components/sideDock/SideDockArea.tsx');
 const { SessionBoardPanel } = await import('../../src/components/SessionBoard/SessionBoardPanel.tsx');
 const { sessionBoardPanelStore } = await import('../../src/components/SessionBoard/sessionBoardPanelStore.ts');
+const { sessionMetaStore } = await import('../../src/components/SessionMeta/sessionMetaStore.ts');
 const { useSessionBoard } = await import('../../src/components/SessionBoard/useSessionBoard.ts');
 const { axisTicks, drawnFrom, rangeStart } = await import('../../src/components/SessionBoard/workTimelineModel.ts');
 const h = React.createElement;
@@ -196,4 +197,15 @@ test('FR-SBOARD-023 AC-3 the axis has at most nine round local times, and midnig
   assert.ok(axisTicks(0, 60_000).length <= 9);
   assert.equal(drawnFrom(timeline(lead(work({ segments: [{ kind: 'work', from: at(9, 40), to: at(10) }] }))) as never), new Date(at(9)).getTime());
   assert.equal(drawnFrom(timeline() as never), new Date(at(0)).getTime());
+});
+
+test('FR-SBOARD-024 AC-7 switched off, the wide timeline closes and nothing asks for it any more', async () => {
+  answer = async () => timeline(lead(work()));
+  await openTimeline();
+  await press(byText('button', 'Open wide'));
+  assert.equal(all('.work-timeline.is-wide').length, 1);
+  await act(async () => { sessionMetaStore.update((view) => ({ ...view, kind: 'disabled' })); });
+  assert.equal(all('.work-timeline').length, 0, 'its reader and the clock of that go with it');
+  await act(async () => { sessionMetaStore.update((view) => ({ ...view, kind: 'ready' })); });
+  assert.equal(all('.work-timeline.is-wide').length, 0, 'the window stays closed');
 });

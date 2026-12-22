@@ -25,8 +25,10 @@ export interface MemoryViewerTabProps {
   backRef: MutableRefObject<() => boolean>;
 }
 
+export const SESSIONS_TAB_ID = 'sessions';
+
 export const MEMORY_VIEWER_TABS: ReadonlyArray<{ id: string; titleKey: MessageKey; Panel: ComponentType<MemoryViewerTabProps> }> = [
   { id: 'memory', titleKey: 'memoryViewer.tab.memory', Panel: MemoryTab },
   { id: 'roles', titleKey: 'memoryViewer.tab.roles', Panel: RolesTab },
-  { id: 'sessions', titleKey: 'memoryViewer.tab.sessions', Panel: SessionsTab },
+  { id: SESSIONS_TAB_ID, titleKey: 'memoryViewer.tab.sessions', Panel: SessionsTab },
 ];

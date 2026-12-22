@@ -4,10 +4,14 @@
 import { useEffect } from 'react';
 import { useWebSocketActions, useWebSocketState } from '../../contexts/WebSocketContext';
 import { sessionMetaApi } from '../../services/api.ts';
-import { NO_SESSION_META, sessionMetaStore } from './sessionMetaStore.ts';
+import { NO_SESSION_META, sessionMetaStore, type SessionMetaView } from './sessionMetaStore.ts';
 import type { Project, SessionMeta, SessionMetaAnswer, SessionMetaChanges } from './sessionMetaTypes.ts';
 
 export const SESSION_META_CHANGED_EVENT = 'session-meta:changed';
+/** The user switched the session board off or on (FR-SBOARD-024 AC-7). */
+export const SESSION_BOARD_SWITCHED_EVENT = 'session-board:switched';
+
+const WITHOUT_BOARD: Record<string, SessionMetaView['kind']> = { SESSION_BOARD_UNAVAILABLE: 'off', SESSION_BOARD_DISABLED: 'disabled' };
 
 let sessionReads = 0;
 let projectReads = 0;
@@ -27,6 +31,7 @@ function withChanges(sessions: ReadonlyMap<string, SessionMeta>, changed: readon
 function applySessions(changed: readonly SessionMeta[]): void {
   if (changed.length === 0) return;
   if (reading) changedSinceRead.push(...changed);
+  if (sessionMetaStore.get().kind === 'disabled') return;
   sessionMetaStore.update((view) => ({ ...view, sessions: withChanges(view.sessions, changed) }));
 }
 
@@ -50,10 +55,9 @@ export async function reloadSessionMeta(): Promise<void> {
   if (sessions.ok) {
     const open = withChanges(new Map(), [...sessions.value, ...changedSinceRead]);
     sessionMetaStore.update((view) => ({ ...view, kind: 'ready', failed: !projectsRead, sessions: open }));
-  } else if (sessions.refusal.code === 'SESSION_BOARD_UNAVAILABLE') {
-    sessionMetaStore.update(() => ({ ...NO_SESSION_META, kind: 'off' }));
   } else {
-    sessionMetaStore.update((view) => ({ ...view, failed: true }));
+    const kind = WITHOUT_BOARD[sessions.refusal.code ?? ''];
+    sessionMetaStore.update((view) => (kind ? { ...NO_SESSION_META, kind } : { ...view, failed: true }));
   }
 }
 
@@ -78,4 +82,6 @@ export function useSessionMetaFeed(): void {
     if (status === 'connected') void reloadSessionMeta();
   }, [status]);
   useEffect(() => registerAppEventHandler(SESSION_META_CHANGED_EVENT, onChanged), [registerAppEventHandler]);
+  // @req FR-SBOARD-024 AC-7
+  useEffect(() => registerAppEventHandler(SESSION_BOARD_SWITCHED_EVENT, () => { void reloadSessionMeta(); }), [registerAppEventHandler]);
 }
