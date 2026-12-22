@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { t, tn } from '../../i18n/i18n.ts';
 import { sessionMetaApi } from '../../services/api.ts';
-import { WindowDialog } from '../dialog';
+import { centeredX, useEscape, WindowDialog } from '../dialog';
 import { reloadProjects, reloadSessionMeta } from '../SessionMeta/sessionMetaFeed.ts';
 import { sessionMetaStore, useSessionMeta } from '../SessionMeta/sessionMetaStore.ts';
 import { Button, DialogBody, DialogFooter, Field, Select, TextInput } from '../ui/index.ts';
@@ -13,6 +13,7 @@ export interface ProjectRef {
   name: string;
 }
 
+const DIALOG_WIDTH = 440;
 const NAME_MAX = 80;
 /** The server compares names this way (sessionMetaStore.ts). */
 const nameKey = (name: string) => name.trim().normalize('NFC').toLocaleLowerCase('en');
@@ -29,15 +30,19 @@ function ProjectDialog({ dialogId, title, busy, onClose, onSubmit, children }: {
     event.preventDefault();
     onSubmit();
   };
+  const close = busy ? () => undefined : onClose;
+  // @req FR-SBOARD-018 AC-7
+  const keyboardCapture = useEscape(close);
   return (
     <WindowDialog
       fitContent
       dialogId={dialogId}
       title={title}
       mode="modal"
-      defaultRect={{ x: 220, y: 140, width: 440, height: 280 }}
+      defaultRect={{ x: centeredX(DIALOG_WIDTH), y: 140, width: DIALOG_WIDTH, height: 280 }}
       minSize={{ width: 320, height: 200 }}
-      onClose={busy ? () => undefined : onClose}
+      onClose={close}
+      keyboardCapture={keyboardCapture}
       resizable={false}
       persistGeometry={false}
       surfaceClassName="session-board-dialog"

@@ -64,6 +64,8 @@ const { limitText, waitedText } = await import('../../src/components/SessionBoar
 const { useHandCount } = await import('../../src/components/SessionBoard/useSessionBoard.ts');
 const { useSessionMetaFeed } = await import('../../src/components/SessionMeta/sessionMetaFeed.ts');
 const { NO_SESSION_META, sessionMetaStore } = await import('../../src/components/SessionMeta/sessionMetaStore.ts');
+const { SessionMetaDialog } = await import('../../src/components/SessionMeta/SessionMetaDialog.tsx');
+const { centeredX } = await import('../../src/components/dialog/index.ts');
 const h = React.createElement;
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -487,6 +489,57 @@ test('FR-SBOARD-018 AC-5 with one project there is nothing to merge into', async
   await openBoard();
   await openGroupMenu('web');
   assert.equal(menuItem(`${en['sessionBoard.group.merge']}${en['sessionBoard.group.noOther']}`)?.getAttribute('aria-disabled'), 'true');
+});
+
+for (const [entry, field] of [['rename', 'input'], ['merge', 'select']] as const) {
+  test(`FR-SBOARD-018 AC-7 Escape closes the ${entry} dialog from its ${field} and changes nothing, but not while it is saving`, async () => {
+    await twoProjects();
+    const dialog = () => document.querySelector<HTMLElement>('.session-board-dialog');
+    const escape = (isComposing = false) => act(async () => {
+      dialog()!.querySelector(field)!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', isComposing, bubbles: true, cancelable: true }));
+    });
+    const openDialog = async () => { await openGroupMenu('web'); await press(menuItem(en[`sessionBoard.group.${entry}`])); };
+    await openDialog();
+    await escape(true);
+    assert.equal(dialog() !== null, true, 'Escape ends the composition of a letter first');
+    await escape();
+    assert.equal(`${dialog() === null} ${writes.length}`, 'true 0');
+
+    await openDialog();
+    let arrive: (answer: Answer) => void = () => {};
+    write = () => new Promise<Answer>((resolve) => { arrive = resolve; });
+    await press(dialog()!.querySelector('button[type="submit"]'));
+    await escape();
+    assert.equal(`${dialog() !== null} ${writes.length}`, 'true 1');
+    await act(async () => { arrive(refusal('INTERNAL_ERROR')); });
+    await settle();
+    await escape();
+    assert.equal(dialog() === null, true);
+  });
+}
+
+test('FR-SBOARD-018 AC-7 the project dialogs open in the middle of the page, where the session editor of the same width does', async () => {
+  const { innerWidth } = window;
+  window.innerWidth = 1500;
+  assert.equal(centeredX(440), 530);
+  window.innerWidth = innerWidth;
+  // jsdom measures nothing, so its transform is no position of its own; it is the same for the same place.
+  const place = (surface: string) => {
+    const frame = document.querySelector<HTMLElement>(surface)!.closest<HTMLElement>('.window-dialog')!;
+    return `${frame.style.width} ${frame.style.transform.split(',')[0]}`;
+  };
+  const container = document.createElement('div');
+  const editor = createRoot(container);
+  await act(async () => { editor.render(h(SessionMetaDialog, { sessionKey: 'A', name: 'A', closed: false, onClose: () => {} })); });
+  const middle = place('.session-meta-dialog');
+  await act(async () => { editor.unmount(); });
+  await twoProjects();
+  for (const entry of ['rename', 'merge']) {
+    await openGroupMenu('web');
+    await press(menuItem(en[`sessionBoard.group.${entry}`]));
+    assert.equal(place('.session-board-dialog'), middle, entry);
+    await press(buttonNamed(en['common.cancel']));
+  }
 });
 
 test('FR-SBOARD-014 AC-8 states are words in a bordered chip, and no row has a coloured strip at its left', () => {

@@ -5,6 +5,7 @@ import { useHistoryBack } from '../../hooks/useHistoryBack.ts';
 import { useLastKnown } from '../../hooks/useLastKnown.ts';
 import { useResponsive } from '../../hooks/useResponsive';
 import { t } from '../../i18n/i18n.ts';
+import { centeredX } from '../dialog/dialogGeometry';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { useAskLeave } from '../Modal/useAskLeave.tsx';
 import { SessionClosedNote } from './SessionClosedNote.tsx';
@@ -45,7 +46,7 @@ export function SessionMetaDialog({ sessionKey, name, closed, onClose }: Session
       dialogId="session-meta-editor"
       title={t('sessionMeta.dialog.title', { name })}
       mode="modal"
-      defaultRect={{ x: Math.max(0, (innerWidth - WIDTH) / 2), y: 80, width: WIDTH, height: HEIGHT }}
+      defaultRect={{ x: centeredX(WIDTH), y: 80, width: WIDTH, height: HEIGHT }}
       rect={isMobile ? { x: 0, y: 0, width: innerWidth, height: innerHeight } : undefined}
       minSize={{ width: 320, height: 320 }}
       movable={!isMobile}
