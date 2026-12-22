@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+import { cleanSenderField } from '../senderTag.js';
 
 export const EXTERNAL_API_SCOPES = ['session:input', 'session:read', 'session:control'] as const;
 export type ExternalApiScope = typeof EXTERNAL_API_SCOPES[number];
@@ -177,8 +178,8 @@ function expiryFrom(at: number, days: number | null): string | null {
 }
 
 /** A name safe inside the `[from: external:<name>]` tag: no brackets, one line. */
-export function cleanTokenName(value: string): string {
-  return value.replace(/[[\]]/g, '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim();
+function cleanTokenName(value: string): string {
+  return cleanSenderField(value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' '));
 }
 
 type TokenSettings = Pick<StoredToken, 'name' | 'scopes' | 'workspaceIds' | 'expiresInDays' | 'ratePerMinute'>;
