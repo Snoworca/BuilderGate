@@ -41,6 +41,13 @@ export interface TelegramDecisionText {
   promptQuestionHint: string;
   promptAnswerHint: string;
   explanationArrived: (id: string, no: number, title: string) => string;
+  answeredItems: (answered: number, total: number) => string;
+  pendingCommand: string;
+  pendingTitle: (count: number) => string;
+  pendingHint: string;
+  pendingNone: string;
+  pendingMore: (count: number) => string;
+  requestHere: (id: string) => string;
   unusable: string;
   sentAgain: string;
   questionWaiting: string;
@@ -103,6 +110,13 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     promptQuestionHint: 'Your question',
     promptAnswerHint: 'Your answer',
     explanationArrived: (id, no, title) => `💬 The explanation for ${id}, question ${no} "${title}" has arrived. Tap the message above to go to it.`,
+    answeredItems: (answered, total) => `${answered} of ${total} answered`,
+    pendingCommand: 'Show the requests that wait for an answer',
+    pendingTitle: (count) => `${count} ${count === 1 ? 'request waits' : 'requests wait'} for an answer`,
+    pendingHint: 'Press a number to go to its request.',
+    pendingNone: 'No request waits for an answer.',
+    pendingMore: (count) => `${count} more in the BuilderGate decision window.`,
+    requestHere: (id) => `${id} is here. Tap the quoted message to go to it.`,
     unusable: 'This button can no longer be used.',
     sentAgain: 'This request was sent twice. Please use its other message.',
     questionWaiting: 'The explanation for this question has not arrived yet. You can ask again when it does.',
@@ -169,6 +183,13 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     promptQuestionHint: '궁금한 점',
     promptAnswerHint: '직접 쓰는 답',
     explanationArrived: (id, no, title) => `💬 ${id}의 ${no}번 「${title}」 설명이 왔습니다. 위 메시지를 누르면 이동합니다.`,
+    answeredItems: (answered, total) => `${total}개 가운데 ${answered}개에 답함`,
+    pendingCommand: '답을 기다리는 요청 보기',
+    pendingTitle: (count) => `답을 기다리는 요청 ${count}개`,
+    pendingHint: '번호를 누르면 그 요청으로 갑니다.',
+    pendingNone: '답을 기다리는 요청이 없습니다.',
+    pendingMore: (count) => `이 밖에 ${count}개가 더 있습니다. BuilderGate 결정 창에서 보실 수 있습니다.`,
+    requestHere: (id) => `${id} 요청입니다. 위에 인용된 메시지를 누르면 이동합니다.`,
     unusable: '이 버튼은 이제 쓸 수 없습니다.',
     sentAgain: '같은 요청이 두 번 전송되어 이 메시지를 지웠습니다. 남은 메시지에서 답해 주세요.',
     questionWaiting: '이 질문의 설명이 아직 오지 않았습니다. 설명이 오면 이어서 물어보실 수 있습니다.',

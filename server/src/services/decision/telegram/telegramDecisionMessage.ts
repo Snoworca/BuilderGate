@@ -150,6 +150,8 @@ function renderBlocks(source: string, text: TelegramDecisionText): string {
 const button = (data: string, label: string, style = ''): string =>
   `<tg-button type="callback_data"${style ? ` style="${style}"` : ''} data="${data}">${html(label)}</tg-button>`;
 const row = (...buttons: string[]): string => `<tg-button-row>${buttons.join('')}</tg-button-row>`;
+const rowsOf = (buttons: readonly string[], perRow: number): string[] =>
+  Array.from({ length: Math.ceil(buttons.length / perRow) }, (_, index) => row(...buttons.slice(index * perRow, (index + 1) * perRow)));
 const details = (summary: string, body: string, open: boolean): string => `<details${open ? ' open' : ''}><summary>${summary}</summary>\n\n${body}\n\n</details>`;
 
 /** An upper estimate: every line with text, so each table row and list line counts. */
@@ -194,12 +196,59 @@ function render(view: TelegramDecisionView, step: number): string {
   const open = view.status === 'pending';
   const limits = CUTS[step];
   const asker = [view.workspaceName, view.requesterAlias].filter(isFilledText).join(' / ');
-  const out = [`## ${inline(cut(textOf(request.title), limits?.title))}`, inline(text.meta(view.id, items.length, cut(asker, limits?.title)))];
+  const folded = isFinished(view);
+  const title = textOf(request.title);
+  const heading = folded && cut(title, FOLDED_TITLE_CHARS) === title ? '' : `## ${inline(cut(title, limits?.title))}`;
+  const out = [heading, inline(text.meta(view.id, items.length, cut(asker, limits?.title)))];
   if (step > FULL) out.push(`*${text.shortened}*`);
   if (open) out.push(...introduction(request, view, text, step));
   for (const [index, item] of items.entries()) out.push(...itemBlocks(view, item, index + 1, text, step));
   out.push('---', ...(open ? footer(view, items, text) : [`**${inline(closingLine(view, text))}**`]));
-  return out.filter((part) => part !== '').join('\n\n');
+  const body = out.filter((part) => part !== '').join('\n\n');
+  return folded ? details(foldedLine(view, title, items, text, limits), body, false) : body;
+}
+
+// @req FR-DEC-022 AC-8
+/** Whether nothing more happens to a closed request; an answer that waits or failed still needs a look. */
+const isFinished = ({ status, delivery }: TelegramDecisionView): boolean =>
+  status !== 'pending' && (status !== 'decided' || delivery?.state === 'delivered' || delivery?.state === 'recorded');
+
+const FOLDED_TITLE_CHARS = 90;
+const FOLDED_ANSWER_CHARS = 60;
+
+function foldedLine(view: TelegramDecisionView, title: string, items: readonly TelegramItem[], text: TelegramDecisionText, limits: { title: number; label: number } | undefined): string {
+  const head = `${view.id} ${cut(title, Math.min(FOLDED_TITLE_CHARS, limits?.title ?? FOLDED_TITLE_CHARS))}`;
+  if (view.status !== 'decided') return `✖️ ${inline(head)} · ${inline(closingLine(view, text))}`;
+  return `✅ ${inline(head)} → <b>${inline(cut(foldedAnswer(view, items, text), Math.min(FOLDED_ANSWER_CHARS, limits ? limits.label * 2 : FOLDED_ANSWER_CHARS)))}</b>`;
+}
+
+function foldedAnswer(view: TelegramDecisionView, items: readonly TelegramItem[], text: TelegramDecisionText): string {
+  const answerOf = (no: number) => view.answers.find((answer) => answer.itemNo === no);
+  if (items.length !== 1) return text.answeredItems(items.filter((item, index) => telegramItemAnswered(item, answerOf(index + 1))).length, items.length);
+  const answer = answerOf(1);
+  if (answer?.via === 'deferred') return text.deferred;
+  const chosen = items[0].options.filter((option) => answer?.selectedOptionKeys.includes(option.key)).map((option) => `${optionKeyMark(option.key)} ${option.label}`);
+  return [...chosen, answer?.otherText, answer?.text].filter(isFilledText).join(', ') || text.noAnswer;
+}
+
+/** The most requests one list shows. */
+const LISTED_REQUESTS = 30;
+
+export interface TelegramWaitingRequest { id: string; title: string; workspaceName: string | null; requesterAlias: string }
+
+// @req FR-DEC-025 AC-4
+/** The numbers are the buttons, since a title does not fit into one on a phone. */
+export function renderTelegramWaitingList(requests: readonly TelegramWaitingRequest[], text: TelegramDecisionText): string {
+  if (requests.length === 0) return text.pendingNone;
+  const listed = requests.slice(0, LISTED_REQUESTS);
+  const lines = listed.map(({ id, title, workspaceName, requesterAlias }, index) =>
+    `**${index + 1}.** ${inline(cut(title, FOLDED_TITLE_CHARS))}<br>${[id, workspaceName, requesterAlias].filter(isFilledText).map(inline).join(' · ')}`);
+  const buttons = listed.map(({ id }, index) => button(`${id}:g:0`, String(index + 1)));
+  return [
+    `**${text.pendingTitle(requests.length)}**`, ...lines,
+    ...(requests.length > listed.length ? [text.pendingMore(requests.length - listed.length)] : []),
+    text.pendingHint, ...rowsOf(buttons, 5),
+  ].join('\n\n');
 }
 
 // @req FR-DEC-022 AC-1 AC-5
@@ -257,7 +306,7 @@ function optionRows(id: string, item: TelegramItem, no: number, answer: Telegram
     const chosen = answer?.selectedOptionKeys.includes(option.key) ?? false;
     return button(`${id}:p${index}:${no}`, `${chosen ? '✓ ' : ''}${optionKeyMark(cut(option.key, 24))}${option.recommended ? ' ★' : ''}`, chosen ? 'success' : '');
   });
-  return Array.from({ length: Math.ceil(buttons.length / perRow) }, (_, index) => row(...buttons.slice(index * perRow, (index + 1) * perRow)));
+  return rowsOf(buttons, perRow);
 }
 
 function ownWords(answer: TelegramAnswer | undefined, text: TelegramDecisionText, limit?: number): string[] {

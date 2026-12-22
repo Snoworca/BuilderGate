@@ -151,6 +151,28 @@ test('FR-DEC-022 AC-1 AC-7: a waiting question shows how far it got; a closed re
   assert.match(closed({ status: 'decided', answeredIn: 'web', delivery: delivered }), /Answered in BuilderGate/);
   assert.match(closed({ status: 'decided', answeredIn: 'web', delivery: { state: 'failed', reasons: [], failure: 'SESSION_GONE' } }), /session is closed/i);
   assert.match(closed({ status: 'superseded', replacedBy: 'DR-0009' }), /DR-0009/);
-  const states = new Set(['cancelled', 'dismissed', 'superseded'].map((status) => closed({ status: status as TelegramDecisionView['status'] }).split('\n').at(-1)));
+  const states = new Set(['cancelled', 'dismissed', 'superseded'].map((status) => closed({ status: status as TelegramDecisionView['status'] })));
   assert.equal(states.size, 3);
+});
+
+test('FR-DEC-022 AC-8: a finished request is one line that opens, and one whose answer is not in yet stays open', () => {
+  const one = { request: { title: 'Pick <b>', items: [single] }, answers: [answer(1, { selectedOptionKeys: ['b'] })], status: 'decided' as const, answeredIn: 'telegram' as const };
+  const state = (name: string) => ({ state: name, reasons: [], failure: null });
+  const line = (message: string) => /^<details><summary>(.*)<\/summary>[\s\S]*<\/details>$/.exec(message)?.[1];
+  const delivered = renderTelegramDecision(view({ ...one, delivery: state('delivered') }));
+  assert.match(line(delivered) ?? '', /DR-0007.*Pick &lt;b>.*\(b\) Only while/);
+  assert.ok(delivered.includes('When should it be sent?') && delivered.includes('Answered in Telegram'));
+  assert.ok(line(renderTelegramDecision(view({ ...one, delivery: state('recorded') }))));
+  for (const name of ['waiting', 'failed']) assert.match(renderTelegramDecision(view({ ...one, delivery: state(name) })), /^## /, name);
+  assert.match(line(renderTelegramDecision(view({ status: 'decided', delivery: state('delivered'), answers: [answer(1, { selectedOptionKeys: ['a'] }), answer(3, { text: 'words' })] }))) ?? '', /2 of 3/);
+  assert.match(line(renderTelegramDecision(view({ ...one, delivery: state('delivered'), answers: [answer(1, { otherText: 'my <own>' })] }))) ?? '', /my &lt;own>/);
+  assert.match(line(renderTelegramDecision(view({ status: 'superseded', replacedBy: 'DR-0009' }))) ?? '', /DR-0009/);
+});
+
+test('FR-DEC-022 AC-8: the line shows code as written, and a title cut in it is whole inside', () => {
+  const title = `Use \`Map<string>\` ${'very '.repeat(30)}end`;
+  const message = renderTelegramDecision(view({ status: 'cancelled', request: { title, items: [single] } }));
+  const [line, ...rest] = message.split('</summary>');
+  assert.ok(!line.includes('&lt;') && line.includes('Map<'));
+  assert.match(rest.join(''), /very end/);
 });

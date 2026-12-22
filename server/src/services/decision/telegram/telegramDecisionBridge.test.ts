@@ -47,6 +47,7 @@ function fakeTelegram() {
     loseAnswer: () => { lost += 1; },
     fail: (method: string, result: TelegramResult<never>) => { failures.push({ method, result }); },
     press: (data: string, messageId: number, from = CHAT, chat = from) => push({ callback_query: { id: `cb${nextUpdate}`, from: { id: Number(from) }, message: { message_id: messageId, chat: { id: Number(chat) } }, data } }),
+    pinned: (messageId: number, of: number) => push({ message: { message_id: messageId, from: { id: 111222, is_bot: true }, chat: { id: Number(CHAT) }, pinned_message: { message_id: of } } }),
     say: (text: string, options: { from?: string; replyTo?: number } = {}) => {
       const id = nextMessage++;
       messages.set(id, text);
@@ -68,6 +69,9 @@ function fakeTelegram() {
           }
         }
         if (method === 'sendRichMessage' || method === 'sendMessage') {
+          if (request.reply_parameters && !request.reply_parameters.allow_sending_without_reply && !messages.has(request.reply_parameters.message_id)) {
+            return { ok: false, status: 400, error: 'Bad Request: message to be replied not found' };
+          }
           const id = nextMessage++;
           messages.set(id, request.rich_message?.markdown ?? request.text);
           if (request.rich_message) rich.add(id);
@@ -130,6 +134,8 @@ async function harness(t: TestContext, options: { enabled?: boolean; file?: stri
       await bridge?.settled();
     }
   };
+  // Until the bot waits for updates, so a failure set by a test meets the next bridge.
+  await settle();
   return {
     service, telegram, typed, logs, tokens, waits, file, db, settle,
     get bridge() { return bridge as TelegramDecisionBridge; },
@@ -149,7 +155,7 @@ async function harness(t: TestContext, options: { enabled?: boolean; file?: stri
       return got.ok ? got.decision.draft.find((answer) => answer.itemNo === itemNo) : undefined;
     },
     status: (id: string) => { const got = service.get(id); return got.ok ? got.decision.status : null; },
-    sentId: (index = 0) => [...telegram.messages].filter(([, text]) => text.startsWith('## '))[index]?.[0] as number,
+    sentId: (index = 0) => [...telegram.messages].filter(([, text]) => /^## |^<details><summary>/.test(text))[index]?.[0] as number,
     press: async (data: string, messageId: number, from?: string, chat?: string) => { telegram.press(data, messageId, from, chat); await settle(); },
     say: async (text: string, extra?: { from?: string; replyTo?: number }) => { const id = telegram.say(text, extra); await settle(); return id; },
   };
@@ -610,4 +616,207 @@ test('FR-DEC-024 AC-10: a copy that was not found is deleted at its first button
   assert.equal(h.telegram.messages.has(first), false);
   assert.equal(h.draft(id, 1), undefined, 'the button itself does nothing');
   assert.match(h.telegram.of('answerCallbackQuery').at(-1)?.body.text, /other message/);
+});
+
+const pins = (h: Awaited<ReturnType<typeof harness>>) => h.telegram.calls.filter(({ method }) => /pinChatMessage/i.test(method)).map((call) => [call.method, call.body.message_id]);
+const listOf = (h: Awaited<ReturnType<typeof harness>>) => [...h.telegram.messages].filter(([, text]) => /:g:0"|No request/.test(text));
+
+test('FR-DEC-025 AC-1: a waiting request is pinned once and unpinned when it closes, also after a restart', async (t) => {
+  const h = await harness(t);
+  const [first, second] = [await h.register(), await h.register({ title: 'Second' })];
+  const [one, two] = [h.sentId(0), h.sentId(1)];
+  await h.press(`${first}:p0:1`, one);
+  await h.advance(MINUTE);
+  assert.deepEqual(pins(h), [['pinChatMessage', one], ['pinChatMessage', two]]);
+  h.service.submit(second, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
+  await h.settle();
+  assert.deepEqual(pins(h).slice(2), [['unpinChatMessage', two]]);
+  await h.restart();
+  h.service.dismiss(first);
+  await h.settle();
+  assert.deepEqual(pins(h).slice(3), [['unpinChatMessage', one]]);
+});
+
+test('FR-DEC-025 AC-2: the pin notice of a request message is deleted, the one of another message stays', async (t) => {
+  const h = await harness(t);
+  await h.register();
+  h.telegram.pinned(900, h.sentId());
+  h.telegram.pinned(901, 5);
+  await h.settle();
+  assert.deepEqual(h.telegram.of('deleteMessage').map((call) => call.body.message_id), [900]);
+});
+
+test('FR-DEC-025 AC-3: a pin without an answer is tried again, a refused one is not', async (t) => {
+  const h = await harness(t);
+  h.telegram.fail('pinChatMessage', { ok: false, status: 0, error: 'timed out' });
+  await h.register();
+  await h.advance(15_000);
+  await h.advance(15_000);
+  assert.equal(h.telegram.of('pinChatMessage').length, 2);
+  h.telegram.fail('pinChatMessage', { ok: false, status: 400, error: 'Bad Request: not enough rights' });
+  const second = await h.register({ title: 'Second' });
+  await h.advance(15_000);
+  assert.equal(h.telegram.of('pinChatMessage').length, 3);
+  h.telegram.fail('unpinChatMessage', { ok: false, status: 502, error: 'Bad Gateway' });
+  h.service.dismiss(second);
+  await h.settle();
+  await h.advance(15_000);
+  await h.advance(15_000);
+  assert.equal(h.telegram.of('unpinChatMessage').length, 2);
+});
+
+test('FR-DEC-025 AC-4: /pending is in the menu and lists what waits, longest wait first', async (t) => {
+  const h = await harness(t);
+  assert.deepEqual(h.telegram.of('setMyCommands').at(-1)?.body.commands.map(({ command }: { command: string }) => command), ['pending']);
+  const nothing = await h.say('/pending');
+  assert.match(listOf(h)[0][1], /No request/);
+  assert.equal(h.telegram.messages.has(nothing), false);
+  const first = await h.register({ title: 'Older' });
+  await h.advance(MINUTE);
+  const second = await h.register({ title: 'Newer' });
+  await h.say('/pending');
+  assert.equal(listOf(h).length, 1);
+  const [[, list]] = listOf(h);
+  assert.match(list, new RegExp(`Older[\\s\\S]*${first}[\\s\\S]*Alpha[\\s\\S]*Newer[\\s\\S]*${second}`));
+  assert.deepEqual([...list.matchAll(/data="([^"]+)">(\d+)</g)].map(([, data, no]) => [data, no]), [[`${first}:g:0`, '1'], [`${second}:g:0`, '2']]);
+  await h.say('/pending', { from: '999' });
+  assert.equal(h.telegram.of('sendRichMessage').filter(({ body: sent }) => /:g:0"|No request/.test(sent.rich_message.markdown)).length, 2, 'a stranger gets no list');
+});
+
+test('FR-DEC-025 AC-4: a long list names how many more wait', async (t) => {
+  const h = await harness(t, { enabled: false });
+  for (let no = 0; no < 32; no += 1) await h.register({ title: `Request ${no}` });
+  await h.bridge.updateSettings({ enabled: true, botToken: TOKEN, chatId: CHAT, lang: 'en' });
+  await h.say('/pending');
+  const [[, list]] = listOf(h);
+  assert.equal([...list.matchAll(/:g:0"/g)].length, 30);
+  assert.match(list, /2 more/);
+});
+
+test('FR-DEC-025 AC-5: a number leads to the message, and sends a request that is not in the chat', async (t) => {
+  const h = await harness(t, { enabled: false });
+  const early = await h.register({ title: 'Before' });
+  await h.advance(MINUTE);
+  await h.bridge.updateSettings({ enabled: true, botToken: TOKEN, chatId: CHAT, lang: 'en' });
+  await h.advance(10 * MINUTE);
+  const late = await h.register({ title: 'After' });
+  const message = h.sentId();
+  await h.say('/pending');
+  const [[list]] = listOf(h);
+  await h.press(`${late}:g:0`, list);
+  await h.press(`${late}:g:0`, list);
+  const notices = h.telegram.of('sendMessage');
+  assert.deepEqual(notices.map((call) => call.body.reply_parameters.message_id), [message, message]);
+  assert.equal([...h.telegram.messages.values()].filter((text) => text === notices[0].body.text).length, 1, 'one notice at a time');
+  h.set({ watching: true });
+  await h.press(`${early}:g:0`, list);
+  assert.match([...h.telegram.messages.values()].at(-1) ?? '', /^## Before/);
+  assert.deepEqual(h.telegram.of('answerCallbackQuery').map((call) => call.body.text), [undefined, undefined, undefined]);
+  h.telegram.messages.delete(message);
+  await h.press(`${late}:g:0`, list);
+  assert.match([...h.telegram.messages.values()].at(-1) ?? '', /^## After/, 'a deleted message is sent again');
+  await h.press(`${late}:p0:1`, [...h.telegram.messages.keys()].at(-1) as number);
+  assert.deepEqual(h.draft(late, 1)?.selectedOptionKeys, ['a']);
+});
+
+test('FR-DEC-025 AC-6: the list follows what is answered and sent, and an old list is not used', async (t) => {
+  const h = await harness(t);
+  const [first, second] = [await h.register(), await h.register({ title: 'Second' })];
+  await h.say('/pending');
+  const [[list]] = listOf(h);
+  h.service.dismiss(first);
+  await h.settle();
+  assert.doesNotMatch(h.telegram.messages.get(list) ?? '', new RegExp(first));
+  const third = await h.register({ title: 'Third' });
+  assert.match(h.telegram.messages.get(list) ?? '', new RegExp(`${second}[\\s\\S]*${third}`));
+  const edits = h.telegram.of('editMessageText').length;
+  await h.advance(MINUTE);
+  assert.equal(h.telegram.of('editMessageText').length, edits);
+  await h.press(`${second}:g:0`, h.sentId(1));
+  assert.match(h.telegram.of('answerCallbackQuery').at(-1)?.body.text, /no longer/);
+  assert.equal(h.telegram.of('sendMessage').length, 0);
+});
+
+test('FR-DEC-025 AC-7: /pending with an open prompt is no answer', async (t) => {
+  const h = await harness(t);
+  const id = await h.register();
+  await h.press(`${id}:w:1`, h.sentId());
+  await h.say('/pending');
+  assert.equal(h.draft(id, 1), undefined);
+  assert.equal(listOf(h).length, 1);
+  await h.say('my own');
+  assert.equal(h.draft(id, 1)?.otherText, 'my own');
+});
+
+const many = { ok: false as const, status: 502, error: 'Bad Gateway' };
+
+test('FR-DEC-025 AC-1 AC-3: a pin whose answer was lost is still undone when the request closes first', async (t) => {
+  const h = await harness(t);
+  h.telegram.fail('pinChatMessage', { ok: false, status: 0, error: 'timed out' });
+  const id = await h.register();
+  const message = h.sentId();
+  h.service.dismiss(id);
+  await h.settle();
+  await h.advance(15_000);
+  assert.deepEqual(pins(h).at(-1), ['unpinChatMessage', message]);
+  assert.equal(h.telegram.of('unpinChatMessage').length, 1);
+});
+
+test('FR-DEC-025 AC-1: another chat leaves no pin behind in the old one', async (t) => {
+  const h = await harness(t);
+  await h.register();
+  const message = h.sentId();
+  await h.bridge.updateSettings({ chatId: '77' });
+  await h.settle();
+  assert.deepEqual(h.telegram.of('unpinChatMessage').map((call) => [call.body.chat_id, call.body.message_id]), [[CHAT, message]]);
+});
+
+test('FR-DEC-025 AC-6: a list whose edit failed is brought up to date at the next check', async (t) => {
+  const h = await harness(t);
+  const id = await h.register();
+  await h.say('/pending');
+  const editsBefore = h.telegram.of('editMessageText').length;
+  h.service.dismiss(id);
+  await h.bridge.settled();
+  assert.ok(h.telegram.of('editMessageText').length > editsBefore);
+  const list = h.telegram.of('sendRichMessage').length;
+  assert.equal(list, 2);
+  await h.register({ title: 'Again' });
+  h.telegram.fail('editMessageText', many);
+  h.telegram.fail('editMessageText', many);
+  h.service.dismiss('DR-0002');
+  await h.settle();
+  await h.advance(15_000);
+  await h.advance(15_000);
+  assert.match(listOf(h)[0][1], /No request/);
+});
+
+test('FR-DEC-025 AC-6: a request that closes while the list is being sent leaves the list', async (t) => {
+  const h = await harness(t);
+  const id = await h.register();
+  h.telegram.fail('sendRichMessage', { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 50 });
+  h.telegram.say('/pending');
+  while (!h.waits.includes(50)) await new Promise((resolve) => setImmediate(resolve));
+  h.service.dismiss(id);
+  await h.settle();
+  assert.match(listOf(h)[0][1], /No request/);
+});
+
+test('FR-DEC-025 AC-4 AC-6: a list is sent again after an error, and a copy whose answer was lost works and is not left', async (t) => {
+  const h = await harness(t);
+  const id = await h.register();
+  h.telegram.fail('sendRichMessage', many);
+  const words = await h.say('/pending');
+  assert.equal(listOf(h).length, 1);
+  assert.equal(h.telegram.messages.has(words), false);
+  h.telegram.loseAnswer();
+  await h.say('/pending');
+  assert.equal(listOf(h).length, 2, 'the copy without an answer and the one sent again');
+  const [[copy], [kept]] = listOf(h);
+  await h.press(`${id}:g:0`, copy);
+  assert.deepEqual(listOf(h).map(([messageId]) => messageId), [kept]);
+  assert.equal(h.telegram.of('answerCallbackQuery').at(-1)?.body.text, undefined);
+  for (let no = 0; no < 3; no += 1) h.telegram.fail('sendRichMessage', many);
+  const refused = await h.say('/pending');
+  assert.equal(h.telegram.messages.has(refused), true, 'the text stays when no list came');
 });
