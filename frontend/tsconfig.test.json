@@ -420,6 +420,8 @@
     "tests/unit/decisionGoToTerminal.test.ts",
     "tests/unit/decisionHtmlBackground.test.ts",
     "tests/unit/decisionHtmlScriptsSetting.test.ts",
+    "tests/unit/decisionTelegramSettingDom.test.ts",
+    "tests/unit/screenActivity.test.ts",
     "tests/unit/decisionMarkdownStyle.test.ts",
     "tests/unit/decisionSummaryFold.test.ts",
     "tests/unit/decisionWindowMaximize.test.ts",

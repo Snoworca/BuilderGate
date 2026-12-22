@@ -452,6 +452,11 @@ export function subscribePopouts(listener: () => void): () => void {
   };
 }
 
+/** Every separate window that is open and holds a window. */
+export function poppedWindows(): Window[] {
+  return [...snapshot.values()].map((popped) => popped.window);
+}
+
 export function getPoppedWindow(id: string): PoppedWindow | null {
   return snapshot.get(id) ?? null;
 }

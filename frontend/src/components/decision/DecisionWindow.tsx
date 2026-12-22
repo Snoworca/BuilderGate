@@ -53,6 +53,7 @@ import {
   arrivedExplanationItems,
   chosenAnswers,
   choicesFromAnswers,
+  choicesWithNewerDraft,
   createDraftSaver,
   deliveredFromThisScreen,
   explanationAnswerKey,
@@ -72,6 +73,7 @@ import {
   unreadExplanationItems,
   waitingExplanationItems,
   type DecisionAnswerInput,
+  type DecisionAnswerRecord,
   type DecisionBackgroundFrame,
   type DecisionBodyChange,
   type DecisionCallResult,
@@ -359,8 +361,18 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     setOverallNote(next);
   }, []);
 
+  // @req FR-DEC-003 AC-10
+  /** The newest answer read from the server per item, to tell an answer of another device from one of this screen. */
+  const knownDraftRef = useRef(new Map<number, DecisionAnswerRecord>());
+  const takeNewerDraft = useCallback((read: DecisionRecord) => {
+    const current = choicesRef.current;
+    if (current === null || read.status !== 'pending' || recordRef.current?.status !== 'pending' || submittingRef.current) return;
+    const next = choicesWithNewerDraft(readDecisionDocument(read.request), current, knownDraftRef.current, read.draft);
+    if (next !== current) putChoices([...next]);
+  }, [putChoices]);
+
   // @req FR-DEC-003 AC-7 AC-9 AC-10 AC-11
-  /** Takes a server record: the choices are read from it once, then only the answers of a request no longer pending replace them. */
+  /** Takes a server record: the choices are read from it once, then newer answers of other devices and the answers of a request no longer pending replace them. */
   const applyRecord = useCallback((read: DecisionRecord) => {
     // A reread of an unchanged request keeps the request object, so the parsed document, its
     // references and the card callbacks stay the same and no agent markdown is parsed again.
@@ -393,12 +405,13 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       setCorrecting(false);
     }
     if (choicesRef.current === null) {
+      knownDraftRef.current = new Map(next.draft.map((answer) => [answer.itemNo, answer]));
       putChoices(choicesFromAnswers(nextDoc, next.status === 'pending' || next.answers.length === 0 ? next.draft : next.answers));
       // @req FR-DEC-007 AC-30: the note saved before shows again when the window opens.
       putOverallNote(next.overallNote ?? '');
     } else if (next.status !== 'pending' && next.answers.length > 0 && correctingRef.current === null) {
       putChoices(choicesFromAnswers(nextDoc, next.answers));
-    }
+    } else takeNewerDraft(next);
     // @req FR-DEC-026 AC-10: an option the agent removed leaves the choices on screen and the draft waiting to be saved.
     if (next.status === 'pending' && choicesRef.current !== null) {
       const pruned = pruneRemovedOptions(nextDoc, choicesRef.current);
@@ -407,7 +420,7 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
         for (const { itemNo, keys } of pruned.removed) saverRef.current?.forgetOptions(itemNo, keys);
       }
     }
-  }, [putChoices, putOverallNote]);
+  }, [putChoices, putOverallNote, takeNewerDraft]);
 
   // @req FR-DEC-003 AC-9 AC-11
   /** The answer to a submit, or a refused draft save: a refusal that carries the current state shows that state. */
@@ -578,13 +591,14 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
       const result = await clientRef.current.saveDraft(id, { answers, uiLang: activeLanguage(), ...(note === undefined ? {} : { overallNote: note }) });
       if (result.ok) {
         setError(null);
+        takeNewerDraft(result.decision);
         // @req FR-DEC-007 AC-1: the preview follows the saved draft, as the server formats it.
         readDelivery();
       } else takeAnswer(result);
       return result.ok;
     }, (failure) => setError(messageOf(failure)));
     return saverRef.current;
-  }, [id, takeAnswer, readDelivery]);
+  }, [id, takeAnswer, takeNewerDraft, readDelivery]);
 
   // @req FR-DEC-003 AC-9
   // @req FR-DEC-013 AC-2

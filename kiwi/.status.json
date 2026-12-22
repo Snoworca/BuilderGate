@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T07:29:58.752Z",
+  "generatedAt": "2026-12-22T07:42:20.558Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "fd01ed283d640c8962b257c60f09344f2582210b56e739f848a13af0709865b8",
+    "value": "403e433705af3884c6b34eaeb1bd922b61c6a0c6af1d8c09e3c13d7a3b6c1edc",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "7fa8e039bda15c6a12dd8cc8c31c654ef920ecdd6a44e12eb12de3eaddcb1521",
-        "size": 324798,
-        "mtimeMs": 1797901842697.9395
+        "sha256": "d2259204f0e6d9b9b87ffcde5fdac62b3cb3639bf30306d95553a699154873f6",
+        "size": 325267,
+        "mtimeMs": 1797924789919.1453
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -116,15 +116,15 @@
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
-        "sha256": "21715fe3560469e931bce27a6a0f87e4cdc77c626c5d6ef2c672bbaf8ecbb728",
+        "sha256": "5fc4d5f4fb4b8ad0bf931cd9ef8c6e3cfea0578ccb9e7c2a91fe1641229e2e3f",
         "size": 281694,
-        "mtimeMs": 1797616141659.208
+        "mtimeMs": 1797924948575.5308
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "575ef821b6af10becf929e94a50e5c43a5274ad0ae7abb822ddc80f9483e766a",
-        "size": 450714,
-        "mtimeMs": 1797901842701.7332
+        "sha256": "202b2ef8b97ca988182e09d0bfaf894a26301df5b39f8f7027525179121f339e",
+        "size": 470656,
+        "mtimeMs": 1797925337773.4514
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -165,7 +165,7 @@
       "TODO": 9,
       "PASSKEY": 2,
       "MEM": 28,
-      "DEC": 24,
+      "DEC": 27,
       "WG": 3,
       "SBOARD": 3
     },
@@ -187,7 +187,7 @@
       "GIT": 2,
       "MSG": 2,
       "MEM": 3,
-      "DEC": 4
+      "DEC": 5
     },
     "reliability": {
       "AITUI": 1,
@@ -227,7 +227,7 @@
       "FOP": 2,
       "MKB": 1,
       "MSG": 1,
-      "DEC": 8
+      "DEC": 9
     },
     "data": {
       "MEM": 2,

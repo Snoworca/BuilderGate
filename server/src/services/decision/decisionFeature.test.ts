@@ -318,7 +318,23 @@ test('FR-SBOARD-001 AC-3 a changed request calls onChanged, which index.ts wires
     }
   });
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
-  assert.match(index, /onChanged: \(\) => \{ if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.poke\(\); \}/);
+  assert.match(index, /onChanged: \(id\) => \{\s+if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.poke\(\);\s+telegramDecisionBridge\?\.changed\(id\);\s+\}/);
   assert.match(index, /workspaceService\.onTabsRemoved\(poke\)/);
   assert.match(index, /if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.tabChanged\(event\.tab\.sessionKey, event\.changes\)/);
+});
+
+test('FR-DEC-024 AC-5: every change of a request is told to the listener of the feature with its id, and a listener that throws harms nothing', async () => {
+  await withCwd(async (cwd) => {
+    const heard: string[] = [];
+    const feature = opened(await startDecisionFeature({ cwd, workspaces: fakeWorkspaces(), broadcast: () => {}, onChanged: (id) => { heard.push(id); throw new Error('listener'); } }));
+    try {
+      const registered = feature.service.register({ body, requester });
+      assert.equal(registered.ok, true);
+      const { id } = (registered as { decision: { id: string } }).decision;
+      assert.equal(feature.service.dismiss(id).ok, true);
+      assert.deepEqual(heard, [id, id]);
+    } finally {
+      await feature.close();
+    }
+  });
 });
