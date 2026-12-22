@@ -23,7 +23,7 @@ export interface RoleItem {
 
 export interface RoleSnapshot {
   lead: RoleItem | null;
-  /** At most one per workspace. */
+  /** In the order they registered; a workspace may have several. */
   coordinators: RoleItem[];
   serverTime: string;
 }

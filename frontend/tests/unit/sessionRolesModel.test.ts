@@ -27,8 +27,8 @@ const item = (sessionKey: string, role: 'lead' | 'coordinator', workspaceId = 'w
 const snapshot = (lead: RoleItem | null, coordinators: RoleItem[] = []): RoleSnapshot => ({
   lead, coordinators, serverTime: '2026-12-01T00:00:00.000Z',
 });
-const menu = (s: RoleSnapshot | null, sessionKey = 'k-me', workspaceId = 'w1') =>
-  roleMenuActions(s, sessionKey, workspaceId).map((entry) => (entry.endsCoordinator ? `${entry.action}+note` : entry.action));
+const menu = (s: RoleSnapshot | null, sessionKey = 'k-me') =>
+  roleMenuActions(s, sessionKey).map((entry) => (entry.endsCoordinator ? `${entry.action}+note` : entry.action));
 
 // @req FR-MEM-013 AC-4
 test('FR-MEM-013 AC-4: a session has the lead role, a coordinator role, or none; the lead wins a double entry', () => {
@@ -69,9 +69,9 @@ test('FR-MEM-025 AC-5 AC-8 AC-16: no lead, this session the coordinator - set le
   assert.deepEqual(menu(snapshot(null, [item('k-me', 'coordinator')])), ['set-lead+note', 'clear-coordinator']);
 });
 
-// @req FR-MEM-025 AC-1 AC-6
-test('FR-MEM-025 AC-1 AC-6: no lead, another coordinator in the workspace - set lead only (E′)', () => {
-  assert.deepEqual(menu(snapshot(null, [item('k-other', 'coordinator')])), ['set-lead']);
+// @req FR-MEM-025 AC-4 AC-9
+test('FR-MEM-025 AC-4 AC-9: no lead, other coordinators in the workspace - set lead first, then set coordinator', () => {
+  assert.equal(menu(snapshot(null, [item('k-other', 'coordinator'), item('k-third', 'coordinator')])).join(), 'set-lead,set-coordinator');
 });
 
 // @req FR-MEM-025 AC-3 AC-7
@@ -95,20 +95,21 @@ test('FR-MEM-025 AC-2 AC-5: another session the lead, this session the coordinat
   assert.deepEqual(menu(snapshot(item('k-lead', 'lead'), [item('k-me', 'coordinator')])), ['clear-coordinator']);
 });
 
-// @req FR-MEM-025 AC-2 AC-6
-test('FR-MEM-025 AC-2 AC-6: another lead and another coordinator in the workspace - no role items (E)', () => {
-  assert.deepEqual(menu(snapshot(item('k-lead', 'lead'), [item('k-other', 'coordinator')])), []);
+// @req FR-MEM-025 AC-2 AC-4
+test('FR-MEM-025 AC-2 AC-4: another lead and another coordinator in the workspace - set coordinator only', () => {
+  assert.equal(menu(snapshot(item('k-lead', 'lead'), [item('k-other', 'coordinator')])).join(), 'set-coordinator');
 });
 
-// @req FR-MEM-025 AC-6
-test('FR-MEM-025 AC-6: a coordinator of another workspace leaves this workspace open', () => {
-  assert.deepEqual(menu(snapshot(item('k-lead', 'lead'), [item('k-other', 'coordinator', 'w2')])), ['set-coordinator']);
+// @req FR-MEM-025 AC-5
+test('FR-MEM-025 AC-5: one of two coordinators may be released, whoever else coordinates', () => {
+  const both = snapshot(item('k-lead', 'lead'), [item('k-me', 'coordinator'), item('k-other', 'coordinator')]);
+  assert.equal(`${menu(both).join()} ${menu(both, 'k-other').join()}`, 'clear-coordinator clear-coordinator');
 });
 
 // @req FR-MEM-025 AC-1
 test('FR-MEM-025 AC-1: no registry or no session key - no role items', () => {
   assert.deepEqual(menu(null), []);
-  assert.deepEqual(roleMenuActions(snapshot(null), undefined, 'w1'), []);
+  assert.deepEqual(roleMenuActions(snapshot(null), undefined), []);
 });
 
 // @req FR-MEM-025 AC-14
@@ -130,18 +131,16 @@ test('FR-MEM-025 AC-14 AC-18: a 200 carries the new registry, which the screen d
 });
 
 // @req FR-MEM-025 AC-13
-test('FR-MEM-025 AC-13: ROLE_TAKEN names the session that holds the role', () => {
+test('FR-MEM-025 AC-13: ROLE_TAKEN names the session that is the lead', () => {
   const body = { error: { code: 'ROLE_TAKEN', current: { sessionKey: 'k-main', alias: 'claude-main' } } };
   assert.deepEqual(readRoleChangeAnswer('set-lead', 409, body), {
-    kind: 'taken', role: 'lead', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null },
+    kind: 'taken', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null },
   });
   const withWorkspace = { error: { code: 'ROLE_TAKEN', current: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' } } };
   assert.deepEqual(readRoleChangeAnswer('set-lead', 409, withWorkspace), {
-    kind: 'taken', role: 'lead', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' },
+    kind: 'taken', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' },
   });
-  assert.deepEqual(readRoleChangeAnswer('set-coordinator', 409, body), {
-    kind: 'taken', role: 'coordinator', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null },
-  });
+  assert.equal(readRoleChangeAnswer('set-coordinator', 409, body).kind, 'failed', 'a coordinator is never taken');
   assert.deepEqual(readRoleChangeAnswer('set-lead', 409, { error: { code: 'ROLE_TAKEN' } }), { kind: 'failed' }, 'no holder to name');
 });
 
@@ -168,18 +167,14 @@ test('FR-MEM-025 AC-14 AC-18: any other answer is a failure that changes nothing
 });
 
 // @req FR-MEM-025 AC-18
-test('FR-MEM-025 AC-18: the notice names the holder - the lead with its workspace, the coordinator by name', () => {
-  assert.deepEqual(roleNoticeLines({ kind: 'taken', role: 'lead', name: 'claude-main', workspace: 'web-front' }), {
+test('FR-MEM-025 AC-18: the notice names the lead with its workspace, or says that the change failed', () => {
+  assert.deepEqual(roleNoticeLines({ kind: 'taken', name: 'claude-main', workspace: 'web-front' }), {
     title: 'sessionRole.taken.lead',
     detail: { key: 'sessionRole.taken.currentLead', params: { name: 'claude-main', workspace: 'web-front' } },
   });
-  assert.deepEqual(roleNoticeLines({ kind: 'taken', role: 'lead', name: 'claude-main', workspace: null }), {
+  assert.deepEqual(roleNoticeLines({ kind: 'taken', name: 'claude-main', workspace: null }), {
     title: 'sessionRole.taken.lead', detail: { key: 'sessionRole.taken.currentLeadName', params: { name: 'claude-main' } },
   }, 'without a workspace the name is still given');
-  assert.deepEqual(roleNoticeLines({ kind: 'taken', role: 'coordinator', name: 'shell', workspace: null }), {
-    title: 'sessionRole.taken.coordinator',
-    detail: { key: 'sessionRole.taken.currentCoordinator', params: { name: 'shell' } },
-  });
   assert.deepEqual(roleNoticeLines({ kind: 'failed' }), {
     title: 'sessionRole.change.failed', detail: { key: 'sessionRole.change.retry', params: {} },
   });

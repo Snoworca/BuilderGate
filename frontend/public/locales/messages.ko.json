@@ -2831,8 +2831,6 @@
   "sessionRole.taken.lead": "이미 리드 세션이 있습니다",
   "sessionRole.taken.currentLead": "지금 리드: {name} ({workspace})",
   "sessionRole.taken.currentLeadName": "지금 리드: {name}",
-  "sessionRole.taken.coordinator": "이 Workspace 에는 이미 코디네이터가 있습니다",
-  "sessionRole.taken.currentCoordinator": "지금 코디네이터: {name}",
   "sessionRole.change.failed": "역할을 바꾸지 못했습니다",
   "sessionRole.change.retry": "잠시 뒤 다시 시도하세요.",
   "sessionRole.announce.leadSet": "리드 세션으로 등록했습니다: {name}",
