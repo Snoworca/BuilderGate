@@ -183,7 +183,7 @@ function doingBranches(items: readonly TodoItem[]): ReadonlySet<number> {
 /**
  * FR-TODO-003 AC-1/AC-3/AC-4: rows in tree order (each level by id). A hidden entry hides what is
  * under it. A completed category follows the top toggle; the entries under it follow its icon.
- * FR-TODO-003 AC-14: a completed entry above one in progress stays, with only that branch right under it.
+ * FR-TODO-003 AC-14: a completed entry above one in progress stays, with the entries not completed under it.
  * FR-TODO-008 AC-1: a folded entry keeps its row and hides what is under it.
  */
 export function todoRows(items: readonly TodoItem[], view: TodoView): TodoRow[] {
@@ -199,20 +199,17 @@ export function todoRows(items: readonly TodoItem[], view: TodoView): TodoRow[] 
   const open = (id: number) => view.collapsed?.[id] !== true;
   // @req FR-TODO-003 AC-14
   const kept = doingBranches(items);
-  const walk = (parentId: number, depth: TodoDepth, categoryId: number, showDone: boolean, onlyKept: boolean) => {
+  const walk = (parentId: number, depth: TodoDepth, categoryId: number, showDone: boolean) => {
     for (const entry of children.get(parentId) ?? []) {
-      const hidesDone = entry.done && !showDone;
-      if ((hidesDone || onlyKept) && !kept.has(entry.id)) continue;
+      if (entry.done && !showDone && !kept.has(entry.id)) continue;
       rows.push({ item: entry, depth, categoryId });
-      if (depth < TODO_MAX_DEPTH && open(entry.id)) walk(entry.id, (depth + 1) as TodoDepth, categoryId, showDone, hidesDone);
+      if (depth < TODO_MAX_DEPTH && open(entry.id)) walk(entry.id, (depth + 1) as TodoDepth, categoryId, showDone);
     }
   };
   for (const category of children.get(null) ?? []) {
-    const hidesDone = category.done && view.hideDone;
-    if (hidesDone && !kept.has(category.id)) continue;
+    if (category.done && view.hideDone && !kept.has(category.id)) continue;
     rows.push({ item: category, depth: 1, categoryId: category.id });
-    const showDone = categoryShowsDone(category.id, view);
-    if (open(category.id)) walk(category.id, 2, category.id, showDone, hidesDone && !showDone);
+    if (open(category.id)) walk(category.id, 2, category.id, categoryShowsDone(category.id, view));
   }
   return rows;
 }

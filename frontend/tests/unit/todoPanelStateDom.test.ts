@@ -4,7 +4,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore, view, type View } from './todoDomHarness.ts';
+import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore, type, view, type View } from './todoDomHarness.ts';
 
 test.afterEach(cleanup);
 
@@ -151,7 +151,7 @@ test('FR-TODO-003 AC-14: a done row kept for the entry in progress under it look
   const shown = () => Array.from(document.querySelectorAll('.todo-row__id')).map((id) => id.textContent).join(' ');
   todoPanelStore.setHideDone(true);
   await settle();
-  assert.equal(shown(), '#1 #3 #4');
+  assert.equal(shown(), '#1 #3 #4 #5');
   assert.equal(rowOf(3).classList.contains('is-done'), true);
   assert.equal(stateName(3), DONE);
   await fire(rowOf(3), 'contextmenu');
@@ -162,6 +162,21 @@ test('FR-TODO-003 AC-14: a done row kept for the entry in progress under it look
   assert.equal(shown(), '#1 #3');
   assert.equal(rowOf(3).querySelector('.todo-row__folded')?.textContent, '+3');
   assert.equal(rowOf(3).querySelector('.todo-row__under')?.textContent, '1');
+});
+
+test('FR-TODO-003 AC-14: a sub-entry added under a kept done row stays on screen', async (t) => {
+  t.after(() => todoPanelStore.setHideDone(false));
+  await renderTodo([entry(1, null, 'A'), entry(3, 1, 'kept', { done: true }), entry(4, 3, 'going', { inProgress: true })]);
+  todoPanelStore.setHideDone(true);
+  await settle();
+  await fire(rowOf(3), 'contextmenu');
+  await click(menuItem('Add sub-entry'));
+  const field = document.querySelector('.todo-row--new textarea');
+  await type(field, 'new work');
+  await key(field, 'Enter');
+  assert.deepEqual(server.added, ['new work']);
+  await broadcast([...server.items, entry(99, 3, 'new work')]);
+  assert.equal(rowOf(99).querySelector('.todo-row__title')?.textContent, 'new work');
 });
 
 // jsdom does no layout: a window that is moved by its transform is reported where the transform puts it.
@@ -220,6 +235,50 @@ test('FR-TODO-007 AC-10: in the separate window the question opens in the middle
   await askDelete(2, win);
   assert.equal(document.querySelectorAll('.window-dialog-layer-modal').length, 0, 'not in the page');
   assert.equal(offCentre(win), 0);
+});
+
+/** Gives the window another width, as a browser resize does. */
+async function resizeTo(win: View, width: number): Promise<void> {
+  Object.assign(win, { innerWidth: width });
+  await fire(win.document.documentElement, 'resize', { bubbles: true });
+  await settle(40);
+}
+
+test('FR-TODO-007 AC-10: an open question stays in the middle when its window changes size, also after a key press', async (t) => {
+  measureWindows(t, view(), 1500);
+  await renderTodo(list());
+  await askDelete(2, view());
+  await resizeTo(view(), 900);
+  assert.equal(offCentre(view()), 0, 'narrower');
+  await key(document.activeElement, 'Tab');
+  await resizeTo(view(), 1300);
+  assert.equal(offCentre(view()), 0, 'wider');
+});
+
+test('FR-TODO-007 AC-10: in the separate window an open question follows that window until it is dragged', async (t) => {
+  measureWindows(t, view(), 1500);
+  await renderTodo(list());
+  const win = await popOut();
+  measureWindows(t, win, 900);
+  await askDelete(2, win);
+  await resizeTo(win, 1100);
+  assert.equal(offCentre(win), 0);
+
+  const bar = win.document.querySelector('.window-dialog-layer-modal .window-dialog-titlebar');
+  await fire(bar, 'mousedown', { clientX: 400, clientY: 200 });
+  await fire(bar, 'mouseup', { clientX: 400, clientY: 200 });
+  await resizeTo(win, 1000);
+  assert.equal(offCentre(win), 0, 'a press on the title bar is no drag');
+
+  await fire(bar, 'mousedown', { clientX: 400, clientY: 200 });
+  await fire(bar, 'mousemove', { clientX: 300, clientY: 200 });
+  await fire(bar, 'mouseup', { clientX: 300, clientY: 200 });
+  await settle(40);
+  assert.equal(offCentre(win), -100, 'dragged to the left');
+  await resizeTo(win, 1200);
+  assert.equal(offCentre(win), -200, 'it stays where it was put');
+  await resizeTo(win, 500);
+  assert.equal(offCentre(win) <= 22, true, 'and inside a window that shrank');
 });
 
 test('FR-TODO-010 AC-7: a row has one button, More, which opens the row menu', async () => {

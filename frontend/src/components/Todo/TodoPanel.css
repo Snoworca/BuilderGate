@@ -820,7 +820,7 @@
   min-width: 20px;
 }
 
-@container (max-width: 330px) {
+@container (max-width: 342px) {
   [data-side-dock-panel='todo'] > .side-dock-panel-header > svg,
   [data-side-dock-panel='todo'] > .side-dock-panel-header .todo-panel__done-labels {
     display: none;
