@@ -56,3 +56,6 @@ export function createWslPathConverter(options: { platform?: NodeJS.Platform; ru
     return pending;
   };
 }
+
+/** One memory of converted folders for everything that watches the folders of the sessions. */
+export const sharedWslPathConverter = createWslPathConverter();

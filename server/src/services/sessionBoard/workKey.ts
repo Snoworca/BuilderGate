@@ -2,7 +2,8 @@
 // the repository is its common git folder, so every worktree of one repository counts as the same.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createWslPathConverter } from '../../utils/wslPathConverter.js';
+import { answerWithin } from '../../utils/answerWithin.js';
+import { sharedWslPathConverter } from '../../utils/wslPathConverter.js';
 import { locateGit, readTrimmed, type WorktreePathMapper } from '../worktreeRoots.js';
 
 export interface RepoHead {
@@ -49,13 +50,6 @@ export async function readRepoHead(cwd: string, mapPath?: WorktreePathMapper): P
   };
 }
 
-/** The answer, or null when it fails or takes longer than `limitMs`. */
-export function answerWithin<T>(answer: Promise<T>, limitMs: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout>;
-  const limit = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), limitMs); });
-  return Promise.race([answer.catch(() => null), limit]).finally(() => clearTimeout(timer));
-}
-
 export type WorkLookup = (cwd: string | undefined) => Promise<RepoHead | null>;
 
 const KEEP_MS = 60_000;
@@ -63,7 +57,7 @@ const KEEP_MS = 60_000;
 // @req FR-SBOARD-002 AC-4
 /** readRepoHead with a time limit, its answers (also the empty ones) reused for a minute. */
 export function createWorkLookup(options: { now?: () => number; timeoutMs?: number; read?: WorkReader; toHostPath?: (cwd: string) => Promise<string> } = {}): WorkLookup {
-  const { now = Date.now, timeoutMs = 1_000, toHostPath = createWslPathConverter() } = options;
+  const { now = Date.now, timeoutMs = 1_000, toHostPath = sharedWslPathConverter } = options;
   const read = options.read ?? ((cwd: string) => readRepoHead(cwd, toHostPath));
   const known = new Map<string, { until: number; answer: Promise<RepoHead | null> }>();
   return (cwd) => {
