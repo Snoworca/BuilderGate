@@ -4,6 +4,7 @@ import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { createAgentDesk, REPORT_CHECK_EVERY_MS, type AgentDesk, type AgentDeskDeps, type AgentDeskPorts, type OpenTab } from './agentDesk.js';
 import { createDeltaBroadcaster } from './deltaBroadcaster.js';
 import type { FoundRepository } from './projectRepository.js';
+import { GatewayLines } from './reportRouting.js';
 import type { SessionBoardScheduler } from './sessionBoardFeature.js';
 import { emptyMeta, SessionMetaStore, type HistoryRow, type MergeResult, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
 
@@ -20,6 +21,8 @@ export interface SessionDeskDeps {
   ports: AgentDeskPorts;
   broadcast: (type: string, data: object) => void;
   scheduler: SessionBoardScheduler;
+  /** Given when it has to outlive this desk. */
+  gatewayLines?: GatewayLines;
   now?: () => Date;
 }
 
@@ -51,6 +54,8 @@ export interface SessionDesk {
   /** What the MCP tools of the agents use. */
   agents: AgentDesk;
   tabsRemoved(sessionKeys: readonly string[]): void;
+  /** Types every waiting report whole, for a board that is being turned off. */
+  handOutReports(): Promise<void>;
   stop(): void;
 }
 
@@ -139,7 +144,7 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
     keepRow: (sessionKey) => {
       if (!store.get(sessionKey)) store.write(sessionKey, openTabs().get(sessionKey), { source: 'system', sessionKey: null }, {});
     },
-    waiting: deps.waiting, ports: deps.ports,
+    waiting: deps.waiting, ports: deps.ports, gatewayLines: deps.gatewayLines ?? new GatewayLines(),
   });
 
   // @req DR-SBOARD-002 AC-7: also at the start, since a server restarted within the hour would never get to it.
@@ -198,6 +203,7 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
       const closing = seen;
       tell(sessionKeys.filter((key) => store.close(key, closing.get(key)?.lastCwd ?? null)));
     },
+    handOutReports: agents.handOutReports,
     stop: () => {
       for (const tick of ticks) tick.stop();
       delta.stop();

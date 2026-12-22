@@ -3,7 +3,7 @@ import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import type { HeldLines } from '../mainConversationDelivery.js';
 import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import { LeadInputMetrics, SEVERAL_SENDERS, type LeadInput } from './leadInputMetrics.js';
-import { isShort, ReportQueue, reportForm, type ReportInput } from './reportRouting.js';
+import { type GatewayLines, isShort, ReportQueue, reportForm, type ReportInput } from './reportRouting.js';
 import type { AgentSessionMeta } from './sessionDesk.js';
 import { FIELD_LIMITS, type DeskTab, type MetaChanges, type MetaWriter, type MetaWriteResult, type ProgressState, type WriteRefusal } from './sessionMetaStore.js';
 import { oneLine, reportName, SessionReportsStore, type Inbox, type InboxOwner, type ReportRole, type ReportStatus, type WholeReport } from './sessionReportsStore.js';
@@ -42,6 +42,7 @@ export interface AgentDeskDeps {
   keepRow: (sessionKey: string) => void;
   waiting: () => readonly Wait[];
   ports: AgentDeskPorts;
+  gatewayLines: GatewayLines;
 }
 
 export interface AgentMessage {
@@ -147,6 +148,7 @@ export interface AgentDesk {
 
 export interface AgentDeskRuntime extends AgentDesk {
   flushReports(): void;
+  handOutReports(): Promise<void>;
   dropReports(sessionKeys: readonly string[]): void;
 }
 
@@ -156,7 +158,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
   const ref = (sessionKey: string): SessionRef => ({ sessionKey, alias: aliasOf(sessionKey) });
   const reports = new SessionReportsStore(deps.db, deps.now);
   const metrics = new LeadInputMetrics(deps.db, deps.now, (key) => (key === SEVERAL_SENDERS ? key : aliasOf(key)));
-  const queue = new ReportQueue({ reports, metrics, isOpen: (key) => deps.tabs().has(key), holdReasons: deps.ports.holdReasons, deliver: deps.ports.deliver });
+  const queue = new ReportQueue({ gatewayLines: deps.gatewayLines, reports, metrics, isOpen: (key) => deps.tabs().has(key), holdReasons: deps.ports.holdReasons, deliver: deps.ports.deliver });
 
   const coordinates = (sessionKey: string, workspaceId: string | undefined) => workspaceId !== undefined && roles.coordinatorsOf(workspaceId).includes(sessionKey);
   /** The workspace a session coordinates. */
@@ -396,6 +398,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
       done: (sessionKey, line, outcome) => queue.gatewayDone(sessionKey, line, outcome),
     },
     flushReports: () => queue.flush(),
+    handOutReports: () => queue.handOut(),
     dropReports: (sessionKeys) => sessionKeys.forEach((key) => queue.drop(key)),
   };
 }

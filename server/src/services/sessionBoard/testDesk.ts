@@ -3,6 +3,7 @@ import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import type { AgentDesk, AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { openSessionBoardDatabase } from './sessionBoardDatabase.js';
+import { GatewayLines } from './reportRouting.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
 import type { WaitingSession } from './sessionStateLog.js';
 
@@ -28,6 +29,7 @@ export interface TestDesk {
   prompting: Set<string>;
   waiting: Array<Pick<WaitingSession, 'sessionKey' | 'state' | 'reason' | 'limit'>>;
   terminal: { answer: InputOutcome };
+  gatewayLines: GatewayLines;
   typed: Array<{ to: string; text: string; submit: boolean }>;
   clock: { at: string };
   tick(ms: number): Promise<void>;
@@ -51,9 +53,10 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
   const waiting: TestDesk['waiting'] = [];
   const terminal: TestDesk['terminal'] = { answer: 'typed' };
   const typed: TestDesk['typed'] = [];
+  const gatewayLines = new GatewayLines();
   const clock = { at: '2026-12-22T08:10:00.000Z' };
   const desk = createSessionDesk({
-    db, tabs: () => tabs, now: () => new Date(clock.at), broadcast: () => {},
+    db, gatewayLines, tabs: () => tabs, now: () => new Date(clock.at), broadcast: () => {},
     waiting: () => waiting as WaitingSession[],
     scheduler: { every: (ms, tick) => { ticks.set(ms, tick); return { stop: () => { ticks.delete(ms); } }; } },
     ports: {
@@ -71,7 +74,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
   });
   try {
     await run({
-      desk, agents: desk.agents, db, tabs, roles, busy, prompting, waiting, terminal, typed, clock,
+      desk, agents: desk.agents, db, tabs, roles, busy, prompting, waiting, terminal, typed, gatewayLines, clock,
       tick: async (ms) => { ticks.get(ms)!(); await new Promise((resolve) => setImmediate(resolve)); },
       reports: () => db.prepare('SELECT * FROM session_reports ORDER BY id').all() as Row[],
       row: (sql, ...params) => db.prepare(sql).get(...params) as Row | undefined,

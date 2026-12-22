@@ -408,3 +408,84 @@ test('FR-SBOARD-008 AC-6 a line the gateway keeps back names only the reports st
     assert.equal(bench.reports().map((row) => row.delivery).join(), 'held,held,raw');
   });
 });
+
+const LONG = 'long '.repeat(200).trim();
+
+test('FR-SBOARD-024 AC-6 turned off, every waiting report is typed whole and once, however busy its reader is', async () => {
+  await withTestDesk(async (bench) => {
+    const { desk, agents, roles, busy, typed, reports } = bench;
+    roles.lead = 'LEAD';
+    busy.add('LEAD');
+    assert.equal(send(bench), 'R-1 held');
+    assert.equal(send(bench, { prompt: LONG }), 'R-2 held');
+    await agents.setProgress('V', '[from: V]', { state: 'done', summary: 'built', detail: LONG });
+    assert.equal(send(bench, { prompt: 'was read' }), 'R-4 held');
+    agents.readReport('LEAD', 4);
+    await desk.handOutReports();
+    assert.equal(typed.map(({ to, text }) => `${to} ${text}`).join('|'), [`LEAD ${TAG} hello`, `LEAD ${TAG} ${LONG}`, `LEAD [from: V] progress done: built\n\n${LONG}`].join('|'));
+    assert.equal(reports().every((row) => row.read_at !== null), true);
+    await desk.handOutReports();
+    assert.equal(typed.length, 3);
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a waiting report the terminal refuses when turned off stays unread and is not tried again', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    bench.busy.add('LEAD');
+    send(bench);
+    bench.terminal.answer = 'refused';
+    await bench.desk.handOutReports();
+    bench.terminal.answer = 'typed';
+    bench.busy.clear();
+    await bench.tick(2_000);
+    assert.equal(`${bench.typed.length} ${bench.reports()[0].read_at}`, '0 null');
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a message on its way while the board is turned off is still typed whole', async () => {
+  await withTestDesk(async (bench) => {
+    const { desk, agents, roles, typed, gatewayLines } = bench;
+    roles.lead = 'LEAD';
+    const refused = agents.takeMessage(message({ prompt: LONG }))!;
+    const kept = agents.takeMessage(message({ prompt: LONG }))!;
+    const noticed = agents.takeMessage(message({ prompt: LONG }))!;
+    await desk.handOutReports();
+    refused.settle('refused');
+    assert.equal(typed.map(({ text }) => text).join('|'), `${TAG} ${LONG}`);
+    kept.settle('held');
+    assert.equal(gatewayLines.textNow('LEAD', kept.text!), `${TAG} ${LONG}`);
+    noticed.settle('typed');
+    assert.equal(typed.length, 2, 'the notice names a tool that is gone, so the whole text follows it');
+  });
+});
+
+test('FR-SBOARD-024 AC-6 a line the gateway kept back is typed as the whole reports nobody read, also once the desk is closed', async () => {
+  await withTestDesk(async (bench) => {
+    const { desk, agents, roles, gatewayLines, terminal, busy } = bench;
+    roles.lead = 'LEAD';
+    const notice = agents.takeMessage(message({ prompt: LONG }))!;
+    notice.settle('held');
+    const read = agents.takeMessage(message({ prompt: LONG + '!' }))!;
+    read.settle('held');
+    agents.readReport('LEAD', 2);
+    busy.add('LEAD');
+    send(bench, { prompt: 'one' });
+    send(bench, { prompt: LONG });
+    busy.clear();
+    terminal.answer = 'held';
+    await bench.tick(2_000);
+    const batch = '[BuilderGate inbox] reports 2: 2 messages — R-3, R-4 — read with buildergate.session.inbox {"action":"list","status":"unread"}';
+    await desk.handOutReports();
+    desk.stop();
+    bench.db.exec('DROP TABLE session_reports');
+    assert.equal(gatewayLines.textNow('LEAD', notice.text!), `${TAG} ${LONG}`);
+    gatewayLines.done('LEAD', notice.text!, 'typed');
+    assert.equal(gatewayLines.textNow('LEAD', notice.text!), notice.text, 'forgotten once it is typed');
+    assert.equal(gatewayLines.textNow('LEAD', read.text!), null);
+    assert.equal(gatewayLines.textNow('LEAD', batch), `${TAG} one\n\n${TAG} ${LONG}`);
+    assert.equal(agents.heldLines.textNow('LEAD', batch), `${TAG} one\n\n${TAG} ${LONG}`, 'a desk opened again answers the same');
+    gatewayLines.drop('LEAD');
+    assert.equal(gatewayLines.textNow('LEAD', batch), batch);
+  });
+});
