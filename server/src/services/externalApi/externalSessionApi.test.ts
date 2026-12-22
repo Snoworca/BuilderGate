@@ -195,6 +195,17 @@ test('IR-MCP-007 AC-4: a refused delivery keeps its reason', async () => {
   }
 });
 
+test('IR-MCP-007 AC-5: a lead and a coordinator get the prompt typed at once, like any session', async () => {
+  const roles = () => ({ leadSessionKey: () => 'k-lead', roleOf: (key: string) => (key === 'k-lead' ? 'lead' as const : key === 'k-web' ? 'coordinator' as const : null) });
+  const { input, delivered } = setup({ roles });
+  for (const body of [{ prompt: 'hi' }, { session: 'Web', prompt: 'hi' }]) {
+    const { status, body: answer } = await input(body);
+    assert.equal(status, 202);
+    assert.equal(answer.status, 'delivered');
+  }
+  assert.deepEqual(delivered.map((d) => [d.sessionKey, d.deliveryMode].join()), ['k-lead,submit', 'k-web,submit']);
+});
+
 test('IR-MCP-007 AC-6, IR-MCP-008 AC-6: every call needs its own scope', async () => {
   const { call, delivered, reads } = setup();
   const calls: Array<[ExternalCall, 'session:input' | 'session:read' | 'session:control', number]> = [
