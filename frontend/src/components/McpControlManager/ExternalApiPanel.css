@@ -126,6 +126,7 @@
   width: 16px;
   height: 16px;
   margin: calc((1lh - 16px) / 2) 0 0;
+  font: inherit;
   accent-color: var(--accent);
 }
 
