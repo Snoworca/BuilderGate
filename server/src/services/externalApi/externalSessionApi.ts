@@ -1,4 +1,8 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { searchMcpSessions } from '../McpSessionRegistryContract.js';
+import { buildRoomPaste } from '../messenger/pasteFrame.js';
+import { defuseSenderTag } from '../senderTag.js';
+import { parseMcpKeys } from '../terminalKeys.js';
 import type { AgentSessionMeta } from '../sessionBoard/sessionDesk.js';
 import type { ExternalApiScope, ExternalApiTokenView } from './externalApiTokenStore.js';
 
@@ -11,6 +15,9 @@ const STATUS_OF = {
   AMBIGUOUS_TARGET: 409,
   NO_LEAD_SESSION: 409,
   TARGET_NOT_LIVE: 409,
+  REPLAY_PENDING: 409,
+  PROMPT_TOO_LARGE: 413,
+  DELIVERY_FAILED: 502,
   MEMORY_STORE_UNAVAILABLE: 503,
 } as const;
 
@@ -25,6 +32,13 @@ const SCOPE_OF: Record<ExternalCallKind, ExternalApiScope> = {
   control: 'session:control',
 };
 
+const MAX_PROMPT_LENGTH = 12_000;
+const PREVIEW_LENGTH = 40;
+/** What the gateway answers when the terminal went away. */
+const GONE_CODES: readonly unknown[] = ['TARGET_NOT_LIVE', 'TARGET_NOT_FOUND', 'TARGET_SESSION_GONE', 'TARGET_MUTATION_IDENTITY_STALE'];
+/** The only keys this API sends. */
+const CONTROL_KEYS = new Map<unknown, string>([['interrupt', 'ctrl+c'], ['escape', 'esc'], ['enter', 'enter']]);
+const DEFAULT_OUTPUT_LINES = 100;
 const MAX_OUTPUT_LINES = 500;
 
 /** One open terminal tab, alive or not. */
@@ -81,16 +95,18 @@ export interface ExternalSessionApi {
 }
 
 interface Refusal { refused: keyof typeof STATUS_OF; message: string; candidates?: unknown[] }
+/** Who calls, from where, and what the call leaves in the record. */
+interface Caller { token: ExternalApiTokenView; sourceIp: string; trace: ExternalCallTrace }
 interface Done { status: number; body: Record<string, unknown> }
 
 /** @req FR-MCP-035, IR-MCP-007, IR-MCP-008 */
 export function createExternalSessionApi(deps: ExternalSessionApiDeps): ExternalSessionApi {
   return {
-    async call(token, request) {
+    async call(token, request, sourceIp) {
       const trace: ExternalCallTrace = {};
       const needed = SCOPE_OF[request.kind];
       const result = token.scopes.includes(needed)
-        ? await answer(token, request, trace)
+        ? await answer({ token, sourceIp, trace }, request)
         : refuse('SCOPE_DENIED', `This token does not have ${needed}`);
       if (!('refused' in result)) return { ...result, trace };
       const { refused: code, ...details } = result;
@@ -98,20 +114,81 @@ export function createExternalSessionApi(deps: ExternalSessionApiDeps): External
     },
   };
 
-  async function answer(token: ExternalApiTokenView, request: ExternalCall, trace: ExternalCallTrace): Promise<Done | Refusal> {
+  async function answer(caller: Caller, request: ExternalCall): Promise<Done | Refusal> {
     if (request.kind === 'list') {
-      const listed = deps.sessions().filter((session) => session.live && isInRange(token, session));
+      const listed = deps.sessions().filter((session) => session.live && isInRange(caller.token, session));
       return { status: 200, body: { sessions: listed.map(describe) } };
     }
-    if (request.kind === 'input') return refuse('VALIDATION_ERROR', '');
-    const session = findTarget(token, request.session, trace);
+    if (request.kind === 'input') return typePrompt(caller, request.body);
+    if (request.kind === 'control') return pressKey(caller, request.session, fieldsOf(request.body).action);
+    const session = findTarget(caller, request.session);
     if ('refused' in session) return session;
     if (request.kind === 'status') return { status: 200, body: { session: describe(session) } };
-    return refuse('VALIDATION_ERROR', '');
+    return readOutput(session, request.lines, caller.trace);
+  }
+
+  // @req IR-MCP-007 AC-1
+  async function typePrompt(caller: Caller, body: unknown): Promise<Done | Refusal> {
+    const { token, sourceIp, trace } = caller;
+    const input = readInput(body);
+    if ('refused' in input) return input;
+    // @req OBS-MCP-002 AC-2
+    trace.promptHash = createHash('sha256').update(input.rawPrompt).digest('hex');
+    trace.promptPreview = previewOf(input.prompt);
+    const session = findTarget(caller, input.session);
+    if ('refused' in session) return session;
+    // @req IR-MCP-007 AC-2
+    const tagged = `[from: external:${token.name}] ${input.prompt.split('\n').map(defuseSenderTag).join('\n')}`;
+    const prompt = input.submit ? tagged : asUnsentText(tagged, session);
+    if (prompt === null) return refuse('VALIDATION_ERROR', 'With submit false this session takes one line only, because a line break would act as Enter');
+    const assignmentId = randomUUID();
+    const sent = await deliver(session, { prompt, deliveryMode: input.submit ? 'submit' : 'paste', context: { requestId: assignmentId, sourceIp } });
+    if ('refused' in sent) return sent;
+    trace.assignmentId = assignmentId;
+    const routedTo = input.session === undefined ? 'lead' : 'named';
+    return { status: 202, body: { assignmentId, session: idOf(session), routedTo, submitted: input.submit && sent.status !== 'held', status: sent.status } };
+  }
+
+  /** Text that runs nothing when it is typed without Enter; null when its line breaks would. */
+  function asUnsentText(text: string, session: ExternalSession): string | null {
+    if (!text.includes('\n')) return text;
+    const paste = buildRoomPaste(text, { bracketed: deps.bracketedPaste(session.sessionId), submit: false });
+    return paste.ok ? paste.body : null;
+  }
+
+  /** Typed at once, for a lead or a coordinator too: a report inbox is for message.send. @req IR-MCP-007 AC-4 AC-5 */
+  async function deliver(session: ExternalSession, content: Record<string, unknown>): Promise<{ status: 'delivered' | 'held' } | Refusal> {
+    const result = await deps.deliver({ ...content, sessionKey: session.sessionKey, source: 'external-api', actor: { type: 'external-api' } });
+    if (result.ok === true) return { status: result.status === 'held' ? 'held' : 'delivered' };
+    if (result.code === 'INPUT_REJECTED_REPLAY_PENDING') return refuse('REPLAY_PENDING', 'The session is restoring its screen; try again shortly');
+    if (GONE_CODES.includes(result.code)) return refuse('TARGET_NOT_LIVE', 'The terminal of that session is not running');
+    return refuse('DELIVERY_FAILED', 'The session did not take the input');
+  }
+
+  // @req IR-MCP-008 AC-4
+  async function pressKey(caller: Caller, name: string, action: unknown): Promise<Done | Refusal> {
+    const parsed = parseMcpKeys([CONTROL_KEYS.get(action)]);
+    if (!parsed.ok) return refuse('VALIDATION_ERROR', `action must be one of ${[...CONTROL_KEYS.keys()].join(', ')}`);
+    caller.trace.action = String(action);
+    const session = findTarget(caller, name);
+    if ('refused' in session) return session;
+    const sent = await deliver(session, { prompt: '', keys: parsed.keys, deliveryMode: 'submit', context: { requestId: randomUUID(), sourceIp: caller.sourceIp } });
+    return 'refused' in sent ? sent : { status: 200, body: { session: idOf(session), action } };
+  }
+
+  // @req IR-MCP-008 AC-3
+  function readOutput(session: ExternalSession, rawLines: unknown, trace: ExternalCallTrace): Done | Refusal {
+    const lines = readLineCount(rawLines);
+    if (lines === null) return refuse('VALIDATION_ERROR', `lines must be a whole number from 1 to ${MAX_OUTPUT_LINES}`);
+    const text = deps.readText(session.sessionId, lines);
+    if (text === null) return refuse('TARGET_NOT_LIVE', 'The terminal of that session is not running');
+    // @req OBS-MCP-002 AC-2
+    trace.lineCount = text === '' ? 0 : text.split('\n').length;
+    return { status: 200, body: { session: idOf(session), lines: trace.lineCount, text } };
   }
 
   /** The one session a call goes to, never another one in its place. */
-  function findTarget(token: ExternalApiTokenView, name: string | undefined, trace: ExternalCallTrace): ExternalSession | Refusal {
+  function findTarget({ token, trace }: Caller, name: string | undefined): ExternalSession | Refusal {
     const session = name === undefined ? findLead() : findNamed(token, name);
     if ('refused' in session) return session;
     // @req FR-MCP-035 AC-4
@@ -165,6 +242,46 @@ function isInRange(token: ExternalApiTokenView, session: ExternalSession): boole
 
 function idOf({ sessionKey, name }: ExternalSession): { sessionKey: string; name: string } {
   return { sessionKey, name };
+}
+
+interface PromptInput { rawPrompt: string; prompt: string; submit: boolean; session: string | undefined }
+
+// @req IR-MCP-007 AC-3
+function readInput(body: unknown): PromptInput | Refusal {
+  const { prompt: rawPrompt, submit = true, session } = fieldsOf(body);
+  if (typeof rawPrompt !== 'string') return refuse('VALIDATION_ERROR', 'prompt must be a string');
+  if (rawPrompt.length > MAX_PROMPT_LENGTH) return refuse('PROMPT_TOO_LARGE', `prompt must be at most ${MAX_PROMPT_LENGTH} characters`);
+  const prompt = withoutControlCharacters(rawPrompt).trimEnd();
+  if (prompt === '') return refuse('VALIDATION_ERROR', 'prompt must not be empty');
+  if (typeof submit !== 'boolean') return refuse('VALIDATION_ERROR', 'submit must be true or false');
+  // An empty name is most often an unset variable of the caller; it must not turn into the lead.
+  if (session !== undefined && (typeof session !== 'string' || session.trim() === '')) {
+    return refuse('VALIDATION_ERROR', 'session must be a session key or name; leave it out for the lead session');
+  }
+  return { rawPrompt, prompt, submit, session };
+}
+
+/** A control character would act as a key, which needs session:control. Tabs and line breaks stay. */
+function withoutControlCharacters(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/(?![\t\n])\p{Cc}/gu, '');
+}
+
+function fieldsOf(body: unknown): Record<string, unknown> {
+  return typeof body === 'object' && body !== null ? { ...body } : {};
+}
+
+/** @req OBS-MCP-002 AC-2: one line. A token of this API that was pasted into the prompt is not kept. */
+function previewOf(prompt: string): string {
+  const line = prompt.replace(/bgx_[\w-]+/g, 'bgx_***').replace(/\s+/g, ' ');
+  return Array.from(line).slice(0, PREVIEW_LENGTH).join('');
+}
+
+/** The query value as a number of lines, or null when it is none. */
+function readLineCount(raw: unknown): number | null {
+  if (raw === undefined) return DEFAULT_OUTPUT_LINES;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  const lines = Number(raw);
+  return lines >= 1 && lines <= MAX_OUTPUT_LINES ? lines : null;
 }
 
 const EXACT_NAME_MATCHES: readonly unknown[] = ['exact-alias', 'exact-terminal-title'];

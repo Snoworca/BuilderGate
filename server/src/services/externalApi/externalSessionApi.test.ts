@@ -233,6 +233,8 @@ test('IR-MCP-007 AC-4: a refused delivery keeps its reason', async () => {
     ['INPUT_REJECTED_REPLAY_PENDING', 409, 'REPLAY_PENDING'],
     ['TARGET_SESSION_GONE', 409, 'TARGET_NOT_LIVE'],
     ['TARGET_NOT_LIVE', 409, 'TARGET_NOT_LIVE'],
+    ['TARGET_NOT_FOUND', 409, 'TARGET_NOT_LIVE'],
+    ['TARGET_MUTATION_IDENTITY_STALE', 409, 'TARGET_NOT_LIVE'],
     ['SOMETHING_ELSE', 502, 'DELIVERY_FAILED'],
   ] as const) {
     const { input, call } = setup({ deliver: async () => ({ ok: false, code }) });
