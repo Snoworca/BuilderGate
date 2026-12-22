@@ -800,3 +800,49 @@
   min-height: 0;
   border-left: none;
 }
+
+/* @req FR-TODO-002 AC-6 */
+/* The list has more header buttons than the other side panels: they give way so the title stays whole. */
+[data-side-dock-panel='todo'] > .side-dock-panel-header {
+  container-type: inline-size;
+}
+
+[data-side-dock-panel='todo'] > .side-dock-panel-header > svg {
+  flex: none;
+}
+
+[data-side-dock-panel='todo'] > .side-dock-panel-header > .side-dock-panel-title {
+  flex: 1 0 auto;
+}
+
+[data-side-dock-panel='todo'] > .side-dock-panel-header .icon-button {
+  flex: 0 1 22px;
+  min-width: 20px;
+}
+
+@container (max-width: 330px) {
+  [data-side-dock-panel='todo'] > .side-dock-panel-header > svg,
+  [data-side-dock-panel='todo'] > .side-dock-panel-header .todo-panel__done-labels {
+    display: none;
+  }
+
+  [data-side-dock-panel='todo'] > .side-dock-panel-header button {
+    margin-inline: calc(var(--sp-1) / -2);
+  }
+
+  [data-side-dock-panel='todo'] > .side-dock-panel-header .todo-panel__done-toggle {
+    padding-inline: 2px;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-side-dock-panel='todo'] > .side-dock-panel-header .icon-button {
+    flex-basis: var(--ctl-touch);
+  }
+
+  @container (max-width: 480px) {
+    [data-side-dock-panel='todo'] > .side-dock-panel-header .todo-panel__done-labels {
+      display: none;
+    }
+  }
+}

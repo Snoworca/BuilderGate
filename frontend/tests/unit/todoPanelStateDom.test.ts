@@ -1,10 +1,10 @@
 // FR-TODO-010: the three states of a to-do entry, shown and changed in the panel, rendered under
 // jsdom with a fake server. Layout and colours are read from TodoPanel.css; no browser measures them here.
 // @req FR-TODO-010
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore } from './todoDomHarness.ts';
+import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore, view, type View } from './todoDomHarness.ts';
 
 test.afterEach(cleanup);
 
@@ -140,6 +140,86 @@ test('FR-TODO-010 AC-6: a folded row tells how many of the entries it hides are 
   assert.equal(under?.getAttribute('aria-label'), '2 hidden entries in progress');
   assert.equal(under?.querySelectorAll('.todo-mark').length, 1, 'with the same shape as the checkbox');
   assert.equal(rowOf(5).querySelectorAll('.todo-row__under').length, 0, 'its own state does not count');
+});
+
+test('FR-TODO-003 AC-14: a done row kept for the entry in progress under it looks done, counts all it folds and moves among all its siblings', async (t) => {
+  t.after(() => todoPanelStore.setHideDone(false));
+  await renderTodo([
+    entry(1, null, 'A'), entry(2, 1, 'hidden', { done: true }), entry(3, 1, 'kept', { done: true }),
+    entry(4, 3, 'going', { inProgress: true }), entry(5, 3, 'later'), entry(6, 3, 'over', { done: true }),
+  ]);
+  const shown = () => Array.from(document.querySelectorAll('.todo-row__id')).map((id) => id.textContent).join(' ');
+  todoPanelStore.setHideDone(true);
+  await settle();
+  assert.equal(shown(), '#1 #3 #4');
+  assert.equal(rowOf(3).classList.contains('is-done'), true);
+  assert.equal(stateName(3), DONE);
+  await fire(rowOf(3), 'contextmenu');
+  assert.equal(menuItem('Move up')?.getAttribute('aria-disabled') === 'true', false, 'the hidden #2 is above it');
+  assert.equal(menuItem('Move down')?.getAttribute('aria-disabled') === 'true', true);
+  await key(document.activeElement, 'Escape');
+  await click(rowOf(3).querySelector('.todo-fold'));
+  assert.equal(shown(), '#1 #3');
+  assert.equal(rowOf(3).querySelector('.todo-row__folded')?.textContent, '+3');
+  assert.equal(rowOf(3).querySelector('.todo-row__under')?.textContent, '1');
+});
+
+// jsdom does no layout: a window that is moved by its transform is reported where the transform puts it.
+function measureWindows(t: TestContext, win: View, width: number): void {
+  const { innerWidth, innerHeight } = win;
+  const measure = win.HTMLElement.prototype.getBoundingClientRect;
+  Object.assign(win, { innerWidth: width, innerHeight: 900 });
+  win.HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    if (!this.classList.contains('window-dialog')) return measure.call(this);
+    const [x, y] = (/translate\(([-\d.]+)px, ?([-\d.]+)px\)/u.exec(this.style.transform) ?? ['', '0', '0']).slice(1).map(Number);
+    return new win.DOMRect(x, y, parseFloat(this.style.width), 0);
+  };
+  t.after(() => {
+    win.HTMLElement.prototype.getBoundingClientRect = measure;
+    Object.assign(win, { innerWidth, innerHeight });
+  });
+}
+/** How far the middle of the open question is from the middle of its window. */
+function offCentre(win: View): number {
+  const box = win.document.querySelector<HTMLElement>('.window-dialog-layer-modal .window-dialog');
+  assert.ok(box !== null, 'the question is open');
+  const { left, width } = box.getBoundingClientRect();
+  return left + width / 2 - win.innerWidth / 2;
+}
+async function askDelete(id: number, win: View): Promise<void> {
+  await fire(rowOf(id, win.document), 'contextmenu');
+  await click(menuItem('Delete', win.document));
+  await settle(40);
+}
+
+test('FR-TODO-007 AC-10: the delete question opens in the middle of the page, and on a phone', async (t) => {
+  for (const [width, phone] of [[1500, false], [390, true]] as const) {
+    measureWindows(t, view(), width);
+    await renderTodo(list(), { phone });
+    await askDelete(2, view());
+    assert.equal(offCentre(view()), 0, String(width));
+    await cleanup();
+  }
+});
+
+test('FR-TODO-007 AC-10: the question for removing a detail opens in the middle, and the focus is on Cancel', async (t) => {
+  measureWindows(t, view(), 1500);
+  await renderTodo([entry(1, null, 'A'), entry(2, 1, 'x', { detail: 'some text' })]);
+  await click(document.querySelector('.todo-detail'));
+  await click(document.querySelector('.todo-detail-edit__clear'));
+  await settle(40);
+  assert.equal(offCentre(view()), 0);
+  assert.equal(document.activeElement?.textContent, 'Cancel');
+});
+
+test('FR-TODO-007 AC-10: in the separate window the question opens in the middle of that window', async (t) => {
+  measureWindows(t, view(), 1500);
+  await renderTodo(list());
+  const win = await popOut();
+  measureWindows(t, win, 700);
+  await askDelete(2, win);
+  assert.equal(document.querySelectorAll('.window-dialog-layer-modal').length, 0, 'not in the page');
+  assert.equal(offCentre(win), 0);
 });
 
 test('FR-TODO-010 AC-7: a row has one button, More, which opens the row menu', async () => {

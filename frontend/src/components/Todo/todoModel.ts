@@ -169,9 +169,21 @@ export function categoryShowsDone(categoryId: number, view: TodoView): boolean {
   return view.categoryShowDone[categoryId] ?? !view.hideDone;
 }
 
+/** The entries in progress and everything above them. @req FR-TODO-003 AC-14 */
+function doingBranches(items: readonly TodoItem[]): ReadonlySet<number> {
+  const parentOf = new Map(items.map((entry) => [entry.id, entry.parentId]));
+  const kept = new Set<number>();
+  for (const entry of items) {
+    if (todoStateOf(entry) !== 'doing') continue;
+    for (let id: number | null = entry.id; id !== null && !kept.has(id); id = parentOf.get(id) ?? null) kept.add(id);
+  }
+  return kept;
+}
+
 /**
  * FR-TODO-003 AC-1/AC-3/AC-4: rows in tree order (each level by id). A hidden entry hides what is
  * under it. A completed category follows the top toggle; the entries under it follow its icon.
+ * FR-TODO-003 AC-14: a completed entry above one in progress stays, with only that branch right under it.
  * FR-TODO-008 AC-1: a folded entry keeps its row and hides what is under it.
  */
 export function todoRows(items: readonly TodoItem[], view: TodoView): TodoRow[] {
@@ -185,17 +197,22 @@ export function todoRows(items: readonly TodoItem[], view: TodoView): TodoRow[] 
   const rows: TodoRow[] = [];
   // @req FR-TODO-008 AC-1
   const open = (id: number) => view.collapsed?.[id] !== true;
-  const walk = (parentId: number, depth: TodoDepth, categoryId: number, showDone: boolean) => {
+  // @req FR-TODO-003 AC-14
+  const kept = doingBranches(items);
+  const walk = (parentId: number, depth: TodoDepth, categoryId: number, showDone: boolean, onlyKept: boolean) => {
     for (const entry of children.get(parentId) ?? []) {
-      if (entry.done && !showDone) continue;
+      const hidesDone = entry.done && !showDone;
+      if ((hidesDone || onlyKept) && !kept.has(entry.id)) continue;
       rows.push({ item: entry, depth, categoryId });
-      if (depth < TODO_MAX_DEPTH && open(entry.id)) walk(entry.id, (depth + 1) as TodoDepth, categoryId, showDone);
+      if (depth < TODO_MAX_DEPTH && open(entry.id)) walk(entry.id, (depth + 1) as TodoDepth, categoryId, showDone, hidesDone);
     }
   };
   for (const category of children.get(null) ?? []) {
-    if (category.done && view.hideDone) continue;
+    const hidesDone = category.done && view.hideDone;
+    if (hidesDone && !kept.has(category.id)) continue;
     rows.push({ item: category, depth: 1, categoryId: category.id });
-    if (open(category.id)) walk(category.id, 2, category.id, categoryShowsDone(category.id, view));
+    const showDone = categoryShowsDone(category.id, view);
+    if (open(category.id)) walk(category.id, 2, category.id, showDone, hidesDone && !showDone);
   }
   return rows;
 }
