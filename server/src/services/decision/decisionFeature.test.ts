@@ -319,7 +319,7 @@ test('FR-SBOARD-001 AC-3 a changed request calls onChanged, which index.ts wires
   });
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   assert.match(index, /onChanged: \(id\) => \{\s+if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.poke\(\);\s+telegramDecisionBridge\?\.changed\(id\);\s+\}/);
-  assert.match(index, /workspaceService\.onTabsRemoved\(poke\)/);
+  assert.match(index, /workspaceService\.onTabsRemoved\(\(\) => \{ if \(sessionBoardFeature\.ok\) sessionBoardFeature\.poke\(\); \}\)/);
   assert.match(index, /if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.tabChanged\(event\.tab\.sessionKey, event\.changes\)/);
 });
 

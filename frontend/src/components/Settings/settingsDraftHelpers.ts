@@ -214,6 +214,8 @@ export function buildSettingsPatch(
 
   // @req FR-MEM-023 AC-8
   if (draft.memory && initial.memory?.enabled !== draft.memory.enabled) patch.memory = { enabled: draft.memory.enabled };
+  // @req FR-SBOARD-024 AC-9
+  if (draft.sessionBoard && initial.sessionBoard?.enabled !== draft.sessionBoard.enabled) patch.sessionBoard = { enabled: draft.sessionBoard.enabled };
   // @req OBS-BGSTAB-012 AC-8
   if (draft.diagnostics && initial.diagnostics?.inputLatencyLog !== draft.diagnostics.inputLatencyLog) {
     patch.diagnostics = { inputLatencyLog: draft.diagnostics.inputLatencyLog };

@@ -21,6 +21,7 @@ import {
   ptySchema,
   resourceLimitsSchema,
   memorySchema,
+  sessionBoardSchema,
   diagnosticsSchema,
   sessionSchema,
   stabilityModesSchema,
@@ -147,6 +148,8 @@ const FIELD_SCOPES: Record<EditableSettingsKey, Omit<FieldCapability, 'available
   'stabilityModes.frontendRuntimeResidency': { applyScope: 'immediate', writeOnly: false },
   // FR-MEM-023 AC-1: the memory tools and the search worker follow it at once.
   'memory.enabled': { applyScope: 'immediate', writeOnly: false },
+  // FR-SBOARD-024 AC-1: the session board closes or opens at once.
+  'sessionBoard.enabled': { applyScope: 'immediate', writeOnly: false },
   // OBS-BGSTAB-012 AC-8: the telemetry and the report route read it on every window and report.
   'diagnostics.inputLatencyLog': { applyScope: 'immediate', writeOnly: false },
 };
@@ -1404,6 +1407,10 @@ export class RuntimeConfigStore {
       next.memory = memorySchema.parse({ ...next.memory, ...patch.memory });
     }
 
+    if (patch.sessionBoard !== undefined) {
+      next.sessionBoard = sessionBoardSchema.parse({ ...next.sessionBoard, ...patch.sessionBoard });
+    }
+
     if (patch.diagnostics !== undefined) {
       next.diagnostics = diagnosticsSchema.parse({ ...next.diagnostics, ...patch.diagnostics });
     }
@@ -1496,6 +1503,7 @@ function buildEditableValues(source: Config, platform: NodeJS.Platform): Editabl
     resourceLimits,
     stabilityModes,
     memory: memorySchema.parse(source.memory),
+    sessionBoard: sessionBoardSchema.parse(source.sessionBoard),
     diagnostics: diagnosticsSchema.parse(source.diagnostics),
   };
 }

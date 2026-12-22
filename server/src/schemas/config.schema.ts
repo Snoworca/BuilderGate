@@ -355,6 +355,11 @@ export const memorySchema = defaultObject(z.object({
   enabled: z.boolean().default(true),
 }));
 
+// FR-SBOARD-024 AC-1: the session board switch (#470); on unless the file says otherwise.
+export const sessionBoardSchema = defaultObject(z.object({
+  enabled: z.boolean().default(true),
+}));
+
 // OBS-BGSTAB-012 AC-8 (#330): the [InputLatency] log lines; off unless the file says otherwise.
 export const diagnosticsSchema = defaultObject(z.object({
   inputLatencyLog: z.boolean().default(false),
@@ -369,6 +374,7 @@ export const configSchema = z.object({
   stabilityModes: stabilityModesSchema,
   terminalAuthority: terminalAuthoritySchema,
   memory: memorySchema,
+  sessionBoard: sessionBoardSchema,
   diagnostics: diagnosticsSchema,
   ssl: sslSchema.optional(),
   security: securitySchema.optional(),

@@ -600,3 +600,27 @@ test('FR-SBOARD-004 AC-4 a limited session says when the limit resets, that it h
   assert.equal(limitText({ resetsAt: '2026-12-22T01:00:00.000Z', continues: true }, Date.parse('2026-12-22T01:12:00.000Z')), 'The limit has reset. The agent goes on by itself.');
   assert.match(far ?? '', /Dec 26/, 'a reset on another day names the day');
 });
+
+const switched = () => act(async () => { for (const handler of handlers) handler(); await new Promise((resolve) => setTimeout(resolve, 10)); });
+for (const isMobile of [false, true]) {
+  test(`FR-SBOARD-024 AC-7 switched off, the button and the panel go without a reload, and come back when it is on again (${isMobile ? 'phone' : 'PC'})`, async () => {
+    tabs = [tab('A')];
+    metas = [meta('A', { progress: progress('blocked', '2026-12-22T01:00:00.000Z') })];
+    answer = async () => board(row());
+    await openBoard({ isMobile });
+    const shown = () => `${document.querySelector('[data-session-board-button]') !== null} ${panel() !== null}`;
+    assert.equal(shown(), 'true true');
+    answer = async () => null;
+    listMetas = readProjects = () => refusal('SESSION_BOARD_DISABLED');
+    await switched();
+    assert.equal(shown(), 'false false');
+    await act(async () => { for (const handler of metaHandlers) handler({ sessions: [meta('A', { progress: progress('blocked', '2026-12-22T01:00:00.000Z') })], projects: [] }); });
+    assert.equal(sessionMetaStore.get().sessions.size, 0, 'a report that was on its way marks no tab');
+    answer = async () => board(row());
+    listMetas = () => good(metas);
+    readProjects = () => good(projects);
+    await switched();
+    assert.equal(shown(), isMobile ? 'true false' : 'true true', 'on a phone no page comes over the app by itself');
+    assert.equal(sessionMetaStore.get().sessions.size, 1);
+  });
+}

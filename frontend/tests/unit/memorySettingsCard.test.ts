@@ -30,11 +30,13 @@ const snapshot = {
     resourceLimits: {},
     stabilityModes: {},
     memory: { enabled: true },
+    sessionBoard: { enabled: true },
   },
   capabilities: {
     'pty.shell': { ...capability, options: ['auto'] },
     'pty.useConpty': { ...capability, available: false },
     'memory.enabled': capability,
+    'sessionBoard.enabled': capability,
   },
   secretState: { authPasswordConfigured: true, smtpPasswordConfigured: false },
   excludedSections: [],
@@ -49,6 +51,7 @@ mock.module('../../src/services/api.ts', {
         patches.push(patch);
         const next = structuredClone(snapshot);
         Object.assign(next.values.memory!, patch.memory);
+        Object.assign(next.values.sessionBoard!, patch.sessionBoard);
         return { ...next, changedKeys: [], applySummary: { immediate: [], new_logins: [], new_sessions: [], warnings: [] } };
       },
     },
@@ -75,6 +78,7 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { SettingsPage } = await import('../../src/components/Settings/SettingsPage.tsx');
+const { settingsSearchEntry } = await import('../../src/components/Settings/settingsSearch.ts');
 const { createMemorySearchStore } = await import('../../src/components/MemoryIndex/memorySearchStore.ts');
 
 const searchStatus = (state: string, reason: string | null) => ({
@@ -198,4 +202,19 @@ test('FR-MEM-023 AC-8: a server without the setting draws no memory card', async
   } finally {
     (snapshot.capabilities as Record<string, unknown>)['memory.enabled'] = saved;
   }
+});
+
+// @req FR-SBOARD-024 AC-9
+test('FR-SBOARD-024 AC-9: the session board card holds an immediate check box with help, is found by the search, and Save sends only its value', async () => {
+  const page = await renderSettings();
+  const box = document.querySelector<HTMLInputElement>('[data-testid="settings-session-board-enabled"]')!;
+  const card = box.closest<HTMLElement>('.settings-card')!;
+  for (const key of ['title', 'description', 'enabled', 'enabledHelp'] as const) assert.equal(card.textContent?.includes(t(`settings.sessionBoard.${key}`)), true, key);
+  assert.equal(card.textContent?.includes(t('settings.scope.immediate')), true);
+  assert.equal(box.checked, true);
+  assert.equal(settingsSearchEntry('sessionBoard', t).labels.join(), t('settings.sessionBoard.enabled'));
+  await act(async () => { box.click(); });
+  await act(async () => { page.saveButton.click(); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.equal(JSON.stringify(patches), '[{"sessionBoard":{"enabled":false}}]');
 });

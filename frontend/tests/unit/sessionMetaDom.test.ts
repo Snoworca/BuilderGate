@@ -34,7 +34,7 @@ const { ContextMenu } = await import('../../src/components/ContextMenu/ContextMe
 const { SessionProgressChip } = await import('../../src/components/SessionMeta/SessionProgressChip.tsx');
 const { progressMenuItems, isStaleReport, reportedAgo } = await import('../../src/components/SessionMeta/sessionProgress.ts');
 const { NO_SESSION_META, sessionMetaStore, useSessionMeta } = await import('../../src/components/SessionMeta/sessionMetaStore.ts');
-const { reloadProjects, saveSessionMeta, useSessionMetaFeed } = await import('../../src/components/SessionMeta/sessionMetaFeed.ts');
+const { reloadProjects, reloadSessionMeta, saveSessionMeta, useSessionMetaFeed } = await import('../../src/components/SessionMeta/sessionMetaFeed.ts');
 const { sessionMetaApi } = await import('../../src/services/api.ts');
 const h = React.createElement;
 
@@ -229,4 +229,11 @@ test('FR-SBOARD-014 AC-3 a report that is not done is stale after two hours', ()
   assert.equal(isStaleReport(null, now), false);
   assert.equal(reportedAgo('2026-12-22T01:00:00.000Z', now), '2 hours ago');
   assert.equal(reportedAgo('2026-12-22T03:00:05.000Z', now), en['sessionMeta.justNow']);
+});
+
+test('FR-SBOARD-024 AC-7 a board that is switched off is told apart from one that cannot be used, and is read again when it is switched', async () => {
+  sessionMetaStore.update((view) => ({ ...view, kind: 'ready', sessions: new Map([['A', {}]]) as never }));
+  respond = () => refused(503, 'SESSION_BOARD_DISABLED');
+  await reloadSessionMeta();
+  assert.equal(`${sessionMetaStore.get().kind} ${sessionMetaStore.get().sessions.size} ${sessionMetaStore.get().failed}`, 'disabled 0 false');
 });

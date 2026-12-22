@@ -7,7 +7,7 @@ import { Icon } from '../common/Icon.tsx';
 import { useSideDockPanel } from '../sideDock/sideDockPanels.ts';
 import { todoPanelBackClose } from '../Todo/todoPanelBack.ts';
 import { reloadSessionMeta } from '../SessionMeta/sessionMetaFeed.ts';
-import { useSessionMeta } from '../SessionMeta/sessionMetaStore.ts';
+import { useSessionBoardDisabled, useSessionMeta } from '../SessionMeta/sessionMetaStore.ts';
 import { Banner, Button } from '../ui/index.ts';
 import { SessionBoardList } from './SessionBoardList.tsx';
 import { boardSessions, type BoardSources } from './sessionBoardModel.ts';
@@ -39,6 +39,8 @@ interface PanelProps extends BodyProps {
 // @req FR-SBOARD-003 AC-4
 export function SessionBoardButton({ count }: { count: number }) {
   const open = useSessionBoardOpen();
+  // @req FR-SBOARD-024 AC-7
+  if (useSessionBoardDisabled()) return null;
   return (
     <button
       type="button"
@@ -134,7 +136,7 @@ function BoardViews({ onWiden, ...body }: BodyProps & { onWiden?: (range: Timeli
 
 // @req FR-SBOARD-023 AC-3
 /** The board and, beside it, the wide timeline: closing the one leaves the other as it is. */
-export function SessionBoardPanel(props: PanelProps) {
+function BoardAndTimeline(props: PanelProps) {
   const [wideRange, setWideRange] = useState<TimelineRange | null>(null);
   const widen = (range: TimelineRange) => {
     setWideRange(range);
@@ -146,6 +148,17 @@ export function SessionBoardPanel(props: PanelProps) {
       {wideRange !== null && !props.isMobile && <WorkTimelineWindow range={wideRange} onRange={setWideRange} onGo={props.onGoToTerminal} onClose={() => setWideRange(null)} />}
     </>
   );
+}
+
+// @req FR-SBOARD-024 AC-7
+export function SessionBoardPanel(props: PanelProps) {
+  const disabled = useSessionBoardDisabled();
+  const { isMobile } = props;
+  // A phone does not get the page over the app when the board is switched on again.
+  useEffect(() => {
+    if (disabled && isMobile) sessionBoardPanelStore.setOpen(false);
+  }, [disabled, isMobile]);
+  return disabled ? null : <BoardAndTimeline {...props} />;
 }
 
 // @req FR-SBOARD-003 AC-4

@@ -10,7 +10,7 @@ import type { EditableSettingsKey, EditableSettingsValues } from '../types/setti
 import {
   configSchema,
   resourceLimitsSchema,
-  sessionSchema, memorySchema, diagnosticsSchema,
+  sessionSchema, memorySchema, sessionBoardSchema, diagnosticsSchema,
   stabilityModesSchema,
   GIT_QUICK_TIMEOUT_MS_DEFAULT,
   GIT_TIMEOUT_MS_DEFAULT,
@@ -256,6 +256,8 @@ function applyEditableValues(
   if (shouldApply('stabilityModes.frontendRuntimeResidency')) setPath(rawConfig, ['stabilityModes', 'frontendRuntimeResidency'], stabilityModes.frontendRuntimeResidency);
   // FR-MEM-023 AC-1
   if (shouldApply('memory.enabled')) setPath(rawConfig, ['memory', 'enabled'], values.memory.enabled);
+  // FR-SBOARD-024 AC-1
+  if (shouldApply('sessionBoard.enabled')) setPath(rawConfig, ['sessionBoard', 'enabled'], values.sessionBoard.enabled);
   // OBS-BGSTAB-012 AC-8
   if (shouldApply('diagnostics.inputLatencyLog')) setPath(rawConfig, ['diagnostics', 'inputLatencyLog'], values.diagnostics.inputLatencyLog);
 
@@ -358,6 +360,8 @@ function renderPatchedConfig(
   if (shouldRender('stabilityModes.frontendRuntimeResidency')) replacements.set('stabilityModes.frontendRuntimeResidency', renderJson5Value(stabilityModes.frontendRuntimeResidency));
   const memory = memorySchema.parse(config.memory);
   if (shouldRender('memory.enabled')) replacements.set('memory.enabled', renderJson5Value(memory.enabled));
+  const sessionBoard = sessionBoardSchema.parse(config.sessionBoard);
+  if (shouldRender('sessionBoard.enabled')) replacements.set('sessionBoard.enabled', renderJson5Value(sessionBoard.enabled));
   const diagnostics = diagnosticsSchema.parse(config.diagnostics);
   if (shouldRender('diagnostics.inputLatencyLog')) replacements.set('diagnostics.inputLatencyLog', renderJson5Value(diagnostics.inputLatencyLog));
 
@@ -460,6 +464,13 @@ function renderPatchedConfig(
           parentPath: 'memory',
           key: 'enabled',
           value: renderJson5Value(memory.enabled),
+        }] as const]
+      : []),
+    ...(replacements.has('sessionBoard.enabled')
+      ? [['sessionBoard.enabled', {
+          parentPath: 'sessionBoard',
+          key: 'enabled',
+          value: renderJson5Value(sessionBoard.enabled),
         }] as const]
       : []),
     ...(replacements.has('diagnostics.inputLatencyLog')
@@ -608,6 +619,12 @@ function renderPatchedConfig(
   if (replacements.has('memory.enabled') && !replaced.has('memory.enabled') && missingReplacements.includes('memory.enabled')
     && insertRootSection(renderedLines, 'memory', [`enabled: ${renderJson5Value(memory.enabled)},`])) {
     replaced.add('memory.enabled');
+  }
+
+  // FR-SBOARD-024 AC-1: an older file has no sessionBoard block; it is added.
+  if (replacements.has('sessionBoard.enabled') && !replaced.has('sessionBoard.enabled') && missingReplacements.includes('sessionBoard.enabled')
+    && insertRootSection(renderedLines, 'sessionBoard', [`enabled: ${renderJson5Value(sessionBoard.enabled)},`])) {
+    replaced.add('sessionBoard.enabled');
   }
 
   // OBS-BGSTAB-012 AC-8: an older file has no diagnostics block; it is added.

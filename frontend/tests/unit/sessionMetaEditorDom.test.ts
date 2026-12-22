@@ -405,3 +405,13 @@ test('FR-SBOARD-015 AC-9 on a PC the editor adds nothing to the history', async 
   await openFromMenu('A');
   assert.equal(JSON.stringify(window.history.state), '{"page":"app"}');
 });
+
+test('FR-SBOARD-024 AC-7 switched off, the menus lose their entries and an open editor closes for good', async () => {
+  stored();
+  let closes = 0;
+  const dialogs = () => h(SessionMetaMenuDialogs, { menu: { itemsFor: () => [], editing: closes === 0 ? { sessionKey: 'A', name: 'api-server' } : null, closeEditor: () => { closes += 1; }, refusal: null, dismissRefusal: () => {} }, tabs: [tab] });
+  await show(h(React.Fragment, null, h(MenuHost), dialogs()));
+  assert.equal(`${menu.itemsFor(tab).length} ${control('goal') !== null}`, '2 true');
+  await act(async () => { sessionMetaStore.update(() => ({ ...NO_SESSION_META, kind: 'disabled' })); });
+  assert.equal(`${menu.itemsFor(tab).length} ${closes}`, '0 1');
+});

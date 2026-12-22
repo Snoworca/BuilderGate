@@ -136,6 +136,7 @@ import { SessionBoardButton, SessionBoardPanel } from './components/SessionBoard
 import { openSessionBoard } from './components/SessionBoard/sessionBoardPanelStore.ts';
 import { useHandCount, useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
 import { useSessionMetaFeed } from './components/SessionMeta/sessionMetaFeed.ts';
+import { useSessionBoardDisabled } from './components/SessionMeta/sessionMetaStore.ts';
 import { SessionMetaMenuDialogs } from './components/SessionMeta/SessionMetaMenuDialogs.tsx';
 import { useSessionMetaMenu } from './components/SessionMeta/useSessionMetaMenu.ts';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
@@ -354,6 +355,7 @@ function AppContent() {
   // FR-SBOARD-003: the sessions that need the user's hand, for the header button, the drawer and the panel.
   const sessionBoard = useSessionBoard();
   useSessionMetaFeed();
+  const sessionBoardDisabled = useSessionBoardDisabled();
   const sessionMetaMenu = useSessionMetaMenu();
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
@@ -1377,7 +1379,7 @@ function AppContent() {
           decisionPendingCount={decisionHeader.pending}
           onOpenMemoryViewer={openMemoryViewer}
           // @req FR-SBOARD-003 AC-4
-          onOpenSessionBoard={openSessionBoard}
+          onOpenSessionBoard={sessionBoardDisabled ? undefined : openSessionBoard}
           sessionBoardCount={sessionBoardCount}
           onOpenLoopManager={() => setShowLoopDialog(true)}
           loopEnabledCount={loopEnabledCount}

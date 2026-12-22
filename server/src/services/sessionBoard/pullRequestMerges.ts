@@ -17,6 +17,7 @@ export interface PullRequestMerges {
   ask: (repos: readonly string[]) => void;
   /** Resolves when nothing is being asked. */
   settled: () => Promise<void>;
+  stop: () => void;
 }
 
 export interface PullRequestMergesDeps {
@@ -84,10 +85,13 @@ export function createPullRequestMerges(deps: PullRequestMergesDeps): PullReques
   const known = new Map<string, readonly PullRequestMerge[]>();
   const askedAt = new Map<string, number>();
   let warned = false;
+  let stopped = false;
   // One gh at a time, whatever the number of repositories.
   let line: Promise<void> = Promise.resolve();
 
   const askOne = async (repo: string) => {
+    // @req FR-SBOARD-024 AC-2
+    if (stopped) return;
     try {
       const config = await readConfig(repo);
       const githubRepo = config === null ? null : githubRepoOf(config);
@@ -114,5 +118,6 @@ export function createPullRequestMerges(deps: PullRequestMergesDeps): PullReques
       }
     },
     settled: () => line,
+    stop: () => { stopped = true; },
   };
 }
