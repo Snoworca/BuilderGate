@@ -144,3 +144,35 @@ test('FR-TODO-005: the tool text says where the detail shows now', async () => {
     assert.doesNotMatch(String(detail.description), /bottom/i);
   });
 });
+
+test('FR-TODO-010 AC-5: update sets inProgress, list returns it for every entry, and the tool text says when to use it', async () => {
+  await withTools(async (call, _todos, listTools) => {
+    const update = (listTools().tools as Rec[]).find((entry) => entry.name === 'buildergate.todo.update')!;
+    assert.equal((((update.inputSchema as Rec).properties as Rec).inProgress as Rec).type, 'boolean');
+    assert.match(String(update.description), /when you start/i);
+    assert.match(String(update.description), /done clears it/i);
+    await call('buildergate.todo.add', { title: 'A' });
+    await call('buildergate.todo.add', { parentId: 1, title: 'B' });
+    const started = await call('buildergate.todo.update', { id: 2, inProgress: true });
+    assert.equal(started.ok, true);
+    assert.equal((started.todo as Rec).inProgress, true);
+    const [a] = (await call('buildergate.todo.list')).todos as Rec[];
+    assert.equal(a!.inProgress, false);
+    assert.equal(((a!.children as Rec[])[0]!).inProgress, true);
+    // An agent that knows only done.
+    assert.equal(((await call('buildergate.todo.update', { id: 2, done: true })).todo as Rec).inProgress, false);
+  });
+});
+
+test('FR-TODO-010 AC-2: over MCP done and inProgress together, or a non-boolean, is VALIDATION_ERROR', async () => {
+  await withTools(async (call, todos) => {
+    await call('buildergate.todo.add', { title: 'A' });
+    for (const input of [{ done: true, inProgress: true }, { inProgress: 'yes' }]) {
+      const refused = await call('buildergate.todo.update', { id: 1, ...input });
+      assert.equal(refused.ok, false);
+      assert.equal(refused.code, 'VALIDATION_ERROR');
+    }
+    assert.equal(todos.list()[0]?.done, false);
+    assert.equal(todos.list()[0]?.inProgress, false);
+  });
+});
