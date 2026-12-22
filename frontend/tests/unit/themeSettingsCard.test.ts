@@ -63,6 +63,8 @@ mock.module('../../src/services/api.ts', {
     messengerApi: { settings: () => new Promise(() => {}) },
     // MessengerCard takes errorText from messengerFormat.ts, which imports mcpControlApi.
     mcpControlApi: {},
+    // The memory card (FR-MEM-034) brings in WebSocketContext.tsx, which imports this.
+    setWsClientId: () => {},
   },
 });
 

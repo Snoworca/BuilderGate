@@ -94,6 +94,8 @@ export interface MemoryViewerClient {
   replace(id: number, input: { content: string; expectedUpdatedAt: string }): Promise<MemoryAnswer<MemoryItem>>;
   /** The ids that were deleted. */
   remove(ids: number[]): Promise<MemoryAnswer<number[]>>;
+  /** Deletes every memory there is; how many that were. @req FR-MEM-034 AC-5 */
+  removeAll(): Promise<MemoryAnswer<number>>;
   roleHistory(cursor?: string): Promise<MemoryAnswer<RoleHistoryPage>>;
 }
 
@@ -146,6 +148,35 @@ export async function readPages(client: Pick<MemoryViewerClient, 'browse'>, quer
     items = withoutRepeats([...items, ...answer.value.items]);
   }
   return { ok: true, value: { ...answer.value, items } };
+}
+
+const EXPORT_TRIES = 3;
+
+/** The newest changes under a filter and how many items it holds: any add, edit or deletion shows here. */
+async function readMark(client: Pick<MemoryViewerClient, 'browse'>, { scope, workspaceId }: MemoryQuery): Promise<MemoryAnswer<string>> {
+  const newest = await client.browse({ scope, workspaceId, query: '' });
+  if (!newest.ok) return newest;
+  return { ok: true, value: JSON.stringify([newest.value.total, newest.value.items.map(({ id, updatedAt }) => [id, updatedAt])]) };
+}
+
+// @req FR-MEM-033 AC-1
+// @req FR-MEM-034 AC-2
+/**
+ * Every item of the query as it is stored at one moment. A memory changed while the pages are read moves to
+ * the front, behind the cursor, so a read that something changed under starts over; a list that never holds
+ * still is refused rather than given with a gap.
+ */
+export async function readAll(client: Pick<MemoryViewerClient, 'browse'>, query: MemoryQuery): Promise<MemoryAnswer<MemoryItem[]>> {
+  for (let tries = 0; tries < EXPORT_TRIES; tries += 1) {
+    const before = await readMark(client, query);
+    if (!before.ok) return before;
+    const all = await readPages(client, query, Infinity);
+    if (!all.ok) return all;
+    const after = await readMark(client, query);
+    if (!after.ok) return after;
+    if (before.value === after.value && all.value.items.length === all.value.total) return { ok: true, value: all.value.items };
+  }
+  return { ok: false, refusal: { ...lostRequest(), message: t('memoryViewer.export.changing') } };
 }
 
 const FILTER_STORAGE_KEY = 'buildergate.memoryViewer.filter';

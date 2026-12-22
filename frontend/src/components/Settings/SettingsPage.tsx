@@ -65,6 +65,8 @@ import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
 import { DecisionTelegramForm } from './DecisionTelegramForm';
+import { DeleteAllMemories } from './DeleteAllMemories.tsx';
+import type { MemoryViewerClient, MemoryWorkspace } from '../MemoryViewer/memoryViewerModel.ts';
 import { createMemorySearchStore, useMemorySearchView, type MemorySearchStore } from '../MemoryIndex/memorySearchStore.ts';
 
 interface SecretDraft {
@@ -80,6 +82,9 @@ interface Props {
   memorySearch?: MemorySearchStore;
   /** FR-MEM-030 AC-1: opens the memory window from the memory card. */
   onOpenMemoryViewer?: () => void;
+  /** FR-MEM-034: the memory calls, and the Workspace names its export writes. */
+  memoryClient?: MemoryViewerClient;
+  workspaces?: readonly MemoryWorkspace[];
   isMobile?: boolean;
 }
 
@@ -108,10 +113,11 @@ const POWERSHELL_BACKEND_LABELS: Record<string, MessageKey | string> = {
 
 /** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
 const NO_MEMORY_SEARCH = createMemorySearchStore();
+const NO_WORKSPACES: readonly MemoryWorkspace[] = [];
 /** FR-UIDS-027 AC-1: the card ids the search keeps; null shows every card. */
 const SettingsCardFilter = createContext<ReadonlySet<string> | null>(null);
 
-export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, onOpenMemoryViewer, isMobile = false }: Props) {
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, onOpenMemoryViewer, memoryClient, workspaces = NO_WORKSPACES, isMobile = false }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -869,8 +875,9 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                 />
                 <MemoryProblemLine store={memorySearch} />
                 {onOpenMemoryViewer && (
-                  <div className="settings-field-row">
+                  <div className="settings-field-row settings-memory-actions">
                     <Button size="md" data-testid="settings-memory-open" onClick={onOpenMemoryViewer}>{t('settings.memory.open')}</Button>
+                    {memoryClient && <DeleteAllMemories client={memoryClient} workspaces={workspaces} />}
                   </div>
                 )}
               </Card>

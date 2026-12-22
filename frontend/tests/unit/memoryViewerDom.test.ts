@@ -87,6 +87,7 @@ function fakeServer(start: MemoryItem[]) {
       items = items.filter((one) => !ids.includes(one.id));
       return { ok: true, value: ids };
     },
+    removeAll: async () => { throw new Error('not used by the window'); },
     roleHistory: async (cursor) => {
       calls.push(`history ${cursor ?? '-'}`);
       return { ok: true, value: cursor ? { items: [event(1)], nextCursor: null } : { items: [event(3), event(2, 'demoted')], nextCursor: '2' } };
@@ -384,6 +385,25 @@ test('FR-MEM-031 AC-2 AC-3: a memory deleted under the editor keeps the text and
   assert.equal(text('.memory-detail').includes(en['memoryViewer.gone']), true);
   await press(en['memoryViewer.saveAsNew']);
   assert.equal(server.calls.includes('add global - mine'), true);
+});
+
+test('FR-MEM-034 AC-4: when all memories are deleted elsewhere the open window empties its list and keeps the text being written', async () => {
+  const server = fakeServer(many(60));
+  await open(server);
+  await press(en['memoryViewer.edit']);
+  await type(EDITOR, 'mine');
+  await check(50);
+  server.set([]);
+  await emit('memory:changed', { kind: 'removed', ids: many(60).map(({ id }) => id) });
+  assert.equal(rows().length, 0);
+  assert.equal(text('.memory-empty'), en['memoryViewer.empty.list']);
+  assert.equal($('.memory-selection'), null);
+  assert.equal($<HTMLTextAreaElement>(EDITOR)?.value, 'mine');
+  assert.equal(button(en['memoryViewer.saveAsNew']) !== undefined, true);
+});
+
+test('FR-MEM-034 AC-2: App hands the settings card the memory calls and the Workspace names for the export', () => {
+  assert.match(readText('../../src/App.tsx'), /<SettingsPage[\s\S]{0,400}memoryClient=\{memoryViewerApi\}\s+workspaces=\{wm\.workspaces\}/);
 });
 
 test('FR-MEM-031 AC-3 AC-5: deleting the memory being edited from the list keeps the text too', async () => {

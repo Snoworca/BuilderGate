@@ -6,6 +6,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { SettingsPatchRequest, SettingsSnapshot } from '../../src/types/settings.ts';
+import type { MemoryViewerClient } from '../../src/components/MemoryViewer/memoryViewerModel.ts';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
 
 installJsdomEnvironment();
@@ -65,6 +66,9 @@ mock.module('../../src/services/api.ts', {
     mcpControlApi: {},
   },
 });
+mock.module('../../src/contexts/WebSocketContext.tsx', {
+  namedExports: { useWebSocketState: () => ({ status: 'connected', clientId: null }), useWebSocketActions: () => ({ registerAppEventHandler: () => () => {} }) },
+});
 mock.module('../../src/utils/inputReliabilityMode.ts', { namedExports: { reloadRuntimeConfig: async () => {} } });
 
 const React = await import('react');
@@ -80,7 +84,7 @@ const searchStatus = (state: string, reason: string | null) => ({
 const mounted = new Set<() => Promise<void>>();
 test.afterEach(async () => { for (const cleanup of [...mounted]) await cleanup(); patches.length = 0; });
 
-async function renderSettings(memorySearchStatus: unknown = null, onOpenMemoryViewer?: () => void) {
+async function renderSettings(memorySearchStatus: unknown = null, onOpenMemoryViewer?: () => void, memoryClient?: MemoryViewerClient) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -90,7 +94,7 @@ async function renderSettings(memorySearchStatus: unknown = null, onOpenMemoryVi
     await act(async () => { store.set({ connected: true, received: next === null ? null : { status: next as never, receivedAt: 0 } }); });
   };
   await draw(memorySearchStatus);
-  await act(async () => { root.render(React.createElement(SettingsPage, { visible: true, onBack: () => {}, memorySearch: store, onOpenMemoryViewer })); });
+  await act(async () => { root.render(React.createElement(SettingsPage, { visible: true, onBack: () => {}, memorySearch: store, onOpenMemoryViewer, memoryClient })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   const cleanup = async () => {
     if (!mounted.delete(cleanup)) return;
@@ -132,6 +136,31 @@ test('FR-MEM-030 AC-1: the memory card opens the memory window', async () => {
   const page = await renderSettings(null, () => { opened += 1; });
   await act(async () => { (page.card!.querySelector('[data-testid="settings-memory-open"]') as HTMLButtonElement).click(); });
   assert.equal(opened, 1);
+});
+
+// @req FR-MEM-034 AC-1
+test('FR-MEM-034 AC-1: the memory card deletes all memories beside View memories, also with memory off, and never through Save', async () => {
+  let deletions = 0;
+  const client = {
+    browse: async () => ({ ok: true, value: { items: [], total: 2, nextCursor: null, search: null, usage: { limitChars: 1, scopes: [{ scope: 'global', workspaceId: null, usedChars: 2, items: 2 }] } } }),
+    removeAll: async () => { deletions += 1; return { ok: true, value: 2 }; },
+  } as unknown as MemoryViewerClient;
+  snapshot.values.memory!.enabled = false;
+  try {
+    const page = await renderSettings(null, () => {}, client);
+    assert.equal(page.checkbox.checked, false);
+    const button = page.card!.querySelector<HTMLButtonElement>('[data-testid="settings-memory-open"] + button')!;
+    assert.equal(button.textContent, en['settings.memory.deleteAll']);
+    assert.equal(button.disabled, false);
+    await act(async () => { button.click(); });
+    await act(async () => { page.card!.querySelector<HTMLButtonElement>('[role="alertdialog"] .btn-submit')!.click(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    assert.equal(deletions, 1);
+    assert.equal(page.saveButton.disabled, true);
+    assert.equal(patches.length, 0);
+  } finally {
+    snapshot.values.memory!.enabled = true;
+  }
 });
 
 // @req FR-MEM-023 AC-8 AC-1

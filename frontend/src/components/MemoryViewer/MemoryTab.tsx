@@ -8,14 +8,14 @@ import { Banner, Button, Select } from '../ui';
 import { ConfirmModal } from '../Modal';
 import { t, tn } from '../../i18n/i18n.ts';
 import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
-import { downloadBlob } from '../../utils/downloadBlob.ts';
 import { useMemorySearchView } from '../MemoryIndex/memorySearchStore.ts';
+import { downloadMemories } from './downloadMemories.ts';
 import { MemoryDetail } from './MemoryDetail.tsx';
 import { MemoryEditor, type MemoryDraft } from './MemoryEditor.tsx';
 import { MemoryList } from './MemoryList.tsx';
 import { ScopeChoice } from './ScopeChoice.tsx';
 import {
-  deletedWorkspaceIds, exportFile, newestTheirs, readFilter, readPages, REMOVE_IDS_MAX, writeFilter,
+  deletedWorkspaceIds, newestTheirs, readAll, readFilter, REMOVE_IDS_MAX, writeFilter,
   type MemoryFilter, type MemoryItem, type MemoryRefusal, type MemoryUsage,
 } from './memoryViewerModel.ts';
 import type { MemoryViewerTabProps } from './memoryViewerTabs.tsx';
@@ -145,8 +145,7 @@ export function MemoryTab({ client, workspaces, activeWorkspaceId, memorySearch,
   /** The items as the list shows them now; one it does not hold stays as it was checked. */
   const asShown = (items: Iterable<MemoryItem>) => [...items].map((item) => page?.items.find(({ id }) => id === item.id) ?? item);
   const exportItems = (items: readonly MemoryItem[]) => {
-    const file = exportFile(items, workspaceNames, new Date());
-    downloadBlob(new Blob([file.text], { type: 'application/json' }), file.fileName);
+    downloadMemories(items, workspaceNames);
     setNotice(tn('memoryViewer.exported', items.length));
   };
   const exportShown = async () => {
@@ -155,9 +154,9 @@ export function MemoryTab({ client, workspaces, activeWorkspaceId, memorySearch,
       return;
     }
     setExporting(true);
-    const all = await readPages(client, { ...filter, query: typed.trim() }, Infinity);
+    const all = await readAll(client, { ...filter, query: typed.trim() });
     setExporting(false);
-    if (all.ok) exportItems(all.value.items);
+    if (all.ok) exportItems(all.value);
     else setNotice(all.refusal.message);
   };
 

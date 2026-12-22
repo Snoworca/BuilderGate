@@ -1746,6 +1746,8 @@ function AppContent() {
             onBack={() => setScreen('workspace')}
             memorySearch={memorySearch}
             onOpenMemoryViewer={openMemoryViewer}
+            memoryClient={memoryViewerApi}
+            workspaces={wm.workspaces}
           />
             </Suspense>
           )}
