@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T13:56:01.199Z",
+  "generatedAt": "2026-12-22T15:05:50.022Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "22519a9b52c22849e6506015e311621058d6acfa8d95b646be86ccfe29e62581",
+    "value": "933272b812960af0c0ecb6e5956151fa00d9c7fb5e502f4aa62f2fb8e18e5a96",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -104,9 +104,9 @@
       },
       {
         "path": "docs/spec/52.todo-panel.srs.md",
-        "sha256": "6a995f05dd2fcd5ab17a00321e931c5486c32fdacf8ba4931ec93564cd5208cf",
-        "size": 38154,
-        "mtimeMs": 1796547354385.1677
+        "sha256": "180fda0a8f08d3e3f2bb8cc14711a0235362ea27b90d18a0bd3da7bec8548985",
+        "size": 44810,
+        "mtimeMs": 1797951949832.4607
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
@@ -162,7 +162,7 @@
       "USAGE": 8,
       "MSG": 39,
       "CMP": 3,
-      "TODO": 9,
+      "TODO": 11,
       "PASSKEY": 2,
       "MEM": 34,
       "DEC": 27,
