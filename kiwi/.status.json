@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T07:48:58.639Z",
+  "generatedAt": "2026-12-22T07:54:41.740Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "2496e2d85011efb8002003fecb41fb4bee7fbec6bbe31ad960178eaf5f41af53",
+    "value": "c481a8d025df0e62a70fa130b9ec9ffa89e9e61ec5b0dcd6265bac27afd78581",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "85b3c241084b0924e4cf5f57c4fa10024ebb1408576cad3e9a4ab68422901d38",
-        "size": 22129,
-        "mtimeMs": 1797924512615.111
+        "sha256": "243eaf49976bbb4ec04ec7dcf13dcff99ef47331134a0a6a6ebba28a94ab05b9",
+        "size": 22403,
+        "mtimeMs": 1797926062001.226
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "04f5b04fdca1e2932d6605359a8fbc1c5ecad177a01dd88e17f4f9cb39a576d4",
-        "size": 275879,
-        "mtimeMs": 1797925695970.9805
+        "sha256": "d99e69d9743963c92038b65c8636528b69b86c8bfd4da1e3706345235435e7de",
+        "size": 291849,
+        "mtimeMs": 1797926081594.7175
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -116,9 +116,9 @@
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
-        "sha256": "5fc4d5f4fb4b8ad0bf931cd9ef8c6e3cfea0578ccb9e7c2a91fe1641229e2e3f",
-        "size": 281694,
-        "mtimeMs": 1797924948575.5308
+        "sha256": "a4bc54a1ef58ed406f6941d633f20e77399a1a33dc247394fcf4abce2e36f27e",
+        "size": 298991,
+        "mtimeMs": 1797926017428.6404
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
@@ -151,7 +151,7 @@
       "ARCH": 19,
       "AITUI": 25,
       "BGSTAB": 46,
-      "MCP": 34,
+      "MCP": 36,
       "MDE": 36,
       "FEX": 34,
       "FOP": 8,
@@ -164,7 +164,7 @@
       "CMP": 3,
       "TODO": 9,
       "PASSKEY": 2,
-      "MEM": 28,
+      "MEM": 33,
       "DEC": 27,
       "WG": 3,
       "SBOARD": 13
@@ -181,7 +181,7 @@
     "security": {
       "AITUI": 2,
       "BGSTAB": 1,
-      "MCP": 4,
+      "MCP": 5,
       "MDE": 2,
       "FOP": 3,
       "GIT": 2,
@@ -204,7 +204,7 @@
     },
     "observability": {
       "BGSTAB": 13,
-      "MCP": 1,
+      "MCP": 2,
       "MEM": 1,
       "SBOARD": 1
     },
@@ -224,16 +224,17 @@
     },
     "interface": {
       "BGSTAB": 2,
-      "MCP": 6,
+      "MCP": 8,
       "MDE": 3,
       "FOP": 2,
       "MKB": 1,
       "MSG": 1,
+      "MEM": 1,
       "DEC": 9,
       "SBOARD": 1
     },
     "data": {
-      "MEM": 2,
+      "MEM": 3,
       "DEC": 1,
       "SBOARD": 2
     }
