@@ -43,6 +43,8 @@ export function SessionsTab({ tabs, workspaces, phone, askLeave, onDirtyChange, 
   const [selection, setSelection] = useState(NOTHING);
   /** On a phone the editor is a page over the list. */
   const [paged, setPaged] = useState(false);
+  // @req FR-SBOARD-016 AC-6
+  const [saving, setSaving] = useState(false);
   const closedSessions = useClosedSessions(closed, view);
 
   const open = openRows(tabs, workspaces, view.sessions);
@@ -66,7 +68,7 @@ export function SessionsTab({ tabs, workspaces, phone, askLeave, onDirtyChange, 
   };
   const toggle = (row: SessionRow) => select(selected.has(row.sessionKey) ? live.filter(({ sessionKey }) => sessionKey !== row.sessionKey) : [...live, row]);
   const toggleAll = () => select(shown.every(({ sessionKey }) => selected.has(sessionKey)) ? [] : [...live, ...shown.filter(({ sessionKey }) => !selected.has(sessionKey))]);
-  const deselect = () => askLeave(clear);
+  const deselect = () => { if (!saving) askLeave(clear); };
   /** A form for several keeps its text under the list on a phone; one session is left for good. */
   const leavePage = () => { if (phone && selection.bulk) setPaged(false); else deselect(); };
   useEffect(() => {
@@ -77,18 +79,19 @@ export function SessionsTab({ tabs, workspaces, phone, askLeave, onDirtyChange, 
     };
   });
 
-  if (view.kind === 'off') return <Unavailable />;
-
   const pane = { phone, hidden: phone && !paged, onClose: leavePage };
   const [picked] = selection.rows;
+  // @req FR-SBOARD-016 AC-7: the editor stays beside it, with what was typed.
+  const off = view.kind === 'off';
   return (
     <div className={`sessions-tab${phone ? ' is-phone' : ''}${picked ? ' has-pane' : ''}`}>
-      <div className="sessions-list-pane" hidden={phone && paged}>
+      {off && <div className="sessions-list-pane" hidden={phone && paged}><Unavailable /></div>}
+      <div className="sessions-list-pane" hidden={off || (phone && paged)}>
         <div className="memory-toolbar">
           <TextInput type="search" className="memory-search" value={query} placeholder={t('sessionsTab.search')} aria-label={t('sessionsTab.search')} onChange={(event) => setQuery(event.target.value)} />
           <div className="memory-scope-choice" role="group" aria-label={t('sessionsTab.which')}>
             {([false, true] as const).map((next) => (
-              <button key={String(next)} type="button" aria-pressed={closed === next} onClick={() => { if (closed !== next) askLeave(() => { clear(); setClosed(next); }); }}>
+              <button key={String(next)} type="button" aria-pressed={closed === next} disabled={saving} onClick={() => { if (closed !== next) askLeave(() => { clear(); setClosed(next); }); }}>
                 {next ? t('sessionsTab.closed') : t('sessionsTab.open')}
               </button>
             ))}
@@ -104,12 +107,12 @@ export function SessionsTab({ tabs, workspaces, phone, askLeave, onDirtyChange, 
           {live.length > 0 && !closed ? (
             <>
               <span role="status">{tn('sessionsTab.selected', live.length)}</span>
-              {!phone && <button type="button" className="sessions-link" onClick={deselect}>{t('sessionsTab.selectNone')}</button>}
+              {!phone && <button type="button" className="sessions-link" disabled={saving} onClick={deselect}>{t('sessionsTab.selectNone')}</button>}
             </>
           ) : <span>{waiting ? '' : tn('sessionsTab.count', shown.length)}</span>}
         </div>
         <div className="sessions-scroll" aria-busy={waiting}>
-          {!waiting && shown.length > 0 && <SessionTable rows={shown} closed={closed} phone={phone} selected={selected} onToggle={toggle} onToggleAll={toggleAll} onOpen={(row) => select([row], true)} />}
+          {!waiting && shown.length > 0 && <SessionTable rows={shown} closed={closed} phone={phone} selected={selected} locked={saving} onToggle={toggle} onToggleAll={toggleAll} onOpen={(row) => select([row], true)} />}
           {!waiting && shown.length === 0 && (
             <div className="memory-empty sessions-empty">
               {query.trim() === '' ? t('sessionsTab.empty') : <><strong>{t('sessionsTab.noMatch')}</strong><br />{t('sessionsTab.noMatchHint')}</>}
@@ -123,13 +126,14 @@ export function SessionsTab({ tabs, workspaces, phone, askLeave, onDirtyChange, 
           {...pane}
           rows={live}
           onDeselect={deselect}
+          onSaving={setSaving}
           onSaved={(failed) => setSelection({ rows: live.filter(({ sessionKey }) => failed.has(sessionKey)), bulk: true })}
           onDirtyChange={onDirtyChange}
         />
       ) : closed ? (
         <ClosedSessionPane key={picked.sessionKey} {...pane} row={live[0] ?? picked} names={names} />
       ) : (
-        <SessionEditorPane key={picked.sessionKey} {...pane} row={live[0] ?? picked} closedMeanwhile={live.length === 0} names={names} onDirtyChange={onDirtyChange} />
+        <SessionEditorPane key={picked.sessionKey} {...pane} live={live[0]} chosen={picked} names={names} onDirtyChange={onDirtyChange} />
       ))}
     </div>
   );

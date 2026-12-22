@@ -20,7 +20,13 @@ const { useSessionMetaMenu } = await import('../../src/components/SessionMeta/us
 const { buildTerminalContextMenuItems } = await import('../../src/utils/contextMenuBuilder.ts');
 const { WorkspaceTabBar } = await import('../../src/components/Workspace/WorkspaceTabBar.tsx');
 type ContextMenuItem = import('../../src/components/ContextMenu/ContextMenu.tsx').ContextMenuItem;
+const { SessionMetaMenuDialogs } = await import('../../src/components/SessionMeta/SessionMetaMenuDialogs.tsx');
+const { MOBILE_LAYOUT_QUERY } = await import('../../src/utils/layoutMode.ts');
 const h = React.createElement;
+
+let phone = false;
+const plainMatchMedia = window.matchMedia;
+window.matchMedia = ((query: string) => ({ ...plainMatchMedia(query), matches: phone && query === MOBILE_LAYOUT_QUERY })) as typeof window.matchMedia;
 
 const meta = (over: Record<string, unknown> = {}) => ({
   sessionKey: 'A', tabId: 't-A', workspaceId: 'w1', project: { id: 1, name: 'Alpha' }, duty: 'Server API', goal: 'Ship it',
@@ -31,10 +37,14 @@ const project = (id: number, name: string) => ({ id, name, nameSource: 'user', r
 const stored = (one: never = meta()) => sessionMetaStore.update(() => ({ kind: 'ready', failed: false, sessions: new Map([['A', one]]), projects: [project(1, 'Alpha'), project(2, 'Beta')] }));
 
 const requests: string[] = [];
+/** Holds the answers back until it is resolved. */
+let slow: Promise<void> | null = null;
 let answer: { status: number; body: unknown } = { status: 200, body: {} };
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   requests.push(`${init?.method ?? 'GET'} ${String(input)} ${String(init?.body ?? '')}`);
-  return new Response(JSON.stringify(answer.body), { status: answer.status });
+  const { status, body } = answer;
+  await slow;
+  return new Response(JSON.stringify(body), { status });
 }) as typeof fetch;
 
 let root: ReturnType<typeof createRoot> | null = null;
@@ -49,13 +59,15 @@ async function show(element: React.ReactElement) {
   await act(async () => { root!.render(element); });
   await settle();
 }
-const openEditor = () => show(h(SessionMetaDialog, { sessionKey: 'A', name: 'api-server', onClose: () => { closed += 1; } }));
+const openEditor = () => show(h(SessionMetaDialog, { sessionKey: 'A', name: 'api-server', closed: false, onClose: () => { closed += 1; } }));
 test.afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null;
   closed = 0;
   requests.length = 0;
   answer = { status: 200, body: {} };
+  slow = null;
+  phone = false;
   document.body.replaceChildren();
   sessionMetaStore.update(() => NO_SESSION_META);
 });
@@ -82,8 +94,8 @@ async function type(field: keyof typeof FIELD, value: string) {
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 }
-const key = (field: keyof typeof FIELD, name: string) => act(async () => {
-  control(field)!.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+const key = (field: keyof typeof FIELD, name: string, ctrlKey = false) => act(async () => {
+  control(field)!.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, ctrlKey, bubbles: true, cancelable: true }));
 });
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
 const optionWords = () => options().map((one) => one.textContent).join('|');
@@ -270,4 +282,126 @@ test('FR-SBOARD-015 AC-5 closing the editor with unsaved text asks first', async
   await press(en['common.cancel']);
   await press(en['memoryViewer.discard.confirm']);
   assert.equal(closed, 1);
+});
+
+test('FR-SBOARD-015 AC-6 Ctrl+Enter saves the project chosen in the list, not the letters typed to find it', async () => {
+  stored();
+  await openEditor();
+  await type('project', 'bet');
+  await key('project', 'ArrowDown');
+  answer = { status: 200, body: { session: meta() } };
+  await key('project', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), 'PATCH /api/session-meta/A {"project":"Beta"}');
+  assert.equal(closed, 1);
+});
+
+test('FR-SBOARD-015 AC-6 Ctrl+Enter saves a project chosen without typing, and does not save the one the session has', async () => {
+  stored();
+  await openEditor();
+  answer = { status: 200, body: { session: meta() } };
+  await act(async () => { control('project')!.focus(); });
+  await key('project', 'ArrowDown');
+  await key('project', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), '', 'Alpha is the present one');
+  await key('project', 'ArrowDown');
+  await key('project', 'ArrowUp');
+  await key('project', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), 'PATCH /api/session-meta/A {"project":"Beta"}');
+});
+
+let openTabs: Array<{ sessionKey: string }> = [];
+/** The editor as App has it: opened from the menu, for one session after another. */
+const menuEditor = () => show(h(React.Fragment, null, h(MenuHost), h(MenuDialogs)));
+const MenuDialogs = () => h(SessionMetaMenuDialogs, { menu, tabs: openTabs });
+async function openFromMenu(sessionKey: string) {
+  await act(async () => { (menu.itemsFor({ sessionKey, name: sessionKey })[0] as { onClick: () => void }).onClick(); });
+  await menuEditor();
+}
+async function startMenuEditor() {
+  openTabs = [{ sessionKey: 'A' }, { sessionKey: 'B' }];
+  stored();
+  sessionMetaStore.update((view) => ({ ...view, sessions: new Map([...view.sessions, ['B', meta({ sessionKey: 'B', duty: 'Screens' })]]) }));
+  await menuEditor();
+}
+const title = () => document.querySelector('.window-dialog-title')?.textContent ?? '';
+
+test('FR-SBOARD-015 AC-7 a late answer for a closed editor leaves the editor of another session and its text', async () => {
+  await startMenuEditor();
+  await openFromMenu('A');
+  await type('duty', 'Database');
+  let arrive = () => {};
+  slow = new Promise((resolve) => { arrive = resolve; });
+  answer = { status: 200, body: { session: meta({ duty: 'Database' }) } };
+  await press(en['common.save']);
+  await press(en['common.cancel']);
+  await press(en['memoryViewer.discard.confirm']);
+  await menuEditor();
+  assert.equal(title(), '');
+  await openFromMenu('B');
+  await type('duty', 'Reviews');
+  await act(async () => { arrive(); });
+  await settle();
+  await menuEditor();
+  assert.equal(title().includes(t('sessionMeta.dialog.title', { name: 'B' })), true, title());
+  assert.equal(control('duty')?.value, 'Reviews');
+});
+
+test('FR-SBOARD-015 AC-8 a session that closes leaves its last values and the typed text in the editor, says so and cannot be saved', async () => {
+  await startMenuEditor();
+  await openFromMenu('A');
+  await type('duty', 'Typing');
+  assert.equal(document.body.textContent?.includes(en['sessionsTab.closedMeanwhile']), false);
+  assert.equal(button(en['common.save'])?.disabled, false);
+  await act(async () => { sessionMetaStore.update((view) => ({ ...view, sessions: new Map() })); });
+  openTabs = [{ sessionKey: 'B' }];
+  await menuEditor();
+  assert.equal((['project', 'duty', 'goal', 'userMemo'] as const).map((field) => control(field)?.value).join('|'), 'Alpha|Typing|Ship it|look again');
+  assert.equal(document.querySelector('[role="alert"]')?.textContent, en['sessionsTab.closedMeanwhile']);
+  assert.equal(button(en['common.save'])?.disabled, true);
+  await key('duty', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), '');
+});
+
+test('FR-SBOARD-015 AC-8 App tells the editor which tabs are open', () => {
+  assert.match(readText('../../src/App.tsx'), /<SessionMetaMenuDialogs menu=\{sessionMetaMenu\} tabs=\{wm\.tabs\} \/>/);
+});
+
+async function goBack() {
+  await act(async () => { window.history.back(); await new Promise((resolve) => setTimeout(resolve, 40)); });
+  await menuEditor();
+}
+
+test('FR-SBOARD-015 AC-9 Back on a phone closes only the editor, and asks first when there is unsaved text', async () => {
+  phone = true;
+  window.history.replaceState({ page: 'app' }, '');
+  await startMenuEditor();
+  await openFromMenu('A');
+  await goBack();
+  assert.equal(title(), '');
+  assert.equal(JSON.stringify(window.history.state), '{"page":"app"}');
+
+  await openFromMenu('A');
+  await type('duty', 'Typing');
+  await goBack();
+  assert.equal(button(en['memoryViewer.discard.keep']) !== undefined, true, 'asked');
+  await press(en['memoryViewer.discard.keep']);
+  assert.equal(control('duty')?.value, 'Typing');
+  await goBack();
+  await press(en['memoryViewer.discard.confirm']);
+  await menuEditor();
+  await settle();
+  assert.equal(title(), '');
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+  assert.equal(JSON.stringify(window.history.state), '{"page":"app"}', 'no entry is left behind');
+});
+
+test('FR-SBOARD-015 AC-9 on a PC the editor adds nothing to the history', async () => {
+  window.history.replaceState({ page: 'app' }, '');
+  await startMenuEditor();
+  await openFromMenu('A');
+  assert.equal(JSON.stringify(window.history.state), '{"page":"app"}');
 });

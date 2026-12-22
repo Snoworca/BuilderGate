@@ -5,10 +5,11 @@ import { MessageBox } from '../dialog/MessageBox';
 import { SessionMetaDialog } from './SessionMetaDialog.tsx';
 import type { SessionMetaMenu } from './useSessionMetaMenu.ts';
 
-export function SessionMetaMenuDialogs({ menu }: { menu: SessionMetaMenu }) {
+export function SessionMetaMenuDialogs({ menu, tabs }: { menu: SessionMetaMenu; tabs: ReadonlyArray<{ sessionKey?: string }> }) {
+  const { editing } = menu;
   return (
     <>
-      {menu.editing !== null && <SessionMetaDialog key={menu.editing.sessionKey} {...menu.editing} onClose={menu.closeEditor} />}
+      {editing !== null && <SessionMetaDialog key={editing.sessionKey} {...editing} closed={!tabs.some(({ sessionKey }) => sessionKey === editing.sessionKey)} onClose={menu.closeEditor} />}
       {menu.refusal !== null && (
         <MessageBox
           dialogId="session-progress-refused"

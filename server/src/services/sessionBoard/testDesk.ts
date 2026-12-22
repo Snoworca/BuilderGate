@@ -26,7 +26,7 @@ export interface TestDesk {
   busy: Set<string>;
   /** The sessions that show a choice prompt, where a typed line would answer it. */
   prompting: Set<string>;
-  waiting: Array<Pick<WaitingSession, 'sessionKey' | 'state'>>;
+  waiting: Array<Pick<WaitingSession, 'sessionKey' | 'state' | 'reason' | 'limit'>>;
   terminal: { answer: InputOutcome };
   typed: Array<{ to: string; text: string; submit: boolean }>;
   clock: { at: string };

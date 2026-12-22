@@ -1796,7 +1796,7 @@ function AppContent() {
         />
       )}
 
-      <SessionMetaMenuDialogs menu={sessionMetaMenu} />
+      <SessionMetaMenuDialogs menu={sessionMetaMenu} tabs={wm.tabs} />
 
       {editor.pathMenu && editor.pathMenuItems.length > 0 && (
         <ContextMenu

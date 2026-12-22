@@ -27,9 +27,6 @@
 .sessions-pane-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--fg-strong); font-size: var(--fs-md); text-overflow: ellipsis; white-space: nowrap; }
 .sessions-back { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--accent-text); font: inherit; cursor: pointer; }
 .sessions-note { margin: 0 0 var(--sp-3); color: var(--fg-muted); font-size: var(--fs-xs); }
-.sessions-warning { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-tint); color: var(--warn-text); font-size: var(--fs-xs); overflow-wrap: anywhere; }
-.sessions-warning svg { flex: none; margin-top: 2px; }
-.sessions-warning ul { margin: var(--sp-1) 0; padding-inline-start: var(--sp-4); }
 
 .sessions-closed { flex: 1; min-height: 0; padding: var(--sp-4); overflow: auto; }
 .sessions-closed dl { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; }

@@ -115,6 +115,26 @@ test('FR-SBOARD-019 AC-4 one history row per changed value, none for the same va
   });
 });
 
+// FR-SBOARD-010 AC-1 keeps the time with the report: choosing the same state again is no report, so the age of its summary stays true.
+test('FR-SBOARD-019 AC-9 the same progress again without a summary keeps the reported summary and its reported time', async () => {
+  let now = NOW;
+  await withStore((_store, db) => {
+    const store = new SessionMetaStore(db, () => new Date(now));
+    const shown = () => { const { state, summary, reportedAt } = store.get('A')!.progress!; return `${state}|${summary}|${reportedAt}`; };
+    outcome(store, SELF, { progress: { state: 'blocked', summary: 'no key' } });
+    now += DAY_MS;
+    assert.equal(outcome(store, USER, { progress: { state: 'blocked' } }), 'ok');
+    assert.equal(shown(), `blocked|no key|${daysAgo(0)}`);
+    assert.equal(countOf(db, 'board_history'), 1, 'nothing changed');
+    outcome(store, USER, { progress: { state: 'review' } });
+    assert.equal(shown(), `review||${daysAgo(-1)}`, 'the summary was about the other state');
+    outcome(store, SELF, { progress: { state: 'review', summary: 'look' } });
+    now += DAY_MS;
+    outcome(store, SELF, { progress: { state: 'review', summary: 'look' } });
+    assert.equal(shown(), `review|look|${daysAgo(-2)}`, 'the same report sent again is a new report');
+  });
+});
+
 test('FR-SBOARD-019 AC-8 a cleared field has no source, so any writer sets it again', async () => {
   await withStore((store) => {
     outcome(store, USER, { project: 'P', duty: 'd', goal: 'g', agentNote: 'n', progress: { state: 'done', summary: 's' } });

@@ -38,7 +38,7 @@ const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const meta = (sessionKey: string, over: Record<string, unknown> = {}) => ({
   sessionKey, tabId: `t-${sessionKey}`, workspaceId: 'w1', project: null as { id: number; name: string } | null, duty: null as string | null, goal: null as string | null,
-  progress: null as { state: string; summary: string; reportedAt: string } | null, agentNote: null, userMemo: null, sources: {}, supervisorSessionKey: null,
+  progress: null as { state: string; summary: string; reportedAt: string } | null, agentNote: null, userMemo: null as string | null, sources: {}, supervisorSessionKey: null,
   cwd: null, createdAt: null, updatedAt: ago(60) as string | null, closedAt: null as string | null, ...over,
 });
 type Meta = ReturnType<typeof meta>;
@@ -60,6 +60,8 @@ let boardOff = false;
 let refused: Record<string, { status: number; code: string }> = {};
 let histories: unknown[] = [];
 const patches: string[] = [];
+/** Holds the answers to the writes back until it is resolved. */
+let slowWrites: Promise<void> | null = null;
 const historyReads: string[] = [];
 const PROJECT = { id: 1, name: 'Alpha', nameSource: 'user', rootPath: null, remoteUrl: null, openSessions: 1, closedSessions: 0, createdAt: '', updatedAt: '' };
 const error = (code: string, status: number) => ({ status, body: { error: { code, message: code } } });
@@ -86,6 +88,7 @@ function answer(url: string, method: string, body: string): { status: number; bo
 }
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const { status, body } = answer(String(input), init?.method ?? 'GET', String(init?.body ?? ''));
+  if (init?.method === 'PATCH') await slowWrites;
   return new Response(JSON.stringify(body), { status });
 }) as typeof fetch;
 
@@ -120,6 +123,7 @@ test.afterEach(async () => {
   root = null;
   status = 'connected';
   boardOff = false;
+  slowWrites = null;
   refused = {};
   histories = [];
   tabs = TABS;
@@ -397,4 +401,76 @@ test('FR-SBOARD-016 AC-2 AC-3 a phone shows cards, and the editor as a page that
   assert.equal(control('duty')?.value, 'Reviews');
   await press(saveTo(2));
   assert.equal(patches.length, 2);
+});
+
+test('FR-SBOARD-016 AC-6 while a bulk save runs the selection stays, so a session cannot pass for saved', async () => {
+  await open();
+  await check('api', 'web');
+  await type('duty', 'Reviews');
+  refused = { B: { status: 404, code: 'SESSION_META_NOT_FOUND' } };
+  let arrive = () => {};
+  slowWrites = new Promise((resolve) => { arrive = resolve; });
+  await press(saveTo(2));
+  const checked = () => ['api', 'cli', 'web'].map((name) => Number(checkbox(name)!.checked)).join('');
+  const locked = () => $$<HTMLInputElement>('input[type="checkbox"]').map((one) => Number(one.disabled)).join('');
+  assert.equal(`${checked()} ${locked()}`, '101 1111');
+  await check('cli', 'api');
+  for (const label of ['cli', en['sessionsTab.selectNone'], en['sessionsTab.closed'], en['sessionsTab.closePane']]) await press(label);
+  assert.equal($$('.sessions-pane h2')[0]?.textContent, tn('sessionsTab.bulk.title', 2));
+  assert.equal(`${checked()} ${button(en['memoryViewer.discard.confirm']) === undefined} ${rows().length}`, '101 true 3');
+  await act(async () => { arrive(); });
+  await settle();
+  assert.equal(patches.map((one) => one[0]).join(), 'A,B');
+  assert.equal(`${checked()} ${locked()}`, '001 0000', 'the one that failed can be saved again');
+  await check('cli');
+  assert.equal(checked(), '011');
+});
+
+test('FR-SBOARD-016 AC-7 a session that closes leaves the values seen last, not those from when it was chosen', async () => {
+  await open();
+  await press('api');
+  await type('duty', 'Typing');
+  await emit({ ...sessions[0], goal: 'Newer goal', userMemo: 'newer memo' });
+  await emit({ ...sessions[0], closedAt: ago(0) });
+  assert.equal([control('goal')?.value, control('userMemo')?.value].join(), 'Newer goal,newer memo', 'the event comes before the tab goes');
+  tabs = TABS.filter(({ sessionKey }) => sessionKey !== 'A');
+  await draw();
+  assert.equal([control('duty')?.value, control('goal')?.value, control('userMemo')?.value].join(), 'Typing,Newer goal,newer memo');
+  assert.equal(text('.sessions-pane').includes(en['sessionsTab.closedMeanwhile']), true);
+});
+
+async function reconnect() {
+  status = 'disconnected';
+  await draw();
+  status = 'connected';
+  await draw();
+}
+
+test('FR-SBOARD-016 AC-7 a board that turns off on a reconnect leaves the last values and the typed text', async () => {
+  await open();
+  await press('api');
+  await type('duty', 'Typing');
+  boardOff = true;
+  await reconnect();
+  assert.equal(text('[role="alert"]').includes(en['sessionsTab.off.title']), true);
+  assert.equal(rows().length, 0);
+  assert.equal([control('duty')?.value, control('goal')?.value].join(), 'Typing,Ship it');
+  assert.equal(text('.sessions-pane').includes(en['sessionsTab.closedMeanwhile']), false, 'the session is still open');
+  boardOff = false;
+  await press(en['sessionsTab.retry']);
+  assert.equal(rows().length, 3);
+  assert.equal(control('duty')?.value, 'Typing');
+});
+
+test('FR-SBOARD-016 AC-7 a board that turns off leaves the text for several sessions and their selection', async () => {
+  await open();
+  await check('api', 'web');
+  await type('duty', 'Reviews');
+  boardOff = true;
+  await reconnect();
+  assert.equal(control('duty')?.value, 'Reviews');
+  boardOff = false;
+  await press(en['sessionsTab.retry']);
+  await press(saveTo(2));
+  assert.equal(patches.join(), 'A {"duty":"Reviews"},B {"duty":"Reviews"}');
 });
