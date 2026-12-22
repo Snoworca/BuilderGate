@@ -3,11 +3,13 @@
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { createAgentDesk, REPORT_CHECK_EVERY_MS, type AgentDesk, type AgentDeskDeps, type AgentDeskPorts, type OpenTab } from './agentDesk.js';
 import { createDeltaBroadcaster } from './deltaBroadcaster.js';
+import type { FoundRepository } from './projectRepository.js';
 import type { SessionBoardScheduler } from './sessionBoardFeature.js';
-import { emptyMeta, SessionMetaStore, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
+import { emptyMeta, SessionMetaStore, type HistoryRow, type MergeResult, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
 
 const RECONCILE_EVERY_MS = 60_000;
 const PURGE_EVERY_MS = 3_600_000;
+const HISTORY_PAGE = 50;
 
 export interface SessionDeskDeps {
   db: SqliteDatabase;
@@ -24,6 +26,11 @@ export interface SessionDeskDeps {
 /** What agents may see: everything but the user's memo. */
 export type AgentSessionMeta = Omit<SessionMeta, 'userMemo' | 'sources'> & { sources: Record<Exclude<MetaField, 'userMemo'>, WriteSource | null> };
 
+export type HistoryEntry = Omit<HistoryRow, 'actorSessionKey'> & { actor: { sessionKey: string; alias: string } | null };
+export type HistoryResult =
+  | { ok: true; entries: HistoryEntry[]; nextCursor: string | null }
+  | { ok: false; code: 'SESSION_META_NOT_FOUND' | 'INVALID_VALUE' };
+
 export interface SessionDesk {
   /** For agents. undefined when no such tab is open and nothing was ever written about it. */
   get(sessionKey: string): AgentSessionMeta | undefined;
@@ -31,10 +38,15 @@ export interface SessionDesk {
   browserGet(sessionKey: string): SessionMeta | undefined;
   /** With the user memo: for the signed-in user only. Closed sessions are included. */
   browserList(): SessionMeta[];
+  /** One page, newest first. For the signed-in user only: it holds the user memo. */
+  history(sessionKey: string, cursor: unknown): HistoryResult;
   write(sessionKey: string, writer: MetaWriter, changes: MetaChanges): MetaWriteResult;
   projects(): Project[];
   createProject(changes: ProjectChanges): ProjectResult;
   updateProject(id: number, changes: ProjectChanges): ProjectResult;
+  mergeProjects(id: number, intoId: unknown): MergeResult;
+  /** The repository the folder of an open session is in. */
+  assignRepository(sessionKey: string, repository: FoundRepository): void;
   inheritTab(oldTabId: string, newTabId: string): void;
   /** What the MCP tools of the agents use. */
   agents: AgentDesk;
@@ -109,8 +121,17 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
   };
   const write = (sessionKey: string, writer: MetaWriter, changes: MetaChanges) => {
     const result = store.write(sessionKey, openTabs().get(sessionKey), writer, changes);
-    if (result.ok) tell([sessionKey], result.createdProject ? [result.createdProject] : []);
+    if (result.ok) tell([sessionKey], result.changedProjects);
     return result;
+  };
+  // @req IR-SBOARD-002 AC-3
+  const history = (sessionKey: string, cursor: unknown): HistoryResult => {
+    if (cursor !== undefined && !(typeof cursor === 'string' && /^\d{1,15}$/.test(cursor))) return { ok: false, code: 'INVALID_VALUE' };
+    if (!browserGet(sessionKey)) return { ok: false, code: 'SESSION_META_NOT_FOUND' };
+    const found = store.history(sessionKey, cursor === undefined ? null : Number(cursor), HISTORY_PAGE + 1);
+    const page = found.slice(0, HISTORY_PAGE);
+    const entries = page.map(({ actorSessionKey: actor, ...row }) => ({ ...row, actor: actor === null ? null : { sessionKey: actor, alias: seen.get(actor)?.name ?? actor } }));
+    return { ok: true, entries, nextCursor: found.length > page.length ? String(page[page.length - 1].id) : null };
   };
   const agents = createAgentDesk({
     db: deps.db, now: deps.now ?? (() => new Date()), tabs: openTabs, get, list: () => browserList().map(withoutMemo), write,
@@ -134,6 +155,7 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
     get,
     browserGet,
     browserList,
+    history,
     write,
     agents,
     projects: () => store.projects(),
@@ -147,6 +169,19 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
       // A session row shows the name of its project, so a new name changes those rows too.
       if (result.ok) tell(changes.name === undefined ? [] : store.openKeysOfProject(id), [result.project]);
       return result;
+    },
+    // @req FR-SBOARD-018 AC-1
+    mergeProjects: (id, intoId) => {
+      const result = store.mergeProjects(id, intoId);
+      if (result.ok) tell(result.movedSessions, [result.project]);
+      return result;
+    },
+    // @req FR-SBOARD-017 AC-1
+    assignRepository: (sessionKey, repository) => {
+      const tab = openTabs().get(sessionKey);
+      if (!tab) return;
+      const { sessionChanged, changedProjects } = store.assignRepository(sessionKey, tab, repository);
+      tell(sessionChanged ? [sessionKey] : [], changedProjects);
     },
     // @req FR-SBOARD-005 AC-2 AC-6 AC-7
     inheritTab: (oldTabId, newTabId) => {

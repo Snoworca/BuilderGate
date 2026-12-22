@@ -65,6 +65,17 @@ test('FR-SBOARD-004 AC-2 a session writes its progress, its note and a project n
   assert.equal(checkFieldWrite('project', 'system', 'self'), 'FIELD_NOT_SELF_WRITABLE');
 });
 
+test('IR-SBOARD-002 AC-2 a session reports over the progress the user set, not over the project, duty and goal', async () => {
+  await withStore((store) => {
+    outcome(store, USER, { project: 'P', duty: 'd', goal: 'g', progress: { state: 'blocked', summary: 'by hand' } });
+    assert.equal(outcome(store, SELF, { progress: { state: 'done', summary: 'by the agent' } }), 'ok');
+    assert.equal(`${store.get('A')?.progress?.state} ${store.get('A')?.sources.progress}`, 'done self');
+    assert.equal(outcome(store, SELF, { project: 'Q' }), 'FIELD_SET_BY_USER:project');
+    assert.equal(outcome(store, LEAD, { duty: 'e' }), 'FIELD_SET_BY_USER:duty');
+    assert.equal(outcome(store, LEAD, { goal: 'h' }), 'FIELD_SET_BY_USER:goal');
+  });
+});
+
 test('FR-SBOARD-004 AC-3 a call with one refused field stores nothing at all', async () => {
   await withStore((store, db) => {
     outcome(store, USER, { goal: 'kept' });
@@ -129,6 +140,20 @@ test('FR-SBOARD-004 AC-5 DR-SBOARD-002 AC-3 a project is found without case and 
     assert.equal(outcome(store, USER, { project: '\u{1F600}'.repeat(80) }), 'ok');
     assert.equal(outcome(store, USER, { project: 'x'.repeat(81) }), 'INVALID_VALUE:project');
     assert.equal(countOf(db, 'projects'), 2);
+  });
+});
+
+test('FR-SBOARD-018 AC-1 a merge that fails half way changes nothing', async () => {
+  await withStore((store, db) => {
+    outcome(store, USER, { project: 'One' });
+    outcome(store, USER, { project: 'Two' });
+    outcome(store, USER, { project: 'One' });
+    const [one, two] = store.projects();
+    db.prepare('INSERT INTO project_repositories (repository_key, project_id, created_at) VALUES (?, ?, ?)').run('/one', one.id, daysAgo(0));
+    db.exec("CREATE TRIGGER no_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'busy'); END");
+    assert.throws(() => store.mergeProjects(one.id, two.id), /busy/);
+    assert.equal(`${store.projects().length} ${store.get('A')?.project?.name} ${countOf(db, 'board_history')}`, '2 One 3');
+    assert.equal((db.prepare('SELECT project_id AS id FROM project_repositories').get() as { id: number }).id, one.id);
   });
 });
 

@@ -1,12 +1,12 @@
-// IR-SBOARD-001: the session fields and the projects over REST. Mounted behind authMiddleware: what is written here is
+// IR-SBOARD-001 and IR-SBOARD-002: the session fields, their history and the projects over REST. Mounted behind authMiddleware: what is written here is
 // written by the user. The error codes are literals because the browser's code table is checked against this file.
 import { Router, type Request, type Response } from 'express';
 import type { SessionDesk } from '../services/sessionBoard/sessionDesk.js';
 import type { MetaChanges, ProjectChanges, ProjectRefusal } from '../services/sessionBoard/sessionMetaStore.js';
 
-type SessionMetaPort = Pick<SessionDesk, 'browserGet' | 'browserList' | 'write' | 'projects' | 'createProject' | 'updateProject'>;
+type SessionMetaPort = Pick<SessionDesk, 'browserGet' | 'browserList' | 'history' | 'write' | 'projects' | 'createProject' | 'updateProject' | 'mergeProjects'>;
 
-const META_FIELDS = ['project', 'duty', 'goal', 'userMemo'];
+const META_FIELDS = ['project', 'duty', 'goal', 'progress', 'userMemo'];
 const PROJECT_FIELDS = ['name', 'rootPath'];
 
 /** The body when it is an object with at least one field and only the offered ones. */
@@ -55,6 +55,15 @@ export function createSessionMetaRoutes(port: SessionMetaPort | undefined): Rout
     else sessionNotFound(res);
   });
 
+  // @req IR-SBOARD-002 AC-3
+  router.get('/:sessionKey/history', (req: Request, res: Response) => {
+    const result = port.history(String(req.params.sessionKey), req.query.cursor);
+    if (result.ok) res.json({ entries: result.entries, nextCursor: result.nextCursor });
+    else if (result.code === 'SESSION_META_NOT_FOUND') sessionNotFound(res);
+    else invalid(res, 'cursor is the nextCursor of an earlier answer.');
+  });
+
+  // @req IR-SBOARD-002 AC-1 AC-4
   router.patch('/:sessionKey', (req: Request, res: Response) => {
     const sessionKey = String(req.params.sessionKey);
     const changes = bodyOf(req, META_FIELDS);
@@ -95,6 +104,14 @@ export function createProjectRoutes(port: SessionMetaPort | undefined): Router {
     const result = port.updateProject(Number(req.params.id), changes as ProjectChanges);
     if (result.ok) res.json({ project: result.project });
     else refuse(res, result.code);
+  });
+
+  // @req FR-SBOARD-018 AC-1 AC-4
+  router.post('/:id/merge', (req: Request, res: Response) => {
+    const result = port.mergeProjects(Number(req.params.id), bodyOf(req, ['intoProjectId'])?.intoProjectId);
+    if (result.ok) res.json({ project: result.project, movedSessions: result.movedSessions.length });
+    else if (result.code === 'PROJECT_NOT_FOUND') refuse(res, result.code);
+    else invalid(res, 'intoProjectId is the id of another project.');
   });
   return router;
 }

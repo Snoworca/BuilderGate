@@ -6,14 +6,15 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 
 // @req DR-SBOARD-001 AC-1
 // @req DR-SBOARD-002 AC-1
-export const SESSION_BOARD_SCHEMA_VERSION = 2;
+// @req DR-SBOARD-003 AC-1
+export const SESSION_BOARD_SCHEMA_VERSION = 3;
 
 export type SessionBoardDatabaseOpenResult = { ok: true; db: SqliteDatabase } | { ok: false; reason: string };
 
 // @req DR-SBOARD-001 AC-3
 // session_state_spans: one row per stretch of one state, ended_at NULL while it lasts. session_board_clock: the last
 // time the sessions were looked at, which is where a stretch ends when the server died without a word.
-const SCHEMA_V1 = `
+export const SCHEMA_V1 = `
 CREATE TABLE session_state_spans (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   session_key  TEXT NOT NULL,
@@ -43,7 +44,7 @@ const PROGRESS_STATES = "('in_progress', 'blocked', 'review', 'done')";
 // @req DR-SBOARD-002 AC-3 AC-4 AC-5
 // What each session is for, what it reported and what was typed into role holders. Lengths of the session fields are
 // checked where they are written (sessionMetaStore), which also names the field that is wrong.
-const SCHEMA_V2 = `
+export const SCHEMA_V2 = `
 CREATE TABLE projects (
   id                 INTEGER PRIMARY KEY,
   name               TEXT NOT NULL,
@@ -131,6 +132,23 @@ CREATE TABLE lead_input_hourly (
 );
 `;
 
+// @req DR-SBOARD-003 AC-2 AC-3
+// A merged project hands its repository keys to the one that stays, so a project may have several. The column
+// projects.git_common_dir_key of schema 2 held one key at most and was never written; it stays unused.
+const SCHEMA_V3 = `
+CREATE TABLE project_repositories (
+  repository_key TEXT PRIMARY KEY,
+  project_id     INTEGER NOT NULL REFERENCES projects (id),
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX project_repositories_project ON project_repositories (project_id);
+ALTER TABLE projects ADD COLUMN name_source TEXT NOT NULL DEFAULT 'user' CHECK (name_source IN ('user', 'system'));
+ALTER TABLE projects ADD COLUMN remote_url TEXT;
+CREATE INDEX session_meta_project ON session_meta (project_id);
+`;
+
+const SCHEMA_STEPS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+
 // @req DR-SBOARD-001 AC-1
 export const sessionBoardDatabasePath = (cwd: string): string => path.join(path.resolve(cwd, 'data'), 'sessions.db');
 
@@ -160,16 +178,10 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
   // @req DR-SBOARD-002 AC-1 AC-2: each step writes its own number, so a failed one leaves the version before it.
-  if (version < 1) {
+  for (let step = version; step < SCHEMA_STEPS.length; step += 1) {
     inTransaction(db, () => {
-      db.exec(SCHEMA_V1);
-      db.exec('PRAGMA user_version = 1');
-    });
-  }
-  if (version < 2) {
-    inTransaction(db, () => {
-      db.exec(SCHEMA_V2);
-      db.exec('PRAGMA user_version = 2');
+      db.exec(SCHEMA_STEPS[step]);
+      db.exec(`PRAGMA user_version = ${step + 1}`);
     });
   }
   return undefined;

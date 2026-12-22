@@ -107,6 +107,11 @@ function notifyEach<T>(listeners: ReadonlyArray<(value: T) => void>, value: T, n
   }
 }
 
+export interface TabCwdChange {
+  sessionKey: string;
+  cwd: string;
+}
+
 export class WorkspaceService {
   private state: WorkspaceState = { workspaces: [], tabs: [], gridLayouts: [] };
   private config: WorkspaceConfig;
@@ -119,6 +124,7 @@ export class WorkspaceService {
   private tabUpdatedCallback: ((event: TabUpdatedEvent) => void) | null = null;
   private readonly tabsRemovedListeners: Array<(sessionKeys: readonly string[]) => void> = [];
   private readonly tabMovedListeners: Array<(sessionKey: string) => void> = [];
+  private readonly tabCwdListeners: Array<(change: TabCwdChange) => void> = [];
   private initialized = false;
 
   constructor(sessionManager: SessionManager, options: WorkspaceServiceOptions = {}) {
@@ -141,6 +147,7 @@ export class WorkspaceService {
       if (tab) {
         tab.lastCwd = cwd;
         this.save();
+        this.notifyTabCwd(tab, cwd);
       }
     });
 
@@ -183,6 +190,16 @@ export class WorkspaceService {
   /** FR-MEM-027 AC-1: called with a tab's sessionKey after a move to another workspace was saved. */
   onTabMoved(listener: (sessionKey: string) => void): void {
     this.tabMovedListeners.push(listener);
+  }
+
+  // @req FR-SBOARD-017 AC-7
+  /** Called with the folder a tab was opened in and with each one its shell reports after that. */
+  onTabCwdChanged(listener: (change: TabCwdChange) => void): void {
+    this.tabCwdListeners.push(listener);
+  }
+
+  private notifyTabCwd(tab: WorkspaceTab, cwd: string): void {
+    if (tab.sessionKey) notifyEach(this.tabCwdListeners, { sessionKey: tab.sessionKey, cwd }, 'tab-cwd');
   }
 
   private notifyTabsRemoved(tabs: readonly WorkspaceTab[]): void {
@@ -672,6 +689,8 @@ export class WorkspaceService {
       }
       throw error;
     }
+    // The shell may have reported its folder during the save; that one is newer.
+    if (cwd && tab.lastCwd === undefined) this.notifyTabCwd(tab, cwd);
     return tab;
   }
 

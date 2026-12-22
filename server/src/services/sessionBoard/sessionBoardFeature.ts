@@ -2,6 +2,7 @@
 // decides a state changes, and tells the browsers when the list of waiting sessions changed.
 import type { AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { FailureReports } from './failureReports.js';
+import { createProjectDetection } from './projectDetection.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
 import { SessionStateLog, type PendingDecision, type SessionObservation, type WaitingSession } from './sessionStateLog.js';
@@ -34,6 +35,8 @@ export interface SessionBoardFeatureDeps {
   sessions: () => readonly SessionBoardSource[];
   /** The open tabs as the workspace service holds them now, for the session fields. */
   tabs: () => readonly OpenTab[];
+  /** Tells the folder of a tab when it is opened and whenever it changes. */
+  onTabCwdChanged: (listener: (change: { sessionKey: string; cwd: string }) => void) => void;
   agents: AgentDeskPorts;
   /** The pending decision requests of each session, by sessionKey. */
   decisions: () => ReadonlyMap<string, readonly PendingDecision[]>;
@@ -75,6 +78,10 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
     db.close();
     return { ok: false, reason: `sessions.db could not be used: ${error instanceof Error ? error.message : String(error)}` };
   }
+  // @req FR-SBOARD-017 AC-1 AC-7
+  const detection = createProjectDetection({ assign: desk.assignRepository });
+  deps.onTabCwdChanged(({ sessionKey, cwd }) => { void detection.look(sessionKey, cwd); });
+  for (const tab of deps.tabs()) if (tab.sessionKey && tab.lastCwd) void detection.look(tab.sessionKey, tab.lastCwd);
   const failures = new FailureReports();
   let closed = false;
   let looking: Promise<void> | null = null;
@@ -138,6 +145,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
     },
     close: async () => {
       closed = true;
+      detection.stop();
       desk.stop();
       ticks.stop();
       if (timer !== null) clearTimeout(timer);
