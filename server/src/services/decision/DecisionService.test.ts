@@ -1363,3 +1363,15 @@ test('IR-DEC-001 AC-8 while the stored request cannot be read the per-item text 
   assert.equal(codeOf(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: [], text: 'abcdef', note: 'n'.repeat(2001) }] })), 'DECISION_NOTE_TOO_LONG');
   assert.equal(codeOf(h.service.saveDraft(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], text: 'abcdef' }] })), 'DECISION_ANSWER_INVALID');
 });
+
+test('FR-SBOARD-001 AC-1 pendingByRequester lists only pending requests, by the session that made them, oldest first', async () => {
+  const h = await harness();
+  const first = h.register();
+  h.advance(1000);
+  const second = h.register(requesterA, body('Second'));
+  const other = h.register(requesterB);
+  const dropped = h.register(requesterB, body('Dropped'));
+  h.service.dismiss(dropped);
+  assert.deepEqual([...h.service.pendingByRequester()].map(([key, rows]) => [key, rows.map((row) => row.id)]), [['key-a', [first, second]], ['key-b', [other]]]);
+  assert.deepEqual(h.service.pendingByRequester().get('key-a')?.[1], { id: second, title: 'Second', createdAt: new Date(START.getTime() + 1000).toISOString() });
+});

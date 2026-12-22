@@ -305,3 +305,20 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
   assert.match(wiring, /broadcast: \(type, data\) => \(app\.get\('wsRouter'\) as WsRouter \| undefined\)\?\.broadcastAll\(type, data\)/,
     'index.ts sends the decision broadcasts through broadcastAll on app.get(\'wsRouter\')');
 });
+
+test('FR-SBOARD-001 AC-3 a changed request calls onChanged, which index.ts wires to the session board together with the tabs', async () => {
+  await withCwd(async (cwd) => {
+    let changes = 0;
+    const ready = opened(await startDecisionFeature({ cwd, workspaces: fakeWorkspaces(), broadcast: () => {}, onChanged: () => { changes += 1; } }));
+    try {
+      ready.service.register({ body, requester });
+      assert.equal(changes, 1);
+    } finally {
+      await ready.close();
+    }
+  });
+  const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
+  assert.match(index, /onChanged: \(\) => \{ if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.poke\(\); \}/);
+  assert.match(index, /workspaceService\.onTabsRemoved\(poke\)/);
+  assert.match(index, /if \(sessionBoardFeature\?\.ok\) sessionBoardFeature\.tabChanged\(event\.tab\.sessionKey, event\.changes\)/);
+});

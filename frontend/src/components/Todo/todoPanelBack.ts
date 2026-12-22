@@ -20,22 +20,24 @@ const KEY = '__buildergateTodoPanel';
 const ownToken = (state: unknown): unknown => (state !== null && typeof state === 'object' ? (state as Record<string, unknown>)[KEY] : undefined);
 
 export function createHistoryBackClose(env: HistoryBackCloseEnv): HistoryBackClose {
-  let nextToken = 0;
+  // History entries outlive a reload, so a count that starts over would take an old page's entry for its own.
+  const page = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+  let opened = 0;
   // A detach waits one task before popping its entry, so a re-attach in the same task (React
   // StrictMode runs an effect, its cleanup and the effect again) keeps the entry instead of racing
   // an asynchronous back() against a new push.
-  let pending: { token: number; timer: unknown } | null = null;
+  let pending: { token: string; timer: unknown } | null = null;
 
   return {
     attach(onClose) {
-      let token: number;
+      let token: string;
       if (pending !== null && ownToken(env.history.state) === pending.token) {
         env.clearTimeout(pending.timer);
         token = pending.token;
       } else {
         if (pending !== null) env.clearTimeout(pending.timer);
-        nextToken += 1;
-        token = nextToken;
+        opened += 1;
+        token = `${page}-${opened}`;
         env.history.pushState({ [KEY]: token }, '');
       }
       pending = null;

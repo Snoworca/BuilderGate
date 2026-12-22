@@ -10,7 +10,7 @@ export type SideDockMove = 'up' | 'down' | 'left' | 'right';
 export type SideDockMenuAction = 'up' | 'down' | 'merge' | 'split' | 'left' | 'right';
 
 /** The panels the dock knows, in their first order in the right area. */
-export const SIDE_DOCK_PANEL_IDS: readonly string[] = ['decision', 'todo'];
+export const SIDE_DOCK_PANEL_IDS: readonly string[] = ['decision', 'todo', 'session-board'];
 export const SIDE_DOCK_KEY = 'buildergate.sideDock';
 export const SIDE_DOCK_MIN_WIDTH = 240;
 export const SIDE_DOCK_MAX_WIDTH = 800;
