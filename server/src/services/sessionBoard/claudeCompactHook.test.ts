@@ -181,7 +181,7 @@ async function runHook(env: Record<string, string>) {
   const c = configDir({});
   try {
     await c.install();
-    const started = Date.now();
+    const started = performance.now(); // the wall clock of WSL is stepped now and then
     const child = spawn(process.execPath, [c.script], { env: { PATH: process.env.PATH, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdin.end('{"hook_event_name":"SessionStart","source":"compact"}');
     let stdout = '';
@@ -189,7 +189,7 @@ async function runHook(env: Record<string, string>) {
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     const code = await new Promise<number | null>((resolve) => child.on('close', resolve));
-    return { stdout, stderr, code, ms: Date.now() - started };
+    return { stdout, stderr, code, ms: Math.round(performance.now() - started) };
   } finally {
     c.done();
   }
