@@ -55,7 +55,11 @@ interface OpenSpan {
   issue: number | null;
 }
 
-const NEEDS_HAND: ReadonlySet<SessionState> = new Set(['waiting_input', 'decision_pending', 'limited', 'failed']);
+// @req FR-SBOARD-011 AC-7
+/** The states that need the user, each with its flag in the board of the agents: a state added here is in both. */
+export const NEEDS_HAND = {
+  waiting_input: 'awaitingInput', decision_pending: 'decisionPending', limited: 'limited', failed: 'failed',
+} as const satisfies Partial<Record<SessionState, string>>;
 const UNOBSERVED_MS = 2 * 60_000;
 /** A limit of the next day with the same time is met at most five hours before it resets. */
 const SAME_LIMIT_MS = 19 * 3_600_000;
@@ -208,7 +212,7 @@ export class SessionStateLog {
   private readWaiting(agents: readonly SessionObservation[]): WaitingSession[] {
     return agents.flatMap((seen) => {
       const span = this.open.get(seen.sessionKey);
-      if (!span || !NEEDS_HAND.has(span.state)) return [];
+      if (!span || !Object.hasOwn(NEEDS_HAND, span.state)) return [];
       const decisions = span.state === 'decision_pending' ? oldestFirst(seen.decisions) : [];
       return [{
         sessionKey: seen.sessionKey, tabId: seen.tabId, name: seen.name, workspaceId: seen.workspaceId, workspaceName: seen.workspaceName,

@@ -88,7 +88,8 @@ export const MCP_BOARD_TOOL_DESCRIPTIONS: Record<McpBoardToolName, string> = {
     + 'It reaches the supervisor by itself, so do not send the same as a message.',
   'buildergate.session.assign': 'Set the project, duty, goal or note of a session. Setting the duty or goal of another session makes you its supervisor, who gets its progress reports. '
     + 'For another session you must be the lead, a coordinator of its workspace or its supervisor; for your own only project and note.',
-  'buildergate.session.board': 'Show the sessions you supervise with mission, progress and needsHand (why one waits for somebody). Look here instead of reading their terminals.',
+  'buildergate.session.board': 'Show the sessions you supervise with mission, progress and needsHand (why one waits for somebody). '
+    + 'limit gives the notice and the reset time of one stopped at its usage limit. Look here instead of reading their terminals.',
   'buildergate.session.inbox': 'The reports and messages kept for you and for the role you hold: list them, read one whole by its id, and mark them read or handled. '
     + 'Mark a report handled when you are done with it.',
 };

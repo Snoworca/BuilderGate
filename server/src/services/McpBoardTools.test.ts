@@ -340,6 +340,12 @@ test('FR-SBOARD-012 AC-2 each description says what its tool does for the board'
   });
 });
 
+test('FR-SBOARD-011 AC-7 the board tool says that a session at its usage limit needs a hand', async () => {
+  await withMcp(async ({ tools }) => {
+    assert.equal(tools.find((tool) => tool.name === 'buildergate.session.board')!.description.includes('usage limit'), true);
+  });
+});
+
 test('FR-SBOARD-012 AC-3 a message kept in an inbox recommends set_progress and keeps the wait text', async () => {
   await withMcp(async ({ call }, { roles }) => {
     roles.lead = 'LEAD';

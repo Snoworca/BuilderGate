@@ -6,7 +6,7 @@ import { isShort, ReportQueue, reportForm, type InputOutcome, type ReportInput }
 import type { AgentSessionMeta } from './sessionDesk.js';
 import { FIELD_LIMITS, type DeskTab, type MetaChanges, type MetaWriter, type MetaWriteResult, type ProgressState, type WriteRefusal } from './sessionMetaStore.js';
 import { oneLine, reportName, SessionReportsStore, type Inbox, type InboxOwner, type ReportRole, type ReportStatus, type WholeReport } from './sessionReportsStore.js';
-import type { WaitingSession } from './sessionStateLog.js';
+import { NEEDS_HAND, type WaitingSession } from './sessionStateLog.js';
 
 export const REPORT_CHECK_EVERY_MS = 2_000;
 const MESSAGE_SUMMARY_LENGTH = 120;
@@ -26,6 +26,9 @@ export interface AgentDeskPorts {
   deliver: (sessionKey: string, text: string, submit: boolean) => Promise<InputOutcome>;
 }
 
+type Wait = Pick<WaitingSession, 'sessionKey' | 'state' | 'reason' | 'limit'>;
+type WaitFlag = (typeof NEEDS_HAND)[keyof typeof NEEDS_HAND];
+
 export interface AgentDeskDeps {
   db: SqliteDatabase;
   now: () => Date;
@@ -36,7 +39,7 @@ export interface AgentDeskDeps {
   write: (sessionKey: string, writer: MetaWriter, changes: MetaChanges) => MetaWriteResult;
   /** Only a session with a row hands its reports and its sessions over at a restore. */
   keepRow: (sessionKey: string) => void;
-  waiting: () => ReadonlyArray<Pick<WaitingSession, 'sessionKey' | 'state'>>;
+  waiting: () => readonly Wait[];
   ports: AgentDeskPorts;
 }
 
@@ -114,7 +117,9 @@ export interface BoardRow {
   agentStatus: string | null;
   cwd: string | null;
   closedAt: string | null;
-  needsHand: { awaitingInput: boolean; decisionPending: boolean; failed: boolean; blocked: boolean; any: boolean };
+  needsHand: Record<WaitFlag | 'blocked' | 'any', boolean>;
+  /** Why it is limited and when that ends, null when the notice does not say; continues: the agent goes on by itself then. */
+  limit: { reason: string | null; resetsAt: string | null; continues: boolean } | null;
   supervision?: 'shared';
 }
 
@@ -226,13 +231,10 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
     return supervisor.kind === 'role' && supervisor.candidates.includes(caller) ? 'shared' : null;
   };
 
-  // @req FR-SBOARD-011 AC-6
-  const boardRow = (meta: AgentSessionMeta, tab: OpenTab | undefined, waits: ReadonlySet<string>, names: ReadonlyMap<string, string>): BoardRow => {
-    const has = (state: WaitingSession['state']) => waits.has(`${meta.sessionKey} ${state}`);
-    const needs = {
-      awaitingInput: has('waiting_input'), decisionPending: has('decision_pending'), failed: has('failed'),
-      blocked: tab !== undefined && meta.progress?.state === 'blocked',
-    };
+  // @req FR-SBOARD-011 AC-6 AC-7
+  const boardRow = (meta: AgentSessionMeta, tab: OpenTab | undefined, wait: Wait | undefined, names: ReadonlyMap<string, string>): BoardRow => {
+    const flags = Object.fromEntries(Object.entries(NEEDS_HAND).map(([state, flag]) => [flag, wait?.state === state])) as Record<WaitFlag, boolean>;
+    const needs = { ...flags, blocked: tab !== undefined && meta.progress?.state === 'blocked' };
     return {
       sessionKey: meta.sessionKey,
       alias: tab?.name ?? null,
@@ -245,6 +247,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
       cwd: meta.cwd,
       closedAt: meta.closedAt,
       needsHand: { ...needs, any: Object.values(needs).some(Boolean) },
+      limit: wait?.limit ? { reason: wait.reason, ...wait.limit } : null,
     };
   };
 
@@ -361,13 +364,13 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
       const asked = boardWorkspace(caller, query);
       if ('ok' in asked) return asked;
       const tabs = deps.tabs();
-      const waits = new Set(deps.waiting().map(({ sessionKey, state }) => `${sessionKey} ${state}`));
+      const waits = new Map(deps.waiting().map((wait) => [wait.sessionKey, wait]));
       const names = new Map(deps.ports.workspaces().map(({ id, name }) => [id, name]));
       const rows = deps.list().flatMap((meta): BoardRow[] => {
         const tab = tabs.get(meta.sessionKey);
         if (!tab && !query.includeClosed) return [];
         if (asked.id !== null && meta.workspaceId !== asked.id) return [];
-        const row = boardRow(meta, tab, waits, names);
+        const row = boardRow(meta, tab, waits.get(meta.sessionKey), names);
         if (query.needsHandOnly && !row.needsHand.any) return [];
         if (query.scope !== 'supervised') return [row];
         const held = supervision(caller, meta, tab);

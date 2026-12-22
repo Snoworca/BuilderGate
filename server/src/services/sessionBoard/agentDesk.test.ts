@@ -240,15 +240,38 @@ test('FR-SBOARD-011 AC-6 a row tells what the session does and why it needs a ha
       sessionKey: 'W', alias: 'name-W', workspace: 'One', project: 'P', duty: 'd', goal: 'g',
       progress: { state: 'blocked', summary: 's', reportedAt: '2026-12-22T08:10:00.000Z', ageSeconds: 90 },
       agentStatus: 'busy', cwd: '/W', closedAt: null,
-      needsHand: { awaitingInput: false, decisionPending: false, failed: false, blocked: true, any: true },
+      needsHand: { awaitingInput: false, decisionPending: false, limited: false, failed: false, blocked: true, any: true }, limit: null,
     }));
-    waiting.push({ sessionKey: 'V', state: 'waiting_input' }, { sessionKey: 'C1', state: 'decision_pending' }, { sessionKey: 'C2', state: 'failed' });
+    for (const [sessionKey, state] of [['V', 'waiting_input'], ['C1', 'decision_pending'], ['C2', 'failed']] as const) waiting.push({ sessionKey, state, reason: null, limit: null });
     const needing = rows({ needsHandOnly: true });
-    assert.equal(needing.map((row) => row.sessionKey + Object.values(row.needsHand).map(Number).join('')).sort().join(), 'C101001,C200101,V10001,W00011');
+    assert.equal(needing.map((row) => row.sessionKey + Object.values(row.needsHand).map(Number).join('')).sort().join(), 'C1010001,C2000101,V100001,W000011');
     assert.equal(rows({ limit: 2 }).length, 2);
     tabs.splice(tabs.findIndex((tab) => tab.sessionKey === 'W'), 1);
     desk.tabsRemoved(['W']);
     assert.equal(rows().some((row) => row.sessionKey === 'W'), false);
     assert.equal(rows({ includeClosed: true }).find((row) => row.sessionKey === 'W')?.closedAt, clock.at);
   });
+});
+
+test('FR-SBOARD-011 AC-7 needsHandOnly gives a session stopped at its usage limit, with the notice and the reset time', async () => {
+  await withTestDesk(({ agents, roles, waiting }) => {
+    roles.lead = 'LEAD';
+    const limit = { resetsAt: '2026-12-22T11:00:00.000Z', continues: false };
+    waiting.push({ sessionKey: 'W', state: 'limited', reason: "You've hit your session limit", limit });
+    const answer = agents.board('LEAD', { ...FREE, scope: 'supervised', needsHandOnly: true });
+    const rows = answer.ok ? answer.sessions : [];
+    assert.equal(rows.map((row) => `${row.sessionKey} ${row.needsHand.limited} ${row.needsHand.any} ${JSON.stringify(row.limit)}`).join(),
+      `W true true ${JSON.stringify({ reason: "You've hit your session limit", ...limit })}`);
+  });
+});
+
+test('FR-SBOARD-011 AC-7 every state the board of the user lists as waiting needs a hand for agents too', async () => {
+  for (const state of ['waiting_input', 'decision_pending', 'limited', 'failed'] as const) {
+    await withTestDesk(({ agents, roles, waiting }) => {
+      roles.lead = 'LEAD';
+      waiting.push({ sessionKey: 'W', state, reason: null, limit: null });
+      const answer = agents.board('LEAD', { ...FREE, scope: 'all', needsHandOnly: true });
+      assert.equal(answer.ok && answer.sessions.map((row) => row.sessionKey).join(), 'W', state);
+    });
+  }
 });
