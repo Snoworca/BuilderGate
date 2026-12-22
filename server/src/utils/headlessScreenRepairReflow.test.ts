@@ -33,17 +33,28 @@ function backgroundsOf(state: HeadlessTerminalState, y: number): string {
   return colors.join(',');
 }
 
+function looksOf(state: HeadlessTerminalState, y: number): string {
+  const line = state.terminal.buffer.active.getLine(y);
+  const looks: string[] = [];
+  for (let x = 0; x < state.terminal.cols; x += 1) {
+    const cell = line?.getCell(x);
+    looks.push(`${cell?.getChars() || ' '}${cell?.isInverse() ? 'i' : ''}${cell?.isUnderline() ? 'u' : ''}${cell?.isStrikethrough() ? 's' : ''}${cell?.isOverline() ? 'o' : ''}`);
+  }
+  return looks.join('|');
+}
+
 async function withRepairedBrowser(
   stream: { before: string; browserOnly?: string; after?: string },
   check: (server: HeadlessTerminalState, browser: HeadlessTerminalState) => void,
+  cols = COLS,
 ): Promise<void> {
-  const size = { cols: COLS, rows: ROWS, scrollbackLines: 100 };
+  const size = { cols, rows: ROWS, scrollbackLines: 100 };
   const server = createHeadlessTerminalState(size);
   const browser = createHeadlessTerminalState(size);
   try {
     await writeHeadlessTerminal(server, stream.before);
     await writeHeadlessTerminal(browser, stream.before + (stream.browserOnly ?? ''));
-    const repair = serializeHeadlessScreenRepair(server, { cols: COLS, rows: ROWS, bufferType: 'normal' }, 65536);
+    const repair = serializeHeadlessScreenRepair(server, { cols, rows: ROWS, bufferType: 'normal' }, 65536);
     assert.equal(repair.ok, true);
     if (!repair.ok) return;
     await writeHeadlessTerminal(browser, repair.payload.ansiPatch);
@@ -101,4 +112,35 @@ test('REL-BGSTAB-041 AC-5 a repair separates rows only the browser had joined', 
   await withRepairedBrowser({ before: 'one\r\ntwo\r\n$ \r\nthree\r\nfour', browserOnly: `\x1b[3;1H${browserOnly}` }, (server, browser) => {
     assert.equal(screenOf(browser), screenOf(server));
   });
+});
+
+for (const [name, sgr] of [['inverse', 7], ['underline', 4], ['strikethrough', 9], ['overline', 53]] as const) {
+  test(`REL-BGSTAB-041 AC-4 a repair keeps ${name} on the blank cell left where a wide character wrapped`, async () => {
+    await withRepairedBrowser({ before: `\x1b[${sgr}mabc${'한글'.repeat(6)}\x1b[0m\r\n$ ` }, (server, browser) => {
+      assert.match(looksOf(server, 0), / [iuso]$/);
+      for (const y of [0, 1, 2]) assert.equal(looksOf(browser, y), looksOf(server, y));
+    }, 20);
+  });
+}
+
+test('REL-BGSTAB-041 AC-4 a full inverse row reflows like the server\'s after a repair', async () => {
+  await withRepairedBrowser({ before: `\x1b[7m${'bar'.padEnd(COLS)}\x1b[0m\r\nplain\r\n$ ` }, (server, browser) => {
+    for (const state of [server, browser]) resizeHeadlessTerminal(state, 28, ROWS);
+    assert.equal(screenOf(browser), screenOf(server));
+    for (const y of [0, 1, 2, 3]) assert.equal(looksOf(browser, y), looksOf(server, y));
+  });
+});
+
+test('REL-BGSTAB-041 AC-4 a repair keeps a character written over the second cell of the last wide one', async () => {
+  await withRepairedBrowser({ before: `\x1b[?7l${'한글'.repeat(5)}x\r\n$ ` }, (server, browser) => {
+    assert.match(looksOf(server, 0), /글\|x$/);
+    assert.equal(looksOf(browser, 0), looksOf(server, 0));
+  }, 20);
+});
+
+test('REL-BGSTAB-041 AC-4 a repair keeps the last wide character of a row written with autowrap off', async () => {
+  await withRepairedBrowser({ before: `\x1b[?7l${'한글'.repeat(8)}\r\n$ ` }, (server, browser) => {
+    assert.equal(screenOf(server).startsWith(`|${'한글'.repeat(5)}`), true);
+    assert.equal(screenOf(browser), screenOf(server));
+  }, 20);
 });
