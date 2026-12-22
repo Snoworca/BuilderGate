@@ -22,12 +22,17 @@ interface WorkspaceRef {
 }
 
 export interface RoleRecipientPorts {
-  roles: Pick<RoleRegistry, 'leadSessionKey' | 'coordinatorOf'>;
+  roles: Pick<RoleRegistry, 'leadSessionKey' | 'coordinatorsOf'>;
   tabOf: (sessionKey: string) => RoleTab | undefined;
   workspaces: () => ReadonlyArray<WorkspaceRef>;
+  /** Who assigned the session its work, else the leader that opened it. */
+  supervisorOf: (sessionKey: string) => string | null;
 }
 
-// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5
+const SEVERAL_COORDINATORS = 'Several coordinators share this workspace and none of them supervises you, so nothing was sent. '
+  + 'Send again to one of candidates by its alias or sessionKey.';
+
+// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5 AC-10 AC-11
 export function createRoleRecipientFinder(ports: RoleRecipientPorts): FindRoleRecipient {
   const notAssigned = (role: SessionRole, workspace?: WorkspaceRef): RoleRecipientAnswer => ({
     ok: false,
@@ -53,6 +58,15 @@ export function createRoleRecipientFinder(ports: RoleRecipientPorts): FindRoleRe
     return { ok: true, workspace: { id: tab.workspaceId, name: tab.workspaceName } };
   };
 
+  const severalCoordinators = (workspace: WorkspaceRef, keys: readonly string[]): RoleRecipientAnswer => ({
+    ok: false,
+    code: 'AMBIGUOUS_TARGET',
+    role: 'coordinator',
+    workspace,
+    candidates: keys.map((sessionKey) => ({ sessionKey, alias: ports.tabOf(sessionKey)?.alias ?? sessionKey })),
+    next: SEVERAL_COORDINATORS,
+  });
+
   return (request) => {
     if (request.to === 'lead') {
       const lead = ports.roles.leadSessionKey();
@@ -60,7 +74,12 @@ export function createRoleRecipientFinder(ports: RoleRecipientPorts): FindRoleRe
     }
     const found = workspaceOf(request);
     if (!found.ok) return found;
-    const coordinator = ports.roles.coordinatorOf(found.workspace.id);
-    return coordinator ? { ok: true, sessionKey: coordinator } : notAssigned('coordinator', found.workspace);
+    const coordinators = ports.roles.coordinatorsOf(found.workspace.id);
+    if (coordinators.length === 0) return notAssigned('coordinator', found.workspace);
+    if (coordinators.length === 1) return { ok: true, sessionKey: coordinators[0] };
+    const supervisor = ports.supervisorOf(request.senderSessionKey);
+    return supervisor !== null && coordinators.includes(supervisor)
+      ? { ok: true, sessionKey: supervisor }
+      : severalCoordinators(found.workspace, coordinators);
   };
 }

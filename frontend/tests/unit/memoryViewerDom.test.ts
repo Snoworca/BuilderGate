@@ -89,7 +89,7 @@ function fakeServer(start: MemoryItem[]) {
     },
     roleHistory: async (cursor) => {
       calls.push(`history ${cursor ?? '-'}`);
-      return { ok: true, value: cursor ? { items: [event(1)], nextCursor: null } : { items: [event(3), event(2)], nextCursor: '2' } };
+      return { ok: true, value: cursor ? { items: [event(1)], nextCursor: null } : { items: [event(3), event(2, 'demoted')], nextCursor: '2' } };
     },
   };
   return {
@@ -101,8 +101,8 @@ function fakeServer(start: MemoryItem[]) {
     searchBy: (next: string) => { mode = next; },
   };
 }
-const event = (id: number): RoleHistoryItem => ({
-  id, at: at(id), event: 'registered', role: 'coordinator', session: { sessionKey: 'A', alias: 'Alpha' }, actor: { kind: 'user', sessionKey: null, alias: null },
+const event = (id: number, name = 'registered'): RoleHistoryItem => ({
+  id, at: at(id), event: name, role: 'coordinator', session: { sessionKey: 'A', alias: 'Alpha' }, actor: { kind: 'user', sessionKey: null, alias: null },
 });
 
 const role = (sessionKey: string, alias: string, kind: 'lead' | 'coordinator') => ({
@@ -489,6 +489,8 @@ test('FR-MEM-032 AC-2 AC-4: the roles tab shows the lead, every coordinator and 
   assert.equal($$('.memory-role-event').length, 2);
   const line = text('.memory-role-event');
   assert.equal([en['memoryViewer.role.event.registered'], en['sessionRole.coordinator.label'], 'Alpha', en['memoryViewer.author.user']].every((word) => line.includes(word)), true, line);
+  // DR-MEM-002 AC-10: a row of an older server still reads as what it was.
+  assert.equal(($$('.memory-role-event')[1].textContent ?? '').includes(en['memoryViewer.role.event.demoted']), true);
   assert.equal($('.memory-role-event time') !== null, true);
   assert.equal($$('.memory-roles button').map((one) => one.textContent).join('|'), en['memoryViewer.role.more']);
   await press(en['memoryViewer.role.more']);

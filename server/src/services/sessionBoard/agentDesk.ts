@@ -128,6 +128,8 @@ export interface AgentDesk {
   readReport(caller: string, id: number): (InboxReport & { body: string }) | undefined;
   markReports(caller: string, ids: readonly number[], as: 'read' | 'handled', note: string | null): Array<{ id: string; result: 'ok' | 'REPORT_NOT_FOUND' }>;
   mission(sessionKey: string): Mission;
+  /** The open session that assigned this one its work; a coordinator or lead that only stands in is not told. */
+  assignedSupervisorOf(sessionKey: string): string | null;
   assign(caller: string, target: string, fields: MissionFields): AssignResult;
   /** The mission a session gets from the one that created it. */
   setUp(sessionKey: string, creator: string, fields: MissionFields): AssignResult;
@@ -332,6 +334,12 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
         agentNote: meta?.agentNote ?? null,
         unreadReports: reports.count(inboxOf(sessionKey), 'unread'),
       };
+    },
+
+    // @req FR-MCP-031 AC-10
+    assignedSupervisorOf: (sessionKey) => {
+      const supervisor = resolveSupervisor(sessionKey);
+      return supervisor.kind === 'session' && supervisor.via === 'assigned' ? supervisor.sessionKey : null;
     },
 
     // @req FR-SBOARD-011 AC-2 AC-3

@@ -1922,6 +1922,8 @@ async function startServer(): Promise<void> {
       file: memoryFile,
       searchHost,
       workspaces: workspaceService,
+      // FR-MCP-031 AC-10: the session board opens later, so it is asked at each message.
+      assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
       // FR-MEM-023 AC-4: one source, the runtime settings; a saved change calls syncMemoryEnabled.
       memoryEnabled: memoryEnabledSetting,
@@ -1961,7 +1963,7 @@ async function startServer(): Promise<void> {
       tabs: () => workspaceService.getState().tabs,
       agents: {
         workspaces: () => workspaceService.getState().workspaces,
-        roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles.snapshot() : undefined)),
+        roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),
         // FR-SBOARD-008 AC-1
         holdReasons: (sessionKey) => decisionHoldReasons(readDecisionTerminal(sessionKey), false),
         deliver: reportDelivery(createMcpGatewayDelivery()),

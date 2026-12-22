@@ -17,7 +17,6 @@ export const ROLE_NOTICE_MS = 4000;
 /** The session a menu was opened on. */
 export interface RoleMenuSession {
   sessionKey?: string;
-  workspaceId: string;
   name: string;
 }
 
@@ -94,11 +93,11 @@ export function useSessionRoles(): SessionRoles {
     const { holder } = answer;
     const workspace = holder.workspaceName
       ?? (fresh?.lead?.sessionKey === holder.sessionKey ? fresh.lead.workspaceName : null);
-    show({ kind: 'taken', role: answer.role, name: holder.alias, workspace: answer.role === 'lead' ? workspace : null });
+    show({ kind: 'taken', name: holder.alias, workspace });
   }, [reread, show]);
 
   const menuFor = useCallback((session: RoleMenuSession): RoleMenuOptions => ({
-    actions: roleMenuActions(snapshot, session.sessionKey, session.workspaceId),
+    actions: roleMenuActions(snapshot, session.sessionKey),
     onAction: (action) => {
       if (session.sessionKey) void change(action, session.sessionKey, session.name);
     },

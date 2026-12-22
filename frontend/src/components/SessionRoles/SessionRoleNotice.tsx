@@ -1,4 +1,4 @@
-// FR-MEM-025 AC-18: a short notice over the bottom bar when a role was taken first or could not be
+// FR-MEM-025 AC-18: a short notice over the bottom bar when the lead was taken first or could not be
 // changed, and the sentence a screen reader hears after every choice. One live region stands from the
 // start and is reused, so a reader hears each new sentence; the visible notice is not a second one.
 // A change that worked shows nothing else, the icon is the confirmation. docs/design/session-roles-menu.html ②

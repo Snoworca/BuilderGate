@@ -2913,8 +2913,6 @@
   "sessionRole.taken.lead": "There is already a lead session",
   "sessionRole.taken.currentLead": "Lead now: {name} ({workspace})",
   "sessionRole.taken.currentLeadName": "Lead now: {name}",
-  "sessionRole.taken.coordinator": "This Workspace already has a coordinator",
-  "sessionRole.taken.currentCoordinator": "Coordinator now: {name}",
   "sessionRole.change.failed": "Couldn't change the role",
   "sessionRole.change.retry": "Try again in a moment.",
   "sessionRole.announce.leadSet": "{name} is now the lead session",

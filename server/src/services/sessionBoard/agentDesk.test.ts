@@ -86,6 +86,18 @@ test('FR-SBOARD-010 AC-1 progress is kept on the session with a history row, apa
   });
 });
 
+test('FR-MCP-031 AC-10 the assigned supervisor of a session is told only while its tab is open, and no fallback stands in for it', async () => {
+  await withTestDesk(({ agents, roles, tabs }) => {
+    roles.lead = 'LEAD';
+    roles.coordinators = ['C1'];
+    assert.equal(agents.assignedSupervisorOf('W'), null, 'C1 is only the fallback');
+    agents.assign('LEAD', 'W', { goal: 'g' });
+    assert.equal(agents.assignedSupervisorOf('W'), 'LEAD');
+    tabs.splice(tabs.findIndex((tab) => tab.sessionKey === 'LEAD'), 1);
+    assert.equal(agents.assignedSupervisorOf('W'), null);
+  });
+});
+
 test('FR-SBOARD-010 AC-2 the supervisor is the last assigner while open, else the only other coordinator, else the lead, never itself', async () => {
   await withTestDesk((bench) => {
     const { agents, roles, tabs } = bench;
