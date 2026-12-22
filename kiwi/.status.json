@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T12:42:39.219Z",
+  "generatedAt": "2026-12-22T12:47:08.050Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "12269cd04b6073f03111d726d381774b52ff2812646566fe9110ec4d19ff3b1d",
+    "value": "9df8b502ebabfa9d63da8a82dc8a6ae1f64a078135845ec56a36b5ef69194861",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -116,9 +116,9 @@
       },
       {
         "path": "docs/spec/54.agent-memory.srs.md",
-        "sha256": "81b05ac87f14742eca35539537b8bc46ce25b1d9379fbb4617aec19bd3872aa0",
-        "size": 319079,
-        "mtimeMs": 1797937613098.5913
+        "sha256": "2858c6cb092f417788edd91c9afe3d7d2ccbae545c290434ff0e3ead3045c84f",
+        "size": 322028,
+        "mtimeMs": 1797943627827.6477
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
@@ -164,7 +164,7 @@
       "CMP": 3,
       "TODO": 9,
       "PASSKEY": 2,
-      "MEM": 33,
+      "MEM": 34,
       "DEC": 27,
       "WG": 3,
       "SBOARD": 24

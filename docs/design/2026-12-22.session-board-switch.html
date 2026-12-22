@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>세션 보드 켜고 끄기 시안 (#470, FR-SBOARD-024)</title>
+<style>
+/* Token values copied from frontend/src/styles/tokens.css. */
+.t-dark{
+  --bg-app:#202020;--bg-chrome:#2b2b2b;--bg-surface:#272727;--bg-raised:#2f2f2f;--bg-sunken:#1e1e1e;--bg-panel:#1f1f1f;
+  --bg-hover:rgba(255,255,255,.055);--bg-active:rgba(0,120,212,.2);
+  --fg:#dcdcdc;--fg-strong:#f5f5f5;--fg-muted:#a0a0a0;--fg-faint:#767676;
+  --line:#3a3a3a;--line-strong:#4a4a4a;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#6cb6ff;--accent-tint:rgba(0,120,212,.18);
+  --ok:#4cc38a;--ok-text:#4cc38a;--ok-tint:rgba(76,195,138,.14);
+  --warn:#d8a534;--warn-text:#e2b451;--warn-tint:rgba(216,165,52,.14);
+  --danger:#e05c5c;--danger-text:#ec8f8f;--danger-fill:#c94a4a;--danger-fill-hover:#b33b3b;--danger-tint:rgba(224,92,92,.14);
+  --lead:#fde413;--lead-tint:rgba(253,228,19,.14);--lead-line:rgba(253,228,19,.5);
+  --shadow-dialog:0 24px 64px rgba(0,0,0,.55);--shadow-popover:0 10px 28px rgba(0,0,0,.5);
+  --scrim-dialog:rgba(0,0,0,.42);--focus-ring:0 0 0 2px var(--accent);
+  --doc-bg:#161616;--doc-head:#121212;--phone:#0c0c0c;
+  color-scheme:dark;
+}
+.t-light{
+  --bg-app:#f3f3f3;--bg-chrome:#ebebeb;--bg-surface:#fbfbfb;--bg-raised:#f1f1f1;--bg-sunken:#ffffff;--bg-panel:#f7f7f7;
+  --bg-hover:rgba(0,0,0,.05);--bg-active:rgba(0,120,212,.14);
+  --fg:#1f1f1f;--fg-strong:#000000;--fg-muted:#5c5c5c;--fg-faint:#737373;
+  --line:#d6d6d6;--line-strong:#bfbfbf;
+  --accent:#0078d4;--accent-hover:#106ebe;--accent-text:#0a5ea8;--accent-tint:rgba(0,120,212,.12);
+  --ok:#18742f;--ok-text:#18734b;--ok-tint:rgba(26,127,55,.12);
+  --warn:#8f5f00;--warn-text:#8a5d00;--warn-tint:rgba(212,167,44,.16);
+  --danger:#c42b2b;--danger-text:#b3261e;--danger-fill:#c94a4a;--danger-fill-hover:#b33b3b;--danger-tint:rgba(201,54,54,.1);
+  --lead:#806f00;--lead-tint:rgba(128,111,0,.12);--lead-line:rgba(128,111,0,.45);
+  --shadow-dialog:0 16px 48px rgba(0,0,0,.2);--shadow-popover:0 8px 24px rgba(0,0,0,.16);
+  --scrim-dialog:rgba(0,0,0,.28);--focus-ring:0 0 0 2px var(--accent);
+  --doc-bg:#e9e9e9;--doc-head:#f7f7f7;--phone:#2a2a2a;
+  color-scheme:light;
+}
+:root{
+  --r-sm:6px;--r-md:8px;--r-lg:10px;--r-pill:999px;
+  --fs-2xs:11px;--fs-xs:12px;--fs-sm:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:18px;
+  --fw-regular:400;--fw-semibold:600;
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;
+  --ctl-sm:28px;--ctl-md:32px;--ctl-lg:36px;--ctl-touch:44px;
+  --font-sans:'Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,'Helvetica Neue','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+  --font-mono:'Cascadia Code','Fira Code',Consolas,'Courier New',monospace;
+}
+
+.t-dark{--term:#1e1e1e;--att:#ff7a1a;--on-att:#202020}
+.t-light{--term:#ffffff;--att:#bc4c00;--on-att:#ffffff}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--doc-bg);color:var(--fg);font-family:var(--font-sans);font-size:var(--fs-sm);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+code{font-family:var(--font-mono);font-size:.92em}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* page */
+.top{position:sticky;top:0;z-index:50;background:var(--doc-head);border-bottom:1px solid var(--line);padding:10px 24px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.top h1{margin:0;font-size:var(--fs-lg);color:var(--fg-strong)}
+.top nav{display:flex;flex-wrap:wrap;gap:2px 14px;margin-right:auto;font-size:var(--fs-xs)}
+.top a{color:var(--accent-text);text-decoration:none}
+.wrap{max-width:1460px;margin:0 auto;padding:8px 24px 96px}
+.wrap>section>h2{font-size:var(--fs-xl);color:var(--fg-strong);margin:44px 0 6px;scroll-margin-top:70px}
+.wrap>section>h3{font-size:var(--fs-md);color:var(--fg-strong);margin:28px 0 8px}
+.lead{max-width:860px;margin:0 0 6px;color:var(--fg-muted);font-size:var(--fs-md)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:14px 0 12px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-sunken)}
+.seg button{min-height:26px;padding:0 10px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted);font-size:var(--fs-xs)}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.dev{min-width:0;max-width:100%}
+.dev>p,.spec>p{margin:0 0 8px;font-size:var(--fs-xs);color:var(--fg-muted)}
+.dev>p b,.spec>p b{color:var(--fg-strong)}
+.scx{max-width:100%;overflow-x:auto;border-radius:var(--r-lg)}
+.frame{position:relative;overflow:hidden;display:flex;flex-direction:column;background:var(--bg-app);border:1px solid var(--line-strong);border-radius:var(--r-lg);color:var(--fg);font-size:var(--fs-sm)}
+.frame.pc{width:980px;height:720px}
+.frame.ph{width:390px;max-width:100%;height:760px;border-radius:24px}
+
+.note{max-width:900px;color:var(--fg-muted);font-size:var(--fs-xs);margin:14px 0 0;padding-left:18px}
+.note li{margin:3px 0}
+
+/* controls: ui.css */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);height:var(--ctl-md);padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:transparent;color:var(--fg);white-space:nowrap}
+.btn:hover{background:var(--bg-hover)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--accent-hover)}
+.btn:disabled{background:var(--line);border-color:transparent;color:var(--fg-muted);cursor:default}
+.btn.sm{height:var(--ctl-sm);padding:0 var(--sp-3);font-size:var(--fs-xs)}
+.ib{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--fg-muted)}
+.ib:hover,.ib[aria-expanded=true]{background:var(--bg-hover);color:var(--fg-strong)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--fg);font-size:var(--fs-2xs);font-weight:600;white-space:nowrap;flex:none}
+.chip svg.i{width:12px;height:12px}
+.chip.danger{border-color:var(--danger);color:var(--danger-text);background:var(--danger-tint)}
+.chip.acc{border-color:var(--accent);color:var(--accent-text);background:var(--accent-tint)}
+.chip.warn{border-color:var(--warn);color:var(--warn-text);background:var(--warn-tint)}
+.chip.ok{border-color:var(--ok);color:var(--ok-text);background:var(--ok-tint)}
+.chip.nostate{border-style:dashed;color:var(--fg-muted);font-weight:400}
+button.chip:hover{border-color:var(--fg-muted)}
+.stale .chip{background:transparent;border-color:var(--line);color:var(--fg-muted);font-weight:400}
+.stale .age{color:var(--fg-muted);opacity:.75}
+.badge{min-width:16px;height:16px;padding:0 4px;border-radius:var(--r-pill);background:var(--accent);color:#fff;font-size:var(--fs-2xs);font-weight:700;line-height:16px;text-align:center}
+.inp{width:100%;min-width:0;height:var(--ctl-md);padding:0 var(--sp-3);border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg-sunken);color:var(--fg-strong)}
+textarea.inp{height:auto;padding:6px var(--sp-3);line-height:1.5;resize:vertical;display:block}
+.inp::placeholder{color:var(--fg-muted)}
+.inp[aria-invalid=true]{border-color:var(--danger)}
+.search{position:relative;flex:1;min-width:0}
+.search svg.i{position:absolute;left:9px;top:50%;margin-top:-7px;width:14px;height:14px;color:var(--fg-muted)}
+.search .inp{padding-left:30px}
+.muted{color:var(--fg-muted)}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.grow{flex:1;min-width:0}
+
+/* app shell */
+.hd{height:46px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px 0 14px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.hd b{color:var(--fg-strong)}
+.hd .ib{position:relative}
+.hd .badge{position:absolute;top:-2px;right:-3px}
+.hd .ib[aria-pressed=true]{background:var(--accent-tint);color:var(--accent-text)}
+.mid{flex:1;min-height:0;display:flex}
+.side{width:140px;flex:none;border-right:1px solid var(--line);background:var(--bg-panel);padding:8px 6px}
+.side p{margin:2px 8px 8px;font-weight:600;color:var(--fg-strong)}
+.side button{display:block;width:100%;padding:7px 8px;border:0;border-radius:var(--r-sm);background:none;text-align:left}
+.side button.on{background:var(--bg-active);color:var(--fg-strong)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.tabs{height:36px;flex:none;display:flex;align-items:center;gap:2px;padding:0 4px;background:var(--bg-surface);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs.ph{height:44px}
+.tab{height:100%;display:flex;align-items:center;gap:5px;padding:0 4px 0 8px;border:0;border-top:2px solid var(--tc);border-radius:var(--r-sm) var(--r-sm) 0 0;background:none;color:var(--fg-muted);font-size:var(--fs-xs);white-space:nowrap;flex:none}
+.tab.on{background:var(--bg-sunken);color:var(--fg-strong)}
+.tab .x{display:inline-grid;place-items:center;width:18px;height:18px;color:var(--fg-faint)}
+.tab .x svg.i{width:12px;height:12px}
+.tab .role,.role{display:inline-flex}.role svg.i{width:12px;height:12px}
+.role.crown{color:var(--lead)}.role.hierarchy{color:var(--accent-text)}
+.tm{height:16px;padding:0 5px;border:1px solid;border-radius:4px;font-size:10px;font-weight:600;line-height:14px}
+.tm.danger{border-color:var(--danger);color:var(--danger-text);background:var(--danger-tint)}
+.tm.acc{border-color:var(--accent);color:var(--accent-text);background:var(--accent-tint)}
+.tm.ic{width:16px;padding:0;border-radius:50%;display:inline-grid;place-items:center}
+.tm svg.i{width:10px;height:10px}
+.await{width:14px;height:14px;border-radius:50%;background:var(--att);color:var(--on-att);font-size:var(--fs-2xs);font-weight:600;line-height:14px;text-align:center}
+.term{flex:1;min-height:0;overflow:hidden;padding:12px 14px;background:var(--term);font-family:var(--font-mono);font-size:var(--fs-xs);line-height:1.7;color:var(--fg);white-space:pre-wrap}
+.foot-bar{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:1px solid var(--line);background:var(--bg-chrome);font-size:var(--fs-xs)}
+
+/* board */
+.dock{width:360px;flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg-panel)}
+.board{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg-panel)}
+.b-h{flex:none;display:flex;align-items:center;gap:6px;padding:4px 8px 4px 12px;min-height:36px;border-bottom:1px solid var(--line);background:var(--bg-chrome)}
+.b-h b{color:var(--fg-strong)}
+.b-tools{flex:none;padding:10px 12px;border-bottom:1px solid var(--line)}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.filters button{height:24px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:transparent;color:var(--fg);font-size:var(--fs-2xs);white-space:nowrap}
+.filters button span{color:var(--fg-muted);font-variant-numeric:tabular-nums}
+.filters button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-tint);color:var(--accent-text);font-weight:600}
+.filters button[aria-pressed=true] span{color:inherit}
+.b-body{flex:1;min-height:0;overflow-y:auto}
+.g-h{position:sticky;top:0;z-index:2;display:flex;align-items:center;height:34px;padding-right:6px;background:var(--bg-chrome);border-bottom:1px solid var(--line)}
+.g-h>button:first-child{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:6px;padding:0 8px;border:0;background:none;text-align:left}
+.g-h>button:first-child:hover{background:var(--bg-hover)}
+.g-h b{color:var(--fg-strong)}
+.g-h .n{color:var(--fg-muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;white-space:nowrap}
+.g-h svg.fold{width:14px;height:14px;color:var(--fg-muted);transition:transform .15s}
+.g-h [aria-expanded=false] svg.fold{transform:rotate(-90deg)}
+.rows{margin:0;padding:0;list-style:none}
+.row{position:relative;border-bottom:1px solid var(--line)}
+.row:hover{background:var(--bg-hover)}
+.row.flash{animation:flash 1.2s ease-out}
+@keyframes flash{from{background:var(--accent-tint)}to{background:transparent}}
+.go{display:block;width:100%;padding:9px 12px 0;border:0;background:none;text-align:left}
+.go::before{content:'';position:absolute;inset:0}
+.go:focus-visible{outline:0}.go:focus-visible::before{outline:2px solid var(--accent);outline-offset:-2px}
+.l1{display:flex;align-items:center;gap:6px;min-width:0}
+.l1 b{color:var(--fg-strong);font-weight:600}
+.l1 .w{margin-left:auto;flex:none;color:var(--fg-muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.l2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:2px;overflow-wrap:anywhere}
+.l2 i{font-style:normal;color:var(--fg-muted)}
+.why{display:block;margin-top:2px;color:var(--fg-muted);font-size:var(--fs-xs)}
+.l3{display:flex;align-items:center;gap:6px;padding:6px 12px 9px;pointer-events:none;min-width:0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.l3 button{position:relative;pointer-events:auto}
+.l3 .p{margin-left:auto}
+.l3+.l3{padding-top:0}
+.wide-stale .stale .go{opacity:.55}
+.none{margin:0;padding:32px 20px;text-align:center;color:var(--fg-muted)}
+.none b{display:block;margin-bottom:4px;color:var(--fg-strong);font-size:var(--fs-md)}
+.none .btn{margin-top:12px}
+.none>svg.i{width:22px;height:22px;margin-bottom:6px}
+
+/* menus, sheets and dialogs */
+.pop{position:absolute;z-index:20;min-width:190px;padding:4px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--bg-raised);box-shadow:var(--shadow-popover)}
+.mi{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:0 12px;border:0;border-radius:var(--r-sm);background:none;text-align:left;font-size:var(--fs-md);white-space:nowrap}
+.mi:hover,.mi.open{background:var(--bg-hover)}
+.mi .e{margin-left:auto;color:var(--fg-muted);display:inline-flex}
+.mi.del{color:var(--danger-text)}
+.mi .ic{width:16px;display:inline-flex;color:var(--fg-muted)}
+.sep{height:1px;margin:4px 8px;background:var(--line)}
+.scrim{position:absolute;inset:0;z-index:15;background:var(--scrim-dialog)}
+.sheet{position:absolute;z-index:20;left:12px;right:12px;bottom:12px;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--bg-chrome);box-shadow:var(--shadow-dialog);padding:4px}
+.sheet .s-h{display:flex;align-items:center;min-height:44px;padding:0 4px 0 12px;border-bottom:1px solid var(--line);margin-bottom:4px;font-weight:600;color:var(--fg-strong)}
+.sheet .s-h .ib,.ph .ib{width:44px;height:44px}
+.sheet .mi{min-height:44px}
+.x-h{flex:none;display:flex;align-items:center;gap:8px;min-height:42px;padding:0 6px 0 16px;border-bottom:1px solid var(--line);color:var(--fg-strong);font-weight:600}
+.saved{color:var(--ok-text);font-size:var(--fs-xs);margin-right:auto}
+
+/* memory window */
+.mt{flex:none;display:flex;gap:4px;padding:8px 12px 0;border-bottom:1px solid var(--line)}
+.mt button{padding:8px 12px;border:1px solid transparent;border-bottom:0;border-radius:var(--r-sm) var(--r-sm) 0 0;background:none;color:var(--fg-muted)}
+.mt button[aria-selected=true]{border-color:var(--line);background:var(--bg-raised);color:var(--fg-strong);font-weight:600}
+.tb{flex:none;display:flex;flex-wrap:wrap;gap:8px;padding:12px}
+.t-s{flex:1;min-height:0;overflow:auto}
+.t{width:100%;border-collapse:collapse;table-layout:fixed}
+.t th{position:sticky;top:0;z-index:1;padding:6px 8px;background:var(--bg-surface);box-shadow:0 1px 0 var(--line);color:var(--fg-muted);font-size:var(--fs-xs);font-weight:600;text-align:left;white-space:nowrap}
+.t td{height:38px;padding:0 8px;border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t tbody tr{cursor:pointer}
+.t tbody tr:hover{background:var(--bg-hover)}
+.t tr.on{background:var(--accent-tint)}
+.t th:first-child,.t td:first-child{padding-left:12px}
+.t .c{width:36px;padding-left:12px}
+.t td b{color:var(--fg-strong);font-weight:600}
+.t button.nm{border:0;background:none;padding:0;max-width:100%;color:var(--fg-strong);font-weight:600;overflow:hidden;text-overflow:ellipsis;display:block}
+input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent);vertical-align:middle;cursor:pointer}
+.sub{margin:22px 0 8px;font-weight:600;color:var(--fg-strong)}
+
+/* touch */
+.ph .inp{height:44px;font-size:16px}.ph textarea.inp{height:auto}
+.ph .btn,.ph .scope button{min-height:44px}
+.ph .pills button::after,.ph .filters button::after{content:'';position:absolute;inset:-5px 0}
+.ph .filters{flex-wrap:nowrap;gap:4px}
+.ph .filters{padding:4px 0}
+.ph .filters button{position:relative;height:34px;padding:0 9px;font-size:var(--fs-xs);flex:1 1 auto}
+.ph .g-h{height:44px;padding-right:0}
+.ph .l3 button.chip{height:32px;padding:0 11px}
+.ph .l3 button.chip::after{content:'';position:absolute;inset:-6px}
+.ph .hd{padding:0 2px}.ph .hd .ib{width:40px}
+.ph .mt button{min-height:44px}
+.ph .row .go{padding-top:11px}
+.page{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--bg-panel)}
+
+/* decisions */
+@media (max-width:900px){.stage .dev:has(.ph){order:-1}.dec{grid-template-columns:1fr}.wrap{padding:8px 12px 64px}.top{padding:10px 12px;position:static}.wrap>section>h2{margin-top:36px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 이 시안에서 새로 쓴 것. 이름은 모두 sw- 로 시작한다. */
+.sw-ctl{position:sticky;top:49px;z-index:40;margin:14px 0 16px;padding:10px 0;background:var(--doc-bg);display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+.sw-ctl .seg button{min-height:34px;min-width:76px;padding:0 16px;font-size:var(--fs-md);font-weight:600}
+.sw-ctl label{display:inline-flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
+.sw-ctl b{color:var(--fg-strong);font-size:var(--fs-md)}
+.frame.sw-auto{height:auto}
+.frame.sw-main{height:680px}
+.frame.sw-mem{height:330px}
+.sw-tb{display:flex;gap:var(--sp-4);align-items:flex-start;padding:var(--sp-5) var(--sp-6) var(--sp-4);border-bottom:1px solid var(--line);background:var(--bg-chrome)}
+.sw-tb>div:first-child{flex:1;min-width:0}
+.sw-tb h4,.sw-scroll h4{margin:0 0 6px;font-size:var(--fs-xl);font-weight:600;color:var(--fg-strong)}
+.sw-tb p,.sw-scroll>div>p{margin:0;color:var(--fg-muted)}
+.sw-acts{display:flex;gap:10px;flex:none}
+.sw-scroll{padding:var(--sp-5) var(--sp-6) var(--sp-6)}
+.sw-find{max-width:480px;margin-bottom:var(--sp-4)}
+.sw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.sw-card{padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg-surface)}
+.sw-card-h{display:flex;align-items:flex-start;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+.sw-card-i{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:var(--r-md);background:var(--accent-tint);color:var(--accent-text)}
+.sw-card-i svg.i{width:18px;height:18px}
+.sw-card h5{margin:0;font-size:var(--fs-lg);font-weight:600;line-height:32px;color:var(--fg-strong)}
+.sw-card-h p{margin:0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.sw-chk{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:6px}
+.sw-chk label{display:inline-flex;align-items:center;gap:10px;font-weight:600;color:var(--fg-strong);cursor:pointer}
+.sw-now{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:var(--r-pill);background:var(--ok-tint);color:var(--ok-text);font-size:var(--fs-2xs);font-weight:600;white-space:nowrap}
+.sw-help{margin:0;font-size:var(--fs-xs);color:var(--fg-muted)}
+.sw-open{margin-top:var(--sp-4)}
+.sw-done{display:flex;gap:10px;margin-bottom:14px;padding:var(--sp-3) 14px;border:1px solid var(--ok);border-radius:var(--r-md);background:var(--ok-tint);color:var(--ok-text)}
+.sw-done svg.i{margin-top:2px}
+.ph .sw-tb{padding:var(--sp-3) var(--sp-4)}
+.ph .sw-acts{width:100%}.ph .sw-acts .btn{flex:1}
+.ph .sw-scroll{padding:var(--sp-4)}
+.ph .sw-scroll>div:first-child{margin-bottom:var(--sp-4)}
+.ph .sw-grid{grid-template-columns:minmax(0,1fr)}
+.ph .sw-find{max-width:none}
+.sw-jump{display:flex;gap:8px;margin:-8px 0 var(--sp-4);padding:4px 0;overflow:hidden}
+.sw-jump span{flex:none;display:inline-flex;align-items:center;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--bg-surface)}
+.sw-drawer{position:absolute;z-index:20;inset:0 auto 0 0;width:312px;overflow:hidden;background:var(--bg-surface);box-shadow:var(--shadow-dialog)}
+.sw-dl{padding:8px 12px 4px;font-size:var(--fs-2xs);font-weight:600;color:var(--fg-muted)}
+.sw-dl:not(:first-child){border-top:1px solid var(--line)}
+.sw-di{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;font-size:var(--fs-md)}
+.sw-di>svg.i{width:18px;height:18px;color:var(--fg-muted)}
+.sw-di.sw-cur{background:var(--bg-active);color:var(--fg-strong)}
+.sw-marks .sw-hit{outline:2px dashed var(--att);outline-offset:-2px;border-radius:var(--r-sm)}
+.sw-marks .tm.sw-hit{margin:0 3px;outline-offset:1px}
+.sw-key{display:inline-block;width:22px;height:14px;border:2px dashed var(--att);border-radius:4px}
+.sw-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 28px;margin:0;padding:0;list-style:none}
+.sw-list li{padding-top:12px;border-top:1px solid var(--line)}
+.sw-list b{display:block;margin-bottom:2px;color:var(--fg-strong);font-size:var(--fs-md)}
+@media (max-width:900px){.sw-ctl{top:0}}
+</style>
+</head>
+<body class="t-dark">
+<header class="top"><h1>세션 보드 켜고 끄기</h1><nav><a href="#s1">설정 카드</a><a href="#s2">켰을 때와 껐을 때</a><a href="#s3">껐을 때의 동작</a></nav><div class="seg" role="group" aria-label="테마"><button type="button" data-seg="theme:dark" aria-pressed="true">어두운 테마</button><button type="button" data-seg="theme:light" aria-pressed="false">밝은 테마</button></div></header>
+<main class="wrap">
+<section id="s1"><h2>1. 설정 카드</h2>
+<p class="lead">「에이전트 기억」 카드 옆에 체크 상자 하나짜리 카드를 둡니다. 체크를 바꾸면 「설정 저장」을 누를 수 있고, 저장하면 바로 적용됩니다.</p>
+<div class="bar"><span>문구</span><div class="seg" role="group" aria-label="문구 언어"><button type="button" data-seg="lang:ko" aria-pressed="true">한국어</button><button type="button" data-seg="lang:en" aria-pressed="false">English</button></div></div>
+<h3>켬 (기본값)</h3>
+<div class="stage"><div class="dev"><p><b>데스크톱</b></p><div class="scx"><div class="frame pc sw-auto" id="set-on-pc"></div></div></div><div class="dev"><p><b>휴대폰</b> 390px</p><div class="frame ph sw-auto" id="set-on-ph"></div></div></div>
+<h3>끔</h3>
+<div class="stage"><div class="dev"><p><b>데스크톱</b></p><div class="scx"><div class="frame pc sw-auto" id="set-off-pc"></div></div></div><div class="dev"><p><b>휴대폰</b> 390px</p><div class="frame ph sw-auto" id="set-off-ph"></div></div></div>
+<ul class="note"><li>아이콘은 헤더의 보드 단추와 같습니다.</li><li>지금 「에이전트 기억」 옆에 있는 「진단」 카드는 다른 줄로 옮겨야 합니다.</li></ul>
+</section>
+<section id="s2"><h2>2. 켰을 때와 껐을 때</h2>
+<p class="lead">아래 단추로 바꾸면 데스크톱, 휴대폰, 「에이전트 기억」 창이 함께 바뀝니다. 실제로도 새로고침 없이 바뀝니다.</p>
+<div class="sw-ctl"><b>세션 보드</b><div class="seg" role="group" aria-label="세션 보드"><button type="button" data-seg="sw:on" aria-pressed="true">켬</button><button type="button" data-seg="sw:off" aria-pressed="false">끔</button></div><label><input type="checkbox" id="marks" checked><span class="sw-key"></span>끄면 사라지는 곳 표시</label><span class="muted" id="sw-say" role="status"></span></div>
+<div class="sw-marks" id="stage2">
+<div class="stage"><div class="dev"><p><b>데스크톱</b> api-server 탭을 오른쪽 클릭한 모습</p><div class="scx"><div class="frame pc sw-main" id="main-pc" inert></div></div></div>
+<div class="dev"><p><b>휴대폰</b> 왼쪽 메뉴를 연 모습</p><div class="frame ph sw-main" id="main-ph" inert></div></div></div>
+<div class="stage" style="margin-top:28px"><div class="dev"><p><b>「에이전트 기억」 창</b></p><div class="scx"><div class="frame pc sw-mem" id="mem-pc" inert></div></div></div>
+<div class="dev"><p><b>휴대폰</b> 탭 메뉴를 연 모습</p><div class="frame ph" style="height:440px" id="menu-ph" inert></div></div></div>
+</div>
+<ul class="note"><li>주황색 「?」는 입력을 기다린다는 표시, 왕관은 리드 세션 표시입니다. 세션 보드와 관계없이 그대로 남습니다.</li><li>「세션」 탭을 보다가 끄면 「기억」 탭으로 넘어갑니다.</li></ul>
+</section>
+<section id="s3"><h2>3. 껐을 때의 동작</h2>
+<ul class="sw-list">
+<li><b>기록</b>세션 상태를 알아내거나 저장하지 않습니다.</li>
+<li><b>에이전트</b>진행 보고, 지정, 보드, 보고함 도구가 목록에서 빠집니다. 세션은 그대로 열 수 있습니다.</li>
+<li><b>리드에게 보낸 글</b>모아 두지 않고 전체 글을 바로 터미널에 넣습니다. 끌 때 기다리던 보고도 한 번 전달합니다.</li>
+<li><b>저장된 내용</b>지우지 않습니다. 다시 켜면 프로젝트, 담당, 목표, 진행 상태, 메모, 이력이 그대로 보입니다.</li>
+</ul>
+</section>
+</main>
+<script>
+const G={"close":["M6 6l12 12","M18 6L6 18"],"plus":["M12 5v14","M5 12h14"],"search":["M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0","M20 20l-3.5-3.5"],"chevron-down":["M6 9l6 6 6-6"],"chevron-right":["M9 6l6 6-6 6"],"chevron-left":["M15 6l-6 6l6 6"],"more":["M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"],"columns":["M6 4v16","M12 4v16","M18 4v16"],"crown":["M3 7l5 4 4-6 4 6 5-4-2 10H5z","M5 21h14"],"hierarchy":["M10 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M12 7v4M6 11h12M6 11v4M18 11v4","M4 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0","M16 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"],"keyboard":["M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z","M7 10h1","M11 10h2","M16 10h1","M8 14h8"],"check-circle":["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0","M8 12l3 3 5-6"],"alert":["M12 3L2 20h20L12 3z","M12 10v4","M11.5 17a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0"],"check":["M5 12l5 5 9-10"],"lock":["M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z","M8 11V7a4 4 0 0 1 8 0v4"],"edit":["M4 20h4L19 9l-4-4L4 16z","M13 7l4 4"],"swap":["M4 8h14","M15 5l3 3-3 3","M20 16H6","M9 13l-3 3 3 3"],"external":["M14 4h6v6","M20 4l-9 9","M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],"history":["M3 12a9 9 0 1 0 3-6.7","M3 4v5h5","M12 8v4l3 2"],"folder":["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],"checklist":["M3 6l2 2l3 -3","M3 16l2 2l3 -3","M12 7h9","M12 12h9","M12 17h9"],"chat":["M4 5h16v11H9l-5 4z"],"settings":["M10.21 4.82L10.61 2.1L13.39 2.1L13.79 4.82L15.81 5.66L18.02 4.01L19.99 5.98L18.34 8.19L19.18 10.21L21.9 10.61L21.9 13.39L19.18 13.79L18.34 15.81L19.99 18.02L18.02 19.99L15.81 18.34L13.79 19.18L13.39 21.9L10.61 21.9L10.21 19.18L8.19 18.34L5.98 19.99L4.01 18.02L5.66 15.81L4.82 13.79L2.1 13.39L2.1 10.61L4.82 10.21L5.66 8.19L4.01 5.98L5.98 4.01L8.19 5.66Z","M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"],"menu":["M4 6h16","M4 12h16","M4 18h16"],"toolbox":["M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z","M9 8V6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2","M3 13h18"],"sun":["M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0","M12 2v2","M12 20v2","M2 12h2","M20 12h2","M5 5l2 2","M17 17l2 2","M5 19l2 -2","M17 7l2 -2"],"moon":["M20 14.5a8.5 8.5 0 1 1 -10.5 -10.5a6.5 6.5 0 0 0 10.5 10.5z"],"info":["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0","M12 11v5","M11.5 8a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0"],"rows":["M4 3h16v18H4z","M4 9h16","M4 15h16"],"refresh":["M20 11a8 8 0 1 0-2.3 5.7","M20 4v7h-7"]};
+const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${G[n].map(d=>`<path d="${d}"/>`).join('')}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P={in_progress:['진행 중',''],blocked:['막힘','danger'],review:['검토','acc'],done:['완료','ok']};
+const PK=Object.keys(P);
+const A={waiting_input:['입력 대기','warn','keyboard'],decision_pending:['결정 대기','acc','check-circle'],failed:['실패 보고','danger','alert']};
+const NOP='프로젝트 없음';
+const TC=['#3b82f6','#10b981','#f59e0b','#8b5cf6','#06b6d4','#f97316'];
+// at: a state the server found by itself, wait: minutes waited, age: minutes since the progress report
+const BASE=[
+ {k:'lead',n:'lead-main',role:'crown',ws:1,pr:'BuilderGate',du:'총괄',go:'세션 보드 2단계 일정과 병합 관리',p:'in_progress',age:12,cwd:'~/work/BuilderGate',who:'user'},
+ {k:'db',n:'db-schema',ws:1,pr:'BuilderGate',du:'데이터베이스',go:'이력 테이블에 합치기 기록 남기기',p:'blocked',age:185,wait:185,why:'삭제된 프로젝트를 어떻게 남길지 답을 기다립니다.',cwd:'~/work/BuilderGate',who:'supervisor'},
+ {k:'rev',n:'spec-review',ws:1,pr:'BuilderGate',du:'요구사항 검토',go:'2단계 요구사항 다섯 건 검토',p:'review',age:80,wait:80,why:'고친 곳 5건을 확인해 주세요.',cwd:'~/work/BuilderGate-wt2',who:'supervisor'},
+ {k:'api',n:'api-server',role:'hierarchy',ws:1,pr:'BuilderGate',du:'서버 API',go:'세션 정보 REST에 진행 상태와 이력 더하기',p:'in_progress',age:52,at:'waiting_input',wait:47,why:'마이그레이션 방법을 고르고 있습니다.',cwd:'~/work/BuilderGate',who:'supervisor',memo:'금요일 배포 전에 다시 볼 것'},
+ {k:'msg',n:'wiki-export',ws:3,pr:'사내 위키',du:'내보내기',go:'문서를 한 번에 PDF로 내보내기',p:'in_progress',age:20,at:'decision_pending',wait:12,why:'쪽 번호 형식을 정해 주세요.',cwd:'~/work/wiki',who:'self'},
+ {k:'bld',n:'build-runner',ws:2,pr:'speckiwi',du:'빌드',go:'릴리즈 빌드 통과시키기',p:'in_progress',age:9,at:'failed',wait:8,why:'타입 검사에서 세 번 실패했습니다.',cwd:'~/work/speckiwi',who:'self'},
+ {k:'fe',n:'frontend',ws:1,pr:'BuilderGate',du:'화면',go:'세션 보드에 프로젝트 묶음 넣기',p:'in_progress',age:4,cwd:'~/work/BuilderGate-wt1',who:'supervisor'},
+ {k:'e2e',n:'e2e-test',ws:2,pr:'BuilderGate',du:'테스트',go:'휴대폰 화면 테스트 작성',p:'in_progress',age:200,cwd:'~/work/BuilderGate-wt3',who:'self'},
+ {k:'rel',n:'release-note',ws:2,pr:'BuilderGate',du:'문서',go:'0.12.0 릴리즈 노트',p:'done',age:310,cwd:'~/work/BuilderGate',who:'self'},
+ {k:'cli',n:'cli',ws:2,pr:'speckiwi',du:'명령줄',go:'검사 명령의 속도 개선',p:'in_progress',age:26,cwd:'~/work/speckiwi',who:'self'},
+ {k:'mcp',n:'mcp-tools',ws:2,pr:'speckiwi',du:'MCP 도구',go:'이름을 바꾸는 도구 추가',p:'done',age:1500,cwd:'~/work/speckiwi',who:'self'},
+ {k:'web1',n:'docs-site',ws:3,pr:'speckiwi-web',du:'안내 사이트',go:'설치 안내 다시 쓰기',p:'in_progress',age:64,cwd:'~/work/speckiwi-web',who:'system'},
+ {k:'web2',n:'landing',ws:3,pr:'speckiwi-web',du:'',go:'',p:null,cwd:'~/work/speckiwi-web',who:'system'},
+ {k:'sh',n:'shell',ws:1,pr:'',du:'',go:'',p:null,cwd:'~',who:null},
+ {k:'log',n:'log-view',ws:3,pr:'',du:'서버 기록 보기',go:'',p:null,cwd:'/var/log',who:'user'},
+];
+const WHO={user:'직접 지정',supervisor:'상위 세션이 지정',self:'세션이 스스로 지정',system:'자동 감지'};
+const age=m=>m<1?'방금':m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':Math.floor(m/1440)+'일 전';
+const wait=m=>m<1?'방금':m<60?m+'분':Math.floor(m/60)+'시간 '+m%60+'분';
+const hand=s=>!!s.at||s.p==='blocked'||s.p==='review';
+const stale=s=>s.p&&s.p!=='done'&&s.age>120;
+let tabMark='text',staleWide=false;
+
+const chip=(s,btn)=>{const[t,c]=s.p?P[s.p]:['상태 없음','nostate'];
+ return btn?`<button type="button" class="chip ${c}" data-a="picker" data-k="${s.k}" aria-haspopup="menu" aria-label="진행 상태 바꾸기: ${t}">${t}${ic('chevron-down')}</button>`:`<span class="chip ${c}">${t}</span>`};
+const role=r=>r?`<span class="role ${r}" role="img" aria-label="${r==='crown'?'리드 세션':'코디네이터'}" title="${r==='crown'?'리드 세션':'코디네이터'}">${ic(r)}</span>`:'';
+const mark=(s,m=tabMark)=>s.p==='blocked'||s.p==='review'?(m==='text'
+ ?`<span class="tm ${P[s.p][1]}">${P[s.p][0]}</span>`
+ :`<span class="tm ic ${P[s.p][1]}" role="img" aria-label="${P[s.p][0]}" title="${P[s.p][0]}">${ic(s.p==='blocked'?'lock':'search')}</span>`):'';
+const tabsHTML=(ss,act,phone,m)=>`<div class="tabs ${phone?'ph':''}">${ss.map((s,i)=>`<button type="button" class="tab ${s.k===act?'on':''}" style="--tc:${TC[i%6]}${s.k===act?'':'66'}" data-a="tab" data-k="${s.k}">${role(s.role)}<span>${esc(s.n)}</span>${s.at==='waiting_input'?'<span class="await" role="img" aria-label="입력 대기">?</span>':''}${mark(s,m)}<span class="x">${ic('close')}</span></button>`).join('')}</div>`;
+const row=(s,top,i)=>`<li class="row ${stale(s)&&!top?'stale':''} ${s.flash?'flash':''}">
+ <button type="button" class="go" data-a="go" data-k="${s.k}" title="이 탭으로 이동"><span class="l1"><b class="el">${esc(s.n)}</b>${role(s.role)}${top&&s.at?`<span class="w">${wait(s.wait??0)}째 대기</span>`:''}</span>
+ ${s.du||s.go?`<span class="l2">${esc(s.du)}${s.du&&s.go?' · ':''}<i>${esc(s.go)}</i></span>`:''}${top&&s.why?`<span class="why">${esc(s.why)}</span>`:''}</button>
+ <div class="l3">${s.at?`<span class="chip ${A[s.at][1]}">${ic(A[s.at][2])}${A[s.at][0]}</span>`:''}${chip(s,true)}${s.p?`<span class="age">${age(s.age)}</span>`:''}<span class="p el">${top?esc(s.pr||NOP):'Workspace-'+s.ws}</span></div>
+ ${s.at==='decision_pending'?'<div class="l3"><button type="button" class="btn sm">결정 요청 열기</button></div>':''}</li>`;
+const groupHead=(name,n,fold,extra,menu)=>`<div class="g-h"><button type="button" data-a="fold" data-k="${esc(name)}" aria-expanded="${!fold}">${ic('chevron-down','fold')}<b class="el">${esc(name)}</b><span class="n">${n}</span>${extra}</button>${menu?`<button type="button" class="ib" data-a="gmenu" data-k="${esc(name)}" aria-haspopup="menu" aria-label="${esc(name)} 프로젝트 메뉴">${ic('more')}</button>`:''}</div>`;
+function boardList(st){
+ if(st.mode==='empty')return '<p class="none"><b>열린 세션이 없습니다</b>새 세션을 열면 여기에 프로젝트별로 나타납니다.</p>';
+ const q=st.q.trim().toLowerCase();
+ const hit=s=>(!st.f.size||st.f.has(s.p||'none'))&&(!q||[s.n,s.cwd,s.du,s.go].join(' ').toLowerCase().includes(q));
+ const src=st.mode==='calm'?st.ss.filter(s=>!hand(s)):st.ss;
+ const shown=src.filter(hit), top=shown.filter(hand).sort((a,b)=>(b.wait??0)-(a.wait??0));
+ if(!shown.length)return '<p class="none"><b>맞는 세션이 없습니다</b>다른 말로 찾거나 거르기를 풀어 보세요.<br><button type="button" class="btn sm" data-a="reset">검색과 거르기 지우기</button></p>';
+ let h='';
+ const filtering=q||st.f.size;
+ if(top.length||!filtering){const f=st.fold.has('손이 필요함');
+  h+=groupHead('손이 필요함',top.length,f,'',false)+(f?'':top.length?`<ul class="rows">${top.map(s=>row(s,true)).join('')}</ul>`:'<p class="none" style="padding:16px 12px;border-bottom:1px solid var(--line)">지금 손이 필요한 세션이 없습니다.</p>');}
+ const names=[...new Set(src.map(s=>s.pr).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
+ const onlyUp=p=>!src.some(s=>s.pr===p&&!hand(s));names.sort((a,b)=>onlyUp(a)-onlyUp(b));names.push('');
+ for(const p of names){const all=shown.filter(s=>s.pr===p),rest=all.filter(s=>!hand(s));if(!all.length)continue;
+  const up=all.length-rest.length,nm=p||NOP,f=st.fold.has(nm);
+  if(!rest.length&&filtering)continue;
+  h+=groupHead(nm,rest.length,f,up?`<span class="n">· 위에 ${up}</span>`:'',!!p)+(f?'':`<ul class="rows">${rest.sort((a,b)=>(a.age??1e9)-(b.age??1e9)).map(s=>row(s)).join('')}</ul>`);}
+ return h;
+}
+function filtersHTML(st){const src=st.mode==='empty'?[]:st.mode==='calm'?st.ss.filter(s=>!hand(s)):st.ss;const n=k=>src.filter(s=>(s.p||'none')===k).length;
+ return [...PK,'none'].map(k=>`<button type="button" data-a="filter" data-k="${k}" aria-pressed="${st.f.has(k)}">${k==='none'?'없음':P[k][0]} <span>${n(k)}</span></button>`).join('')}
+const board=st=>`<div class="b-tools"><div class="search">${ic('search')}<input class="inp" type="search" data-i="q" value="${esc(st.q)}" placeholder="이름, 폴더, 담당, 목표 검색" aria-label="세션 검색"></div><div class="filters" role="group" aria-label="진행 상태로 거르기">${filtersHTML(st)}</div></div><div class="b-body ${staleWide?'wide-stale':''}" data-scroll="board" data-part="list">${boardList(st)}</div>`;
+
+Object.assign(G,{bookmark:['M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z'],save:['M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z','M17 21v-8H7v8','M7 3v5h8'],plug:['M9 3v5','M15 3v5','M7 8h10v3a5 5 0 0 1-10 0z','M12 16v5'],command:['M5 7l5 5-5 5','M13 17h6'],power:['M12 3v9','M6.3 7a8 8 0 1 0 11.4 0']});
+const $=id=>document.getElementById(id);
+
+/* 1. settings: the page saves on demand, so a check only makes a draft */
+const T={
+ ko:{page:'설정',pageD:'서버를 다시 시작하지 않고 바꿀 수 있는 설정입니다. 나머지는 config.json5에서 고칩니다.',close:'닫기',save:'설정 저장',find:'설정 이름으로 찾기',now:'바로 적용',saved:'저장했습니다. 바로 적용 1개 · 다음 로그인부터 0개 · 새 세션부터 0개',
+  m:['에이전트 기억','에이전트가 MCP 로 저장하고 찾는 장기 기억입니다.','에이전트 기억 사용','끄면 에이전트가 기억 도구 네 개를 보거나 부를 수 없고 검색 색인도 멈춥니다. 저장된 기억은 지우지 않으며, 리드·코디네이터 역할은 그대로 동작합니다.'],open:'기억 보기…',
+  b:['세션 보드','열린 세션이 맡은 일과 진행 상태를 한곳에서 보고, 리드에게 온 보고를 모읍니다.','세션 보드 사용','끄면 보드와 탭 표시, 세션 정보 메뉴가 사라지고 기록을 멈춥니다. 에이전트는 진행 보고와 보고함을 쓸 수 없고, 리드에게 보낸 글은 바로 터미널에 들어갑니다. 저장된 내용은 지우지 않습니다.']},
+ en:{page:'Settings',pageD:'Settings you can change without restarting the server. Edit the rest in config.json5.',close:'Close',save:'Save settings',find:'Find a setting by name',now:'Applies now',saved:'Saved. Applied now: 1 · From next login: 0 · From new sessions: 0',
+  m:['Agent memory','Long-term memory that agents save and search through MCP.','Use agent memory','When off, agents cannot see or call the four memory tools and the search index stops. Saved memories are kept, and lead and coordinator roles keep working.'],open:'View memories…',
+  b:['Session board','See what every open session is for and how far it is, and keep the reports sent to a lead.','Use the session board','When off, the board, the tab marks and the session info menu items disappear and recording stops. Agents cannot use progress reports or the report inbox, and messages to a lead go straight into its terminal. Saved data is not deleted.']}};
+let lang='ko';
+const SET={};
+for(const v of ['on','off'])for(const d of ['pc','ph'])SET['set-'+v+'-'+d]={saved:{m:true,b:v==='on'},draft:{m:true,b:v==='on'},done:false,ph:d==='ph'};
+const card=(st,k,icon,extra='')=>{const c=T[lang][k];return `<section class="sw-card"><div class="sw-card-h"><span class="sw-card-i">${ic(icon)}</span><div><h5>${c[0]}</h5><p>${c[1]}</p></div></div><div class="sw-chk"><label><input type="checkbox" data-set="${k}" ${st.draft[k]?'checked':''}>${c[2]}</label><span class="sw-now">${T[lang].now}</span></div><p class="sw-help">${c[3]}</p>${extra}</section>`};
+function drawSet(id){const st=SET[id],L=T[lang],dirty=st.saved.m!==st.draft.m||st.saved.b!==st.draft.b,head=`<div><h4>${L.page}</h4><p>${L.pageD}</p></div>`;
+ $(id).lang=lang;
+ $(id).innerHTML=`<div class="sw-tb">${st.ph?'':head}<div class="sw-acts"><button type="button" class="btn" tabindex="-1">${L.close}</button><button type="button" class="btn pri" data-save ${dirty?'':'disabled'}>${ic('save')}${L.save}</button></div></div><div class="sw-scroll">${st.ph?head:''}<div class="sw-find"><input class="inp" type="search" readonly placeholder="${L.find}" aria-label="${L.find}"></div>${st.ph?`<div class="sw-jump"><span>${L.m[0]}</span><span>${L.b[0]}</span></div>`:''}${st.done?`<div class="sw-done" role="status">${ic('check-circle')}${L.saved}</div>`:''}<div class="sw-grid">${card(st,'m','bookmark',`<button type="button" class="btn sw-open" tabindex="-1">${L.open}</button>`)}${card(st,'b','columns')}</div></div>`}
+document.addEventListener('change',e=>{const k=e.target.dataset.set;if(k){const id=e.target.closest('.frame').id;SET[id].draft[k]=e.target.checked;SET[id].done=false;drawSet(id);$(id).querySelector('[data-set="'+k+'"]').focus()}
+ if(e.target.id==='marks')$('stage2').classList.toggle('sw-marks',e.target.checked)});
+
+/* 2. the main screen, drawn from one value */
+const hit='sw-hit';
+const strip=(on,ph)=>{const ss=BASE.filter(s=>s.ws===1).slice(0,5).map(s=>on?s:{...s,p:null});return tabsHTML(ss,'api',ph).replaceAll('class="tm ','class="tm '+hit+' ')};
+const mi=(l,icon,o={})=>`<div class="mi ${o.c||''} ${o.open?'open':''}"><span class="ic">${icon?ic(icon):''}</span>${l}${o.sub?`<span class="e">${ic('chevron-right')}</span>`:''}</div>`;
+const menu=on=>mi('이름 바꾸기')+(on?mi('담당·목표 지정…','edit',{c:hit})+mi('진행 상태','checklist',{c:hit,sub:true}):'')+mi('Workspace 이동','swap',{sub:true})+'<div class="sep"></div>'+mi('닫기','',{c:'del'});
+const TERM='● 진행 상태를 저장하는 요청을 더했습니다.\n\n  세션 정보 테스트  24개 통과\n\n? 마이그레이션 방법을 고르세요\n  1. 열을 더한다\n  2. 새 테이블로 옮긴다\n> _';
+const N=BASE.filter(hand).length;
+const BS={ss:BASE,q:'',f:new Set(),fold:new Set()};
+const ib=(i,extra='',c='')=>`<span class="ib ${c}">${ic(i)}${extra}</span>`;
+const badge=n=>`<span class="badge">${n}</span>`;
+const phoneBase=on=>`<div class="hd">${ib('menu')}<b class="grow el">Workspace-1</b>${ib('checklist')}${ib('chat')}</div>${strip(on,true)}<div class="term">${TERM}</div>`;
+const di=(l,i,n,c='')=>`<div class="sw-di ${c}">${ic(i)}<span class="grow el">${l}</span>${n?badge(n):''}</div>`;
+function drawMain(on){
+ $('main-pc').innerHTML=`<div class="hd"><b class="grow">BuilderGate</b>${ib('folder')}${ib('checklist')}${ib('chat')}${ib('check-circle')}${on?`<span class="ib ${hit}" aria-pressed="true">${ic('columns')}${badge(N)}</span>`:''}${ib('toolbox')}${ib('settings')}</div>
+ <div class="mid"><div class="side"><p>Workspaces</p>${[1,2,3].map(w=>`<button type="button" class="${w===1?'on':''}">Workspace-${w}</button>`).join('')}</div>
+ <div class="main">${strip(on)}<div class="term">${TERM}</div><div class="foot-bar">${role('hierarchy')}<b>api-server</b><span class="muted">~/work/BuilderGate</span></div></div>
+ ${on?`<div class="dock ${hit}"><div class="b-h">${ic('columns')}<b>세션 보드</b><span class="muted grow">${BASE.length}</span>${ib('close')}</div><div class="board">${board(BS)}</div></div>`:''}</div><div class="pop" id="pop-pc" style="top:220px;left:300px">${menu(on)}</div>`;
+ $('main-ph').innerHTML=phoneBase(on)+`<div class="scrim"></div><div class="sw-drawer"><div class="sw-dl">Workspaces</div>${di('Workspace-1','folder',0,'sw-cur')}${di('Workspace-2','folder')}<div class="sw-dl">도구</div>${di('명령줄 관리','command')}${di('터미널 키보드','keyboard')}${di('에이전트 명령어','chat')}${di('MCP 설정','plug')}${di('결정 요청','check-circle',1)}${di('에이전트 기억','bookmark')}${on?di('세션 보드','columns',N,hit):''}${di('루프','refresh')}<div class="sw-dl">세션·앱</div>${di('설정','settings')}${di('로그아웃','power')}</div>`;
+ $('menu-ph').innerHTML=phoneBase(on)+`<div class="scrim"></div><div class="sheet"><div class="s-h"><span class="grow el">db-schema</span>${ib('close')}</div>${menu(on)}</div>`;
+ const tabs=['기억','역할'].concat(on?['세션']:[]),sel=on?'세션':'기억';
+ const table=(cols,rows)=>`<table class="t"><thead><tr>${cols.map(([c,w])=>`<th style="${w?'width:'+w:''}">${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('')}</tbody></table>`;
+ const MEMO=[['릴리즈 전에 test:release-pipeline 을 돌린다','공통','오늘 11:20'],['검증 서버는 2222 포트를 쓴다','Workspace-1','어제 17:02'],['화면 시안은 docs/design 에 둔다','공통','12월 19일']];
+ $('mem-pc').innerHTML=`<div class="x-h"><span class="grow">에이전트 기억</span>${ib('close')}</div><div class="mt" role="tablist">${tabs.map(t=>`<button type="button" role="tab" class="${t==='세션'?hit:''}" aria-selected="${t===sel}">${t}</button>`).join('')}</div><div class="tb"><div class="search">${ic('search')}<input class="inp" placeholder="${on?'세션 검색':'기억 검색'}" aria-label="검색"></div></div>`
+  +(on?table([['이름','16%'],['프로젝트','15%'],['담당','16%'],['목표',''],['진행 상태','100px']],BASE.slice(0,4).map(s=>['<b>'+s.n+'</b>',s.pr,s.du,s.go,chip(s)])):table([['내용',''],['범위','18%'],['수정','18%']],MEMO.map(r=>['<b>'+r[0]+'</b>',r[1],r[2]])));
+ for(const id of ['main-pc','main-ph','menu-ph']){const t=$(id).querySelector('.tabs'),a=id==='main-pc'?t.querySelectorAll('.tab')[3]:null;if(a){const p=$('pop-pc');t.scrollLeft=a.offsetLeft+a.offsetWidth-t.offsetLeft-t.clientWidth+4;p.style.left=Math.min(a.offsetLeft-t.scrollLeft+20,$(id).clientWidth-(on?360:0)-p.offsetWidth-12)+'px';p.style.top='92px'}}
+ $('sw-say').textContent=on?'':'보드와 관련된 화면이 모두 사라졌습니다.';
+}
+const SEG={theme(v){document.body.className='t-'+v},lang(v){lang=v;Object.keys(SET).forEach(drawSet)},sw(v){drawMain(v==='on')}};
+document.addEventListener('click',e=>{
+ const s=e.target.closest('[data-save]');if(s){const id=s.closest('.frame').id,st=SET[id];st.saved={...st.draft};st.done=true;drawSet(id);return}
+ const g=e.target.closest('[data-seg]');if(!g)return;const[n,v]=g.dataset.seg.split(':');g.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===g));SEG[n](v)});
+Object.keys(SET).forEach(drawSet);drawMain(true);
+</script>
+</body>
+</html>
