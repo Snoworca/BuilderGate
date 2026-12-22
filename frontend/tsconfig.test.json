@@ -38,6 +38,7 @@
     "./tests/unit/memorySettingsCard.test.ts",
     "./tests/unit/memoryIndexIndicatorDom.test.ts",
     "./tests/unit/memoryViewerDom.test.ts",
+    "./tests/unit/deleteAllMemoriesDom.test.ts",
     "./tests/unit/memoryViewerModel.test.ts",
     "./tests/unit/externalApiModel.test.ts",
     "./tests/unit/externalApiPanelDom.test.ts",

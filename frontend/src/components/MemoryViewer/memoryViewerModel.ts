@@ -94,6 +94,8 @@ export interface MemoryViewerClient {
   replace(id: number, input: { content: string; expectedUpdatedAt: string }): Promise<MemoryAnswer<MemoryItem>>;
   /** The ids that were deleted. */
   remove(ids: number[]): Promise<MemoryAnswer<number[]>>;
+  /** Deletes every memory there is; how many that were. @req FR-MEM-034 AC-5 */
+  removeAll(): Promise<MemoryAnswer<number>>;
   roleHistory(cursor?: string): Promise<MemoryAnswer<RoleHistoryPage>>;
 }
 

@@ -305,6 +305,20 @@
   color: var(--warn-text);
 }
 
+/* FR-MEM-034: view and delete side by side; what was deleted goes under them. */
+.settings-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.settings-memory-deleted {
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--ok-text);
+}
+
 /* FR-PASSKEY-001: passkey card */
 .settings-passkey-name-row {
   display: flex;
