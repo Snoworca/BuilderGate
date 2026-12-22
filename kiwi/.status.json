@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T15:41:31.910Z",
+  "generatedAt": "2026-12-22T16:33:35.275Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "a3e6c6a94a398a90736e9883e27187e040e70fccc23aee23632a623e87727d26",
+    "value": "c40c0382ac1ca60fdfa2ddd908e33bc85de0f0f272e5adbd659b227d8469e143",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -26,9 +26,9 @@
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
-        "sha256": "b23aa6bddc8539c7764e2a913ba94268ebf64bcddd371ae173369ae7dc59d13f",
-        "size": 1680986,
-        "mtimeMs": 1797954091532.2947
+        "sha256": "0da9d4b71fa0eb94bb757c40810e7b3fe1d44e38f5b274a1976725e81c9e9a3f",
+        "size": 1686236,
+        "mtimeMs": 1797957165646.913
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
@@ -104,9 +104,9 @@
       },
       {
         "path": "docs/spec/52.todo-panel.srs.md",
-        "sha256": "e4784bb997d1e8adbc884fe70747efa089eb1dc8eb45c6a2dc3dc071419ee0ca",
-        "size": 45793,
-        "mtimeMs": 1797952866825.969
+        "sha256": "dcd79dec1cfdcf1f60401a43d59ae48808e7a455499af5caa733cfb96ec82154",
+        "size": 67114,
+        "mtimeMs": 1797957211521.5696
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
