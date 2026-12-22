@@ -41,6 +41,12 @@ import { createSettingsRoutes } from './routes/settingsRoutes.js';
 import { createCommandPresetRoutes } from './routes/commandPresetRoutes.js';
 import { createLoopRoutes } from './routes/loopRoutes.js';
 import { createTodoRoutes } from './routes/todoRoutes.js';
+import { createExternalApiRoutes, type ExternalApiRoutes } from './routes/externalApiRoutes.js';
+import { createExternalApiTokenRoutes } from './routes/externalApiTokenRoutes.js';
+import { createExternalApiCallRecord } from './services/externalApi/externalApiCallRecord.js';
+import { openExternalApiTokenStore, type ExternalApiTokenStore } from './services/externalApi/externalApiTokenStore.js';
+import { createExternalSessionApi } from './services/externalApi/externalSessionApi.js';
+import { externalSessionsOf } from './services/externalApi/externalSessions.js';
 import { createInputLatencyRoutes } from './routes/inputLatencyRoutes.js';
 import { serverInputLatencyTelemetry } from './services/inputLatencyTelemetry.js';
 import { formatTerminalObsStatus } from './services/terminalObsStatusLine.js';
@@ -313,6 +319,9 @@ let decisionFeature: DecisionFeature | undefined;
 let sessionBoardFeature: SessionBoardFeature | undefined;
 /** The session fields and projects; undefined while the session board is off. */
 let sessionDesk: SessionDesk | undefined;
+/** SEC-MCP-005: the hashed tokens of the external session API (data/external-api-tokens.json). */
+let externalApiTokens: ExternalApiTokenStore;
+let externalApiRoutes: ExternalApiRoutes | undefined;
 let telegramDecisionBridge: TelegramDecisionBridge;
 const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
@@ -1298,6 +1307,27 @@ function setupRoutes(): void {
   // FR-AITUI-007 / FR-AITUI-008: session save and resume after restart.
   app.use('/api/session-snapshot', authMiddleware, createSessionSnapshotRoutes(sessionSnapshotService));
 
+  // @req SEC-MCP-005 AC-6: the external session API takes only its own tokens; managing them needs the web login.
+  const externalApiCalls = createExternalApiCallRecord();
+  externalApiRoutes = createExternalApiRoutes({
+    store: () => externalApiTokens,
+    calls: externalApiCalls,
+    api: createExternalSessionApi({
+      sessions: () => externalSessionsOf(workspaceService.getState(), (sessionId) => sessionManager.getSession(sessionId)),
+      roles: () => (memoryFeature?.ok ? memoryFeature.roles : undefined),
+      board: () => sessionDesk,
+      readText: (sessionId, lines) => sessionManager.readTerminalText(sessionId, lines),
+      bracketedPaste: (sessionId) => sessionManager.getBracketedPasteMode(sessionId),
+      deliver: createMcpGatewayDelivery(),
+    }),
+  });
+  app.use('/api/external/v1', externalApiRoutes.router);
+  app.use('/api/mcp-control/external-api', authMiddleware, createExternalApiTokenRoutes({
+    store: () => externalApiTokens,
+    calls: externalApiCalls,
+    workspaces: () => workspaceService.getState().workspaces.map(({ id, name }) => ({ id, name })),
+  }));
+
   app.all('/webhook/agent', async (req, res) => {
     try {
       const result = asRecord(await callMcpControlRoute(webhookInvocationService, 'invokeWebhook', {
@@ -1772,6 +1802,10 @@ function setupRoutes(): void {
 // Error Handling
 // ============================================================================
 
+// IR-MCP-007 AC-3: a body the shared parser refused still answers in the external API's own shape.
+app.use('/api/external/v1', ((err, req, res, next) => (
+  externalApiRoutes ? externalApiRoutes.onError(err, req, res, next) : next(err))) as express.ErrorRequestHandler);
+
 app.use((err: Error, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[Error]', err.message);
   if (req.path === '/mcp') {
@@ -1961,6 +1995,7 @@ async function startServer(): Promise<void> {
       createApi: (token) => createTelegramBotApi(token),
     });
     await telegramDecisionBridge.initialize();
+    externalApiTokens = await openExternalApiTokenStore({ file: path.join(process.cwd(), 'data', 'external-api-tokens.json') });
     // DR-SBOARD-001 AC-1 AC-2: data/sessions.db; a store that cannot open turns off only the session board.
     sessionBoardFeature = await startSessionBoardFeature({
       cwd: process.cwd(),

@@ -31,6 +31,8 @@ const BROWSER_FACING = [
   'services/SessionInputGateway.ts',
   'services/WorkspaceService.ts',
   'services/WebhookInvocationService.ts',
+  // FR-MCP-036: what the token management routes answer. The external API itself answers programs.
+  'services/externalApi/externalApiTokenStore.ts',
 ];
 
 function serverCodes(): string[] {

@@ -342,6 +342,23 @@ test('FR-MCP-034 AC-5: pastes, terminal.input, leader replies and an empty promp
   assert.deepEqual(typed, ['mcp-message-send/paste', 'mcp-terminal-input/submit', 'mcp-reply-to-leader/submit', 'mcp-message-send/submit']);
 });
 
+test('IR-MCP-007 AC-1: an external API prompt waits for the main conversation like an agent message; its paste and keys do not', async () => {
+  const typed: string[] = [];
+  const exclusive = createSessionLocks();
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'hold' },
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined, exclusive }),
+    exclusive,
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: true, status: 'delivered' }; },
+  });
+  const held = await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: 'one' });
+  assert.equal(held.status, 'held');
+  await deliver({ source: 'external-api', deliveryMode: 'paste', sessionKey: 'K', prompt: 'two' });
+  await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: '', keys: [] });
+  assert.deepEqual(typed, ['two', '']);
+});
+
 test('FR-MCP-034 AC-4: draining re-reads the screen before each held message and stops when the view comes back', async () => {
   let screen = MAIN;
   const typed: string[] = [];

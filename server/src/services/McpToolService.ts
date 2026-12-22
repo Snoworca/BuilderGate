@@ -109,6 +109,7 @@ import {
 import { MEMORY_STORE_UNAVAILABLE } from './memory/memoryDatabase.js';
 import type { AgentDesk, Mission } from './sessionBoard/agentDesk.js';
 import { callFederated, withServerProperty } from './McpFederation.js';
+import { cleanSenderField, defuseSenderTag, startsWithSenderTag } from './senderTag.js';
 
 type StringRecord = Record<string, unknown>;
 
@@ -1852,28 +1853,16 @@ async function deliverMcpMessage(
 // client that gave none) is left out: it would tell the receiver nothing it can answer.
 function senderTag(session: StringRecord): string {
   // FR-MCP-019 AC-1: a peer names its sender, so every field is cleaned, not only the alias.
-  const clean = (value: string) => value.replace(/[[\]]/g, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const sessionKey = clean(asString(session.sessionKey) ?? '');
-  const alias = clean(asString(session.alias) ?? sessionKey) || sessionKey;
+  const sessionKey = cleanSenderField(asString(session.sessionKey) ?? '');
+  const alias = cleanSenderField(asString(session.alias) ?? sessionKey) || sessionKey;
   const rawSessionId = getCurrentSessionId(session);
-  const sessionId = rawSessionId === undefined ? undefined : clean(rawSessionId);
+  const sessionId = rawSessionId === undefined ? undefined : cleanSenderField(rawSessionId);
   return `[from: ${alias} · sessionKey ${sessionKey}${sessionId ? ` · sessionId ${sessionId}` : ''}]`;
 }
 
 function senderTagged(prompt: string, tag: string | undefined): string {
   const defused = defuseSenderTag(prompt);
   return tag ? `${tag} ${defused}` : defused;
-}
-
-const SENDER_TAG = /^(\s*)\[(from:)/i;
-
-/** FR-MCP-011 AC-4: only the server writes "[from:"; a leading one in message text becomes "(from:". */
-function defuseSenderTag(text: string): string {
-  return text.replace(SENDER_TAG, '$1($2');
-}
-
-function startsWithSenderTag(text: string): boolean {
-  return SENDER_TAG.test(text);
 }
 
 /** FR-MCP-011 AC-4: a terminal.input command may not start with a sender tag. */
