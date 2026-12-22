@@ -144,7 +144,7 @@
 }
 
 .todo-row > .todo-row__note,
-.todo-row > .todo-row__author,
+.todo-row > .todo-row__end,
 .todo-row > .todo-row__done-toggle {
   align-self: flex-start;
   margin-top: calc((var(--row-line) - 16px) / 2);
@@ -154,7 +154,7 @@
   margin-top: calc((var(--row-line) - 24px) / 2);
 }
 
-.todo-row:hover {
+.todo-row:is(:hover, .has-menu, :has(:focus-visible)) {
   background-color: var(--todo-row-hover);
 }
 
@@ -176,11 +176,6 @@
   box-shadow: inset 0 0 0 1px var(--todo-accent);
 }
 
-.todo-row__action:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
 .todo-row--d1 {
   --row-line: calc((var(--todo-font-size) + 4px) * 1.4);
   min-height: 34px;
@@ -194,10 +189,21 @@
   color: var(--todo-heading);
 }
 
+/* @req FR-TODO-010 AC-7 FR-TODO-011 AC-7 */
+/* The label and More share this place: More is laid over it while the row is in use, so it never
+   covers the title. It is at least as wide as More and its padding. */
+.todo-row__end {
+  flex: 0 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 34px;
+  max-width: 40%;
+}
+
 /* FR-TODO-003 AC-7: who added it. */
 .todo-row__author {
   flex: 0 1 auto;
-  max-width: 40%;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -260,7 +266,7 @@
   cursor: pointer;
 }
 
-.todo-row:hover > .todo-fold,
+.todo-row:is(:hover, .has-menu, :has(:focus-visible)) > .todo-fold,
 .todo-row.is-selected > .todo-fold,
 .todo-row.is-drop-inside > .todo-fold {
   background-color: inherit;
@@ -277,12 +283,39 @@
 
 /* @req FR-TODO-008 AC-2 */
 .todo-row__folded {
-  flex: 0 0 auto;
+  display: inline-block;
+  margin-left: 6px;
   line-height: var(--row-line);
   color: var(--fg-muted);
   font-size: var(--fs-2xs);
   font-weight: var(--fw-regular);
   white-space: nowrap;
+}
+
+/* @req FR-TODO-010 AC-6 */
+.todo-row__under {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  color: var(--accent-text);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.todo-row__under .todo-check {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  border-radius: 3px;
+  cursor: inherit;
+}
+
+.todo-row__under .todo-check svg {
+  width: 10px;
+  height: 10px;
 }
 
 /* FR-TODO-003 AC-11: the category's status. */
@@ -298,6 +331,7 @@
   border: none;
   border-radius: 50%;
   background: none;
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -327,14 +361,20 @@
   stroke-linejoin: round;
 }
 
-.todo-status__ring {
+.todo-status__rim,
+.todo-status__share {
   fill: none;
-  stroke: var(--todo-status-ring);
-  stroke-width: 2;
+  stroke: var(--line-strong);
+  stroke-width: 3;
 }
 
-.todo-status__fill {
-  fill: var(--accent);
+.todo-status__share {
+  stroke: var(--ok);
+}
+
+/* @req FR-TODO-010 AC-3 */
+.todo-mark {
+  fill: currentColor;
 }
 
 .todo-row__progress {
@@ -349,14 +389,21 @@
 .todo-check {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: 15px;
   height: 15px;
+  padding: 0;
   margin: 0;
   margin-top: calc((var(--row-line) - 15px) / 2);
   border: 1.5px solid var(--line-strong);
   border-radius: 4px;
   background: var(--bg-sunken) center / 11px 11px no-repeat;
+  color: var(--accent-text);
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s;
 }
@@ -365,7 +412,19 @@
   border-color: var(--fg-muted);
 }
 
-.todo-check:checked {
+.todo-check svg {
+  flex: none;
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+
+.todo-check.is-doing {
+  border-color: var(--accent-text);
+  background-color: color-mix(in srgb, var(--accent) 16%, var(--bg-sunken));
+}
+
+.todo-check.is-done {
   background-color: var(--todo-check-on-bg);
   border-color: var(--todo-check-on-line);
   background-image: var(--todo-check-mark);
@@ -404,8 +463,9 @@
 }
 
 /*
- * Laid over the right end of the row while it is hovered or selected, so the title has the whole
- * width the rest of the time and nothing moves when they appear. On a phone they stay in the row.
+ * @req FR-TODO-010 AC-7
+ * More is laid over the author label while the row is in use, so nothing moves when it appears. It is
+ * hidden by opacity, so Tab reaches it. On a phone it stays in the row.
  */
 .todo-row {
   position: relative;
@@ -416,35 +476,61 @@
   top: calc(4px + var(--row-line) / 2);
   right: 8px;
   transform: translateY(-50%);
-  display: none;
-  gap: 2px;
+  display: inline-flex;
   padding: 0 2px 0 8px;
   border-radius: 4px;
-  background-color: inherit;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .todo-row--d1 .todo-row__actions {
-  right: 30px;
+  right: 38px;
 }
 
-.todo-row:hover .todo-row__actions,
-.todo-row.is-selected .todo-row__actions {
-  display: inline-flex;
-  background-color: var(--todo-row-hover);
-  box-shadow: -10px 0 8px -4px var(--todo-row-hover);
+.todo-row:is(:hover, .is-selected, .has-menu, :has(:focus-visible)) .todo-row__actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.todo-row.is-selected .todo-row__actions {
-  background-color: var(--todo-row-selected);
-  box-shadow: -10px 0 8px -4px var(--todo-row-selected);
+.todo-row:is(:hover, .is-selected, .has-menu, :has(:focus-visible)) .todo-row__end {
+  visibility: hidden;
+}
+
+.todo-panel--mobile .todo-row {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.todo-panel--mobile .todo-row .todo-row__end {
+  min-width: 0;
+  visibility: visible;
 }
 
 .todo-panel--mobile .todo-row__actions {
   position: static;
   transform: none;
-  display: inline-flex;
-  background: none;
-  box-shadow: none;
+  align-self: flex-start;
+  margin: calc((var(--row-line) - 36px) / 2) -6px calc((var(--row-line) - 36px) / 2) 0;
+  padding: 0;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.todo-panel--mobile .todo-row__action {
+  width: 36px;
+  height: 36px;
+}
+
+/* A finger's area around a mark that keeps its size. */
+.todo-panel--mobile .todo-status {
+  position: relative;
+}
+
+.todo-panel--mobile button.todo-check::after,
+.todo-panel--mobile button.todo-status::after {
+  content: '';
+  position: absolute;
+  inset: -11px -6px;
 }
 
 .todo-row__action,

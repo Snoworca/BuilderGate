@@ -1272,7 +1272,7 @@ export const todoApi = {
     if (!res.ok) throw await parseError(res);
     return (await res.json()).todo;
   },
-  update: async (id: number, input: { title?: string; detail?: string; done?: boolean }): Promise<TodoItem> => {
+  update: async (id: number, input: { title?: string; detail?: string; done?: boolean; inProgress?: boolean }): Promise<TodoItem> => {
     const res = await authFetch(`${API_BASE}/todos/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },

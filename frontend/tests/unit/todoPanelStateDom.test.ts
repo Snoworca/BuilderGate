@@ -1,0 +1,207 @@
+// FR-TODO-010: the three states of a to-do entry, shown and changed in the panel, rendered under
+// jsdom with a fake server. Layout and colours are read from TodoPanel.css; no browser measures them here.
+// @req FR-TODO-010
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { broadcast, cleanup, click, en, entry, fire, gate, key, mark, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, stateName, todoPanelStore } from './todoDomHarness.ts';
+
+test.afterEach(cleanup);
+
+const CSS = readFileSync(new URL('../../src/components/Todo/TodoPanel.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+/** A selector list, cut at the commas outside parentheses. */
+function selectors(text: string): string[] {
+  const parts = [''];
+  let depth = 0;
+  for (const char of text) {
+    if (char === '(') depth += 1;
+    if (char === ')') depth -= 1;
+    if (char === ',' && depth === 0) parts.push('');
+    else parts[parts.length - 1] += char;
+  }
+  return parts.map((part) => part.trim());
+}
+/** Every declaration of the rules whose selector list holds `selector`. */
+function css(selector: string): string {
+  const bodies = [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].filter((rule) => selectors(rule[1]).includes(selector)).map((rule) => rule[2]);
+  assert.ok(bodies.length > 0, `TodoPanel.css styles ${selector}`);
+  return bodies.join('\n');
+}
+
+const OPEN = 'Status: Not done';
+const DOING = 'Status: In progress';
+const DONE = 'Status: Done';
+
+const list = () => [
+  entry(1, null, 'Release'),
+  entry(2, 1, 'Write notes'),
+  entry(3, 1, 'Ship', { inProgress: true }),
+  entry(4, 1, 'Plan', { done: true }),
+];
+
+test('FR-TODO-010 AC-3: the checkbox itself shows the three states by shape, with no badge and no stripe', async () => {
+  await renderTodo(list());
+  const shape = (id: number) => Array.from(mark(id).querySelectorAll('svg path')).map((path) => path.getAttribute('d')).join(' ');
+  assert.equal(shape(2), '', 'not done: an empty box');
+  assert.match(shape(3), /^M2\.9 1\.9/, 'in progress: a triangle');
+  assert.equal(mark(3).classList.contains('is-doing'), true);
+  assert.equal(mark(4).classList.contains('is-done'), true);
+  assert.match(css('.todo-check.is-done'), /background-image:\s*var\(--todo-check-mark\)/, 'done: the check mark');
+  assert.equal(rowOf(3).querySelector('.todo-row__title')?.textContent, 'Ship', 'nothing is added to the title');
+  assert.equal((rowOf(3).textContent ?? '').includes('In progress'), false, 'no badge');
+  assert.doesNotMatch(CSS, /\.todo-row[^{}]*\{[^}]*border-left/u, 'no stripe at the left of a row');
+  assert.doesNotMatch(css('.todo-check.is-doing') + css('.todo-mark'), /animation/u, 'nothing moves');
+});
+
+test('FR-TODO-010 AC-3: a category shows its state in the middle of the circle and its share of done entries on the ring', async () => {
+  await renderTodo([entry(1, null, 'A'), entry(2, 1, 'x', { done: true }), entry(3, 1, 'y'), entry(5, null, 'B', { inProgress: true }), entry(6, 5, 'z'), entry(7, null, 'C', { done: true })]);
+  const share = (id: number) => mark(id).querySelector('.todo-status__share')?.getAttribute('stroke-dasharray') ?? null;
+  const triangle = (id: number) => mark(id).querySelectorAll('.todo-mark').length;
+  assert.equal(share(1), '50 100', 'half of A is done');
+  assert.equal(triangle(1), 0, 'A is not in progress');
+  assert.equal(triangle(5), 1, 'B is in progress');
+  assert.equal(mark(7).querySelectorAll('.todo-status__check').length, 1, 'C is done');
+  assert.match(css('.todo-status__share'), /stroke:\s*var\(--ok\)/u);
+});
+
+test('FR-TODO-010 AC-4: a click goes not done, in progress, done, not done, and the button names the present state', async () => {
+  await renderTodo(list());
+  for (const id of [2, 1]) {
+    assert.equal(mark(id).tagName, 'BUTTON', 'a button, so Space presses it');
+    assert.equal(stateName(id), OPEN);
+    for (const next of [DOING, DONE, OPEN]) {
+      await click(mark(id));
+      assert.equal(stateName(id), next);
+    }
+  }
+  assert.equal(mark(2).title, 'Not done (press for In progress)');
+  assert.equal(mark(2).hasAttribute('aria-pressed'), false, 'the name says the state, not a pressed button');
+  assert.deepEqual(server.updates.filter((update) => update.id === 2), [
+    { id: 2, inProgress: true }, { id: 2, done: true }, { id: 2, done: false, inProgress: false },
+  ]);
+  assert.equal(todoPanelStore.getState().selectedId, null, 'a press on the mark does not select the row');
+});
+
+test('FR-TODO-010 AC-4: quick clicks each count from what the row shows, and a late answer does not put it back', async () => {
+  await renderTodo(list());
+  const updates = gate();
+  server.updateGate = updates.held;
+  const lists = gate();
+  server.listGate = lists.held;
+  // A list asked for before the clicks, whose answer comes after them.
+  for (const handler of server.handlers) handler();
+  await settle(140);
+  await click(mark(2));
+  assert.equal(stateName(2), DOING, 'shown at once');
+  await click(mark(2));
+  assert.equal(stateName(2), DONE, 'the second click counts from the first');
+  server.listGate = null;
+  lists.open();
+  await settle();
+  assert.equal(stateName(2), DONE, 'the late list does not put it back');
+  await broadcast();
+  assert.equal(stateName(2), DONE, 'nor does a list read while the change is on its way');
+  updates.open();
+  await settle(140);
+  assert.equal(stateName(2), DONE);
+  assert.equal(server.items.find((item) => item.id === 2)?.done, true, 'the server ends with the last state');
+  await broadcast(server.items.map((item) => (item.id === 2 ? { ...item, done: false } : item)));
+  assert.equal(stateName(2), OPEN, 'a later change by someone else is shown');
+});
+
+test('FR-TODO-010 AC-4: a refused change shows the reason and the state the server has', async () => {
+  await renderTodo(list());
+  server.refuse = 'disk full';
+  await click(mark(2));
+  assert.equal(stateName(2), OPEN);
+  assert.equal(document.querySelector('.todo-panel__error')?.textContent, 'disk full');
+});
+
+test('FR-TODO-010 AC-4: the row menu picks one of the three states directly, with the present one checked', async () => {
+  await renderTodo(list());
+  await fire(rowOf(4), 'contextmenu');
+  assert.deepEqual(menuText().slice(0, 5), ['Status:', '( ) Not done', '( ) In progress', '(x) Done', '---']);
+  await click(menuItem('In progress'));
+  assert.equal(stateName(4), DOING);
+  await fire(rowOf(4), 'contextmenu');
+  await click(menuItem('In progress'));
+  assert.equal(server.updates.length, 1, 'picking the present state sends nothing');
+});
+
+test('FR-TODO-010 AC-6: a folded row tells how many of the entries it hides are in progress', async () => {
+  await renderTodo([entry(1, null, 'A'), entry(2, 1, 'x'), entry(3, 2, 'y', { inProgress: true }), entry(4, 1, 'z', { inProgress: true }), entry(5, null, 'B', { inProgress: true }), entry(6, 5, 'w')]);
+  assert.equal(document.querySelectorAll('.todo-row__under').length, 0, 'open rows show no count');
+  todoPanelStore.setCollapsed(1, true);
+  todoPanelStore.setCollapsed(5, true);
+  await settle();
+  const under = rowOf(1).querySelector('.todo-row__title .todo-row__folded + .todo-row__under');
+  assert.equal(under?.textContent, '2', 'right after +3');
+  assert.equal(under?.getAttribute('aria-label'), '2 hidden entries in progress');
+  assert.equal(under?.querySelectorAll('.todo-mark').length, 1, 'with the same shape as the checkbox');
+  assert.equal(rowOf(5).querySelectorAll('.todo-row__under').length, 0, 'its own state does not count');
+});
+
+test('FR-TODO-010 AC-7: a row has one button, More, which opens the row menu', async () => {
+  await renderTodo(list());
+  const actions = rowOf(2).querySelectorAll('.todo-row__actions button');
+  assert.deepEqual(Array.from(actions).map((button) => button.getAttribute('aria-label')), ['More']);
+  const more = actions[0] as HTMLButtonElement;
+  assert.equal(more.getAttribute('aria-haspopup'), 'menu');
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+  more.focus();
+  await click(more);
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(menuText(), [
+    'Status:', '(x) Not done', '( ) In progress', '( ) Done', '---',
+    'Add detail', 'Edit title', '---', 'Add at the same level', 'Add sub-entry', '---', 'Move up', 'Move down', '---', 'Delete',
+  ]);
+  await settle(40);
+  await key(document.activeElement, 'Escape');
+  assert.equal(document.querySelectorAll('.context-menu').length, 0);
+  assert.equal(document.activeElement === more, true, 'the focus is back on More');
+  assert.equal(more.getAttribute('aria-expanded'), 'false');
+});
+
+test('FR-TODO-010 AC-7: More hides by opacity, so Tab reaches it, and shows on hover, selection and focus', () => {
+  const hidden = css('.todo-row__actions');
+  assert.match(hidden, /display:\s*inline-flex/u);
+  assert.match(hidden, /opacity:\s*0/u);
+  assert.doesNotMatch(CSS, /\.todo-row__actions[^{}]*\{[^}]*(?:display:\s*none|visibility:\s*hidden)/u);
+  assert.match(css('.todo-row:is(:hover, .is-selected, .has-menu, :has(:focus-visible)) .todo-row__actions'), /opacity:\s*1/u);
+});
+
+test('FR-TODO-010 AC-7: on a phone More is always shown, 36px, and opens the same menu; the marks get a larger touch area', async () => {
+  await renderTodo(list(), { phone: true });
+  const more = rowOf(2).querySelector('.todo-row__actions button');
+  assert.equal(rowOf(2).querySelectorAll('.todo-row__actions button').length, 1);
+  await click(more);
+  await settle(40);
+  assert.deepEqual(menuText().slice(0, 4), ['Status:', '(x) Not done', '( ) In progress', '( ) Done']);
+  await click(menuItem('Edit title'));
+  await settle(120);
+  assert.equal(document.activeElement?.classList.contains('todo-row__title-input'), true, 'closing the menu does not take the focus from the title');
+  assert.match(css('.todo-panel--mobile .todo-row__actions'), /opacity:\s*1/u);
+  assert.match(css('.todo-panel--mobile .todo-row__action'), /width:\s*36px;\s*height:\s*36px/u);
+  assert.match(css('.todo-panel--mobile button.todo-check::after'), /inset:\s*-11px -6px/u);
+});
+
+test('FR-TODO-010 AC-8: a change made elsewhere shows without a reload, in the panel and in the separate window', async () => {
+  await renderTodo(list());
+  await broadcast(server.items.map((item) => (item.id === 2 ? { ...item, inProgress: true } : item)));
+  assert.equal(stateName(2), DOING);
+  const popup = await popOut();
+  assert.equal(stateName(2, popup.document), DOING, 'the list is in the separate window');
+  await broadcast(server.items.map((item) => (item.id === 2 ? { ...item, inProgress: false, done: true } : item)));
+  assert.equal(stateName(2, popup.document), DONE);
+  await click(rowOf(2, popup.document).querySelector('.todo-row__actions button'));
+  assert.equal(menuText(popup.document)[0], 'Status:', 'its menu opens there');
+  assert.equal(document.querySelectorAll('.context-menu').length, 0, 'not in the page');
+});
+
+test('FR-TODO-010 AC-3: both catalogues say in progress only of the in-progress state', () => {
+  const ko = JSON.parse(readFileSync(new URL('../../public/locales/messages.ko.json', import.meta.url), 'utf8')) as Record<string, string>;
+  const saying = (catalogue: Record<string, string>, words: RegExp) => Object.keys(catalogue).filter((name) => name.startsWith('todo.') && words.test(catalogue[name])).sort();
+  assert.deepEqual(saying(ko, /진행 중/u), ['todo.doingHidden.other', 'todo.state.doing']);
+  assert.deepEqual(saying(en, /in progress/iu), ['todo.doingHidden.one', 'todo.doingHidden.other', 'todo.state.doing']);
+  assert.deepEqual([ko['todo.state.open'], ko['todo.state.doing'], ko['todo.state.done']], ['미완료', '진행 중', '완료']);
+});

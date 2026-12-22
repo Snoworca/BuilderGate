@@ -1,8 +1,9 @@
 // The right-click menus of the to-do panel (a row's actions, and the panel's own) and the delete question.
-// @req FR-TODO-007
+// @req FR-TODO-007 FR-TODO-010
 import type { ContextMenuItem } from '../ContextMenu/ContextMenu.tsx';
+import type { IconName } from '../common/iconGlyphs.ts';
 import { t } from '../../i18n/i18n.ts';
-import { canAddTodoChild, type TodoItem, type TodoMove } from './todoModel.ts';
+import { canAddTodoChild, TODO_STATE_NAMES, TODO_STATES, todoStateOf, type TodoItem, type TodoMove, type TodoState } from './todoModel.ts';
 import { TODO_PANEL_MAX_FONT_SIZE, TODO_PANEL_MIN_FONT_SIZE } from './todoPanelStore.ts';
 
 export interface TodoRowMenuActions {
@@ -11,7 +12,7 @@ export interface TodoRowMenuActions {
   addSibling: () => void;
   addChild: () => void;
   move: (to: TodoMove) => void;
-  toggleDone: () => void;
+  setState: (state: TodoState) => void;
   remove: () => void;
 }
 
@@ -24,9 +25,17 @@ export interface TodoRowMenuInput {
   actions: TodoRowMenuActions;
 }
 
+const STATE_ICONS = { open: 'todo-open', doing: 'todo-doing', done: 'todo-done' } as const satisfies Record<TodoState, IconName>;
+
 /** FR-TODO-007 AC-6. */
 export function todoRowMenuItems({ item, depth, moveUp, moveDown, actions }: TodoRowMenuInput): ContextMenuItem[] {
   const items: ContextMenuItem[] = [
+    // @req FR-TODO-010 AC-4
+    { separator: true, heading: t('todo.state.heading') },
+    ...TODO_STATES.map((state) => ({
+      label: t(TODO_STATE_NAMES[state]), icon: STATE_ICONS[state], checked: state === todoStateOf(item), onClick: () => actions.setState(state),
+    })),
+    { separator: true },
     { label: item.detail ? t('todo.detail.edit') : t('todo.detail.add'), icon: 'document', onClick: actions.editDetail },
     { label: t('todo.editTitle'), icon: 'edit', onClick: actions.editTitle },
     { separator: true },
@@ -38,7 +47,6 @@ export function todoRowMenuItems({ item, depth, moveUp, moveDown, actions }: Tod
     { label: t('todo.moveUp'), icon: 'arrow-up', disabled: !moveUp, onClick: () => { if (moveUp) actions.move(moveUp); } },
     { label: t('todo.moveDown'), icon: 'arrow-down', disabled: !moveDown, onClick: () => { if (moveDown) actions.move(moveDown); } },
     { separator: true },
-    { label: item.done ? t('todo.markOpen') : t('todo.markDone'), icon: 'check-circle', onClick: actions.toggleDone },
     { label: t('todo.delete'), icon: 'trash', destructive: true, onClick: actions.remove },
   );
   return items;

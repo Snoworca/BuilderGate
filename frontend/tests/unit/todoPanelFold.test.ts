@@ -15,12 +15,12 @@ import { t, tn } from '../../src/i18n/i18n.ts';
 import type { ContextMenuActionItem, ContextMenuItem } from '../../src/components/ContextMenu/ContextMenu.tsx';
 import { isIconName } from '../../src/components/common/iconGlyphs.ts';
 import {
-  canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, siblingParentId, todoAuthorLabel, todoDescendantCount,
-  todoDropMove, todoDropZone, todoListPlaceholder, todoRows, TODO_DETAIL_MAX, TODO_TITLE_MAX, type TodoItem, type TodoRow,
+  canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, siblingParentId, todoAuthorLabel, todoDescendantCount, todoDoingUnder,
+  todoDropMove, todoDropZone, todoListPlaceholder, todoRows, todoStateOf, TODO_DETAIL_MAX, TODO_TITLE_MAX, type TodoItem, type TodoRow,
 } from '../../src/components/Todo/todoModel.ts';
 import { createTodoPanelStore, TODO_PANEL_STORAGE_KEY } from '../../src/components/Todo/todoPanelStore.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from '../../src/components/Todo/todoRowMenu.ts';
-import { todoPieSlicePath, todoProgress, todoTreePath, type TodoTreeAnchor } from '../../src/components/Todo/todoTree.ts';
+import { todoProgress, todoTreePath, type TodoTreeAnchor } from '../../src/components/Todo/todoTree.ts';
 
 const PANEL = new URL('../../src/components/Todo/TodoPanel.tsx', import.meta.url);
 const panelSource = readFileSync(PANEL, 'utf8').replace(/\r\n/g, '\n');
@@ -28,7 +28,7 @@ const CSS = readFileSync(new URL('../../src/components/Todo/TodoPanel.css', impo
 const en = JSON.parse(readFileSync(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
 
 function item(id: number, parentId: number | null, done = false): TodoItem {
-  return { id, parentId, title: `t${id}`, detail: '', done, createdAt: '', updatedAt: '' };
+  return { id, parentId, title: `t${id}`, detail: '', done, inProgress: false, createdAt: '', updatedAt: '' };
 }
 
 const noop = () => {};
@@ -75,7 +75,7 @@ test('FR-TODO-008 AC-1: folding works with hiding completed entries; a fold on a
   assert.equal(todoRows(list, { hideDone: false, categoryShowDone: {} }).length, 7);
 });
 
-test('FR-TODO-008 AC-5: the dotted tree links only rows a fold leaves visible; the progress pie still counts what it hides', () => {
+test('FR-TODO-008 AC-5: the dotted tree links only rows a fold leaves visible; the progress ring still counts what it hides', () => {
   // Marks for every entry, as if measured before the fold.
   const entries = [item(1, null), item(2, 1), item(4, 2), item(3, null), item(7, 3)];
   const anchors = new Map<number, TodoTreeAnchor>([
@@ -98,7 +98,7 @@ test('FR-TODO-008 AC-5: the dotted tree links only rows a fold leaves visible; t
   // Item 2 folded: 1 still links 2, and 2 links nothing.
   assert.match(path({ 2: true }), /M40\.5 32V57\.5/);
   assert.doesNotMatch(path({ 2: true }), /M61\.5 67V/);
-  // The pie of a folded category counts the entries the fold hides.
+  // The ring of a folded category counts the entries the fold hides.
   assert.deepEqual(todoProgress(entries, 1), { done: 0, total: 2 });
 });
 
@@ -214,8 +214,8 @@ function storeRecorder() {
 function rowView() {
   const recorder = storeRecorder();
   const render = component('TodoRowView', {
-    todoAuthorLabel, canAddTodoChild, todoPieSlicePath, todoPanelStore: recorder.store,
-    Icon: 'icon', TitleEditor: 'title-editor', DetailEditor: 'detail-editor', NewEntryInput: 'new-entry-input',
+    todoAuthorLabel, todoStateOf, todoPanelStore: recorder.store,
+    Icon: 'icon', TodoStateButton: 'todo-state-button', TodoDoingUnder: 'todo-doing-under', TitleEditor: 'title-editor', DetailEditor: 'detail-editor', NewEntryInput: 'new-entry-input',
   });
   return { ...recorder, render };
 }
@@ -225,10 +225,10 @@ const itemRow = { item: item(2, 1), depth: 2, categoryId: 1 };
 const subRow = { item: item(4, 2), depth: 3, categoryId: 1 };
 
 function rowProps(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  const actions: TodoRowMenuActions = { editDetail: noop, editTitle: noop, addSibling: noop, addChild: noop, move: noop, toggleDone: noop, remove: noop };
+  const actions: TodoRowMenuActions = { editDetail: noop, editTitle: noop, addSibling: noop, addChild: noop, move: noop, setState: noop, remove: noop };
   return {
     row: categoryRow, selected: false, categoryShowDone: true, progress: { done: 0, total: 2 }, detailHidden: false,
-    editingDetail: false, editingTitle: false, addingDepth: null, actions, moveUp: null, moveDown: null,
+    editingDetail: false, editingTitle: false, addingDepth: null, actions, menuOpen: false, onOpenMenu: noop,
     onSubmitNew: noop, onCancelNew: noop, onSaveTitle: noop, onCancelTitle: noop, onSaveDetail: async () => {}, onCancelDetail: noop,
     onContextMenu: noop, dropZone: null, onDragStart: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop, onDragEnd: noop,
     fold: null,
@@ -246,7 +246,7 @@ test('FR-TODO-008 AC-1: a row with entries under it has a fold button left of it
   const { render, calls } = rowView();
   const open = rowParts(render(rowProps({ fold: { folded: false, count: 2 } })));
   const at = open.findIndex(withClass('todo-fold'));
-  assert.ok(at >= 0 && at < open.findIndex(withClass('todo-status')), `the fold button (${at}) comes before the status icon`);
+  assert.ok(at >= 0 && at < open.findIndex(ofType('todo-state-button')), `the fold button (${at}) comes before the status icon`);
   const button = open[at];
   assert.equal(button.type, 'button');
   assert.equal(button.props.type, 'button');
@@ -271,7 +271,7 @@ test('FR-TODO-008 AC-1: a row with entries under it has a fold button left of it
 
   const item = rowParts(render(checkboxRowProps(itemRow, { folded: false, count: 1 })));
   const itemAt = item.findIndex(withClass('todo-fold'));
-  assert.ok(itemAt >= 0 && itemAt < item.findIndex(withClass('todo-check')), 'an item\'s fold button comes before its checkbox');
+  assert.ok(itemAt >= 0 && itemAt < item.findIndex(ofType('todo-state-button')), 'an item\'s fold button comes before its checkbox');
 });
 
 test('FR-TODO-008 AC-1: a row with nothing under it keeps the fold button\'s width empty, so the marks line up', () => {
@@ -281,7 +281,7 @@ test('FR-TODO-008 AC-1: a row with nothing under it keeps the fold button\'s wid
     const first = rowParts(tree)[0];
     assert.ok(hasClass(first, 'todo-fold-space'), 'the row starts with the empty slot');
     assert.equal(String(first.props['aria-hidden']), 'true');
-    assert.equal(elements(tree, (element) => 'aria-expanded' in element.props).length, 0, 'no fold button');
+    assert.equal(elements(tree, withClass('todo-fold')).length, 0, 'no fold button');
   }
   const width = (selector: string) => /(?:^|[;\s])width:\s*([^;]+);/u.exec(cssRules(selector))?.[1]?.trim();
   assert.ok(width('.todo-fold'), 'the fold button has a set width');
@@ -291,12 +291,9 @@ test('FR-TODO-008 AC-1: a row with nothing under it keeps the fold button\'s wid
 
 test('FR-TODO-008 AC-2: a folded row shows how many entries it hides, right after its title', () => {
   const { render } = rowView();
-  const parts = rowParts(render(rowProps({ fold: { folded: true, count: 3 } })));
-  const title = parts.findIndex(withClass('todo-row__title'));
-  const count = parts.findIndex(withClass('todo-row__folded'));
-  assert.ok(title >= 0 && count === title + 1, `the count (${count}) follows the title (${title})`);
-  assert.equal(textOf(parts[count]), '+3');
-  assert.equal(parts[count].props.title, tn('todo.hiddenCount', 3));
+  const title = only(render(rowProps({ fold: { folded: true, count: 3, doing: 0 } })), withClass('todo-row__title'), 'title');
+  assert.equal(textOf(title), 't1+3', 'the count ends the title, so it stays beside its last word');
+  assert.equal(only(title, withClass('todo-row__folded'), 'count').props.title, tn('todo.hiddenCount', 3));
   for (const fold of [{ folded: false, count: 3 }, null]) {
     assert.equal(elements(render(rowProps({ fold })), withClass('todo-row__folded')).length, 0, 'an open row shows no count');
   }
@@ -318,13 +315,13 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
     useState, useMemo: (create: () => unknown) => create(), useCallback: (callback: unknown) => callback,
     useRef: (initial: unknown) => ({ current: initial }), useLayoutEffect: noop, useEffect: noop,
     useTodoPanelState: () => ({ open: true, width: 320, fontSize: 13, hideDone: false, categoryShowDone: {}, hiddenDetails: {}, collapsed: {}, selectedId: null, ...panel }),
-    useTodos: () => ({ items, loaded: true, error: null, refresh: async () => {} }),
+    useTodos: () => ({ items, loaded: true, error: null, refresh: async () => {}, changeState: async () => {} }),
     todoPanelStore: recorder.store,
     todoApi: { add: async () => ({ id: 99 }), move: async (id: number, to: unknown) => { moves.push([id, to]); }, update: async () => ({}), remove: async () => {} },
     errorText: String,
-    canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, siblingParentId, todoAuthorLabel, todoDescendantCount,
+    canAddTodoChild, categoryShowsDone, detailSaveRemoves, siblingMove, siblingParentId, todoAuthorLabel, todoDescendantCount, todoDoingUnder, todoStateOf, ROW_MENU_WIDTH: 200,
     todoDropMove, todoDropZone, todoListPlaceholder, todoRows, TODO_DETAIL_MAX, TODO_TITLE_MAX,
-    todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, todoPieSlicePath, todoProgress, todoTreePath,
+    todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, todoProgress, todoTreePath,
     Icon: 'icon', Button: 'ui-button', ContextMenu: 'context-menu', MessageBox: 'message-box',
     TodoRowView: 'todo-row-view', NewEntryInput: 'new-entry-input',
     // FR-TODO-009: the pop-out, which these draws leave in the panel.
@@ -344,23 +341,23 @@ function panelHarness(items: TodoItem[], panel: Record<string, unknown> = {}) {
   return { ...recorder, moves, draw, rowOf, rowIds };
 }
 
-test('FR-TODO-008 AC-1/AC-2/AC-5: the panel folds the stored ids, finds children in the whole list, counts what a fold hides, and its pie still counts it', () => {
+test('FR-TODO-008 AC-1/AC-2/AC-5: the panel folds the stored ids, finds children in the whole list, counts what a fold hides, and its ring still counts it', () => {
   // 1 > 2 > 4 ; 1 > 5 (done) ; 3 > 6 (done) ; 7
   const items = [item(1, null), item(2, 1), item(3, null), item(4, 2), item(5, 1, true), item(6, 3, true), item(7, null)];
   const open = panelHarness(items, { hideDone: true });
   const openTree = open.draw();
   assert.deepEqual(open.rowIds(openTree), [1, 2, 4, 3, 7]);
-  assert.deepEqual(open.rowOf(openTree, 1).props.fold, { folded: false, count: 3 });
-  assert.deepEqual(open.rowOf(openTree, 2).props.fold, { folded: false, count: 1 });
+  assert.deepEqual(open.rowOf(openTree, 1).props.fold, { folded: false, count: 3, doing: 0 });
+  assert.deepEqual(open.rowOf(openTree, 2).props.fold, { folded: false, count: 1, doing: 0 });
   assert.equal(open.rowOf(openTree, 4).props.fold, null);
   // 3's only entry is done and hidden, and 3 can still be folded.
-  assert.deepEqual(open.rowOf(openTree, 3).props.fold, { folded: false, count: 1 });
+  assert.deepEqual(open.rowOf(openTree, 3).props.fold, { folded: false, count: 1, doing: 0 });
   assert.equal(open.rowOf(openTree, 7).props.fold, null);
 
   const folded = panelHarness(items, { hideDone: true, collapsed: { 1: true } });
   const foldedTree = folded.draw();
   assert.deepEqual(folded.rowIds(foldedTree), [1, 3, 7]);
-  assert.deepEqual(folded.rowOf(foldedTree, 1).props.fold, { folded: true, count: todoDescendantCount(items, 1) });
+  assert.deepEqual(folded.rowOf(foldedTree, 1).props.fold, { folded: true, count: todoDescendantCount(items, 1), doing: 0 });
   assert.equal(todoDescendantCount(items, 1), 3);
   assert.deepEqual(folded.rowOf(foldedTree, 1).props.progress, { done: 1, total: 3 });
 });
