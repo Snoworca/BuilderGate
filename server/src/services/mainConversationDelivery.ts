@@ -141,6 +141,9 @@ export function createHeldMessages(deps: HeldMessagesDeps) {
 
 export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
+/** The sources whose submitted text is meant for the main conversation. */
+const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
+
 export interface SubagentAwareDeliveryDeps {
   gate: { prepare: (sessionId: string) => Promise<'ready' | 'hold'> };
   held: HeldMessages;
@@ -152,14 +155,14 @@ export interface SubagentAwareDeliveryDeps {
 }
 
 /**
- * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5: a submitted message.send passes the gate first, one at a time per session;
+ * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5, IR-MCP-007 AC-1: a submitted message.send or external API prompt passes the gate first, one at a time per session;
  * behind a held message, or when the gate holds, it is held too. Every other delivery goes straight through.
  */
 export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (delivery: Rec) => Promise<Rec> {
   return async (delivery) => {
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
-    if (delivery.source !== 'mcp-message-send' || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
+    if (!GATED_SOURCES.has(delivery.source) || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
       return deps.deliverNow(delivery);
     }
     return deps.exclusive(sessionKey, async () => {
