@@ -1,0 +1,62 @@
+{
+  "lane_cap": 2,
+  "depends": {
+    "2026-12-22.BuilderGate.session-board-wave-1": [],
+    "2026-12-22.BuilderGate.session-board-wave-2": []
+  },
+  "declaration": "docs/research/session-board/waves/waves.json",
+  "declaration_digests": {
+    "2026-12-22.BuilderGate.session-board-wave-1": "8893234bb0418c77dc1fe451ff938c6be250d6d9cb2e876d03fc49cd725d9764",
+    "2026-12-22.BuilderGate.session-board-wave-2": "2d47dc9f9e669cdeaf17106d1edc9e0be8bcd2a69eeab565a4446c27c212cdb0"
+  },
+  "sds_digests": {},
+  "lane_count": 2,
+  "stage_count": 1,
+  "lanes": [
+    {
+      "laneId": "lane-2026-12-22.BuilderGate.session-board-wave-1",
+      "stage": 1,
+      "wave": "2026-12-22.BuilderGate.session-board-wave-1",
+      "sds": null,
+      "writeSet": [
+        "server/src/index.ts",
+        "server/src/services/SessionSnapshotService.test.ts",
+        "server/src/services/SessionSnapshotService.ts",
+        "server/src/services/sessionBoard/sessionBoardDatabase.ts",
+        "server/src/services/sessionBoard/sessionBoardFeature.test.ts",
+        "server/src/services/sessionBoard/sessionBoardFeature.ts"
+      ]
+    },
+    {
+      "laneId": "lane-2026-12-22.BuilderGate.session-board-wave-2",
+      "stage": 1,
+      "wave": "2026-12-22.BuilderGate.session-board-wave-2",
+      "sds": null,
+      "writeSet": [
+        "frontend/public/locales/messages.en.json",
+        "frontend/public/locales/messages.ko.json",
+        "frontend/src/components/Settings/settingsSearch.ts",
+        "frontend/src/components/UsageLimits/UsageLimitsForm.tsx",
+        "frontend/src/components/UsageLimits/usageLimitsModel.ts",
+        "frontend/src/components/UsageLimits/usageLimitsTypes.ts",
+        "frontend/src/services/apiErrorMessages.ts",
+        "frontend/tests/unit/usageLimitsModel.test.ts",
+        "frontend/tests/unit/usageLimitsPanelDom.test.ts",
+        "server/src/services/usage/UsageLimitsService.test.ts",
+        "server/src/services/usage/UsageLimitsService.ts",
+        "server/src/services/usage/usageSources.test.ts",
+        "server/src/services/usage/usageSources.ts"
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "index": 1,
+      "laneIds": [
+        "lane-2026-12-22.BuilderGate.session-board-wave-1",
+        "lane-2026-12-22.BuilderGate.session-board-wave-2"
+      ]
+    }
+  ],
+  "conflicts": []
+}
