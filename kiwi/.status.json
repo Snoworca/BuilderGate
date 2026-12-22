@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T15:05:50.022Z",
+  "generatedAt": "2026-12-22T15:06:09.111Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "933272b812960af0c0ecb6e5956151fa00d9c7fb5e502f4aa62f2fb8e18e5a96",
+    "value": "6a79d57b96eb398ac193159ae45dec7ff155a431b79332de3863e20311e39dd8",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -104,9 +104,9 @@
       },
       {
         "path": "docs/spec/52.todo-panel.srs.md",
-        "sha256": "180fda0a8f08d3e3f2bb8cc14711a0235362ea27b90d18a0bd3da7bec8548985",
+        "sha256": "a4fae768c6fdf7819a1c2412ebd813fd954ac1622e0703c2236989b425977016",
         "size": 44810,
-        "mtimeMs": 1797951949832.4607
+        "mtimeMs": 1797951968935.5771
       },
       {
         "path": "docs/spec/53.passkey-login.srs.md",
