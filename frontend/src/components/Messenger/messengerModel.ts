@@ -113,11 +113,17 @@ export function roomBadge(room: RoomSummary): RoomBadge | null {
 /**
  * The header button's badge (FR-MSG-013 AC-1). `pending` counts what waits for
  * me to act: invitations, approvals and contact requests (FR-MSG-010 AC-1).
+ * A mention keeps it blue; `headerMentionMark` shows it.
  */
 export function headerBadge(unread: { total: number; mention: number | boolean }, pending: number): { count: number; tone: 'danger' | 'accent' } | null {
   const count = unread.total + pending;
   if (count <= 0) return null;
-  return { count, tone: mentionCount(unread.mention) > 0 || pending > 0 ? 'danger' : 'accent' };
+  return { count, tone: pending > 0 ? 'danger' : 'accent' };
+}
+
+/** @req FR-MSG-013 AC-1: the yellow mark on the header button, apart from the count badge. */
+export function headerMentionMark(unread: { total: number; mention: number | boolean }): boolean {
+  return mentionCount(unread.mention) > 0;
 }
 
 export function sortRooms<T extends { lastAt: string }>(rooms: T[]): T[] {
@@ -170,6 +176,14 @@ export function senderView(from: MessageFrom, me: string, sessions: RoomSession[
   const sessionName = session?.name ?? from.sessionKey;
   if (from.node === me) return { tone: 'local', name: sessionName, initial: initialOf(sessionName) };
   return { tone: 'remote', name: `${person}::${sessionName}`, initial: initialOf(sessionName), ...hint };
+}
+
+/** @req FR-MSG-013 AC-7: the room list's mention rule (server roomService summary()), for one message row. */
+export function addressedToMe(message: RoomMessage, me: string, sessions: RoomSession[]): boolean {
+  const lower = me.toLowerCase();
+  if (message.from.kind === 'system' || message.from.node.toLowerCase() === lower) return false;
+  const mine = new Set(sessions.filter((session) => session.node.toLowerCase() === lower).map((session) => session.id));
+  return message.to.some((id) => id.toLowerCase() === lower || mine.has(id));
 }
 
 /** 「에이전트 없음 · 붙여넣지 않음」 for a room session without an AI agent; null otherwise or when unknown. */

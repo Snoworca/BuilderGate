@@ -342,6 +342,8 @@ export const workspaceSchema = z.object({
   flushDebounceMs: z.number().min(1000).max(30000).default(5000),
   terminalTitleDebounceMs: z.number().int().min(0).max(5000).default(250),
   restoreInputDelayMs: z.number().int().min(0).max(10000).default(600),
+  // @req FR-AITUI-014 AC-12
+  restoreAgentStaggerMs: z.number().int().min(0).max(60000).default(3000),
 });
 
 // ============================================================================

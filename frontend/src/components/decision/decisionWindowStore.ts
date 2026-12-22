@@ -254,6 +254,18 @@ export function showDecisionList(): void {
   publish();
 }
 
+// @req FR-DEC-008 AC-8
+/** Brings the open list in front of the decision windows, its separate browser window too, and over a phone's decision screens. */
+export function raiseDecisionList(): void {
+  if (!listOpen) return;
+  if (!listInFront) {
+    listInFront = true;
+    publish();
+  }
+  raiseDialogById(DECISION_LIST_DIALOG_ID, 'modeless');
+  focusPoppedWindow(DECISION_LIST_DIALOG_ID);
+}
+
 // @req FR-DEC-008 AC-1
 export function closeDecisionList(): void {
   if (!listOpen) return;
@@ -286,10 +298,14 @@ export function openDecisionBatch(firstId: string | null): void {
   raiseDialogById(DECISION_LIST_DIALOG_ID, 'modeless');
 }
 
+export function isDecisionListInFront(): boolean {
+  return listInFront;
+}
+
 // @req FR-DEC-019 AC-7
 /** Whether the list stands in front of the decision screens of a phone, until a decision opens over it again. */
 export function useDecisionListInFront(): boolean {
-  return useSyncExternalStore(subscribe, () => listInFront);
+  return useSyncExternalStore(subscribe, isDecisionListInFront);
 }
 
 export function decisionBatchRequest(): DecisionBatchRequest | null {

@@ -2726,6 +2726,7 @@
   "messenger.system.continued": "Continued with the history of an earlier room",
   "messenger.button.unread.one": "{count} unread",
   "messenger.button.unread.other": "{count} unread",
+  "messenger.button.mention": "A message names you",
   "messenger.picker.sessionCount.one": "{count} session ›",
   "messenger.picker.sessionCount.other": "{count} sessions ›",
   "messenger.hostOff.body.one": "{count} message for other people goes out when that PC is on. Sessions on this PC keep talking.",

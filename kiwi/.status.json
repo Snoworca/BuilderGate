@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-18T17:49:01.950Z",
+  "generatedAt": "2026-12-22T01:15:02.788Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "4cef8e85a0bfa4c000bbd744b73b54f05ed9fed1738be578b8f29b975bfa1f21",
+    "value": "ec9f8f61db6dee7e97230694344fd6df9fd6dfd941a5a01716fc36a56ae402e6",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -20,9 +20,9 @@
       },
       {
         "path": "docs/spec/20.ai-tui-recovery.srs.md",
-        "sha256": "ccd5f38e440496c8cf90d4f8edd15c5836de9aade1ff5bb7db7e2fbbaf556ca0",
-        "size": 144474,
-        "mtimeMs": 1796461721187.7776
+        "sha256": "c2744b9f6855fe868165cec568c9c2c315126b531147639795bd52912225c5fc",
+        "size": 146548,
+        "mtimeMs": 1797901842694.146
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
@@ -86,15 +86,15 @@
       },
       {
         "path": "docs/spec/49.usage-limits.srs.md",
-        "sha256": "ff43386971a93b931961e50ae943a39664a4aeac724447f2406f87a8c5a2aecf",
-        "size": 35423,
-        "mtimeMs": 1796661139418.3474
+        "sha256": "bec62dbb73db5b418bf464325ae2a1edc08cf3a669022e58f47b51e122234270",
+        "size": 37977,
+        "mtimeMs": 1797901842694.146
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "44855f1b2d07e9912eb18b50ba4706b8a0f3227ad5e9dfe104d6524d2f0e9377",
-        "size": 320278,
-        "mtimeMs": 1796591359108.1958
+        "sha256": "7fa8e039bda15c6a12dd8cc8c31c654ef920ecdd6a44e12eb12de3eaddcb1521",
+        "size": 324798,
+        "mtimeMs": 1797901842697.9395
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "fa5ff2665760843b207b26f54b2eafc77c176affab19103134a2e7f50a78863e",
-        "size": 449513,
-        "mtimeMs": 1797616140793.0496
+        "sha256": "575ef821b6af10becf929e94a50e5c43a5274ad0ae7abb822ddc80f9483e766a",
+        "size": 450714,
+        "mtimeMs": 1797901842701.7332
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",

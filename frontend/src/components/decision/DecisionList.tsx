@@ -114,7 +114,11 @@ function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleM
   return (
     <li className="decision-list-row" data-decision-row={entry.id}>
       <button type="button" className="decision-list-open" onClick={open}>
-        <span className="decision-list-title">{entry.title}</span>
+        {/* @req FR-DEC-008 AC-9 */}
+        <span className="decision-list-title">
+          <Chip tone="neutral" className="decision-list-id">{entry.id}</Chip>
+          {' '}{entry.title}
+        </span>
         {marks.waiting && <DecisionExplanationMark kind="waiting" className="decision-list-questions-waiting" titled />}
         {marks.unread && <DecisionExplanationMark kind="unread" className="decision-list-unread" titled />}
         <span className="decision-list-meta">

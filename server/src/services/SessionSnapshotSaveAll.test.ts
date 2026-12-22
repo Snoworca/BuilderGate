@@ -71,6 +71,7 @@ function fixture(): Fixture {
     listLaunchers: () => ({ claude: ['claude', 'claude-code', 'claudep'], codex: ['codex', 'codexp'], hermes: ['hermes'], opencode: ['opencode'] }),
     isPidAlive: (pid) => pid === 40 || pid === 41,
     confirmTimeoutMs: 60,
+    resumeStaggerMs: 0,
     confirmPollMs: 5,
     now: () => new Date('2026-09-28T12:40:00.000Z'),
   });

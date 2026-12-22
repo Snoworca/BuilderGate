@@ -94,7 +94,8 @@
   font-size: 10px;
   font-weight: var(--fw-bold);
 }
-.msgr-room-u-mention { background: var(--danger-fill); }
+/* FR-MSG-001 AC-2: a message naming me is yellow here too, like the header mark and the highlighted rows. */
+.msgr-room-u-mention { background: var(--msgr-for-me-bar); color: var(--msgr-on-for-me); }
 .msgr-room-u-hold { background: var(--warn); color: var(--msgr-on-warn); }
 .msgr-contact { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: var(--fs-xs); min-width: 0; }
 .msgr-contact-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -171,6 +172,8 @@
 .msgr-day-sep::before, .msgr-day-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .msgr-msg { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 0 10px; }
 .msgr-msg.is-sending { opacity: 0.85; }
+/* FR-MSG-013 AC-7: a message naming me; the negative margin keeps the avatar column in line with the other rows. */
+.msgr-msg.is-for-me { margin: -6px -10px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--msgr-for-me-bg); box-shadow: inset 3px 0 0 var(--msgr-for-me-bar); }
 .msgr-meta { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .msgr-who { font-weight: var(--fw-semibold); font-size: var(--fs-xs); }
 .msgr-who-human { color: var(--who-human); }

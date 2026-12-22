@@ -1902,7 +1902,13 @@ async function startServer(): Promise<void> {
         return state.tabs.map((tab) => ({ workspaceId: tab.workspaceId, workspaceName: names.get(tab.workspaceId) ?? '', tab }));
       },
       getRuntime: (sessionId) => sessionManager.getAgentRuntimeInfo(sessionId),
-      scheduleResume: (tabId, command, args) => workspaceService.scheduleAgentResume(tabId, command, args),
+      // @req FR-AITUI-014 AC-12
+      scheduleResume: (tabId, command, args, delayMs) => workspaceService.scheduleAgentResume(tabId, command, args, delayMs),
+      resumeStaggerMs: workspaceService.getRestoreAgentStaggerMs(),
+      // @req FR-MSG-004 AC-16
+      markAgentForeground: (sessionId, agent) => {
+        sessionManager.adoptProcessAgent(sessionId, agent);
+      },
       // FR-AITUI-018 AC-6: a busy or closed tab is restored into a new tab in its saved workspace and folder.
       // FR-AITUI-022: and announced to open browsers, which otherwise showed it only after a reload.
       addTab: createRestoreTabOpener({

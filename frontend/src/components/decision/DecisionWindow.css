@@ -1223,6 +1223,13 @@
   overflow-wrap: anywhere;
 }
 
+.decision-list-id {
+  margin-right: var(--sp-1);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: text-bottom;
+}
+
 .decision-list-meta {
   display: flex;
   flex: 1 1 100%;

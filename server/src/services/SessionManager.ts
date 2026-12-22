@@ -4592,6 +4592,26 @@ export class SessionManager {
     this.agentDetectionLog = log;
   }
 
+  // @req FR-MSG-004 AC-16
+  // Seen only in the process list: the launch command stays as recorded, the save resumes with it.
+  adoptProcessAgent(sessionId: string, appId: ForegroundAppId): boolean {
+    const data = this.sessions.get(sessionId);
+    if (!data || !isInteractiveAiAppId(appId) || this.ensureDerivedState(data).foregroundAppId) {
+      return false;
+    }
+    this.cancelPendingRunningTransition(data);
+    this.updateDerivedState(sessionId, 'process_tree_agent', (state) => {
+      state.ownership = 'foreground_app';
+      state.activity = 'waiting_input';
+      state.foregroundAppId = appId;
+    });
+    const now = Date.now();
+    data.foregroundStartedAt ??= now;
+    data.agentStartedAt ??= now;
+    this.captureDebugEvent(sessionId, 'pty', 'process_agent_adopted', { appId });
+    return true;
+  }
+
   markRecoveryCommandForeground(sessionId: string, command: string): void {
     const data = this.sessions.get(sessionId);
     if (!data) {
@@ -5957,11 +5977,12 @@ export class SessionManager {
     }
 
     const escapedPath = cwdFilePath.replace(/'/g, "''");
+    // @req FR-AITUI-014 AC-11
+    // handleCwdFilePrompt reads every change of this file as a prompt, so only the prompt writes it.
     const hookScript = [
       "$Global:__BuilderGateUtf8NoBom = [System.Text.UTF8Encoding]::new($false)",
       "$Global:__BuilderGateWritePwd = { param([string]$PathValue) try { [System.IO.File]::WriteAllText('" + escapedPath + "', $PathValue, $Global:__BuilderGateUtf8NoBom) } catch {} }",
       '$Global:__BuilderGateOrigPrompt = $function:prompt',
-      '& $Global:__BuilderGateWritePwd $pwd.Path',
       "function Global:prompt { & $Global:__BuilderGateWritePwd $pwd.Path; if ($Global:__BuilderGateOrigPrompt) { & $Global:__BuilderGateOrigPrompt } else { \"PS $($pwd.Path)> \" } }",
     ].join('; ');
     const encodedScript = Buffer.from(hookScript, 'utf16le').toString('base64');
