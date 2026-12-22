@@ -3,6 +3,7 @@
  * Phase 7: Frontend Security - Auth API added
  */
 import type { WaitingSessions } from '../components/SessionBoard/sessionBoardModel.ts';
+import type { Project, SessionMeta, SessionMetaClient, SessionMetaHistoryPage } from '../components/SessionMeta/sessionMetaTypes.ts';
 import type { LoopInput, LoopRun, LoopSessionOption, LoopView } from '../components/Loop/loopTypes.ts';
 import type { TodoItem } from '../components/Todo/todoModel.ts';
 import type { RoleSnapshot } from '../components/SessionRoles/roleTypes.ts';
@@ -1486,6 +1487,17 @@ export const memoryViewerApi: MemoryViewerClient = {
   replace: (id, input) => memoryViewerCall('PATCH', `/memory/items/${id}`, (data) => data.memory as MemoryItem, input),
   remove: (ids) => memoryViewerCall('DELETE', '/memory/items', (data) => data.removed as number[], { ids }),
   roleHistory: (cursor) => memoryViewerCall('GET', `/roles/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, (data) => data as unknown as RoleHistoryPage),
+};
+
+// @req FR-SBOARD-014 AC-6
+// @req FR-SBOARD-018 AC-5
+export const sessionMetaApi: SessionMetaClient = {
+  list: ({ includeClosed = false } = {}) => memoryViewerCall('GET', `/session-meta${includeClosed ? '?includeClosed=1' : ''}`, (data) => data.sessions as SessionMeta[]),
+  update: (sessionKey, changes) => memoryViewerCall('PATCH', `/session-meta/${encodeURIComponent(sessionKey)}`, (data) => data.session as SessionMeta, changes),
+  history: (sessionKey, cursor) => memoryViewerCall('GET', `/session-meta/${encodeURIComponent(sessionKey)}/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, (data) => data as unknown as SessionMetaHistoryPage),
+  projects: () => memoryViewerCall('GET', '/projects', (data) => data.projects as Project[]),
+  renameProject: (id, name) => memoryViewerCall('PATCH', `/projects/${id}`, (data) => data.project as Project, { name }),
+  mergeProject: (id, intoProjectId) => memoryViewerCall('POST', `/projects/${id}/merge`, (data) => data as unknown as { project: Project; movedSessions: number }, { intoProjectId }),
 };
 
 // FR-LOOP-001 AC-5 / FR-LOOP-006: Tools › Loop.

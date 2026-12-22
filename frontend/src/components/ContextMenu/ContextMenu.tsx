@@ -35,6 +35,8 @@ export interface ContextMenuActionItem {
   onClick?: () => void;
   disabled?: boolean;
   destructive?: boolean;
+  /** Given for one choice of several: whether it is the present one. A check at the end marks it. @req FR-SBOARD-014 AC-6 */
+  checked?: boolean;
   shortcut?: string;
   /** A tooltip, e.g. why a disabled entry cannot be used. */
   title?: string;
@@ -66,6 +68,14 @@ function MenuItemIcon({ icon }: { icon: string }) {
   return (
     <span className="context-menu-icon">
       {isIconName(icon) ? <Icon name={icon} size={16} /> : icon}
+    </span>
+  );
+}
+
+function CheckedMark() {
+  return (
+    <span className="context-menu-arrow">
+      <Icon name="check" size={16} />
     </span>
   );
 }
@@ -390,7 +400,8 @@ function MenuItemRow({ item, onClose, onNavigateBack }: MenuItemRowProps) {
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onKeyDown={handleKeyDown}
-      role="menuitem"
+      role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={item.checked}
       title={item.title}
       aria-disabled={item.disabled}
       aria-haspopup={hasChildren ? 'menu' : undefined}
@@ -399,6 +410,7 @@ function MenuItemRow({ item, onClose, onNavigateBack }: MenuItemRowProps) {
     >
       {item.icon && <MenuItemIcon icon={item.icon} />}
       <MenuItemLabel label={item.label} description={item.description} />
+      {item.checked && <CheckedMark />}
       {item.shortcut && <span className="context-menu-shortcut">{item.shortcut}</span>}
       {hasChildren && <SubmenuArrow />}
 
@@ -760,9 +772,11 @@ function MobileContextMenuDialog({
                 disabled={item.disabled}
                 title={item.title}
                 aria-haspopup={hasChildren ? 'menu' : undefined}
+                aria-pressed={item.checked}
               >
                 {item.icon && <MenuItemIcon icon={item.icon} />}
                 <MenuItemLabel label={item.label} description={item.description} />
+                {item.checked && <CheckedMark />}
                 {item.shortcut && <span className="context-menu-shortcut">{item.shortcut}</span>}
                 {hasChildren && <SubmenuArrow />}
               </button>
