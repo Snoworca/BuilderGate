@@ -3,6 +3,7 @@
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { createAgentDesk, REPORT_CHECK_EVERY_MS, type AgentDesk, type AgentDeskDeps, type AgentDeskPorts, type OpenTab } from './agentDesk.js';
 import { createDeltaBroadcaster } from './deltaBroadcaster.js';
+import type { FoundRepository } from './projectRepository.js';
 import type { SessionBoardScheduler } from './sessionBoardFeature.js';
 import { emptyMeta, SessionMetaStore, type HistoryRow, type MergeResult, type MetaChanges, type MetaField, type MetaWriter, type MetaWriteResult, type Project, type ProjectChanges, type ProjectResult, type SessionMeta, type WriteSource } from './sessionMetaStore.js';
 
@@ -44,6 +45,8 @@ export interface SessionDesk {
   createProject(changes: ProjectChanges): ProjectResult;
   updateProject(id: number, changes: ProjectChanges): ProjectResult;
   mergeProjects(id: number, intoId: unknown): MergeResult;
+  /** The repository the folder of an open session is in. */
+  assignRepository(sessionKey: string, repository: FoundRepository): void;
   inheritTab(oldTabId: string, newTabId: string): void;
   /** What the MCP tools of the agents use. */
   agents: AgentDesk;
@@ -118,7 +121,7 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
   };
   const write = (sessionKey: string, writer: MetaWriter, changes: MetaChanges) => {
     const result = store.write(sessionKey, openTabs().get(sessionKey), writer, changes);
-    if (result.ok) tell([sessionKey], result.createdProject ? [result.createdProject] : []);
+    if (result.ok) tell([sessionKey], result.changedProjects);
     return result;
   };
   // @req IR-SBOARD-002 AC-3
@@ -172,6 +175,13 @@ export function createSessionDesk(deps: SessionDeskDeps): SessionDesk {
       const result = store.mergeProjects(id, intoId);
       if (result.ok) tell(result.movedSessions, [result.project]);
       return result;
+    },
+    // @req FR-SBOARD-017 AC-1
+    assignRepository: (sessionKey, repository) => {
+      const tab = openTabs().get(sessionKey);
+      if (!tab) return;
+      const { sessionChanged, changedProjects } = store.assignRepository(sessionKey, tab, repository);
+      tell(sessionChanged ? [sessionKey] : [], changedProjects);
     },
     // @req FR-SBOARD-005 AC-2 AC-6 AC-7
     inheritTab: (oldTabId, newTabId) => {

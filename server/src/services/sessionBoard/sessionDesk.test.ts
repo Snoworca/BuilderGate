@@ -270,6 +270,20 @@ test('IR-SBOARD-001 AC-5 a renamed project is sent with the open sessions that s
   });
 });
 
+test('IR-SBOARD-001 AC-5 a session that changes its project is sent with both projects, whose counts changed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withDesk(({ sent, write }) => {
+    write('A', USER, { project: 'P' });
+    t.mock.timers.tick(250);
+    write('A', USER, { project: 'Q', goal: 'g' });
+    t.mock.timers.tick(250);
+    assert.equal(sent[1].data.projects.map((project: { name: string; openSessions: number }) => project.name + project.openSessions).join(), 'P0,Q1');
+    write('A', USER, { project: 'Q', goal: 'h' });
+    t.mock.timers.tick(250);
+    assert.equal(sent[2].data.projects.length, 0);
+  });
+});
+
 test('FR-SBOARD-018 AC-1 a merge names the moved sessions and the project that stays', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await withDesk(({ desk, sent, write }) => {

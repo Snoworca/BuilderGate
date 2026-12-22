@@ -1966,6 +1966,7 @@ async function startServer(): Promise<void> {
       cwd: process.cwd(),
       sessions: readSessionBoardSources,
       tabs: () => workspaceService.getState().tabs,
+      onTabCwdChanged: (listener) => workspaceService.onTabCwdChanged(listener),
       agents: {
         workspaces: () => workspaceService.getState().workspaces,
         roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),
