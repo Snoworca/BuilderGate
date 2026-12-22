@@ -62,6 +62,8 @@ async function withApi(run: (fixture: Fixture) => Promise<void>, stored?: string
   const external = createExternalApiRoutes({ store: () => store, api, calls, now });
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  // What a dual-stack listener reports for an IPv4 caller.
+  app.use((req, _res, next) => { Object.defineProperty(req, 'ip', { value: '::ffff:127.0.0.1' }); next(); });
   // As in index.ts: the error handler of the body parser is registered before the routes.
   app.use(EXTERNAL, external.onError);
   app.use(EXTERNAL, external.router);
@@ -295,4 +297,25 @@ test('SEC-MCP-005 AC-2: an unexpected failure answers 500 without its message an
   } finally {
     console.error = original;
   }
+});
+
+test('IR-MCP-007 AC-8: a URL that cannot be decoded answers 400 in the API error shape, and still needs a token', async () => {
+  await withApi(async ({ external, issue, manage }) => {
+    const auth = 'Bearer ' + (await issue()).token;
+    for (const [method, url] of [['GET', '/sessions/%ZZ'], ['GET', '/sessions/%ZZ/output'], ['POST', '/sessions/%ZZ/control']]) {
+      const answer = await external(method, url, auth, method === 'POST' ? { action: 'enter' } : undefined);
+      assert.equal(`${answer.status} ${answer.json.error.code} ${answer.json.error.message}`, '400 VALIDATION_ERROR The URL cannot be decoded', url);
+      assert.equal((await external(method, url)).status, 401);
+    }
+    const [row] = (await manage('GET', '/calls')).json.calls;
+    assert.equal(`${row.kind} ${row.code} ${row.count}`, 'control VALIDATION_ERROR 3');
+  });
+});
+
+test('OBS-MCP-002 AC-1: an IPv4 caller is recorded by its IPv4 address', async () => {
+  await withApi(async ({ external, issue, manage }) => {
+    const auth = 'Bearer ' + (await issue()).token;
+    await external('GET', '/sessions', auth);
+    assert.equal((await manage('GET', '/calls')).json.calls[0].sourceIp, '127.0.0.1');
+  });
 });

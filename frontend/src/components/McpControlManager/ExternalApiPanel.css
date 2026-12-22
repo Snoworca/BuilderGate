@@ -120,6 +120,15 @@
   font-size: var(--fs-sm);
 }
 
+/* As high as the first line of its label, which may have a second one. */
+.external-api-radio input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: calc((1lh - 16px) / 2) 0 0;
+  accent-color: var(--accent);
+}
+
 .external-api-help {
   display: block;
   margin-top: 2px;

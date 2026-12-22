@@ -1,7 +1,7 @@
 // FR-SBOARD-017: looks up the repository of the folder a session is in and hands it to the desk.
-import { createWslPathConverter } from '../../utils/wslPathConverter.js';
+import { answerWithin } from '../../utils/answerWithin.js';
+import { sharedWslPathConverter } from '../../utils/wslPathConverter.js';
 import { readRepository, type FoundRepository } from './projectRepository.js';
-import { answerWithin } from './workKey.js';
 
 const READ_LIMIT_MS = 1_000;
 
@@ -18,7 +18,7 @@ export interface ProjectDetection {
 
 // @req FR-SBOARD-017 AC-1 AC-4
 export function createProjectDetection(deps: ProjectDetectionDeps): ProjectDetection {
-  const { assign, toHostPath = createWslPathConverter() } = deps;
+  const { assign, toHostPath = sharedWslPathConverter } = deps;
   const read = deps.read ?? ((hostCwd: string) => readRepository(hostCwd, toHostPath));
   /** The look each session waits for; one that is overtaken by a later folder is dropped. */
   const awaited = new Map<string, symbol>();

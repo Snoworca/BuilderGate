@@ -387,9 +387,9 @@ test('FR-MCP-034 AC-4: a session whose check throws does not stop the others', a
   assert.equal(lines.length, 1);
 });
 
-test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 the board says what is typed for a line kept back, and hears whether it was', async () => {
+test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 AC-8 the board says what is typed for a line kept back, and hears whether it was', async () => {
   let screen = VIEW_INPUT;
-  let accepted = true;
+  let answer: Record<string, unknown> = { ok: true };
   const typed: string[] = [];
   const heard: string[] = [];
   const held = createHeldMessages({ probe: async () => ({ alive: true, screen }), log: () => undefined });
@@ -398,10 +398,10 @@ test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 the board says what is typed for a l
     held,
     exclusive: createSessionLocks(),
     sessionIdOf: () => 's-1',
-    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: accepted }; },
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return answer; },
     heldLines: {
       textNow: (_key, line) => (line === 'read' ? null : line.toUpperCase()),
-      done: (key, line, ok) => { heard.push([key, line, ok].join(' ')); },
+      done: (key, line, outcome) => { heard.push([key, line, outcome].join(' ')); },
     },
   });
   for (const prompt of ['one', 'read', 'two']) await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt });
@@ -409,11 +409,17 @@ test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 the board says what is typed for a l
   screen = MAIN;
   await held.tick();
   assert.equal(typed.join(), 'ONE,TWO');
-  assert.equal(heard.join(), 'K one true,K two true');
-  accepted = false;
+  assert.equal(heard.join(), 'K one typed,K two typed');
+  answer = { ok: false };
   screen = VIEW_INPUT;
   await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: 'three' });
   screen = MAIN;
   await held.tick();
-  assert.equal(heard.at(-1), 'K three false');
+  assert.equal(heard.at(-1), 'K three refused');
+  answer = { ok: false, textWritten: true };
+  screen = VIEW_INPUT;
+  await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: 'four' });
+  screen = MAIN;
+  await held.tick();
+  assert.equal(heard.at(-1), 'K four unentered', 'FR-SBOARD-008 AC-8');
 });

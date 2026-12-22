@@ -12,6 +12,8 @@ export interface ExternalApiCallEntry extends ExternalCallTrace {
   /** 'OK' or the error code answered. */
   code: string;
   sourceIp: string;
+  /** How many refusals this row stands for, when more than one; the other fields are of the last. @req OBS-MCP-002 AC-4 */
+  count?: number;
 }
 
 export interface ExternalApiCallRecord {
@@ -20,11 +22,28 @@ export interface ExternalApiCallRecord {
   list(): ExternalApiCallEntry[];
 }
 
-// @req OBS-MCP-002 AC-3
+const isRefused = ({ status }: ExternalApiCallEntry): boolean => status >= 400;
+
+const isSameRefusal = (a: ExternalApiCallEntry, b: ExternalApiCallEntry): boolean => (
+  a.code === b.code && a.session?.sessionKey === b.session?.sessionKey);
+
+/** The row a refusal adds to. The path does not count: a caller could change it each time. @req OBS-MCP-002 AC-4 */
+function repeatedRow(newestFirst: readonly ExternalApiCallEntry[], entry: ExternalApiCallEntry): ExternalApiCallEntry | undefined {
+  if (!isRefused(entry)) return undefined;
+  const ofToken = newestFirst.filter(({ tokenId }) => tokenId === entry.tokenId);
+  const lastTaken = ofToken.findIndex((row) => !isRefused(row));
+  return ofToken.slice(0, lastTaken === -1 ? undefined : lastTaken).find((row) => isSameRefusal(row, entry));
+}
+
+// @req OBS-MCP-002 AC-3 AC-4
 export function createExternalApiCallRecord(): ExternalApiCallRecord {
   let newestFirst: ExternalApiCallEntry[] = [];
   return {
-    add: (entry) => { newestFirst = [entry, ...newestFirst].slice(0, MAX_CALLS); },
+    add: (entry) => {
+      const repeated = repeatedRow(newestFirst, entry);
+      const row = repeated ? { ...entry, count: (repeated.count ?? 1) + 1 } : entry;
+      newestFirst = [row, ...newestFirst.filter((one) => one !== repeated)].slice(0, MAX_CALLS);
+    },
     list: () => newestFirst,
   };
 }

@@ -100,7 +100,8 @@ export function RenameProjectDialog({ project, onClose, onMergeInto }: { project
 
 export function MergeProjectDialog({ project, into, onClose }: { project: ProjectRef; into: ProjectRef | null; onClose: () => void }) {
   const { projects } = useSessionMeta();
-  const [intoId, setIntoId] = useState(into?.id ?? null);
+  const choices = projects.filter(({ id }) => id !== project.id);
+  const [intoId, setIntoId] = useState<number | null>(into?.id ?? choices[0]?.id ?? null);
   const [counted, setCounted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,8 +114,9 @@ export function MergeProjectDialog({ project, into, onClose }: { project: Projec
   }, []);
 
   const { openSessions: open, closedSessions: closed } = projects.find(({ id }) => id === project.id) ?? { openSessions: 0, closedSessions: 0 };
-  const choices = projects.filter(({ id }) => id !== project.id);
-  const target = choices.find(({ id }) => id === intoId) ?? choices[0];
+  // @req FR-SBOARD-018 AC-6
+  const target = choices.find(({ id }) => id === intoId);
+  if (!target && intoId !== null) setIntoId(null);
   const merge = async () => {
     if (!target || !counted || busy) return;
     setBusy(true);
@@ -133,6 +135,7 @@ export function MergeProjectDialog({ project, into, onClose }: { project: Projec
       <DialogBody>
         <Field label={t('sessionBoard.merge.into', { from: project.name })} htmlFor="session-board-merge-into" error={error}>
           <Select id="session-board-merge-into" autoFocus value={target?.id ?? ''} onChange={(event) => { setIntoId(Number(event.target.value)); setError(null); }}>
+            {!target && <option value="">{t('sessionBoard.merge.choose')}</option>}
             {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </Select>
         </Field>

@@ -112,6 +112,18 @@ test('FR-SBOARD-008 AC-1 AC-5 a held or refused message answers held, is not sen
   });
 });
 
+test('FR-SBOARD-008 AC-8 a message whose text is typed but whose Enter is refused is not typed again, and the sender hears it', async () => {
+  await withMcp(async (mcp, { roles, typed, tick }) => {
+    roles.lead = 'LEAD';
+    mcp.answer = { ok: false, code: 'INPUT_REJECTED_REPLAY_PENDING', textWritten: true };
+    const sent = await mcp.call('W', 'message.send', { sessionKey: 'LEAD', prompt: 'hi', deliveryMode: 'submit' });
+    assert.equal(`${sent.ok} ${sent.status} ${reportOf(sent)}`, 'true held R-1 held');
+    assert.equal(`${sent.next.includes('do not send it again')} ${sent.next.includes('as soon as')}`, 'true false');
+    await tick(2_000);
+    assert.equal(typed.length, 0);
+  });
+});
+
 test('FR-SBOARD-007 AC-1 AC-2 AC-3 the inbox lists, reads and marks', async () => {
   await withMcp(async ({ call }, { roles }) => {
     roles.lead = 'LEAD';

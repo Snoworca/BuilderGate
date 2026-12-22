@@ -1,11 +1,9 @@
 // FR-SBOARD-006, FR-SBOARD-008: types a report into its recipient whole, as a notice, or later and together with others.
+import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import type { LeadInputMetrics } from './leadInputMetrics.js';
 import { SEVERAL_SENDERS } from './leadInputMetrics.js';
 import type { ProgressState } from './sessionMetaStore.js';
 import { codePoints, oneLine, reportName, type SessionReportsStore } from './sessionReportsStore.js';
-
-/** typed; held: the server types it itself once the main conversation is shown again; refused: nothing will be typed. */
-export type InputOutcome = 'typed' | 'held' | 'refused';
 
 const RAW_LIMIT = 800;
 const NOTICE_EXCERPT = 80;
@@ -87,14 +85,15 @@ export class ReportQueue {
     this.atGateway.delete(sessionKey);
   }
 
-  /** Records what became of an input typed for one report. */
+  // @req FR-SBOARD-008 AC-8
+  /** Records what became of an input typed for one report. One without its Enter stays unread in the inbox and is not typed again. */
   settle(item: ReportInput, outcome: InputOutcome): 'raw' | 'notice' | 'held' {
     if (outcome === 'typed') {
       this.record([item]);
       return item.form;
     }
     if (outcome === 'refused') this.hold(item);
-    else this.keepAtGateway(item.recipient, [item]);
+    if (outcome === 'held') this.keepAtGateway(item.recipient, [item]);
     return 'held';
   }
 
@@ -110,12 +109,12 @@ export class ReportQueue {
   }
 
   // @req FR-SBOARD-006 AC-8
-  /** The gateway typed a line it had kept back, or the terminal refused it. */
-  gatewayDone(sessionKey: string, line: string, typed: boolean): void {
+  /** What became of a line the gateway had kept back. */
+  gatewayDone(sessionKey: string, line: string, outcome: InputOutcome): void {
     const items = this.takeFromGateway(sessionKey, line);
     if (items.length === 0) return;
-    if (typed) this.record(items);
-    else items.forEach((item) => this.hold(item));
+    if (outcome === 'typed') this.record(items);
+    if (outcome === 'refused') items.forEach((item) => this.hold(item));
   }
 
   private keepAtGateway(sessionKey: string, items: readonly ReportInput[]): void {
@@ -125,7 +124,9 @@ export class ReportQueue {
   private takeFromGateway(sessionKey: string, line: string): readonly ReportInput[] {
     const lines = this.atGateway.get(sessionKey) ?? [];
     const kept = lines.find((one) => one.line === line);
-    this.atGateway.set(sessionKey, lines.filter((one) => one !== kept));
+    const left = lines.filter((one) => one !== kept);
+    if (left.length > 0) this.atGateway.set(sessionKey, left);
+    else this.atGateway.delete(sessionKey);
     return kept?.items ?? [];
   }
 
@@ -166,7 +167,7 @@ export class ReportQueue {
     if (outcome === 'refused') return;
     this.keepWaiting(sessionKey, (this.waiting.get(sessionKey) ?? []).slice(items.length));
     if (outcome === 'typed') this.record(items);
-    else this.keepAtGateway(sessionKey, items);
+    if (outcome === 'held') this.keepAtGateway(sessionKey, items);
   }
 
   private keepWaiting(sessionKey: string, items: readonly ReportInput[]): void {

@@ -141,6 +141,9 @@ export function MemoryTab({ client, workspaces, activeWorkspaceId, memorySearch,
     setDraft((current) => current && { ...current, saving: false, refusal: deleted ? null : refusal });
   };
 
+  // @req FR-MEM-033 AC-4
+  /** The items as the list shows them now; one it does not hold stays as it was checked. */
+  const asShown = (items: Iterable<MemoryItem>) => [...items].map((item) => page?.items.find(({ id }) => id === item.id) ?? item);
   const exportItems = (items: readonly MemoryItem[]) => {
     const file = exportFile(items, workspaceNames, new Date());
     downloadBlob(new Blob([file.text], { type: 'application/json' }), file.fileName);
@@ -148,7 +151,7 @@ export function MemoryTab({ client, workspaces, activeWorkspaceId, memorySearch,
   };
   const exportShown = async () => {
     if (checked.size > 0) {
-      exportItems([...checked.values()]);
+      exportItems(asShown(checked.values()));
       return;
     }
     setExporting(true);
@@ -328,7 +331,7 @@ export function MemoryTab({ client, workspaces, activeWorkspaceId, memorySearch,
           <ul className="memory-delete-list">
             {deleting.items.map((item) => <li key={item.id}>#{item.id} {item.content.split('\n', 1)[0]}</li>)}
           </ul>
-          <Button size="sm" icon="download" onClick={() => exportItems(deleting.items)}>{t('memoryViewer.delete.exportFirst')}</Button>
+          <Button size="sm" icon="download" onClick={() => exportItems(asShown(deleting.items))}>{t('memoryViewer.delete.exportFirst')}</Button>
         </ConfirmModal>
       )}
     </div>

@@ -3,6 +3,7 @@
 // here, in memory, until the screen shows the main conversation (DR-0060: no time limit). Everything
 // one session receives through this path runs one at a time, so two senders never press keys at once.
 import { nextReturnKey, readClaudeSubagentView } from './claudeSubagentView.js';
+import { inputOutcomeOf, type InputOutcome } from './McpGatewayDeliveryResult.js';
 
 type Rec = Record<string, unknown>;
 
@@ -148,7 +149,7 @@ const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'extern
 export interface HeldLines {
   /** What to type now in place of the line; null when nobody needs it any more. */
   textNow(sessionKey: string, line: string): string | null;
-  done(sessionKey: string, line: string, typed: boolean): void;
+  done(sessionKey: string, line: string, outcome: InputOutcome): void;
 }
 
 export interface SubagentAwareDeliveryDeps {
@@ -183,7 +184,7 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
         const text = deps.heldLines ? deps.heldLines.textNow(sessionKey, prompt) : prompt;
         if (text === null) return;
         const result = await deps.deliverNow({ ...delivery, prompt: text });
-        deps.heldLines?.done(sessionKey, prompt, result.ok === true);
+        deps.heldLines?.done(sessionKey, prompt, inputOutcomeOf(result));
         if (result.ok !== true) throw new Error(String(result.code ?? 'DELIVERY_FAILED'));
       });
       deps.onHeld?.(sessionKey);

@@ -91,6 +91,7 @@ import {
   memoryAuditTarget,
   type McpMemoryControl,
 } from './McpMemoryTools.js';
+import { inputOutcomeOf } from './McpGatewayDeliveryResult.js';
 import { leadProtected } from './roles/RoleRegistry.js';
 import type { FindRoleRecipient } from './roles/roleRecipient.js';
 import {
@@ -1470,10 +1471,14 @@ function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
 // @req FR-SBOARD-008 AC-1
 const REPORT_HELD = 'Held, not entered yet: the receiver is busy, or its terminal took no input. The message is kept in its inbox and entered as soon as it is free; do not send it again. '
   + MESSAGE_REPLY_WAIT;
+// @req FR-SBOARD-008 AC-8
+const REPORT_UNENTERED = 'Typed, not entered: the terminal of the receiver refused the Enter. The message stays unread in its inbox; do not send it again. '
+  + MESSAGE_REPLY_WAIT;
 // @req FR-SBOARD-012 AC-3
 const REPORT_KEPT = ` The receiver keeps this message in its inbox; report progress with ${MCP_SET_PROGRESS_TOOL} instead of messages.`;
 
 function messageNext(result: StringRecord, deliveryMode: 'paste' | 'submit'): string {
+  if (result.textWritten === true) return REPORT_UNENTERED + REPORT_KEPT;
   // The subagent view (FR-MCP-034) says why it holds; the board does not.
   const held = result.code === undefined && result.report ? REPORT_HELD : MESSAGE_HELD;
   return (result.status === 'held' ? held : messageSendNext(deliveryMode)) + (result.report ? REPORT_KEPT : '');
@@ -1715,7 +1720,7 @@ async function handleReplyToLeader(
 }
 
 // @req FR-SBOARD-006 AC-1 AC-5 AC-6 AC-7
-// @req FR-SBOARD-008 AC-1 AC-5
+// @req FR-SBOARD-008 AC-1 AC-5 AC-8
 /** Types a message of an agent; one the session board keeps as a report is typed the way the board says, or later. */
 async function deliverToAgent(
   deps: McpToolServiceDeps,
@@ -1741,11 +1746,9 @@ async function deliverToAgent(
     }));
   }
   const result = await deliverMcpMessage(deps, state, { ...input, prompt: taken.text });
-  if (result.ok !== true) {
-    taken.settle('refused');
-    return kept(result.auditId);
-  }
-  return { ...result, report: { id: taken.id, delivery: taken.settle(result.status === 'held' ? 'held' : 'typed') } };
+  const delivery = taken.settle(inputOutcomeOf(result));
+  if (result.ok !== true) return { ...kept(result.auditId), textWritten: result.textWritten };
+  return { ...result, report: { id: taken.id, delivery } };
 }
 
 type McpMessageDelivery = {
@@ -2164,7 +2167,7 @@ function ambiguousTarget(matches: StringRecord[]): StringRecord {
 
 function pickDeliveryFailureFields(deliveryResult: StringRecord): StringRecord {
   const result: StringRecord = {};
-  for (const key of ['message', 'details', 'fieldErrors']) {
+  for (const key of ['message', 'details', 'fieldErrors', 'textWritten']) {
     if (deliveryResult[key] !== undefined) {
       result[key] = deliveryResult[key];
     }

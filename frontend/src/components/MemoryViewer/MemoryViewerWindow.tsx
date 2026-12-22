@@ -92,7 +92,10 @@ function withMember(ids: ReadonlySet<string>, id: string, member: boolean): Read
   return new Set(member ? [...ids, id] : [...ids].filter((one) => one !== id));
 }
 
-export function MemoryViewerWindow({ surface, onClose, ...tabProps }: MemoryViewerWindowProps) {
+export function MemoryViewerWindow({ surface: surfaceNow, onClose, ...tabProps }: MemoryViewerWindowProps) {
+  // @req FR-MEM-031 AC-7
+  // Another frame would mount the tabs again and lose what is being written.
+  const [surface] = useState(surfaceNow);
   const phone = surface === 'mobile';
   const [tab, setTab] = useState(MEMORY_VIEWER_TABS[0].id);
   /** A tab is drawn from its first visit on, so what was typed in it survives a look at another. */

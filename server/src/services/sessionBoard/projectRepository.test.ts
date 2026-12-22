@@ -101,6 +101,18 @@ test('FR-SBOARD-017 AC-6 the origin loses its user, password, token and query in
   ]) assert.equal(origin(written), kept, written);
 });
 
+test('FR-SBOARD-017 AC-8 a # inside quotes belongs to the address, so no credential is left behind', () => {
+  for (const [written, kept] of [
+    ['"https://user:made up #SECRET@host.test/app.git"', null],
+    ['"https://SECRET1@host.test/app.git?token= #SECRET2"', 'https://host.test/app.git'],
+    ['"https://SECRET@host.test/app.git" # "note"', 'https://host.test/app.git'],
+    ['https://"SECRET1 #SECRET2"@host.test/app.git', null],
+    ['"https://SEC\\"RET #1@host.test/app.git"', null],
+    ['"https://SECRET@host.test/app.git', null],
+    ['https://user:SECRET\\', null],
+  ] as const) assert.equal(origin(written), kept, written);
+});
+
 test('FR-SBOARD-017 AC-6 an address whose credentials cannot be told apart is not kept at all', () => {
   for (const written of ['https://u:SEC/RET@host.test/app', 'https://u:12/SECRET@host.test/app', 'https://u:1#SECRET@host.test/app', 'https://u:1?SECRET@host.test/app',
     'git@host.test:app.git?token=SECRET@x:y', 'SECRET@host.test/app', 'codecommit::https://u:SECRET@host.test/app', 'ext::tool SECRET', 'https://']) assert.equal(origin(written), null, written);

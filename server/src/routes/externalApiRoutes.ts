@@ -4,6 +4,7 @@ import type { ExternalApiCallRecord } from '../services/externalApi/externalApiC
 import type { ExternalApiTokenStore, ExternalApiTokenView } from '../services/externalApi/externalApiTokenStore.js';
 import type { ExternalCall, ExternalCallAnswer, ExternalCallKind, ExternalSessionApi } from '../services/externalApi/externalSessionApi.js';
 import { createFixedWindowRateLimiter } from '../services/fixedWindowRateLimiter.js';
+import { normalizeBootstrapIpEntry } from '../utils/bootstrapAccessPolicy.js';
 
 export interface ExternalApiRoutesDeps {
   store: () => ExternalApiTokenStore;
@@ -71,6 +72,11 @@ export function createExternalApiRoutes(deps: ExternalApiRoutesDeps): ExternalAp
   router.post('/sessions/:session/control', handle((req) => ({ kind: 'control', session: String(req.params.session), body: req.body })));
   router.use((req, res) => serve(req, res, undefined, () => refusal(404, 'NOT_FOUND', 'The external API has no such call')));
 
+  // @req IR-MCP-007 AC-8
+  const onBadUrl: ErrorRequestHandler = (error, req, res, next) => (
+    error instanceof URIError ? serve(req, res, kindOfSessionUrl(req), () => refusal(400, 'VALIDATION_ERROR', 'The URL cannot be decoded')) : next(error));
+  router.use(onBadUrl);
+
   const onError: ErrorRequestHandler = (error, req, res, _next) => serve(req, res, req.path.endsWith('/control') ? 'control' : 'input', () => (
     (error as { type?: string }).type === 'entity.too.large'
       ? refusal(413, 'PROMPT_TOO_LARGE', 'The request body is too large')
@@ -83,8 +89,14 @@ function bearerOf(req: Request): string {
   return /^Bearer +(\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? '';
 }
 
+/** An IPv4 caller of a dual-stack listener is named by its IPv4 address. */
 function ipOf(req: Request): string {
-  return req.ip ?? req.socket.remoteAddress ?? '';
+  return normalizeBootstrapIpEntry(req.ip ?? req.socket.remoteAddress ?? '');
+}
+
+function kindOfSessionUrl({ method, path }: Request): ExternalCallKind {
+  if (method === 'POST') return 'control';
+  return path.endsWith('/output') ? 'output' : 'status';
 }
 
 function refusal(status: number, code: string, message: string): ExternalCallAnswer {

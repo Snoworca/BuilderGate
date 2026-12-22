@@ -42,6 +42,8 @@ export interface ExternalApiCall {
   status: number;
   code: string;
   sourceIp: string;
+  /** How many refusals the row stands for, when more than one. */
+  count?: number;
   session?: { sessionKey: string; name: string };
   byLead?: boolean;
   assignmentId?: string;

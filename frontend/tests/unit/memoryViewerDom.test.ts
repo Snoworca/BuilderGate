@@ -536,3 +536,35 @@ test('FR-MEM-030 AC-1: App opens one lazy window from Tools, the drawer, the set
   assert.match(app, /lazy\(\(\) => import\('\.\/components\/MemoryViewer\/MemoryViewerWindow'\)/);
   assert.equal(t('memoryViewer.title'), 'Agent memory');
 });
+
+test('FR-MEM-031 AC-7: a narrower screen or another pointer while the window is open keeps the text being written', async () => {
+  const props: { surface: 'window' | 'mobile' } = { surface: 'window' };
+  await open(fakeServer(many(3)), props);
+  await press(en['memoryViewer.edit']);
+  await type(EDITOR, 'unsaved');
+  props.surface = 'mobile';
+  await draw();
+  assert.equal($<HTMLTextAreaElement>(EDITOR)?.value, 'unsaved');
+  props.surface = 'window';
+  await draw();
+  assert.equal($<HTMLTextAreaElement>(EDITOR)?.value, 'unsaved');
+});
+
+test('FR-MEM-033 AC-4: a checked memory that changed elsewhere is exported with the text on screen', async () => {
+  const server = fakeServer(many(3));
+  await open(server);
+  await check(1);
+  await check(2);
+  const changed = (content: string) => {
+    server.set(server.get().map((one) => (one.id === 1 ? { ...one, content, updatedAt: at(500) } : one)));
+    return emit('memory:changed', { kind: 'updated', ids: [1] });
+  };
+  const exported = async (index: number) => JSON.parse(await downloads[index].blob.text()).items.map((one: { content: string }) => one.content).join();
+  await changed('second text');
+  await press(en['memoryViewer.export'], '.memory-selection');
+  assert.equal(await exported(0), 'second text,note 2');
+  await press(en['memoryViewer.delete'], '.memory-selection');
+  await changed('third text');
+  await press(en['memoryViewer.delete.exportFirst'], '[role="alertdialog"]');
+  assert.equal(await exported(1), 'third text,note 2');
+});

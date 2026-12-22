@@ -162,3 +162,16 @@ test('FR-MCP-002 AC-3 boundary with the real gateway: an actor without submit sc
   assert.equal(result.code, 'INPUT_REJECTED_ENTER_POLICY');
   assert.deepEqual(ptyWrites, []);
 });
+
+test('IR-MCP-007 AC-7: a refused Enter tells that the text is typed already; a refused text or an accepted delivery does not', async () => {
+  const code = 'INPUT_REJECTED_REPLAY_PENDING';
+  const enterRefused = recorder([{ accepted: true }, { accepted: false, code }]);
+  const result = await submitWithSeparateEnter(enterRefused.submit, submitRequest('task'), { sleep: enterRefused.sleep });
+  assert.equal(`${result.accepted} ${result.code} ${result.textWritten}`, `false ${code} true`);
+  const textRefused = recorder([{ accepted: false, code }]);
+  assert.equal('textWritten' in await submitWithSeparateEnter(textRefused.submit, submitRequest('task'), { sleep: textRefused.sleep }), false);
+  const enterOnly = recorder([{ accepted: false, code }]);
+  assert.equal('textWritten' in await submitWithSeparateEnter(enterOnly.submit, submitRequest('\r'), { sleep: enterOnly.sleep }), false);
+  const accepted = recorder();
+  assert.equal('textWritten' in await submitWithSeparateEnter(accepted.submit, submitRequest('task'), { sleep: accepted.sleep }), false);
+});

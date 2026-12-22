@@ -52,9 +52,18 @@ export function originOf(config: string): string | null {
   for (const line of config.split(/\r?\n/)) {
     if (/^\s*\[/.test(line)) inOrigin = /^\s*\[remote\s+"origin"\]/i.test(line);
     const url = inOrigin ? /^\s*url\s*=\s*(.+)$/i.exec(line) : null;
-    if (url) return withoutCredentials(url[1].replace(/\s[#;].*$/, '').replace(/"/g, '').trim());
+    if (url) return addressOf(url[1]);
   }
   return null;
+}
+
+// @req FR-SBOARD-017 AC-8
+/** null for a value that does not end on this line, as with an open quote: the rest may hold the credentials. */
+function addressOf(written: string): string | null {
+  // A quoted part, an escaped character, any other one, or a # or ; that starts no comment.
+  const [value] = /^(?:"(?:\\.|[^"\\])*"|\\.|[^"\\#;]|(?<!\s)[#;])*/.exec(written)!;
+  const rest = written.slice(value.length);
+  return rest === '' || /^[#;]/.test(rest) ? withoutCredentials(value.replace(/"/g, '').trim()) : null;
 }
 
 /** null when it is not certain which part of the address is a credential. */

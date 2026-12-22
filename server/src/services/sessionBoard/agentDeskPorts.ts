@@ -1,4 +1,5 @@
 // What the agent desk needs from the role registry and the terminals.
+import { inputOutcomeOf } from '../McpGatewayDeliveryResult.js';
 import type { RoleRegistry } from '../roles/RoleRegistry.js';
 import type { AgentDeskPorts } from './agentDesk.js';
 
@@ -23,13 +24,11 @@ export function reportHoldReasons(reasons: readonly string[], screen: { status: 
   return declaredOnly && nowMs - Date.parse(screen.lastActiveAt) >= DECLARED_BUSY_LIMIT_MS ? [] : reasons;
 }
 
-// @req FR-SBOARD-008 AC-3 AC-5
+// @req FR-SBOARD-008 AC-3 AC-5 AC-8
 export function reportDelivery(deliver: (delivery: Record<string, unknown>) => Promise<Record<string, unknown>>): AgentDeskPorts['deliver'] {
   return async (sessionKey, prompt, submit) => {
     try {
-      const result = await deliver({ sessionKey, source: 'mcp-message-send', prompt, deliveryMode: submit ? 'submit' : 'paste', actor: SERVER_ACTOR });
-      if (result.ok !== true) return 'refused';
-      return result.status === 'held' ? 'held' : 'typed';
+      return inputOutcomeOf(await deliver({ sessionKey, source: 'mcp-message-send', prompt, deliveryMode: submit ? 'submit' : 'paste', actor: SERVER_ACTOR }));
     } catch (error) {
       console.warn('[SessionBoard] could not type a report:', error);
       return 'refused';

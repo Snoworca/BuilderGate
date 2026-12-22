@@ -111,7 +111,9 @@ export function ExternalApiPanel({ active, leaveGuard }: {
     }
   };
 
+  // @req FR-MCP-036 AC-7
   const reveal = (rotated: boolean) => ({ token, details }: ExternalApiIssued) => {
+    setView('tokens');
     setCreating(false);
     setCopied(false);
     setRevealed({ token, name: details.name, canRead: details.scopes.includes('session:read'), rotated });

@@ -479,6 +479,35 @@ test('FR-SBOARD-018 AC-5 without the counts of now there is no way to merge, and
   assert.equal(dialog?.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled, true);
 });
 
+test('FR-SBOARD-018 AC-6 the target of a merge stays while the dialog is open, and is asked for again when it is gone', async () => {
+  await twoProjects();
+  await openGroupMenu('web');
+  await press(menuItem(en['sessionBoard.group.merge']));
+  const select = () => document.querySelector<HTMLSelectElement>('#session-board-merge-into');
+  const submit = () => document.querySelector<HTMLButtonElement>('.session-board-dialog button[type="submit"]');
+  const seen = () => `${select()?.selectedOptions[0]?.textContent} ${submit()?.disabled}`;
+  const nowProjects = async (...rows: ReturnType<typeof projectRow>[]) => {
+    await act(async () => { sessionMetaStore.update((known) => ({ ...known, projects: rows as never })); });
+  };
+  const early = projectRow({ id: 3, name: 'api' });
+  assert.equal(seen(), 'site false');
+  await nowProjects(early, projectRow(site), projectRow(web));
+  assert.equal(seen(), 'site false', 'a project that sorts first is not taken instead');
+  await nowProjects(early, projectRow(web));
+  assert.equal(seen(), `${en['sessionBoard.merge.choose']} true`);
+  await nowProjects(early, projectRow(site), projectRow(web));
+  assert.equal(seen(), `${en['sessionBoard.merge.choose']} true`, 'also when it comes back');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select()), 'value')!.set!.call(select(), '3');
+    select()!.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  assert.equal(seen(), 'api false');
+  assert.equal([...select()!.options].map((option) => option.textContent).join(), 'api,site');
+  write = () => good({ project: early, movedSessions: 1 });
+  await press(submit());
+  assert.equal(writes.join(), 'merge 1 3');
+});
+
 test('FR-SBOARD-018 AC-5 with one project there is nothing to merge into', async () => {
   tabs = [tab('A')];
   metas = [meta('A', { project: web })];
