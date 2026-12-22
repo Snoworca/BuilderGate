@@ -69,6 +69,7 @@ export type EditableSettingsKey =
   | 'stabilityModes.wsSendMode'
   | 'stabilityModes.frontendRuntimeResidency'
   | 'memory.enabled'
+  | 'sessionBoard.enabled'
   | 'diagnostics.inputLatencyLog';
 
 export interface FieldCapabilityConstraints {
@@ -150,6 +151,11 @@ export interface MemorySettings {
   enabled: boolean;
 }
 
+/** FR-SBOARD-024: the session board switch. */
+export interface SessionBoardSettings {
+  enabled: boolean;
+}
+
 /** OBS-BGSTAB-012 AC-8: the input latency log switch. */
 export interface DiagnosticsSettings {
   inputLatencyLog: boolean;
@@ -203,6 +209,8 @@ export interface EditableSettingsValues {
   stabilityModes: StabilityModesSettings;
   /** Absent on a server without the memory setting. */
   memory?: MemorySettings;
+  /** Absent on a server without the session board setting. */
+  sessionBoard?: SessionBoardSettings;
   /** Absent on a server without the diagnostics settings. */
   diagnostics?: DiagnosticsSettings;
 }
@@ -269,6 +277,7 @@ export interface SettingsPatchRequest {
   resourceLimits?: ResourceLimitsPatch;
   stabilityModes?: Partial<StabilityModesSettings>;
   memory?: Partial<MemorySettings>;
+  sessionBoard?: Partial<SessionBoardSettings>;
   diagnostics?: Partial<DiagnosticsSettings>;
 }
 

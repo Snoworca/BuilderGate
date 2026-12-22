@@ -131,6 +131,7 @@ const settingsSnapshotCapabilities = {
   'stabilityModes.wsSendMode': defaultCapability,
   'stabilityModes.frontendRuntimeResidency': defaultCapability,
   'memory.enabled': defaultCapability,
+  'sessionBoard.enabled': defaultCapability,
   'diagnostics.inputLatencyLog': defaultCapability,
 } satisfies Record<EditableSettingsKey, FieldCapability>;
 
@@ -231,6 +232,7 @@ const settingsSnapshotWithWriteHiddenPolicy = {
       frontendRuntimeResidency: 'legacy',
     },
     memory: { enabled: true },
+    sessionBoard: { enabled: true },
     diagnostics: { inputLatencyLog: false },
   },
   capabilities: settingsSnapshotCapabilities,

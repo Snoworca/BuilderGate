@@ -462,6 +462,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
       'grid', 'usage', 'redraw', 'mobileScroll', 'messenger', 'decision',
     ];
     if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
+    if (snapshot.capabilities['sessionBoard.enabled']?.available && draft.sessionBoard) staticIds.push('sessionBoard');
     if (snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics) staticIds.push('diagnostics');
     searchEntries.push(...staticIds.map((id) => settingsSearchEntry(id, t)));
     for (const group of WAVE6_RESOURCE_LIMIT_GROUPS) {
@@ -873,6 +874,20 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                     <Button size="md" data-testid="settings-memory-open" onClick={onOpenMemoryViewer}>{t('settings.memory.open')}</Button>
                   </div>
                 )}
+              </Card>
+            )}
+
+            {/* FR-SBOARD-024 AC-9: the session board switch. */}
+            {snapshot.capabilities['sessionBoard.enabled']?.available && draft.sessionBoard && (
+              <Card cardId="sessionBoard" order={settingsCardOrder('sessionBoard')} title={t('settings.sessionBoard.title')} icon="columns" description={t('settings.sessionBoard.description')}>
+                <CheckField
+                  label={t('settings.sessionBoard.enabled')}
+                  scope={scope(snapshot, 'sessionBoard.enabled')}
+                  help={t('settings.sessionBoard.enabledHelp')}
+                  checked={draft.sessionBoard.enabled}
+                  testId="settings-session-board-enabled"
+                  onChange={(checked) => updateDraft((next) => { if (next.sessionBoard) next.sessionBoard.enabled = checked; })}
+                />
               </Card>
             )}
 

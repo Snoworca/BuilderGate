@@ -4,7 +4,7 @@
 // topic; the grid places them with CSS `order`, so the JSX keeps its own grouping. Resource limit
 // groups are named by their title key. With an odd number of cards the shortest one ends the grid
 // alone: a lone card leaves the empty half beside it, and the shortest card leaves the least.
-// OBS-BGSTAB-012 AC-8: diagnostics, one check box like memory, ends the grid beside it.
+// FR-SBOARD-024 AC-9: the session board card, one check box like memory, sits beside it.
 // FR-MSG-026 AC-5: the Messenger card, one switch like memory, ends the grid.
 // SEC-DEC-004 AC-8: the decision card, one switch like memory, ends the grid beside it.
 export const SETTINGS_CARD_PAIRS = [
@@ -18,12 +18,12 @@ export const SETTINGS_CARD_PAIRS = [
   ['settings.resourceGroup.serverOutput', 'settings.resourceGroup.browserQueue'],
   ['sessionSave', 'settings.resourceGroup.runtimeLimits'],
   ['sessionFiles', 'usage'],
-  ['memory', 'diagnostics'],
+  ['memory', 'sessionBoard'],
   ['messenger', 'decision'],
 ] as const;
 
-/** A card with no partner of similar height and topic: it takes a row of its own after the pairs. */
-export const SETTINGS_CARD_SINGLES = ['cors'] as const;
+/** Cards with no partner of similar height and topic: they end the grid after the pairs, two on a row. */
+export const SETTINGS_CARD_SINGLES = ['cors', 'diagnostics'] as const;
 
 const ORDER = new Map<string, number>([
   ...SETTINGS_CARD_PAIRS.flatMap(([left, right], row) => [[left, row * 2 + 1], [right, row * 2 + 2]] as Array<[string, number]>),
