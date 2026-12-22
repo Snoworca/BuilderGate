@@ -51,7 +51,9 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { startSessionBoardFeature, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { isAgentSession } from './services/sessionBoard/agentPresence.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
+import { reportDelivery, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
 import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
+import { createLeadInputRoutes } from './routes/leadInputRoutes.js';
 import { createProjectRoutes, createSessionMetaRoutes } from './routes/sessionMetaRoutes.js';
 import { ScreenActivity } from './services/decision/telegram/screenActivity.js';
 import { createTelegramBotApi } from './services/decision/telegram/telegramBotApi.js';
@@ -60,6 +62,7 @@ import { createDecisionExportWriter } from './services/decision/decisionExportWr
 import {
   createDecisionPaster,
   DECISION_PASTE_SOURCE,
+  decisionHoldReasons,
   decisionTerminalSignals,
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
@@ -1225,6 +1228,8 @@ function setupRoutes(): void {
   // FR-SBOARD-003: the sessions that need the user's hand; 503 while sessions.db is off.
   app.use('/api/session-board', authMiddleware, createSessionBoardRoutes(() => sessionBoardFeature));
   // IR-SBOARD-001: the session fields and projects, set by the signed-in user.
+  // OBS-SBOARD-001 AC-2: before /api/session-meta, whose /:sessionKey takes any name.
+  app.use('/api/session-meta/diagnostics', authMiddleware, createLeadInputRoutes(sessionDesk?.agents));
   app.use('/api/session-meta', authMiddleware, createSessionMetaRoutes(sessionDesk));
   app.use('/api/projects', authMiddleware, createProjectRoutes(sessionDesk));
   // OBS-BGSTAB-012 AC-6 AC-8: the browser's once-a-minute input latency summary, logged as one line while the log is on.
@@ -1954,6 +1959,13 @@ async function startServer(): Promise<void> {
       cwd: process.cwd(),
       sessions: readSessionBoardSources,
       tabs: () => workspaceService.getState().tabs,
+      agents: {
+        workspaces: () => workspaceService.getState().workspaces,
+        roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles.snapshot() : undefined)),
+        // FR-SBOARD-008 AC-1
+        holdReasons: (sessionKey) => decisionHoldReasons(readDecisionTerminal(sessionKey), false),
+        deliver: reportDelivery(createMcpGatewayDelivery()),
+      },
       decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
       broadcast: (type, data) => (app.get('wsRouter') as WsRouter | undefined)?.broadcastAll(type, data),
     });
@@ -1980,6 +1992,8 @@ async function startServer(): Promise<void> {
       readReadings: () => usageSources.readReadings(),
       setClaudeCollection: (on) => usageSources.setClaudeCollection(on),
       claudeCollectionStatus: () => usageSources.claudeCollectionStatus(),
+      // FR-SBOARD-013
+      setClaudeCompactHook: (on) => usageSources.setClaudeCompactHook(on),
       sendGoogleChat: (config, text) => sendGoogleChat(config, text),
       sendTelegram: (config, text) => sendTelegram(config, text),
       watchUsage: (onChange) => usageSources.watchUsage(onChange),
@@ -2491,6 +2505,8 @@ async function startServer(): Promise<void> {
       leadSessionKey: () => (memoryFeature?.ok ? memoryFeature.leadSessionKey() : null),
       // FR-MCP-031: message.send with to: "lead" | "coordinator".
       findRoleRecipient: memoryFeature?.ok ? memoryFeature.findRoleRecipient : undefined,
+      // FR-SBOARD-006..FR-SBOARD-011: reports, inbox, progress, missions and the board.
+      sessionBoard: sessionDesk?.agents,
       workspaceControl: createWorkspaceServiceMcpControl({
         workspaceService,
         sessionManager,

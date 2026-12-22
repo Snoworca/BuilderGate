@@ -94,6 +94,7 @@ import {
 import { leadProtected } from './roles/RoleRegistry.js';
 import type { FindRoleRecipient } from './roles/roleRecipient.js';
 import { MEMORY_STORE_UNAVAILABLE } from './memory/memoryDatabase.js';
+import type { AgentDesk } from './sessionBoard/agentDesk.js';
 import { callFederated, withServerProperty } from './McpFederation.js';
 
 type StringRecord = Record<string, unknown>;
@@ -144,6 +145,8 @@ type McpToolServiceDeps = {
   leadSessionKey?: () => string | null;
   /** FR-MCP-031: message.send's to; absent when memory.db could not be opened. */
   findRoleRecipient?: FindRoleRecipient;
+  /** FR-SBOARD-006..FR-SBOARD-011: absent when sessions.db could not be opened. */
+  sessionBoard?: AgentDesk;
   // FR-MCP-019: the MCP peer link (#233).
   peerLinks?: McpPeerLinks;
   // FR-MCP-021: one-use upload URLs (#234), and the MCP listener's own address for a call that has
