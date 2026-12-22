@@ -1,22 +1,22 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-22T01:15:02.788Z",
+  "generatedAt": "2026-12-22T07:29:58.752Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "ec9f8f61db6dee7e97230694344fd6df9fd6dfd941a5a01716fc36a56ae402e6",
+    "value": "fd01ed283d640c8962b257c60f09344f2582210b56e739f848a13af0709865b8",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "e18d0014f4932e467a173153dc9f4f7a89d1f1cfb8c065750a90eddd43f7797e",
-        "size": 21536,
-        "mtimeMs": 1797231819440.8306
+        "sha256": "85b3c241084b0924e4cf5f57c4fa10024ebb1408576cad3e9a4ab68422901d38",
+        "size": 22129,
+        "mtimeMs": 1797924512615.111
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
-        "sha256": "1bdcf2e8c71d99f4c9e89065a7ecbe3a8218f2a93f73835541d65071ebe13bcb",
-        "size": 110475,
-        "mtimeMs": 1796090192058.3232
+        "sha256": "891b173929b1a9cdbf2d2b2bec4de73b1d160acdaf8413b777875e884793b0ff",
+        "size": 111199,
+        "mtimeMs": 1797924512618.7112
       },
       {
         "path": "docs/spec/20.ai-tui-recovery.srs.md",
@@ -56,9 +56,9 @@
       },
       {
         "path": "docs/spec/44.ui-design-system.srs.md",
-        "sha256": "f505555dca0bf3ccddb341621ee51bd8e9b70bf415b8f6b693dd9ae67c202962",
-        "size": 137906,
-        "mtimeMs": 1796862367934.6096
+        "sha256": "1577ffb96cb4ad1b8833dd3a9f81b5bed2f06815cc76a2217c3ccd2489585b30",
+        "size": 138244,
+        "mtimeMs": 1797924512622.311
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -133,6 +133,12 @@
         "mtimeMs": 1796661180434.348
       },
       {
+        "path": "docs/spec/57.session-board.srs.md",
+        "sha256": "f3c0bd947181d747d7ca028503f56f50a78e05993aa5bd8ed8257dbad59a58a4",
+        "size": 11553,
+        "mtimeMs": 1797924512622.311
+      },
+      {
         "path": "docs/spec/90.appendix.md",
         "sha256": "f212b5924f51cffb3d4ecc714282a4e0c4a5c4ab25d3f154864ef1b333125c5c",
         "size": 121,
@@ -160,7 +166,8 @@
       "PASSKEY": 2,
       "MEM": 28,
       "DEC": 24,
-      "WG": 3
+      "WG": 3,
+      "SBOARD": 3
     },
     "constraint": {
       "ARCH": 1,
@@ -224,7 +231,8 @@
     },
     "data": {
       "MEM": 2,
-      "DEC": 1
+      "DEC": 1,
+      "SBOARD": 1
     }
   },
   "lock": {

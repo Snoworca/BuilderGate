@@ -1052,6 +1052,16 @@ export class DecisionService {
     return Number((this.deps.db.prepare("SELECT count(*) AS n FROM decision_requests WHERE status = 'pending'").get() as { n: number }).n);
   }
 
+  // @req FR-SBOARD-001 AC-1
+  /** The pending requests of each session that made one, by its sessionKey, oldest first. */
+  pendingByRequester(): Map<string, Array<{ id: string; title: string; createdAt: string }>> {
+    const rows = this.deps.db.prepare(`SELECT requester_session_key AS sessionKey, id, title, created_at AS createdAt FROM decision_requests
+      WHERE status = 'pending' AND requester_session_key IS NOT NULL ORDER BY created_at, id`).all() as Array<{ sessionKey: string; id: string; title: string; createdAt: string }>;
+    const bySession = new Map<string, Array<{ id: string; title: string; createdAt: string }>>();
+    for (const { sessionKey, ...request } of rows) bySession.set(sessionKey, [...(bySession.get(sessionKey) ?? []), request]);
+    return bySession;
+  }
+
   // @req FR-DEC-001 AC-1 AC-4
   /** Each item replaces the same item of the draft (revision 0); items not named keep their draft. */
   saveDraft(id: string, input: DecisionDraftInput): DecisionOutcome {

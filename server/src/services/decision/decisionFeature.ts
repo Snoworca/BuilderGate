@@ -23,6 +23,8 @@ export interface DecisionFeatureDeps {
   };
   /** To every signed-in browser (WsRouter.broadcastAll). */
   broadcast: (type: string, data: object) => void;
+  /** After each change of a request, for what this server itself keeps by it. @req FR-SBOARD-001 AC-3 */
+  onChanged?: () => void;
   now?: () => Date;
   /** Typing into agent terminals; refuses until terminal delivery is connected. */
   paster?: DecisionPaster;
@@ -66,9 +68,12 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     paster: deps.paster ?? NO_TERMINAL_DELIVERY,
     // @req FR-DEC-009 AC-7: a new request says so, so a screen still reading its first list tells it from an old one.
     notifier: {
-      changed: (id, change) => deps.broadcast(DECISIONS_CHANGED_EVENT, change === 'created'
-        ? { id, pending: service.pendingCount(), created: true }
-        : { id, pending: service.pendingCount() }),
+      changed: (id, change) => {
+        deps.broadcast(DECISIONS_CHANGED_EVENT, change === 'created'
+          ? { id, pending: service.pendingCount(), created: true }
+          : { id, pending: service.pendingCount() });
+        deps.onChanged?.();
+      },
     },
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
     terminal: deps.terminal,

@@ -79,6 +79,17 @@ test('FR-UIDS-026 AC-1: a pop back onto our own entry (from something pushed abo
   assert.equal(closed, 0);
 });
 
+test('FR-UIDS-026 AC-1: after a reload with the page open, the entry the old page left does not keep the new one open', () => {
+  const browser = fakeBrowser();
+  createHistoryBackClose(browser.env).attach(() => {}); // The page that was reloaded; its entry stays in the history.
+  const reloaded = fakeBrowser();
+  reloaded.env.history.pushState(browser.env.history.state, '');
+  let closed = 0;
+  createHistoryBackClose(reloaded.env).attach(() => { closed += 1; });
+  reloaded.userBack();
+  assert.equal(closed, 1);
+});
+
 function memoryStorage(): TodoPanelStorage {
   const values = new Map<string, string>();
   return {

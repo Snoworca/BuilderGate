@@ -74,6 +74,8 @@ interface HeaderProps {
   todoButton?: ReactNode;
   /** The decision requests button, beside the messenger; left out in the mobile layout. @req FR-DEC-009 AC-1 AC-2 */
   decisionButton?: ReactNode;
+  /** The session board button, beside the messenger; left out in the mobile layout. @req FR-SBOARD-003 AC-4 */
+  sessionBoardButton?: ReactNode;
   /** Tools › Decision requests. @req FR-DEC-009 AC-3 */
   onOpenDecisionList?: () => void;
   /** The memory index indicator, first in the right-hand group; left out in the mobile layout. @req FR-MEM-022 AC-7 */
@@ -145,6 +147,7 @@ export function Header({
   messengerButton,
   todoButton,
   decisionButton,
+  sessionBoardButton,
   onOpenDecisionList,
   memoryIndexIndicator,
   workspaceSwitcherItems,
@@ -295,6 +298,8 @@ export function Header({
           {messengerButton}
           {/* @req FR-DEC-009 AC-1 AC-2: a phone header has no room for it; the drawer carries it. */}
           {!isMobile && decisionButton}
+          {/* @req FR-SBOARD-003 AC-4 */}
+          {!isMobile && sessionBoardButton}
           {onToggleViewMode && !isMobile && (
             // The drawing and the name say where the press goes, not where the
             // view is now.

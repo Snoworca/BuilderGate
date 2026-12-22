@@ -1,4 +1,4 @@
-// FR-ARCH-018: Alt+Shift+T opens a new tab like the tab bar + button.
+// FR-ARCH-018: Alt+Shift+N opens a new tab like the tab bar + button.
 import './i18nTestSetup.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,8 +19,8 @@ const now = '2026-11-26T00:00:00.000Z';
 const state: TerminalShortcutState = { version: 1, lastUpdated: now, profileSelections: [{ scope: 'global', profile: 'xterm-default', updatedAt: now }], bindings: [] };
 const tuiState: TerminalShortcutState = { ...state, profileSelections: [{ scope: 'global', profile: 'ai-tui-compat', updatedAt: now }] };
 
-function altShiftT(overrides: Partial<TerminalShortcutKeyDescriptor> = {}): TerminalShortcutKeyDescriptor {
-  return { key: 'T', code: 'KeyT', ctrlKey: false, shiftKey: true, altKey: true, metaKey: false, location: 0, repeat: false, ...overrides };
+function altShiftN(overrides: Partial<TerminalShortcutKeyDescriptor> = {}): TerminalShortcutKeyDescriptor {
+  return { key: 'N', code: 'KeyN', ctrlKey: false, shiftKey: true, altKey: true, metaKey: false, location: 0, repeat: false, ...overrides };
 }
 
 function actionIn(event: TerminalShortcutKeyDescriptor, shortcutState: TerminalShortcutState | null = state, imeActive = false): string | null {
@@ -28,19 +28,21 @@ function actionIn(event: TerminalShortcutKeyDescriptor, shortcutState: TerminalS
   return result.kind === 'matched' ? result.action.type : null;
 }
 
-test('FR-ARCH-018 AC-1: Alt+Shift+T in a terminal asks for a new tab in every profile, by the physical key', () => {
-  assert.equal(actionIn(altShiftT()), 'new-tab');
-  assert.equal(actionIn(altShiftT(), tuiState), 'new-tab');
+test('FR-ARCH-018 AC-1: Alt+Shift+N in a terminal asks for a new tab in every profile, by the physical key', () => {
+  assert.equal(actionIn(altShiftN()), 'new-tab');
+  assert.equal(actionIn(altShiftN(), tuiState), 'new-tab');
   // Before the settings load, like the other built-ins.
-  assert.equal(actionIn(altShiftT(), null), 'new-tab');
-  // Hangul mode: the same key reports U+3145.
-  assert.equal(actionIn(altShiftT({ key: String.fromCharCode(0x3145) })), 'new-tab');
-  assert.equal(actionIn(altShiftT(), state, true), null);
+  assert.equal(actionIn(altShiftN(), null), 'new-tab');
+  // Hangul mode: the same key reports U+315C.
+  assert.equal(actionIn(altShiftN({ key: String.fromCharCode(0x315C) })), 'new-tab');
+  assert.equal(actionIn(altShiftN(), state, true), null);
 });
 
-test('FR-ARCH-018 AC-1: Alt+T without Shift still toggles the to-do panel, and Ctrl+Alt+Shift+T is not the key', () => {
-  assert.equal(actionIn(altShiftT({ key: 't', shiftKey: false })), 'toggle-todo');
-  assert.equal(actionIn(altShiftT({ ctrlKey: true })), null);
+test('FR-ARCH-018 AC-1: Alt+T and Alt+N keep their actions, and Alt+Shift+T and Ctrl+Alt+Shift+N are not the key', () => {
+  assert.equal(actionIn(altShiftN({ key: 't', code: 'KeyT', shiftKey: false })), 'toggle-todo');
+  assert.equal(actionIn(altShiftN({ ctrlKey: true })), null);
+  assert.equal(actionIn(altShiftN({ key: 'n', shiftKey: false })), 'toggle-composer');
+  assert.equal(actionIn(altShiftN({ key: 'T', code: 'KeyT' })), null);
 });
 
 test('FR-ARCH-018 AC-1: the terminal hands the new-tab key to the app and sends nothing to the program', () => {
@@ -48,22 +50,22 @@ test('FR-ARCH-018 AC-1: the terminal hands the new-tab key to the app and sends 
   assert.match(view, /shortcutResolution\.action\.type === 'new-tab'\) \{\s*ev\.preventDefault\(\);\s*requestNewTab\(\);\s*return false;/u);
 });
 
-function windowKey(target: { closest?: (selector: string) => unknown } | null, overrides: Partial<{ isComposing: boolean; defaultPrevented: boolean; repeat: boolean }> = {}, descriptor = altShiftT()) {
+function windowKey(target: { closest?: (selector: string) => unknown } | null, overrides: Partial<{ isComposing: boolean; defaultPrevented: boolean; repeat: boolean }> = {}, descriptor = altShiftN()) {
   return { ...descriptor, isComposing: false, defaultPrevented: false, repeat: false, target, ...overrides };
 }
 const sidebar = { closest: () => null };
 const insideTerminal = { closest: (selector: string) => (selector === '.xterm' ? {} : null) };
 
-test('FR-ARCH-018 AC-2: outside a terminal Alt+Shift+T asks for a new tab, by the same rule as the to-do key', () => {
+test('FR-ARCH-018 AC-2: outside a terminal Alt+Shift+N asks for a new tab, by the same rule as the to-do key', () => {
   assert.equal(appShortcutForWindowKey(windowKey(sidebar), state), 'new-tab');
   assert.equal(appShortcutForWindowKey(windowKey(null), state), 'new-tab');
-  assert.equal(appShortcutForWindowKey(windowKey(sidebar, {}, altShiftT({ key: 't', shiftKey: false })), state), 'toggle-todo');
+  assert.equal(appShortcutForWindowKey(windowKey(sidebar, {}, altShiftN({ key: 't', code: 'KeyT', shiftKey: false })), state), 'toggle-todo');
   // Left to the terminal, which handles its own keys.
   assert.equal(appShortcutForWindowKey(windowKey(insideTerminal), state), null);
   assert.equal(appShortcutForWindowKey(windowKey(sidebar, { isComposing: true }), state), null);
   assert.equal(appShortcutForWindowKey(windowKey(sidebar, { repeat: true }), state), null);
   assert.equal(appShortcutForWindowKey(windowKey(sidebar, { defaultPrevented: true }), state), null);
-  assert.equal(appShortcutForWindowKey(windowKey(sidebar, {}, altShiftT({ code: 'KeyY', key: 'Y' })), state), null);
+  assert.equal(appShortcutForWindowKey(windowKey(sidebar, {}, altShiftN({ code: 'KeyY', key: 'Y' })), state), null);
 });
 
 test('FR-ARCH-018 AC-2: App routes window keys through appShortcutForWindowKey to the new-tab request', () => {
@@ -72,16 +74,16 @@ test('FR-ARCH-018 AC-2: App routes window keys through appShortcutForWindowKey t
   assert.match(app, /subscribeNewTabRequests\(/u);
 });
 
-test('FR-ARCH-018 AC-3: a user binding on Alt+Shift+T wins, and the action can be bound to another key', () => {
+test('FR-ARCH-018 AC-3: a user binding on Alt+Shift+N wins, and the action can be bound to another key', () => {
   const passThrough: TerminalShortcutState = {
     ...state,
     bindings: [{
       id: 'u1', scope: 'global', enabled: true, allowRepeat: false, matchByKeyFallback: false, sortOrder: 0, createdAt: now, updatedAt: now,
-      key: 'T', code: 'KeyT', ctrlKey: false, shiftKey: true, altKey: true, metaKey: false, location: 0,
+      key: 'N', code: 'KeyN', ctrlKey: false, shiftKey: true, altKey: true, metaKey: false, location: 0,
       action: { type: 'pass-through' }, description: 'mine',
     }],
   };
-  assert.equal(actionIn(altShiftT(), passThrough), null);
+  assert.equal(actionIn(altShiftN(), passThrough), null);
   assert.equal(appShortcutForWindowKey(windowKey(sidebar), passThrough), null);
 
   const ctrlN: TerminalShortcutState = {
@@ -92,7 +94,7 @@ test('FR-ARCH-018 AC-3: a user binding on Alt+Shift+T wins, and the action can b
       action: { type: 'new-tab' }, description: 'pwa',
     }],
   };
-  const ctrlNKey = altShiftT({ key: 'n', code: 'KeyN', ctrlKey: true, shiftKey: false, altKey: false });
+  const ctrlNKey = altShiftN({ key: 'n', code: 'KeyN', ctrlKey: true, shiftKey: false, altKey: false });
   assert.equal(actionIn(ctrlNKey, ctrlN), 'new-tab');
   assert.equal(appShortcutForWindowKey(windowKey(sidebar, {}, ctrlNKey), ctrlN), 'new-tab');
 });
@@ -128,12 +130,12 @@ test('FR-ARCH-018 AC-1: a new-tab request reaches every subscriber until it unsu
 });
 
 test('FR-ARCH-018 AC-1: a held-down app key in a terminal is swallowed, not repeated into the program', () => {
-  const held = resolveTerminalShortcut({ event: altShiftT({ repeat: true }), state, workspaceId: 'ws', sessionId: 's', imeActive: false, hasSelection: false });
+  const held = resolveTerminalShortcut({ event: altShiftN({ repeat: true }), state, workspaceId: 'ws', sessionId: 's', imeActive: false, hasSelection: false });
   assert.equal(isAppShortcutRepeat(held), true);
-  const heldTodo = resolveTerminalShortcut({ event: altShiftT({ key: 't', shiftKey: false, repeat: true }), state, workspaceId: 'ws', sessionId: 's', imeActive: false, hasSelection: false });
+  const heldTodo = resolveTerminalShortcut({ event: altShiftN({ key: 't', code: 'KeyT', shiftKey: false, repeat: true }), state, workspaceId: 'ws', sessionId: 's', imeActive: false, hasSelection: false });
   assert.equal(isAppShortcutRepeat(heldTodo), true);
   // Before the settings load (or when they fail to), a held key is still one press.
-  const heldUnloaded = resolveTerminalShortcut({ event: altShiftT({ repeat: true }), state: null, workspaceId: 'ws', sessionId: 's', imeActive: false, hasSelection: false });
+  const heldUnloaded = resolveTerminalShortcut({ event: altShiftN({ repeat: true }), state: null, workspaceId: 'ws', sessionId: 's', imeActive: false, hasSelection: false });
   assert.equal(isAppShortcutRepeat(heldUnloaded), true);
   // A send binding without repeat keeps its old pass-through.
   const send: TerminalShortcutState = { ...state, bindings: [{
