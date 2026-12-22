@@ -160,6 +160,84 @@ test('FR-MEM-034 AC-2: an export that fails says why in the question and saves n
   assert.equal(downloads.length, 0);
 });
 
+test('FR-MEM-034 AC-2: an export of memories that keep changing saves no file and says why in the question', async () => {
+  const { server, client } = fakeServer(many(60));
+  let changes = 0;
+  await open({ ...client, browse: async (request) => {
+    const answer = await client.browse(request);
+    server.items = [{ ...server.items[59], updatedAt: String(changes += 1) }, ...server.items.slice(0, 59)];
+    return answer;
+  } });
+  await press(ASK);
+  await press(EXPORT);
+  assert.equal(downloads.length, 0);
+  assert.equal(text(`${DIALOG} [role="alert"]`), en['memoryViewer.export.changing']);
+});
+
+test('FR-MEM-034 AC-2: the question closes when no memory is left or the store is gone, and stays closed', async () => {
+  const { server, client } = fakeServer(many(2));
+  await open(client);
+  await press(ASK);
+  server.items = [];
+  await changed();
+  assert.equal(dialogOpen(), false, 'none left');
+  server.items = many(2);
+  await changed();
+  assert.equal(dialogOpen(), false, 'not opened again by itself');
+  await press(ASK);
+  server.down = 'MEMORY_STORE_UNAVAILABLE';
+  await changed();
+  assert.equal(dialogOpen(), false, 'store gone');
+});
+
+test('FR-MEM-034 AC-3: the question stays while the deletion runs, also when the count is 0 before its answer', async () => {
+  const { server, client } = fakeServer(many(2));
+  await open(client);
+  await press(ASK);
+  server.hold = true;
+  await confirm();
+  const { items } = server;
+  server.hold = false;
+  server.items = [];
+  await changed();
+  assert.equal(dialogOpen(), true);
+  server.items = items;
+  server.release();
+  await settle();
+  assert.equal(dialogOpen(), false);
+  assert.equal(text('[role="status"]'), tn('settings.memory.deleteAll.done', 2));
+});
+
+const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+
+test('FR-MEM-034 AC-1: a count that could not be read is read again by itself, a few times only', async () => {
+  const { server, client } = fakeServer(many(2));
+  let reads = 0;
+  const counted = { ...client, browse: (request: Parameters<typeof client.browse>[0]) => { reads += 1; return client.browse(request); } };
+  server.down = 'INTERNAL_ERROR';
+  await open(counted);
+  assert.equal(button(ASK)?.disabled, true);
+  server.down = null;
+  await wait(1200);
+  assert.equal(button(ASK)?.disabled, false);
+  reads = 0;
+  server.down = 'INTERNAL_ERROR';
+  await changed();
+  await wait(5000);
+  assert.equal(reads, 4, 'one read and three more');
+});
+
+test('FR-MEM-034 AC-1: leaving the settings stops the repeated reads', async () => {
+  const { server, client } = fakeServer(many(2));
+  let reads = 0;
+  server.down = 'INTERNAL_ERROR';
+  await open({ ...client, browse: (request) => { reads += 1; return client.browse(request); } });
+  await act(async () => { root?.unmount(); });
+  root = null;
+  await wait(1200);
+  assert.equal(reads, 1);
+});
+
 test('FR-MEM-034 AC-3: confirming deletes once, closes the question and tells the count the server deleted', async () => {
   const { server, client } = fakeServer(many(3));
   await open(client);

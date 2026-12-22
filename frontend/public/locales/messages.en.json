@@ -3433,6 +3433,7 @@
   "memoryViewer.selectShown": "Select all shown",
   "memoryViewer.clearSelection": "Clear selection",
   "memoryViewer.export": "Export as JSON",
+  "memoryViewer.export.changing": "Nothing was exported: the memories kept changing while they were read. Try again.",
   "memoryViewer.exported.one": "Exported {count} memory",
   "memoryViewer.exported.other": "Exported {count} memories",
   "memoryViewer.delete": "Delete…",
