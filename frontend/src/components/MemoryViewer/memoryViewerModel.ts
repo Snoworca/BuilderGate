@@ -67,6 +67,8 @@ export interface MemoryRefusal {
   current: MemoryItem | null;
   /** MEMORY_STORE_UNAVAILABLE: why the store cannot be used. */
   reason: string | null;
+  /** SESSION_META_INVALID: the field that was refused. @req FR-SBOARD-015 AC-5 */
+  field?: string | null;
 }
 
 export type MemoryAnswer<T> = { ok: true; value: T } | { ok: false; refusal: MemoryRefusal };
@@ -121,6 +123,7 @@ export function readMemoryAnswer<T>(status: number, data: unknown, pick: (data: 
       existing: itemOrNull(error.existing),
       current: itemOrNull(error.current),
       reason: textOrNull(error.reason),
+      field: textOrNull(error.field),
     },
   };
 }

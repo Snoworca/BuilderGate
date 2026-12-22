@@ -52,6 +52,7 @@ import type { TerminalPathTarget } from '../../utils/terminalPathDetection';
 import { useVerifiedScreenPaths } from '../../hooks/useVerifiedScreenPaths';
 import { isTabMovable } from '../Workspace/workspaceMoveTargets.ts';
 import type { RoleMenuOptions } from '../../utils/contextMenuBuilder';
+import type { ContextMenuItem } from '../ContextMenu/ContextMenu';
 
 interface MosaicContainerProps {
   tabs: WorkspaceTabRuntime[];
@@ -107,6 +108,8 @@ interface MosaicContainerProps {
   onSelectTerminalText?: (tabId: string) => void;
   /** The lead and coordinator items for a tile's menu. @req FR-MEM-025 */
   roleMenuFor?: (tab: WorkspaceTabRuntime) => RoleMenuOptions;
+  /** The duty and progress entries for a tile's menu. @req FR-SBOARD-015 AC-1 */
+  sessionMetaItemsFor?: (tab: WorkspaceTabRuntime) => ContextMenuItem[];
 }
 
 function buildMissingTerminalClipboardResult(): TerminalClipboardActionResult {
@@ -135,6 +138,7 @@ export function MosaicContainer({
   onRedrawTerminal,
   onSelectTerminalText,
   roleMenuFor,
+  sessionMetaItemsFor,
   isTerminalMouseTracking,
   copyTerminalSelection,
   pasteTerminalClipboard,
@@ -787,6 +791,7 @@ export function MosaicContainer({
         todoPanel: todoPanelMenuOption(),
         // FR-MEM-025 AC-1: the right-clicked tile's own role items.
         roleMenu: tab && roleMenuFor ? roleMenuFor(tab) : undefined,
+        sessionMetaItems: tab ? sessionMetaItemsFor?.(tab) : undefined,
         registeredPresetMenu: {
           presets: registeredPresetSnapshot,
           onSelectPreset: (preset) => handleRegisteredPresetPaste(tabId, preset),
@@ -814,6 +819,7 @@ export function MosaicContainer({
       handleRegisteredPresetPaste,
       composerHost,
       roleMenuFor,
+      sessionMetaItemsFor,
     ],
   );
 

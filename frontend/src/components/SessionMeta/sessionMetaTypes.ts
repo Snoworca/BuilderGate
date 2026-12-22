@@ -67,8 +67,15 @@ export interface Project {
   updatedAt: string;
 }
 
-/** A refusal and a lost request are answers; `message` is one line in the UI language. */
-export type SessionMetaAnswer<T> = { ok: true; value: T } | { ok: false; refusal: { code: string | undefined; message: string } };
+/** `message` is one line in the UI language; `field` the one the server refused, when it named one. */
+export interface SessionMetaRefusal {
+  code: string | undefined;
+  message: string;
+  field?: string | null;
+}
+
+/** A refusal and a lost request are answers. */
+export type SessionMetaAnswer<T> = { ok: true; value: T } | { ok: false; refusal: SessionMetaRefusal };
 
 export interface SessionMetaClient {
   /** The open sessions, or the closed ones too. */

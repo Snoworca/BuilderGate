@@ -136,6 +136,8 @@ import { SessionBoardButton, SessionBoardPanel } from './components/SessionBoard
 import { openSessionBoard } from './components/SessionBoard/sessionBoardPanelStore.ts';
 import { useSessionBoard } from './components/SessionBoard/useSessionBoard.ts';
 import { useSessionMetaFeed } from './components/SessionMeta/sessionMetaFeed.ts';
+import { SessionMetaMenuDialogs } from './components/SessionMeta/SessionMetaMenuDialogs.tsx';
+import { useSessionMetaMenu } from './components/SessionMeta/useSessionMetaMenu.ts';
 import { DecisionHeaderButton } from './components/decision/DecisionHeaderButton';
 import { SideDockArea } from './components/sideDock/SideDockArea';
 import { DecisionNotice } from './components/decision/DecisionNotice';
@@ -352,6 +354,7 @@ function AppContent() {
   // FR-SBOARD-003: the sessions that need the user's hand, for the header button, the drawer and the panel.
   const sessionBoard = useSessionBoard();
   useSessionMetaFeed();
+  const sessionMetaMenu = useSessionMetaMenu();
   const [decisionNotice, setDecisionNotice] = useState<DecisionNoticeContent | null>(null);
   // @req FR-DEC-009 AC-6
   useDecisionTabTitle(decisionHeader.pending);
@@ -1118,6 +1121,8 @@ function AppContent() {
       todoPanel: todoPanelMenuOption(),
       // FR-MEM-025 AC-1: the lead and coordinator items at the top.
       roleMenu: sessionRoles.menuFor(targetTab),
+      // @req FR-SBOARD-015 AC-1
+      sessionMetaItems: sessionMetaMenu.itemsFor(targetTab),
       // FR-ARCH-017 AC-1: a mouse can select on the terminal itself.
       onSelectText: isTouchMenuScreen() ? () => openTerminalText(targetTab.id) : undefined,
       registeredPresetMenu: {
@@ -1144,6 +1149,7 @@ function AppContent() {
     copyTerminalSelection,
     pasteTerminalClipboard,
     sessionRoles.menuFor,
+    sessionMetaMenu.itemsFor,
   ]);
 
   const renderTerminal = useCallback((
@@ -1481,6 +1487,7 @@ function AppContent() {
                   compact={isMobile}
                   // @req FR-DEC-009 AC-5
                   decisionSessionKeys={decisionSessionKeys}
+                  sessionMetaItemsFor={sessionMetaMenu.itemsFor}
                 />}
 
                 <SessionRoomsContext.Provider value={messenger.state?.sessionRooms}>
@@ -1531,6 +1538,7 @@ function AppContent() {
                       getTerminalPathsAt={getTerminalPathsAt}
                       onOpenTerminalPath={openTerminalPathFromMenu}
                       roleMenuFor={sessionRoles.menuFor}
+                      sessionMetaItemsFor={sessionMetaMenu.itemsFor}
                     />
                   ) : null}
 
@@ -1781,6 +1789,8 @@ function AppContent() {
           onCancel={() => setTerminalPathNotice(null)}
         />
       )}
+
+      <SessionMetaMenuDialogs menu={sessionMetaMenu} />
 
       {editor.pathMenu && editor.pathMenuItems.length > 0 && (
         <ContextMenu

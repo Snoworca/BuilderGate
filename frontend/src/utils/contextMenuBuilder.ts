@@ -100,6 +100,12 @@ export interface BuildTerminalMenuOptions {
    * @req FR-MEM-025
    */
   roleMenu?: RoleMenuOptions;
+  /**
+   * The duty and progress entries of the session, from useSessionMetaMenu. Optional for the same
+   * reason as onOpenFileExplorer.
+   * @req FR-SBOARD-015 AC-1
+   */
+  sessionMetaItems?: ContextMenuItem[];
 }
 
 export interface ComposerMenuOptions {
@@ -144,6 +150,7 @@ export function buildTerminalContextMenuItems(
     composer,
     todoPanel,
     roleMenu,
+    sessionMetaItems = [],
   } = options;
 
   const newSessionItem: ContextMenuItem =
@@ -187,6 +194,7 @@ export function buildTerminalContextMenuItems(
       destructive: true,
       onClick: onCloseTab,
     },
+    ...sessionMetaItems,
     ...(moveWorkspace
       ? [
           {
