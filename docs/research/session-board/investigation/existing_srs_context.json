@@ -1,0 +1,324 @@
+{
+  "generated": "2026-12-22",
+  "note": "Status/stability read with `npx speckiwi show <id> --json` (speckiwi 5.12.3). Code line refs are at HEAD of kiwi/orch/2026-12-22.BuilderGate.session-board/integration.",
+  "requirements": [
+    {
+      "id": "FR-MCP-011",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 1647,
+      "title": "Session-to-session messages always carry a server-set sender tag",
+      "status": "verified",
+      "stability": "stable",
+      "relation": "supersede",
+      "why": "PRD-26 names it. It fixes the delivered text of message.send/reply_to_leader as '[from: …] ' + full prompt (AC-1) and the 'next' wait wording (AC-9). Long lead-bound messages will instead deliver one notice line. Caveat: this requirement is verified/stable and also owns the sender-tag safety (AC-2..AC-8: SENDER_REQUIRED, '[from:' defusing, linked-server tagging); the successor must keep those and only replace the delivered-body rule for inbox-routed messages. Code: McpToolService.ts:369-391 (schema, prompt has no maxLength), :216-222 (instructions)."
+    },
+    {
+      "id": "FR-MCP-031",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 2905,
+      "title": "buildergate.message.send 는 to: \"lead\" 또는 \"coordinator\" 로 역할을 가진 세션에 보낸다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "extend",
+      "why": "to:'lead'|'coordinator' routing (roles/roleRecipient.ts). AC-1 says delivery is the same as sending by the lead's sessionKey; inbox storage, one-line notice and busy batching change that for lead-bound messages."
+    },
+    {
+      "id": "FR-MCP-002",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 276,
+      "title": "Shared input gateway for MCP messages and leader replies",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Shared SessionInputGateway. Its policy hook evaluateInputPolicy is wired to always pass for MCP paths (index.ts:723, 796, 869; SessionInputGateway.ts:58, 136). Inbox/notice/batching must sit in front of or inside this gateway; requirement is planned/evolving."
+    },
+    {
+      "id": "IR-MCP-001",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 129,
+      "title": "BuilderGate MCP tool surface contract",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "extend",
+      "why": "Tool surface contract (whoami, open_agent, reply_to_leader, update_status…). New tools session.set_progress, session.assign, session.board, session.inbox and new optional args are added to BUILDERGATE_MCP_TOOL_NAMES (McpToolService.ts:284-310) and TOOL_SCHEMAS (:327-488)."
+    },
+    {
+      "id": "FR-MCP-001",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 200,
+      "title": "Stable session identity, alias listing, search, and alias updates",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "extend",
+      "why": "Registry-backed whoami. handleWhoami returns only the sanitized registry session (McpToolService.ts:1051-1074); PRD-37 adds project, duty, goal, supervisor, progress, reported time, unread report count."
+    },
+    {
+      "id": "FR-MCP-003",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 367,
+      "title": "Agent command profiles and MCP-launched follower sessions",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "extend",
+      "why": "open_agent and kickoff. Schema accepts only profileId and leaderSessionKey (McpToolService.ts:425-432); kickoffPrompt already typed after readiness (AgentLifecycleService.ts:282, 319-363); env patch sets BUILDERGATE_MCP_SESSION_KEY/LEADER_SESSION_KEY only for these launches (AgentLifecycleService.ts:662-677). PRD-31..33 add project/duty/goal, metaRefused and goal as first instruction."
+    },
+    {
+      "id": "FR-MCP-008",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 1349,
+      "title": "MCP terminal management and command execution tools",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "extend",
+      "why": "terminal.create gains optional project/duty/goal (McpManagementTools.ts:86, 148, 237, 253, 337). Goal must not be typed into a plain shell (see intent Q5)."
+    },
+    {
+      "id": "SEC-MCP-004",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 1410,
+      "title": "Scopes for MCP workspace and terminal management",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "extend",
+      "why": "Default scope grants for session actors vs fixed key; new mcp:board.read / mcp:board.write grants must be added consistently (PRD-41)."
+    },
+    {
+      "id": "SEC-MEM-002",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 1567,
+      "title": "기억·역할 도구는 전용 MCP 권한 범위를 요구하고 세션에 묶인 호출만 받는다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Precedent: dedicated scopes for memory/role tools granted to session agents and not to the fixed key; board scopes should follow the same pattern."
+    },
+    {
+      "id": "FR-MEM-024",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 2507,
+      "title": "buildergate.roles.register 는 열린 탭의 세션을 그 Workspace 의 코디네이터로만 등록하고, 자리가 차 있으면 거부하며 replace:true 면 승인 없이 바로 교체한다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Coordinator registration per workspace; assign/board permission 'coordinator = own workspace' (PRD-39) reads this registry."
+    },
+    {
+      "id": "DR-MEM-002",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 689,
+      "title": "역할 레지스트리는 sessionKey 를 주 키로 리드 하나와 Workspace 마다 코디네이터 하나를 담고 이력을 남긴다",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Role registry in memory.db (one lead, one coordinator per workspace). Lead/coordinator identity for inbox routing and write precedence comes from here (RoleRegistry.ts:97 leadSessionKey, :102 coordinatorOf). Requirement is planned/evolving although code exists."
+    },
+    {
+      "id": "FR-MEM-007",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 833,
+      "title": "buildergate.roles.list 는 리드와 코디네이터를 지금의 세션 id·Workspace 와 함께 보여 준다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "roles.list exposes current lead/coordinators; board/whoami 'supervisor' display may reuse it."
+    },
+    {
+      "id": "FR-MEM-012",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 1196,
+      "title": "탭이 닫힌 sessionKey 의 역할 항목은 닫힘 즉시와 60초 주기 점검에서 지우고 기억은 지우지 않는다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Pattern for closed-tab cleanup at close event plus 60 s periodic check; PRD-15/PRD-17 need the same two triggers but must keep rows (closed_at) instead of deleting."
+    },
+    {
+      "id": "CON-MEM-001",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 57,
+      "title": "기억과 역할 레지스트리는 node:sqlite 파일 DB 하나에 저장하고 FTS5 에 기대지 않는다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "memory.db uses node:sqlite in data/; sessions.db is a separate file by the same mechanism (index.ts:1850-1861)."
+    },
+    {
+      "id": "FR-MEM-023",
+      "file": "docs/spec/54.agent-memory.srs.md",
+      "line": 2416,
+      "title": "기억 기능은 설정 memory.enabled 로 끄고 켤 수 있고, 꺼져 있거나 쓸 수 없으면 서버는 기억 기능만 끈 채 계속 동작한다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Feature-off pattern when the store cannot open (server keeps running, tools refused/hidden); PRD-6 requires the same isolation, plus raw-message fallback."
+    },
+    {
+      "id": "FR-DEC-006",
+      "file": "docs/spec/55.decision-request.srs.md",
+      "line": 1197,
+      "title": "Delivery types the result into the agent terminal as one bracketed paste and holds while the agent is busy",
+      "status": "verified",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Busy hold to reuse (PRD-29): AC-3 hold reasons implemented by decisionHoldReasons/decisionTerminalSignals (decision/decisionDelivery.ts:73-113); retry on awaitingInput clear (:117-119)."
+    },
+    {
+      "id": "FR-DEC-022",
+      "file": "docs/spec/55.decision-request.srs.md",
+      "line": 3331,
+      "title": "Agents mark a decided request as applied, and unapplied decisions are listed for the agent and the user",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "#413 'applied' marks (applied_at, applied_note, unapplied list) are the shape PRD-25 asks for read/handled marks in session.inbox."
+    },
+    {
+      "id": "IR-DEC-003",
+      "file": "docs/spec/55.decision-request.srs.md",
+      "line": 504,
+      "title": "MCP tools buildergate.decision.get, list and cancel",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Precedent for compaction recovery by rereading/listing via MCP (decision.get/list)."
+    },
+    {
+      "id": "FR-DEC-002",
+      "file": "docs/spec/55.decision-request.srs.md",
+      "line": 673,
+      "title": "One SKILL.md teaches agents to write decision requests through buildergate.decision.guide",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "AC-5 caps the built server instructions at 4,096 chars with a realistic alias suffix (McpServerInstructionsLength.test.ts:9-14, 49-54). Current base text is 2,293 chars, about 2,626 with that suffix (computed from McpToolService.ts:201-251); PRD-43..45 additions must fit the remaining ~1,470 chars."
+    },
+    {
+      "id": "FR-MCP-010",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 1591,
+      "title": "MCP clients learn the user's registered agent launch commands",
+      "status": "implemented",
+      "stability": "stable",
+      "relation": "related",
+      "why": "Alias suffix appended to the instructions (McpToolService.ts:232-252) consumes part of the 4,096 budget."
+    },
+    {
+      "id": "FR-USAGE-003",
+      "file": "docs/spec/49.usage-limits.srs.md",
+      "line": 155,
+      "title": "Claude 사용량 모으기를 켜고 끈다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Install/uninstall pattern PRD-50 follows: wrap/restore statusLine in each Claude settings.json, idempotent, drift detection (claudeUsageRelay.ts:447-515), re-install on start only when enabled (UsageLimitsService.ts:159-168), default off (UsageLimitsService.ts:126). The hook installer should mirror this but for hooks.SessionStart."
+    },
+    {
+      "id": "FR-USAGE-002",
+      "file": "docs/spec/49.usage-limits.srs.md",
+      "line": 85,
+      "title": "Claude 상태줄 중계는 한도와 계정만 기록하고 원래 상태줄을 그대로 보인다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Relay script copied into each Claude config folder (claudeUsageRelay.ts:12-22); the hook script would be a sibling file."
+    },
+    {
+      "id": "OPS-BGSTAB-011",
+      "file": "docs/spec/30.buildergate-stability.srs.md",
+      "line": 6671,
+      "title": "Machine-readable configuration settings inventory",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Settings inventory (server/src/schemas/settingsInventory.json, pinned by settingsInventory.test.ts) must classify any new config-schema leaf (e.g. a hook toggle or threshold if placed in config.json5; memory.enabled entry at settingsInventory.json:1405). Not triggered if the toggle lives in a service data file like data/usage-limits.json."
+    },
+    {
+      "id": "FR-MCP-026",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 2614,
+      "title": "BuilderGate 터미널에서 띄운 에이전트는 설정 없이 그 세션으로 자동 연결된다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Loopback MCP clients are bound to their terminal by process ancestry (mcpCallerSession.ts:1-30); candidate authentication for the hook endpoint without a secret (intent Q14)."
+    },
+    {
+      "id": "SEC-MCP-003",
+      "relation": "related",
+      "why": "Terminal environment hygiene; adding a session-key env var to every PTY (PRD-63, intent Q14) must respect it.",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 1193,
+      "title": "Terminal sessions do not inherit the host process's coding-agent identity",
+      "status": "implemented",
+      "stability": "evolving"
+    },
+    {
+      "id": "FR-MCP-030",
+      "relation": "related",
+      "why": "Terminal sessions do not inherit server runtime env; same concern for new env vars.",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 2842,
+      "title": "Terminal sessions do not inherit the server's runtime mode and listen port",
+      "status": "implemented",
+      "stability": "evolving"
+    },
+    {
+      "id": "FR-AITUI-024",
+      "file": "docs/spec/20.ai-tui-recovery.srs.md",
+      "line": 1778,
+      "title": "에이전트가 선택 입력을 기다리면 탭과 워크스페이스 목록에 표시한다",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "awaitingInput signal used for the board 'needs a hand' input-waiting flag (PRD-61) and by the hold predicate."
+    },
+    {
+      "id": "IR-MCP-003",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 963,
+      "title": "MCP management action endpoints, webhook credential variants, and agent status enum contract",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "agentStatus enum (update_status) stays separate from the new progress enum (PRD-59)."
+    },
+    {
+      "id": "FR-AITUI-018",
+      "file": "docs/spec/20.ai-tui-recovery.srs.md",
+      "line": 1421,
+      "title": "재시작 시 최신 저장본 자동 복구와 복구 탭",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "depends_on",
+      "why": "Snapshot restore path; PRD-16 adds an old→new tabId callback to restoreOne (SessionSnapshotService.ts:1349-1388)."
+    },
+    {
+      "id": "FR-MCP-034",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 3105,
+      "title": "A message for a Claude Code session reaches its main conversation, not a subagent view",
+      "status": "implemented",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "Existing hold-until-ready behaviour for message.send into Claude subagent views; batching must not conflict with it."
+    },
+    {
+      "id": "OBS-MCP-001",
+      "file": "docs/spec/40.mcp-session-orchestration.srs.md",
+      "line": 665,
+      "title": "MCP audit, status observability, and verification coverage",
+      "status": "planned",
+      "stability": "evolving",
+      "relation": "related",
+      "why": "MCP audit/observability; #424 counters (PRD-53/62) extend observability without bodies."
+    }
+  ],
+  "new_scope": {
+    "file": "docs/spec/57.session-board.srs.md",
+    "next_free_nn": "57 (highest registered scope is 56.remote-access; 90/91 are appendix/log)",
+    "scope_name": "session-board",
+    "prefix": "BOARD",
+    "prefix_check": "Prefixes in docs/spec/00.index.md: ARCH, AITUI, BGSTAB, MCP, MDE, FEX, FOP, UIDS, I18N, MKB, GIT, LOOP, USAGE, MSG, CMP, TODO, PASSKEY, MEM, DEC, WG. grep for -BOARD- / -SB- / -SESS- IDs in docs/spec returned nothing.",
+    "how": "speckiwi scaffold-scope session-board:BOARD --apply (allocates 57 and registers both index sections)"
+  }
+}

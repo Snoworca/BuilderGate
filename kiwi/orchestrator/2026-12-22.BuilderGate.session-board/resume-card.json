@@ -14,7 +14,12 @@
     "proof_strength": "strong",
     "base_branch": "kiwi/orch/2026-12-14.BuilderGate.decision-improvements/integration",
     "integration_branch": "kiwi/orch/2026-12-22.BuilderGate.session-board/integration",
-    "integration_base_sha": "eee9471cb506e4840a244dcb741daa5c15425a62"
+    "integration_base_sha": "eee9471cb506e4840a244dcb741daa5c15425a62",
+    "route": {
+      "rung": "R-ORCH",
+      "lock": "docs/research/session-board/routing/route.lock.json@sha256:7b071ff6638107b18121f4686ae5b220aa42a1ceb33aa7d1461941f818a36998",
+      "probe_digest": "sha256:c02501cd5d1f72db3871f0fcb1aa872043734870f2bad8db000bcaa23f615fea"
+    }
   },
   "done": [],
   "open": [],
@@ -39,6 +44,6 @@
     },
     "preconditions": []
   },
-  "invariant_digest": "sha256:18b40e14dbc59afd9cf69bab47c826a83a7c6113b7046472f447bc2d3e3a05cf",
+  "invariant_digest": "sha256:1ac57b5b69d074ac90190d0fa11e7e791a857ec85341874d8046e3e0213723c8",
   "written_at": "2026-12-22T01:22:27.147Z"
 }

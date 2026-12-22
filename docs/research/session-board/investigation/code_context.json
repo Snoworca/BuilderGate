@@ -1,0 +1,774 @@
+{
+  "meta": {
+    "generatedAt": "2026-12-22",
+    "repo": "BuilderGate",
+    "branch": "kiwi/orch/2026-12-22.BuilderGate.session-board/integration",
+    "scope": "Task B code context for PRD docs/prd/2026-12-22.session-board-stage1.prd.md (#418-#424)",
+    "method": "read-only static reading (rg/awk); no server or test run. confidence: fact = read in code; guess = inference, verify before relying on it."
+  },
+  "mcpMessageDeliveryToLeadAndCoordinator": [
+    {
+      "claim": "message.send input schema: prompt required, no length limit; to: enum lead|coordinator; workspace only with to coordinator",
+      "refs": [
+        "server/src/services/McpToolService.ts:369-391"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "reply_to_leader input schema: prompt required, no length limit; includeSender default true",
+      "refs": [
+        "server/src/services/McpToolService.ts:461-470"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "dispatch: message.send -> handleMessageSend; reply_to_leader -> handleReplyToLeader (both outside withAudit, they audit inside deliverMcpMessage)",
+      "refs": [
+        "server/src/services/McpToolService.ts:990-991",
+        "server/src/services/McpToolService.ts:1008-1009"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "routeMessageSend: role selection (to) resolved after sender check; byRole -> sendToRole",
+      "refs": [
+        "server/src/services/McpToolService.ts:1448-1475"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "sendToRole: deps.findRoleRecipient picks the session, then deliverMcpMessage with source mcp-message-send and the full sender-tagged prompt; returns to + recipient",
+      "refs": [
+        "server/src/services/McpToolService.ts:1376-1403"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "handleReplyToLeader: leader = follower.leaderSessionKey (tab binding) or actor.leaderSessionKey; delivers full prompt with source mcp-reply-to-leader",
+      "refs": [
+        "server/src/services/McpToolService.ts:1605-1658"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "deliverMcpMessage: stores only promptHash and sha256 preview (16 hex chars) in an in-memory assignment ring (MCP_HISTORY_LIMIT 256); body is not kept",
+      "refs": [
+        "server/src/services/McpToolService.ts:1660-1755",
+        "server/src/services/McpToolService.ts:495"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "handleMessageSend adds next-action text (messageSendNext / MESSAGE_HELD) to a successful local result; this is where a \"call set_progress\" hint fits (#422)",
+      "refs": [
+        "server/src/services/McpToolService.ts:1413-1446"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "deps.deliverMessage is createMcpGatewayDelivery() = mcpSubagentAwareDelivery (subagent-view gate + held queue, 2 s ticker) -> deliverMcpGatewayNow",
+      "refs": [
+        "server/src/index.ts:644-702",
+        "server/src/index.ts:2407"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "deliverMcpGatewayNow builds a SessionInputGateway with evaluateInputPolicy: () => ({ ok: true }) (always passes) and promptPreviewMaxChars 24 in the audit context; submit = prompt then separate Enter",
+      "refs": [
+        "server/src/index.ts:704-758"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "other always-pass input policies: trusted paster (messenger/decision) and open_agent gateway",
+      "refs": [
+        "server/src/index.ts:796",
+        "server/src/index.ts:869"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "gateway consumes the policy hook; absent policy counts as ok",
+      "refs": [
+        "server/src/services/SessionInputGateway.ts:58",
+        "server/src/services/SessionInputGateway.ts:136"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "findRoleRecipient is wired only when memory.db opened (memoryFeature.ok); otherwise to: lead/coordinator answers MEMORY_STORE_UNAVAILABLE",
+      "refs": [
+        "server/src/index.ts:2395-2396",
+        "server/src/services/McpToolService.ts:1384-1386"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "sessionOpenAgentAndTerminalCreate": [
+    {
+      "claim": "session.open_agent schema: only profileId, leaderSessionKey; additionalProperties false",
+      "refs": [
+        "server/src/services/McpToolService.ts:425-432"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "handleOpenAgent requires scope mcp:session.open and passes args + actor to agentLifecycle.openAgent",
+      "refs": [
+        "server/src/services/McpToolService.ts:2121-2138"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "mcp:session.open is in neither DEFAULT_MCP_SCOPES (session agents) nor FIXED_MCP_ACCESS_KEY_SCOPES; only the webhook actor in index.ts holds it. A session agent calling open_agent gets INVALID_SCOPE today",
+      "refs": [
+        "server/src/services/McpSecurityContract.ts:90-138",
+        "server/src/index.ts:2456"
+      ],
+      "confidence": "fact (scope lists); whether a stored fixed key can carry extra scopes is a guess"
+    },
+    {
+      "claim": "AgentLifecycleService.openAgent already accepts input.kickoffPrompt (falls back to profile.kickoffPrompt) and submits it after the launch command; goal-as-first-instruction (#421) can map to it once the MCP schema admits it",
+      "refs": [
+        "server/src/services/AgentLifecycleService.ts:208-345",
+        "server/src/services/AgentLifecycleService.ts:282"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "open_agent sessionKey comes from workspace.preallocateMcpSession = uuidv4()",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:349-354",
+        "server/src/services/AgentLifecycleService.ts:225-232"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "terminal.create schema: workspaceId/workspaceName, name, shell, cwd",
+      "refs": [
+        "server/src/services/McpManagementTools.ts:148-157"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "terminal.create handler -> control.createTerminal -> workspaceService.addTab + broadcast tab:added",
+      "refs": [
+        "server/src/services/McpManagementTools.ts:337-347",
+        "server/src/services/McpWorkspaceControl.ts:66-70"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "terminal.create needs mcp:terminals.write, which only the fixed access key has; a session agent reaches it only over a fixed-key connection resolved to its session (viaFixedKey adds the key scopes)",
+      "refs": [
+        "server/src/services/McpManagementTools.ts:253",
+        "server/src/services/McpSecurityContract.ts:119-138",
+        "server/src/services/McpToolService.ts:2581-2583"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "whoamiAndUpdateStatus": [
+    {
+      "claim": "whoami schema empty; handleWhoami needs a bound actor (UNBOUND_ACTOR otherwise) and mcp:self.read, returns sanitizeSession(session)",
+      "refs": [
+        "server/src/services/McpToolService.ts:328-332",
+        "server/src/services/McpToolService.ts:1050-1074"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "sanitizeSession fields: alias, agentKind, agentStatus, bindingLifecycle, mcpConnected, leader, leaderSessionKey, workspaceId, tabId, sessionId, currentSessionId, sessionKey, lastSeenAt (no cwd, project, goal)",
+      "refs": [
+        "server/src/services/McpToolService.ts:3075-3091"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "update_status schema {agentStatus (required), statusMessage}; needs mcp:status.write; validated against ALLOWED_AGENT_STATUS then agentLifecycle.updateStatus",
+      "refs": [
+        "server/src/services/McpToolService.ts:471-479",
+        "server/src/services/McpToolService.ts:2091-2119",
+        "server/src/services/McpSecurityContract.ts:141"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "agentStatus enum: unknown, starting, ready, busy, waiting_input, completed, failed (separate from the new progress enum)",
+      "refs": [
+        "server/src/services/McpSecurityContract.ts:141"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "roles": [
+    {
+      "claim": "role_registry and role_registry_history live in memory.db (schema v3); one lead enforced by unique partial index",
+      "refs": [
+        "server/src/services/memory/memoryDatabase.ts:37-58",
+        "server/src/services/memory/memoryDatabase.ts:71-99"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "RoleRegistry reads lead/coordinators by SQL; sweep() drops a key only after two periodic checks miss it",
+      "refs": [
+        "server/src/services/roles/RoleRegistry.ts:215-227",
+        "server/src/services/roles/RoleRegistry.ts:309-317"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "createRoleRecipientFinder: lead -> roles.leadSessionKey(); coordinator -> coordinatorOf(workspace of sender or named workspace)",
+      "refs": [
+        "server/src/services/roles/roleRecipient.ts:31-66"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "memoryFeature exposes leadSessionKey and findRoleRecipient; subscribes onTabsRemoved/onTabMoved; periodic sweep timer",
+      "refs": [
+        "server/src/services/memory/memoryFeature.ts:147-190"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "McpToolService deps: leadSessionKey, findRoleRecipient",
+      "refs": [
+        "server/src/services/McpToolService.ts:143-146",
+        "server/src/index.ts:2394-2396"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "decisionDeliveryBusyHold": [
+    {
+      "claim": "hold reasons: AGENT_NOT_FOREGROUND, BRACKETED_PASTE_OFF, AWAITING_INPUT, REPLAY_PENDING, SESSION_BUSY, EXPLANATION_UNANSWERED; decisionHoldReasons() maps signals to reasons",
+      "refs": [
+        "server/src/services/decision/decisionDelivery.ts:15",
+        "server/src/services/decision/decisionDelivery.ts:67-83"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "busy signal = live && (sessionStatus === \"running\" || agent.status in {busy, running}); agent from messengerAgentOf (foreground detection + MCP agentKind/agentStatus)",
+      "refs": [
+        "server/src/services/decision/decisionDelivery.ts:99-113",
+        "server/src/index.ts:762-771"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "index.ts readDecisionTerminal gathers facts: tab open, sessionId, agent, bracketed paste, tab.awaitingInput, replay state, sessionManager.getSession(id).status",
+      "refs": [
+        "server/src/index.ts:831-846"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "retry triggers: the single onTabUpdated callback calls sessionReady when awaitingInput turns false; plus a 30 s backstop tick",
+      "refs": [
+        "server/src/index.ts:2778-2787",
+        "server/src/services/decision/decisionDelivery.ts:116-119",
+        "server/src/services/decision/decisionDelivery.ts:25-27",
+        "server/src/services/decision/decisionFeature.ts:80-83"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "session running/idle has no server-side listener: SessionManager.updateStatus only broadcasts a WS status message; a busy->idle flush (#420) must poll or reuse the tab event",
+      "refs": [
+        "server/src/services/SessionManager.ts:2356-2371"
+      ],
+      "confidence": "fact (no listener found by grep); guess that polling is needed"
+    },
+    {
+      "claim": "per-key FIFO without locks (DecisionDeliveryQueue) is a reusable pattern for per-lead notice queues",
+      "refs": [
+        "server/src/services/decision/decisionDelivery.ts:134-140"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "#413-style read/applied marks to copy: listUnappliedDecisionRequests, decision.ack tool",
+      "refs": [
+        "server/src/services/decision/decisionDatabase.ts:498",
+        "server/src/services/McpDecisionTools.ts:70"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "sqliteDatabases": [
+    {
+      "claim": "node:sqlite is loaded by name in one place; inTransaction helper (BEGIN IMMEDIATE)",
+      "refs": [
+        "server/src/utils/nodeSqlite.ts:25-50"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "decisions.db path data/decisions.db under cwd",
+      "refs": [
+        "server/src/services/decision/decisionDatabase.ts:211-214"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "memory.db path ./data/memory.db",
+      "refs": [
+        "server/src/index.ts:1850"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "open pattern (never throws): loadSqlite null -> unavailable; mkdir; DatabaseSync; prepareSchema refusal -> close + unavailable; catch -> unavailable",
+      "refs": [
+        "server/src/services/decision/decisionDatabase.ts:228-250",
+        "server/src/services/memory/memoryDatabase.ts:106-129"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "prepareSchema: busy_timeout 2000; read user_version; refuse newer version; refuse tables without version; journal_mode WAL; migrate stepwise in one transaction; set user_version",
+      "refs": [
+        "server/src/services/decision/decisionDatabase.ts:252-283",
+        "server/src/services/memory/memoryDatabase.ts:131-152"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "PRAGMA synchronous is not set anywhere in server/src today (PRD-5 asks synchronous=NORMAL: new)",
+      "refs": [
+        "rg \"synchronous\" server/src -> no PRAGMA hit"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "disable-on-failure: start*Feature returns {ok:false, reason}; index.ts logs and leaves the feature off; routes answer 503 when the port is undefined",
+      "refs": [
+        "server/src/index.ts:1853-1874",
+        "server/src/services/decision/decisionFeature.ts:56-59",
+        "server/src/services/memory/memoryFeature.ts:124-126",
+        "server/src/routes/roleRoutes.ts:14-34"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "shutdown closes memory then decisions after the MCP listener stops",
+      "refs": [
+        "server/src/index.ts:487-499"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "restoreAndSessionKey": [
+    {
+      "claim": "SessionSnapshotService.restoreFrom -> restoreOne; target new-tab opens a tab via deps.addTab and switches tabId from entry.tabId (old) to opened (new) at this point",
+      "refs": [
+        "server/src/services/SessionSnapshotService.ts:1349-1388",
+        "server/src/services/SessionSnapshotService.ts:1369-1380"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "deps.addTab signature; wired in index.ts to createRestoreTabOpener -> workspaceService.addTab",
+      "refs": [
+        "server/src/services/SessionSnapshotService.ts:226-246",
+        "server/src/index.ts:1914-1918"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "addTab mints sessionKey = options.sessionKey ?? createStableSessionKey() (random sess_<uuid>) after createSession; so a restored new tab gets a new key",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:600-620",
+        "server/src/services/McpSessionRegistryContract.ts:117-120"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "restore into the same tab (target tab) keeps tabId and sessionKey",
+      "refs": [
+        "server/src/services/SessionSnapshotService.ts:1368-1381"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "keys change without a notice: ensureMcpTabBinding regenerates when missing or equal to sessionId; ensureUniqueMcpSessionKeys regenerates duplicates (warn log only), run on load and on listMcpSessions",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:1077-1097",
+        "server/src/services/WorkspaceService.ts:1132-1156",
+        "server/src/services/WorkspaceService.ts:242",
+        "server/src/services/WorkspaceService.ts:1068"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "orphan recovery and restart create a new PTY session id under the same tab (sessionKey unchanged)",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:1786-1798",
+        "server/src/services/WorkspaceService.ts:1100-1109"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "tab close notifies listeners with sessionKeys (multi-listener); used by memory and decisions; hook point for closed_at",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:170-192",
+        "server/src/services/memory/memoryFeature.ts:155",
+        "server/src/services/decision/decisionFeature.ts:80"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "onTabUpdated is a single callback (setter), and a source test pins exactly one .onTabUpdated( in index.ts",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:940-942",
+        "server/src/services/decision/decisionDelivery.test.ts:159-163"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "tabLastCwd": [
+    {
+      "claim": "WorkspaceTab.lastCwd field",
+      "refs": [
+        "server/src/types/workspace.types.ts:43"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "updated from SessionManager.onCwdChange and saved to workspaces.json",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:138-145"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "live cwd read: sessionManager.getLastCwd(sessionId) ?? tab.lastCwd",
+      "refs": [
+        "server/src/services/McpWorkspaceControl.ts:44",
+        "server/src/index.ts:627"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "agentWaitingAndRunningSignals": [
+    {
+      "claim": "tab.awaitingInput (runtime only, not saved) set by AgentAwaitingInputTracker via SessionManager.onAwaitingInputChange; emitted as tab:updated",
+      "refs": [
+        "server/src/types/workspace.types.ts:57-58",
+        "server/src/services/WorkspaceService.ts:147-150",
+        "server/src/services/WorkspaceService.ts:944-952",
+        "server/src/services/AgentAwaitingInputTracker.ts:1-30",
+        "server/src/services/SessionManager.ts:4556"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "PTY activity status running|idle (WS status message)",
+      "refs": [
+        "server/src/types/ws-protocol.ts:924",
+        "server/src/services/SessionManager.ts:2356-2371"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "MCP agentStatus on the tab binding (busy, waiting_input, failed, ...) and tab.lastExitCode (failure signal for board)",
+      "refs": [
+        "server/src/types/workspace.types.ts:27-29",
+        "server/src/types/workspace.types.ts:48"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "claudeHookInstallAndSessionIdentity": [
+    {
+      "claim": "statusline relay install: write state file with original statusLine, copy relay script, set settings.statusLine command, atomic write; uninstall restores",
+      "refs": [
+        "server/src/services/usage/claudeUsageRelay.ts:447-506"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "per Claude config folder loop (native + WSL), path mapping and node check",
+      "refs": [
+        "server/src/services/usage/usageSources.ts:300-320"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "startup re-install only when the usage setting claudeCollection is on; the toggle lives in data/usage-limits.json, not in config.json5",
+      "refs": [
+        "server/src/services/usage/UsageLimitsService.ts:121-168"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "BUILDERGATE_MCP_SESSION_KEY (+URL, CURRENT_SESSION_ID, LEADER_SESSION_KEY, TOKEN, CLIENT_CONFIG_PATH) are set only in the envPatch of open_agent launches; a hand-opened tab gets none (SessionManager sets only BUILDERGATE_SHELL_INTEGRATION_ROOT, BUILDERGATE_USER_ZDOTDIR, BUILDERGATE_CWD_FILE)",
+      "refs": [
+        "server/src/services/AgentLifecycleService.ts:662-678",
+        "server/src/services/AgentLifecycleService.ts:274-301",
+        "server/src/services/SessionManager.ts:402",
+        "server/src/services/SessionManager.ts:4959-4961"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "BUILDERGATE_MCP_TOKEN only when config mode is not manual",
+      "refs": [
+        "server/src/services/AgentLifecycleService.ts:249-252"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "addTab already forwards options.envPatch to createSession, and envPatch is merged after host-env stripping, so a per-tab BUILDERGATE_MCP_SESSION_KEY is possible from WorkspaceService without touching SessionManager; but the key is minted after createSession and restart paths call createSession without envPatch",
+      "refs": [
+        "server/src/services/WorkspaceService.ts:600-617",
+        "server/src/services/WorkspaceService.ts:840",
+        "server/src/services/WorkspaceService.ts:1792",
+        "server/src/services/SessionManager.ts:1378-1398"
+      ],
+      "confidence": "fact; feasibility is a guess"
+    },
+    {
+      "claim": "MCP auth inside a session: session token (Bearer) or FR-MCP-026 caller resolution by loopback client port -> process ancestry; without a valid fixed key only an agent CLI itself is admitted (a hook script is a child node process, so likely refused)",
+      "refs": [
+        "server/src/services/mcpCallerSession.ts:1-60",
+        "server/src/services/McpToolService.ts:2545-2584"
+      ],
+      "confidence": "fact for the rule; guess that a hook process is classified agent=false"
+    },
+    {
+      "claim": "Claude Code SessionStart/compact hook schema was not verified in this investigation",
+      "refs": [],
+      "confidence": "not checked"
+    }
+  ],
+  "mcpServerInstructions": [
+    {
+      "claim": "MCP_SERVER_INSTRUCTIONS constant; alias suffix appended at build",
+      "refs": [
+        "server/src/services/McpToolService.ts:201-230",
+        "server/src/services/McpToolService.ts:232-251"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "current base length 2,293 characters (measured by evaluating lines 201-230), before the alias suffix",
+      "refs": [
+        "server/src/services/McpToolService.ts:201-230"
+      ],
+      "confidence": "fact (measured)"
+    },
+    {
+      "claim": "limit test: built instructions with a realistic alias suffix <= 4,096 chars; one sentence about decision.request",
+      "refs": [
+        "server/src/services/McpServerInstructionsLength.test.ts:14",
+        "server/src/services/McpServerInstructionsLength.test.ts:40-54"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "per-tool descriptions: toolDescription map merges module description maps",
+      "refs": [
+        "server/src/services/McpToolService.ts:3269-3310"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "restAndWs": [
+    {
+      "claim": "REST mount pattern: app.use(\"/api/<x>\", authMiddleware, createXRoutes(portOrUndefined))",
+      "refs": [
+        "server/src/index.ts:1164-1182"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "route factory returning 503 when the store is off",
+      "refs": [
+        "server/src/routes/roleRoutes.ts:14-34",
+        "server/src/routes/decisionRoutes.ts:155"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "WS broadcast: WsRouter.broadcastAll(event, data) to every open client; features get it as a broadcast callback via app.get(\"wsRouter\")",
+      "refs": [
+        "server/src/ws/WsRouter.ts:7821-7827",
+        "server/src/index.ts:1857",
+        "server/src/index.ts:1867"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "existing event names: todos:changed, usage:changed, messenger:changed, tab:updated, decisions:changed",
+      "refs": [
+        "server/src/index.ts:1846",
+        "server/src/index.ts:2779",
+        "server/src/services/decision/decisionFeature.ts:11"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "no generic 250 ms coalescing broadcast helper found; nearest patterns: coalescedWriter (messenger saves), UsageLimitsService changeTimer, terminalTitleDebounceMs 250",
+      "refs": [
+        "server/src/services/messenger/roomService.ts:272",
+        "server/src/services/usage/UsageLimitsService.ts:150",
+        "server/src/services/WorkspaceService.ts:132"
+      ],
+      "confidence": "fact (grep); guess that none other exists"
+    }
+  ],
+  "settingsPattern": [
+    {
+      "claim": "boolean runtime setting example memory.enabled: zod schema, patch schema, editable field scope, settings inventory entry, frontend settings types",
+      "refs": [
+        "server/src/schemas/config.schema.ts:354-356",
+        "server/src/schemas/config.schema.ts:371",
+        "server/src/services/SettingsService.ts:150-153",
+        "server/src/services/RuntimeConfigStore.ts:148-149",
+        "server/src/schemas/settingsInventory.json:1405-1417",
+        "frontend/src/types/settings.ts"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "settings inventory is pinned against the zod leaves at run time",
+      "refs": [
+        "server/src/schemas/settingsInventory.test.ts:1-30"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "every file of that path except settingsInventory.json is in the sealed consumer manifest",
+      "refs": [
+        "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "mcpScopes": [
+    {
+      "claim": "DEFAULT_MCP_SCOPES (session agents) and FIXED_MCP_ACCESS_KEY_SCOPES lists; getDefaultMcpSessionScopes, getFixedMcpAccessKeyScopes",
+      "refs": [
+        "server/src/services/McpSecurityContract.ts:87-138",
+        "server/src/services/McpSecurityContract.ts:328-352"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "requireScope returns INVALID_SCOPE",
+      "refs": [
+        "server/src/services/McpToolService.ts:3003-3006"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "tool module scope map pattern (tool -> scope)",
+      "refs": [
+        "server/src/services/McpMemoryTools.ts:116-124",
+        "server/src/services/McpDecisionTools.ts:326-341"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "tool name registry and dispatch for module tools",
+      "refs": [
+        "server/src/services/McpToolService.ts:284-310",
+        "server/src/services/McpToolService.ts:1010-1042",
+        "server/src/services/McpToolService.ts:925-937"
+      ],
+      "confidence": "fact"
+    },
+    {
+      "claim": "federation: LOCAL_ONLY_TOOLS (tools that never run on a linked server)",
+      "refs": [
+        "server/src/services/McpFederation.ts:31-52"
+      ],
+      "confidence": "fact"
+    }
+  ],
+  "protectedFiles": {
+    "consumerManifestSealed": {
+      "refs": [
+        "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json",
+        "server/src/services/TerminalResourcePolicyConsumerRegistry.test.ts:802-850"
+      ],
+      "serverFilesRelevantHere": [
+        "server/src/index.ts",
+        "server/src/services/McpToolService.ts",
+        "server/src/services/SessionManager.ts",
+        "server/src/schemas/config.schema.ts",
+        "server/src/services/RuntimeConfigStore.ts",
+        "server/src/services/SettingsService.ts",
+        "server/src/types/config.types.ts",
+        "server/src/types/settings.types.ts",
+        "server/src/ws/WsRouter.ts"
+      ],
+      "note": "index.ts and McpToolService.ts are sealed as name-collision (maxEntries) per the registry test comment",
+      "check": "npm run check:consumer-manifest (package.json:53), part of test:release-pipeline (package.json:48)"
+    },
+    "authorityPinned": {
+      "refs": [
+        "server/src/benchmarks/FairSchedulerAuthorityGenerationPin.test.ts:24-31"
+      ],
+      "files": [
+        "server/src/benchmarks/terminalFairnessCharacterization.ts",
+        "server/src/benchmarks/fairSchedulerAuthorityLocator.ts",
+        "server/src/ws/wsSendPolicy.ts",
+        "server/src/ws/WsRouter.ts",
+        "server/src/services/TerminalResourcePolicy.ts",
+        "server/src/services/TerminalResourcePolicyCanary.ts"
+      ]
+    },
+    "issue418Forbids": [
+      "server/src/services/SessionManager.ts",
+      "authority-pinned files"
+    ],
+    "sourceTextTests": [
+      {
+        "test": "server/src/services/decision/decisionDelivery.test.ts:141-164",
+        "reads": "server/src/index.ts",
+        "pins": "one createTrustedPaster, decision feature args, exactly one .onTabUpdated( and the decision retry line inside it"
+      },
+      {
+        "test": "server/src/services/McpMemoryTools.test.ts:300-315",
+        "reads": "index.ts, McpToolService.ts, roles/*, memory/*",
+        "pins": "no approval-flow strings"
+      },
+      {
+        "test": "server/src/services/FileServiceWrite.test.ts:818-865",
+        "reads": "server/src/index.ts",
+        "pins": "body parser mount order"
+      },
+      {
+        "test": "frontend/tests/unit/apiErrorMessages.test.ts:20-60",
+        "reads": "index.ts, every routes/*.ts, WorkspaceService.ts, McpSecurityContract.ts, ...",
+        "pins": "every code: 'X' literal must have a frontend API_ERROR_KEYS entry (new route files are picked up automatically)"
+      },
+      {
+        "test": "server/src/services/asyncFileProcessing.test.ts:13-37",
+        "reads": "WorkspaceService.ts, SessionSnapshotService.ts, SessionManager.ts, routes/sessionRoutes.ts, ...",
+        "pins": "no sync fs/child_process; DatabaseSync allowed only in agentSessionResolver"
+      },
+      {
+        "test": "server/src/services/McpServerInstructionsLength.test.ts:49-54",
+        "reads": "built instructions",
+        "pins": "<= 4,096 chars"
+      },
+      {
+        "test": "server/src/services/workspaceTimingDefaultParity.test.ts:17",
+        "reads": "WorkspaceService.ts",
+        "pins": "timing defaults"
+      },
+      {
+        "test": "server/src/services/TerminalResourcePolicy.test.ts",
+        "reads": "all of server/src and frontend/src (AST)",
+        "pins": "no unregistered resourceLimits call site"
+      }
+    ]
+  }
+}
