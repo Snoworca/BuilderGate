@@ -100,6 +100,15 @@ test('IR-SBOARD-001 AC-2 FR-SBOARD-004 AC-7 PATCH refuses a wrong type or length
   });
 });
 
+test('FR-SBOARD-015 AC-5 a refused PATCH names the field, so the editor can put the reason beside it', async () => {
+  await withDesk(async (call) => {
+    for (const [field, body] of [['duty', { goal: 'g', duty: 'x'.repeat(41) }], ['userMemo', { userMemo: 5 }]] as const) {
+      assert.equal((await call('PATCH', '/api/session-meta/A', body)).body.error.field, field);
+    }
+    assert.equal((await call('PATCH', '/api/session-meta/A', {})).body.error.field, undefined);
+  });
+});
+
 test('IR-SBOARD-002 AC-1 PATCH sets and clears the progress as the user, and refuses a wrong state or length', async () => {
   await withDesk(async (call, desk) => {
     const said = (answer: { status: number; body: any }) => `${answer.status} ${answer.body.session.progress?.state} [${answer.body.session.progress?.summary}] ${answer.body.session.sources.progress}`;
