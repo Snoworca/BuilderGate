@@ -11,6 +11,7 @@ export interface UsageSettingsForm {
   showInSidebar: boolean;
   refreshSeconds: string;
   claudeCollection: boolean;
+  claudeCompactHook: boolean;
   thresholdPercent: string;
   agents: UsageAgent[];
   windows: UsageWindowKind[];
@@ -29,6 +30,7 @@ export function formFromState(state: UsageState): UsageSettingsForm {
     showInSidebar: settings.showInSidebar,
     refreshSeconds: String(settings.refreshSeconds),
     claudeCollection: settings.claudeCollection,
+    claudeCompactHook: settings.claudeCompactHook,
     thresholdPercent: String(settings.alerts.thresholdPercent),
     agents: [...settings.alerts.agents],
     windows: [...settings.alerts.windows],
@@ -64,6 +66,7 @@ export function buildSettingsUpdate(form: UsageSettingsForm, listedAccounts: rea
     showInSidebar: form.showInSidebar,
     refreshSeconds: Number(form.refreshSeconds),
     claudeCollection: form.claudeCollection,
+    claudeCompactHook: form.claudeCompactHook,
     nicknames: Object.fromEntries(listedAccounts.map((key) => [key, form.nicknames[key] ?? ''])),
     hidden: Object.fromEntries(listedAccounts.map((key) => [key, form.hidden.includes(key)])),
     alerts: {

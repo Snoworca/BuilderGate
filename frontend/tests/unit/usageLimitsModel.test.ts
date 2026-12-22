@@ -8,6 +8,7 @@ const form = (overrides: Partial<UsageSettingsForm> = {}): UsageSettingsForm => 
   showInSidebar: true,
   refreshSeconds: '60',
   claudeCollection: false,
+  claudeCompactHook: false,
   thresholdPercent: '20',
   agents: ['claude', 'codex'],
   windows: ['fiveHour', 'weekly'],
@@ -74,4 +75,18 @@ test('FR-USAGE-007 AC-6: the panel shows logged-in accounts and the dialog the l
   assert.deepEqual(keys(activeAgents(view)), [['claude', ['new']]]);
   assert.deepEqual(keys(loggedOutAgents(view)), [['claude', ['old']], ['codex', ['gone']]]);
   assert.deepEqual(loggedOutAgents({ agents: [{ agent: 'claude', accounts: [account('new', false)] }] }), []);
+});
+
+test('FR-SBOARD-013 AC-5: the hook switch is read from the state, sent with the form and found in the settings search', async () => {
+  const { formFromState } = await import('../../src/components/UsageLimits/usageLimitsModel.ts');
+  const { SETTINGS_CARD_SEARCH_KEYS } = await import('../../src/components/Settings/settingsSearch.ts');
+  const channels = { googleChat: { enabled: false, webhookUrlSet: false, webhookUrlHint: '' }, telegram: { enabled: false, botTokenSet: false, botTokenHint: '', chatId: '' } };
+  const loaded = formFromState({
+    view: { agents: [] }, lastRefreshAt: null, accounts: [], claudeCollection: [], claudeCompactHook: [],
+    settings: { showInSidebar: true, refreshSeconds: 60, claudeCollection: false, claudeCompactHook: true, alerts: { thresholdPercent: 20, agents: [], windows: [], ...channels } },
+  });
+  assert.equal(loaded.claudeCompactHook, true);
+  assert.equal(buildSettingsUpdate(loaded).claudeCompactHook, true);
+  assert.equal(buildSettingsUpdate(form()).claudeCompactHook, false);
+  assert.equal((SETTINGS_CARD_SEARCH_KEYS.usage.labels as readonly string[]).includes('usage.form.claudeCompactHook'), true);
 });
