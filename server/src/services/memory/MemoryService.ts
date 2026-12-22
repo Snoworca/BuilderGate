@@ -3,8 +3,8 @@
 // that does not repeat the store). See LICENSE in this directory.
 //
 // The long-term memory of session agents (#287): remember, recall, patch, forget; and the signed-in user's
-// side of it, the memory window (#411): browse, addByUser, replaceByUser, removeByUser. Every answer is a
-// plain record, { ok: true, ... } or { ok: false, code, ... }, that the MCP tools and the REST hand back.
+// side of it, the memory window (#411): browse, addByUser, replaceByUser, removeByUser, removeAllByUser. Every
+// answer is a plain record, { ok: true, ... } or { ok: false, code, ... }, that the MCP tools and the REST hand back.
 import crypto from 'node:crypto';
 import { findMemoryThreats } from './threatScan.js';
 import { inTransaction, type SqliteDatabase } from '../../utils/nodeSqlite.js';
@@ -419,6 +419,15 @@ export class MemoryService {
       .all(...ids) as Array<{ id: number }>).map((row) => Number(row.id)).sort((a, b) => a - b);
     if (removed.length > 0) this.removed(removed);
     return { ok: true, removed };
+  }
+
+  // @req FR-MEM-034 AC-3 AC-4 AC-6
+  /** Deletes every memory, also those of deleted Workspaces, in one statement: all of them or none. */
+  removeAllByUser(): MemoryAnswer {
+    this.ports.search?.touch();
+    const removed = (this.ports.db.prepare('DELETE FROM memory_items RETURNING id').all() as Array<{ id: number }>).map((row) => Number(row.id));
+    if (removed.length > 0) this.removed(removed);
+    return { ok: true, removedCount: removed.length };
   }
 
   private removed(ids: number[]): void {

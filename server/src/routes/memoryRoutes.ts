@@ -6,7 +6,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { MemoryAnswer, MemoryService } from '../services/memory/MemoryService.js';
 import type { SearchStatus } from '../services/memory/search/MemorySearch.js';
 
-type ItemStore = Pick<MemoryService, 'browse' | 'addByUser' | 'replaceByUser' | 'removeByUser'>;
+type ItemStore = Pick<MemoryService, 'browse' | 'addByUser' | 'replaceByUser' | 'removeByUser' | 'removeAllByUser'>;
 
 // @req IR-MEM-001 AC-3 AC-4
 const STATUS_OF_CODE: Record<string, number> = { MEMORY_DUPLICATE: 409, MEMORY_FULL: 409, MEMORY_CHANGED: 409, MEMORY_BLOCKED: 422, TARGET_NOT_FOUND: 404, WORKSPACE_REQUIRED: 400 };
@@ -19,6 +19,7 @@ function answer(res: Response, result: MemoryAnswer, status = 200): void {
 
 // @req FR-MEM-021 AC-1 AC-3
 // @req IR-MEM-001 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7
+// @req FR-MEM-034 AC-5
 export function createMemoryRoutes(statusOf: () => SearchStatus, memory?: ItemStore): Router {
   const router = Router();
   router.get('/search-status', (_req: Request, res: Response) => {
@@ -42,7 +43,10 @@ export function createMemoryRoutes(statusOf: () => SearchStatus, memory?: ItemSt
     answer(res, memory.replaceByUser({ id: Number(req.params.id), content, expectedUpdatedAt }));
   });
   router.delete('/items', (req: Request, res: Response) => {
-    answer(res, memory.removeByUser(req.body?.ids));
+    const body: Record<string, unknown> = req.body ?? {};
+    if (!('all' in body)) answer(res, memory.removeByUser(body.ids));
+    else if (body.all === true && !('ids' in body)) answer(res, memory.removeAllByUser());
+    else answer(res, { ok: false, code: 'VALIDATION_ERROR', fieldErrors: { all: 'true, and without ids' } });
   });
   return router;
 }
