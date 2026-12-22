@@ -471,6 +471,11 @@
   position: relative;
 }
 
+/* A phone makes every button 44px high (globals.css), which would stretch the marks of a row. */
+.todo-row button {
+  min-height: 0;
+}
+
 .todo-row__actions {
   position: absolute;
   top: calc(4px + var(--row-line) / 2);
@@ -521,13 +526,19 @@
   height: 36px;
 }
 
-/* A finger's area around a mark that keeps its size. */
-.todo-panel--mobile .todo-status {
+/* A finger's area around a control that keeps its size. */
+.todo-panel--mobile .todo-fold,
+.todo-panel--mobile .todo-status,
+.todo-panel--mobile .todo-row__note,
+.todo-panel--mobile .todo-row__done-toggle {
   position: relative;
 }
 
+.todo-panel--mobile .todo-fold::after,
 .todo-panel--mobile button.todo-check::after,
-.todo-panel--mobile button.todo-status::after {
+.todo-panel--mobile button.todo-status::after,
+.todo-panel--mobile .todo-row__note::after,
+.todo-panel--mobile .todo-row__done-toggle::after {
   content: '';
   position: absolute;
   inset: -11px -6px;

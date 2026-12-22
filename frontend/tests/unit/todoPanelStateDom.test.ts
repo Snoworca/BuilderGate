@@ -183,6 +183,7 @@ test('FR-TODO-010 AC-7: on a phone More is always shown, 36px, and opens the sam
   assert.match(css('.todo-panel--mobile .todo-row__actions'), /opacity:\s*1/u);
   assert.match(css('.todo-panel--mobile .todo-row__action'), /width:\s*36px;\s*height:\s*36px/u);
   assert.match(css('.todo-panel--mobile button.todo-check::after'), /inset:\s*-11px -6px/u);
+  assert.match(css('.todo-row button'), /min-height:\s*0/u, 'the 44px a phone gives every button would stretch the checkbox');
 });
 
 test('FR-TODO-010 AC-8: a change made elsewhere shows without a reload, in the panel and in the separate window', async () => {
