@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { IconButton } from '../common/IconButton';
+import { SessionClosedNote } from '../SessionMeta/SessionClosedNote.tsx';
 import { saveSessionMeta } from '../SessionMeta/sessionMetaFeed.ts';
 import type { SessionMetaChanges } from '../SessionMeta/sessionMetaTypes.ts';
 import { SessionMetaForm } from '../SessionMeta/SessionMetaForm.tsx';
@@ -51,7 +52,7 @@ export function SessionEditorPane({ row, closedMeanwhile, names, onDirtyChange, 
         onSave={(changes) => saveSessionMeta(sessionKey, changes)}
         onCancel={pane.onClose}
         onDirtyChange={onDirtyChange}
-        above={closedMeanwhile && <p className="sessions-warning" role="alert"><Icon name="alert" size={14} />{t('sessionsTab.closedMeanwhile')}</p>}
+        above={closedMeanwhile && <SessionClosedNote />}
         below={<SessionHistory sessionKey={sessionKey} updatedAt={meta?.updatedAt ?? null} names={names} />}
       />
     </PaneFrame>
@@ -116,7 +117,7 @@ export function BulkEditorPane({ rows, onDeselect, onSaved, onDirtyChange, ...pa
         onCancel={onDeselect}
         onDirtyChange={onDirtyChange}
         above={again ? (
-          <div className="sessions-warning" role="alert">
+          <div className="session-meta-warning" role="alert">
             <Icon name="alert" size={14} />
             <div>
               <strong>{t('sessionsTab.bulk.failed', { total: last.total, failed: last.failures.length })}</strong>

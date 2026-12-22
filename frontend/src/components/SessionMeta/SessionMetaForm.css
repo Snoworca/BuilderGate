@@ -3,6 +3,9 @@
 .session-meta-form-body { flex: 1 1 auto; min-height: 0; padding: var(--sp-4); overflow: auto; }
 .session-meta-form-foot { display: flex; flex: none; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); }
 .session-meta-saved { flex: 1; color: var(--ok-text); font-size: var(--fs-xs); }
+.session-meta-warning { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-sm); background: var(--warn-tint); color: var(--warn-text); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.session-meta-warning svg { flex: none; margin-top: 2px; }
+.session-meta-warning ul { margin: var(--sp-1) 0; padding-inline-start: var(--sp-4); }
 
 .session-meta-fields { display: flex; flex-direction: column; gap: var(--sp-4); }
 .session-meta-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

@@ -59,7 +59,7 @@ async function show(element: React.ReactElement) {
   await act(async () => { root!.render(element); });
   await settle();
 }
-const openEditor = () => show(h(SessionMetaDialog, { sessionKey: 'A', name: 'api-server', onClose: () => { closed += 1; } }));
+const openEditor = () => show(h(SessionMetaDialog, { sessionKey: 'A', name: 'api-server', closed: false, onClose: () => { closed += 1; } }));
 test.afterEach(async () => {
   await act(async () => { root?.unmount(); });
   root = null;
@@ -310,4 +310,98 @@ test('FR-SBOARD-015 AC-6 Ctrl+Enter saves a project chosen without typing, and d
   await key('project', 'Enter', true);
   await settle();
   assert.equal(requests.join(), 'PATCH /api/session-meta/A {"project":"Beta"}');
+});
+
+let openTabs: Array<{ sessionKey: string }> = [];
+/** The editor as App has it: opened from the menu, for one session after another. */
+const menuEditor = () => show(h(React.Fragment, null, h(MenuHost), h(MenuDialogs)));
+const MenuDialogs = () => h(SessionMetaMenuDialogs, { menu, tabs: openTabs });
+async function openFromMenu(sessionKey: string) {
+  await act(async () => { (menu.itemsFor({ sessionKey, name: sessionKey })[0] as { onClick: () => void }).onClick(); });
+  await menuEditor();
+}
+async function startMenuEditor() {
+  openTabs = [{ sessionKey: 'A' }, { sessionKey: 'B' }];
+  stored();
+  sessionMetaStore.update((view) => ({ ...view, sessions: new Map([...view.sessions, ['B', meta({ sessionKey: 'B', duty: 'Screens' })]]) }));
+  await menuEditor();
+}
+const title = () => document.querySelector('.window-dialog-title')?.textContent ?? '';
+
+test('FR-SBOARD-015 AC-7 a late answer for a closed editor leaves the editor of another session and its text', async () => {
+  await startMenuEditor();
+  await openFromMenu('A');
+  await type('duty', 'Database');
+  let arrive = () => {};
+  slow = new Promise((resolve) => { arrive = resolve; });
+  answer = { status: 200, body: { session: meta({ duty: 'Database' }) } };
+  await press(en['common.save']);
+  await press(en['common.cancel']);
+  await press(en['memoryViewer.discard.confirm']);
+  await menuEditor();
+  assert.equal(title(), '');
+  await openFromMenu('B');
+  await type('duty', 'Reviews');
+  await act(async () => { arrive(); });
+  await settle();
+  await menuEditor();
+  assert.equal(title().includes(t('sessionMeta.dialog.title', { name: 'B' })), true, title());
+  assert.equal(control('duty')?.value, 'Reviews');
+});
+
+test('FR-SBOARD-015 AC-8 a session that closes leaves its last values and the typed text in the editor, says so and cannot be saved', async () => {
+  await startMenuEditor();
+  await openFromMenu('A');
+  await type('duty', 'Typing');
+  assert.equal(document.body.textContent?.includes(en['sessionsTab.closedMeanwhile']), false);
+  assert.equal(button(en['common.save'])?.disabled, false);
+  await act(async () => { sessionMetaStore.update((view) => ({ ...view, sessions: new Map() })); });
+  openTabs = [{ sessionKey: 'B' }];
+  await menuEditor();
+  assert.equal((['project', 'duty', 'goal', 'userMemo'] as const).map((field) => control(field)?.value).join('|'), 'Alpha|Typing|Ship it|look again');
+  assert.equal(document.querySelector('[role="alert"]')?.textContent, en['sessionsTab.closedMeanwhile']);
+  assert.equal(button(en['common.save'])?.disabled, true);
+  await key('duty', 'Enter', true);
+  await settle();
+  assert.equal(requests.join(), '');
+});
+
+test('FR-SBOARD-015 AC-8 App tells the editor which tabs are open', () => {
+  assert.match(readText('../../src/App.tsx'), /<SessionMetaMenuDialogs menu=\{sessionMetaMenu\} tabs=\{wm\.tabs\} \/>/);
+});
+
+async function goBack() {
+  await act(async () => { window.history.back(); await new Promise((resolve) => setTimeout(resolve, 40)); });
+  await menuEditor();
+}
+
+test('FR-SBOARD-015 AC-9 Back on a phone closes only the editor, and asks first when there is unsaved text', async () => {
+  phone = true;
+  window.history.replaceState({ page: 'app' }, '');
+  await startMenuEditor();
+  await openFromMenu('A');
+  await goBack();
+  assert.equal(title(), '');
+  assert.equal(JSON.stringify(window.history.state), '{"page":"app"}');
+
+  await openFromMenu('A');
+  await type('duty', 'Typing');
+  await goBack();
+  assert.equal(button(en['memoryViewer.discard.keep']) !== undefined, true, 'asked');
+  await press(en['memoryViewer.discard.keep']);
+  assert.equal(control('duty')?.value, 'Typing');
+  await goBack();
+  await press(en['memoryViewer.discard.confirm']);
+  await menuEditor();
+  await settle();
+  assert.equal(title(), '');
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+  assert.equal(JSON.stringify(window.history.state), '{"page":"app"}', 'no entry is left behind');
+});
+
+test('FR-SBOARD-015 AC-9 on a PC the editor adds nothing to the history', async () => {
+  window.history.replaceState({ page: 'app' }, '');
+  await startMenuEditor();
+  await openFromMenu('A');
+  assert.equal(JSON.stringify(window.history.state), '{"page":"app"}');
 });

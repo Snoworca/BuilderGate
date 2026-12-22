@@ -2,12 +2,12 @@
 // screen on a phone, around the tabs of memoryViewerTabs.tsx.
 // @req FR-MEM-030 AC-1 AC-6
 // @req FR-MEM-031 AC-6
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { useHistoryBack } from '../../hooks/useHistoryBack.ts';
 import { IconButton } from '../common/IconButton';
 import type { DecisionSurface } from '../decision/decisionSurface.ts';
 import { WindowDialog } from '../dialog/WindowDialog';
 import { useAskLeave, type AskLeave } from '../Modal/useAskLeave.tsx';
-import { createHistoryBackClose, windowHistoryEnv } from '../Todo/todoPanelBack.ts';
 import { t } from '../../i18n/i18n.ts';
 import { MEMORY_VIEWER_TABS, type MemoryViewerTabProps } from './memoryViewerTabs.tsx';
 import { MEMORY_VIEWER_DIALOG_ID } from './memoryViewerWindowId.ts';
@@ -15,25 +15,10 @@ import './MemoryViewer.css';
 
 const DEFAULT_RECT = { x: 120, y: 80, width: 940, height: 620 };
 const MIN_SIZE = { width: 640, height: 420 };
-const historyBack = createHistoryBackClose(windowHistoryEnv);
 
 export interface MemoryViewerWindowProps extends Omit<MemoryViewerTabProps, 'phone' | 'askLeave' | 'onDirtyChange' | 'backRef'> {
   surface: Exclude<DecisionSurface, 'page'>;
   onClose: () => void;
-}
-
-/** The browser's back gesture runs `onBack` instead of leaving the app, as often as it is made. */
-function useHistoryBack(active: boolean, onBack: () => void): void {
-  const backRef = useRef(onBack);
-  useEffect(() => { backRef.current = onBack; });
-  const [round, setRound] = useState(0);
-  useEffect(() => {
-    if (!active) return undefined;
-    return historyBack.attach(() => {
-      setRound((count) => count + 1);
-      backRef.current();
-    });
-  }, [active, round]);
 }
 
 function MemoryViewerFrame({ surface, dirty, onClose, children }: { surface: MemoryViewerWindowProps['surface']; dirty: boolean; onClose: () => void; children: ReactNode }) {
