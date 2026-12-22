@@ -142,6 +142,28 @@ test('FR-TODO-010 AC-6: a folded row tells how many of the entries it hides are 
   assert.equal(rowOf(5).querySelectorAll('.todo-row__under').length, 0, 'its own state does not count');
 });
 
+test('FR-TODO-003 AC-14: a done row kept for the entry in progress under it looks done, counts all it folds and moves among all its siblings', async (t) => {
+  t.after(() => todoPanelStore.setHideDone(false));
+  await renderTodo([
+    entry(1, null, 'A'), entry(2, 1, 'hidden', { done: true }), entry(3, 1, 'kept', { done: true }),
+    entry(4, 3, 'going', { inProgress: true }), entry(5, 3, 'later'), entry(6, 3, 'over', { done: true }),
+  ]);
+  const shown = () => Array.from(document.querySelectorAll('.todo-row__id')).map((id) => id.textContent).join(' ');
+  todoPanelStore.setHideDone(true);
+  await settle();
+  assert.equal(shown(), '#1 #3 #4');
+  assert.equal(rowOf(3).classList.contains('is-done'), true);
+  assert.equal(stateName(3), DONE);
+  await fire(rowOf(3), 'contextmenu');
+  assert.equal(menuItem('Move up')?.getAttribute('aria-disabled') === 'true', false, 'the hidden #2 is above it');
+  assert.equal(menuItem('Move down')?.getAttribute('aria-disabled') === 'true', true);
+  await key(document.activeElement, 'Escape');
+  await click(rowOf(3).querySelector('.todo-fold'));
+  assert.equal(shown(), '#1 #3');
+  assert.equal(rowOf(3).querySelector('.todo-row__folded')?.textContent, '+3');
+  assert.equal(rowOf(3).querySelector('.todo-row__under')?.textContent, '1');
+});
+
 // jsdom does no layout: a window that is moved by its transform is reported where the transform puts it.
 function measureWindows(t: TestContext, win: View, width: number): void {
   const { innerWidth, innerHeight } = win;
