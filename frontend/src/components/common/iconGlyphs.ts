@@ -544,7 +544,6 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M12 8v4l3 2',
     ],
   },
-  // @req FR-UIDS-022 AC-3: three ticked rows -- the to-do list.
   // The three states of a to-do entry: an empty box, a triangle in it, a check in it.
   // @req FR-TODO-010 AC-4
   'todo-open': {
@@ -556,6 +555,7 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
   'todo-done': {
     paths: ['M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3', 'M8 12l3 3 5-6'],
   },
+  // @req FR-UIDS-022 AC-3: three ticked rows -- the to-do list.
   checklist: {
     paths: [
       'M3 6l2 2l3 -3',

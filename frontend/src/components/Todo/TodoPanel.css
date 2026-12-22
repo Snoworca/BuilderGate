@@ -529,6 +529,7 @@
 
 .todo-panel--mobile .todo-row .todo-row__end {
   min-width: 0;
+  max-width: 25%;
   visibility: visible;
 }
 
@@ -590,7 +591,9 @@
 }
 
 .todo-row__input {
+  display: block;
   width: 100%;
+  max-height: 180px;
   box-sizing: border-box;
   padding: 3px 6px;
   border: 1px solid var(--todo-input-line);
@@ -599,6 +602,16 @@
   color: var(--todo-input-fg);
   font: inherit;
   font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* iOS zooms the page into a field with smaller text. */
+.todo-panel--mobile .todo-row__input {
+  font-size: 16px;
 }
 
 .todo-row__input[aria-invalid='true'] {

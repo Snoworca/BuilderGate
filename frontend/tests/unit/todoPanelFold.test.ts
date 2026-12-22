@@ -229,7 +229,7 @@ function rowProps(overrides: Record<string, unknown> = {}): Record<string, unkno
   const actions: TodoRowMenuActions = { editDetail: noop, editTitle: noop, addSibling: noop, addChild: noop, move: noop, setState: noop, remove: noop };
   return {
     row: categoryRow, selected: false, categoryShowDone: true, progress: { done: 0, total: 2 }, detailHidden: false,
-    editingDetail: false, editingTitle: false, addingDepth: null, actions, menuOpen: false, onOpenMenu: noop,
+    editingDetail: false, editingTitle: false, addingDepth: null, actions, mayHideRows: () => true, menuOpen: false, onOpenMenu: noop,
     onSubmitNew: noop, onCancelNew: noop, onSaveTitle: noop, onCancelTitle: noop, onSaveDetail: async () => {}, onCancelDetail: noop,
     onContextMenu: noop, dropZone: null, onDragStart: noop, onDragOver: noop, onDragLeave: noop, onDrop: noop, onDragEnd: noop,
     fold: null,

@@ -190,10 +190,10 @@ export async function fire(element: Element | null | undefined, type: string, in
   return cancelled;
 }
 
-export async function key(element: Element | null | undefined, name: string): Promise<void> {
+export async function key(element: Element | null | undefined, name: string, init: KeyboardEventInit = {}): Promise<void> {
   assert.ok(element, `nothing to press ${name} on`);
   const win = viewOf(element);
-  await act(async () => { element.dispatchEvent(new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
+  await act(async () => { element.dispatchEvent(new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init })); });
   await settle();
 }
 
@@ -201,7 +201,7 @@ export async function key(element: Element | null | undefined, name: string): Pr
 export async function type(field: Element | null | undefined, value: string): Promise<void> {
   assert.ok(field, 'nothing to type into');
   const win = viewOf(field);
-  const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set;
+  const setter = Object.getOwnPropertyDescriptor((field.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement : win.HTMLInputElement).prototype, 'value')?.set;
   await act(async () => {
     setter?.call(field, value);
     field.dispatchEvent(new win.Event('input', { bubbles: true }));

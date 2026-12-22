@@ -58,6 +58,7 @@ test('FR-TODO-010 AC-3: a category shows its state in the middle of the circle a
   const share = (id: number) => mark(id).querySelector('.todo-status__share')?.getAttribute('stroke-dasharray') ?? null;
   const triangle = (id: number) => mark(id).querySelectorAll('.todo-mark').length;
   assert.equal(share(1), '50 100', 'half of A is done');
+  assert.equal(share(5), '0 100', 'none of B is done: an empty ring');
   assert.equal(triangle(1), 0, 'A is not in progress');
   assert.equal(triangle(5), 1, 'B is in progress');
   assert.equal(mark(7).querySelectorAll('.todo-status__check').length, 1, 'C is done');
@@ -181,6 +182,7 @@ test('FR-TODO-010 AC-7: on a phone More is always shown, 36px, and opens the sam
   await settle(120);
   assert.equal(document.activeElement?.classList.contains('todo-row__title-input'), true, 'closing the menu does not take the focus from the title');
   assert.match(css('.todo-panel--mobile .todo-row__actions'), /opacity:\s*1/u);
+  assert.match(css('.todo-panel--mobile .todo-row .todo-row__end'), /max-width:\s*25%/u, 'a long label leaves the title its room');
   assert.match(css('.todo-panel--mobile .todo-row__action'), /width:\s*36px;\s*height:\s*36px/u);
   assert.match(css('.todo-panel--mobile button.todo-check::after'), /inset:\s*-11px -6px/u);
   assert.match(css('.todo-row button'), /min-height:\s*0/u, 'the 44px a phone gives every button would stretch the checkbox');

@@ -18,10 +18,10 @@ test('FR-TODO-003 AC-11: progress counts every entry under a category', () => {
   assert.deepEqual(todoProgress(items, 5), { done: 0, total: 0 });
 });
 
-test('FR-TODO-003 AC-11: the ring fills by the share of done entries, and shows a little even at none', () => {
+test('FR-TODO-003 AC-11: the ring fills by the share of done entries, and is empty at none', () => {
   assert.equal(todoRingShare({ done: 1, total: 4 }), 25);
   assert.equal(todoRingShare({ done: 3, total: 3 }), 100);
-  for (const none of [{ done: 0, total: 4 }, { done: 0, total: 0 }]) assert.equal(todoRingShare(none), 5);
+  for (const none of [{ done: 0, total: 4 }, { done: 0, total: 0 }]) assert.equal(todoRingShare(none), 0);
 });
 
 test('FR-TODO-003 AC-10: each parent gets one trunk to its last visible child, and one branch per child', () => {

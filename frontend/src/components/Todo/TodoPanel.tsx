@@ -23,6 +23,7 @@ import { TODO_PANEL_MIN_WIDTH, todoPanelStore, useTodoPanelState } from './todoP
 import { todoPanelBackClose } from './todoPanelBack.ts';
 import { todoDeleteMessage, todoPanelMenuItems, todoRowMenuItems, type TodoRowMenuActions } from './todoRowMenu.ts';
 import { TodoDoingUnder, TodoStateButton } from './TodoStateButton.tsx';
+import { fitTextarea } from './fitTextarea.ts';
 import { TodoTitleField, TodoTitleText } from './TodoTitle.tsx';
 import { todoPlainTitle } from './todoTitle.ts';
 import { todoProgress, todoTreePath, type TodoTreeAnchor } from './todoTree.ts';
@@ -356,12 +357,14 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
   // FR-TODO-003 AC-9: a failed first load says so in the error line, not as "loading" forever.
   const placeholder = !loaded && loadError ? null : todoListPlaceholder({ loaded, rowCount: rows.length, adding: adding !== null });
 
-  // @req FR-TODO-011 AC-6: a title over the limit waits in its field; opening another one would drop it.
+  // @req FR-TODO-011 AC-6: a title over the limit waits in its field; what would take the field away goes there instead.
   const returnToOverlongTitle = () => {
     const field = listRef.current?.querySelector<HTMLElement>('.todo-title-field [aria-invalid="true"]');
     field?.focus();
     return field !== null && field !== undefined;
   };
+  const mayHideRows = () => !returnToOverlongTitle();
+  const setHideDone = (hideDone: boolean) => { if (!hideDone || mayHideRows()) todoPanelStore.setHideDone(hideDone); };
   const startAdding = (at: NonNullable<typeof adding>) => { if (!returnToOverlongTitle()) setAdding(at); };
 
   // @req FR-TODO-011 AC-4: from the window the list is in, which has the focus.
@@ -411,7 +414,7 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
         aria-pressed={!panel.hideDone}
         aria-label={panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
         title={panel.hideDone ? t('todo.showDone') : t('todo.hideDone')}
-        onClick={() => todoPanelStore.setHideDone(!panel.hideDone)}
+        onClick={() => setHideDone(!panel.hideDone)}
       >
         <Icon name="check-circle" size={14} />
         {/* @req FR-UIDS-034 AC-1: both labels share one cell, so switching never changes the width. */}
@@ -459,6 +462,7 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
               progress={row.depth === 1 ? todoProgress(items, row.item.id) : null}
               detailHidden={panel.hiddenDetails[row.item.id] === true}
               fold={fold}
+              mayHideRows={mayHideRows}
               editingDetail={editingDetailId === row.item.id}
               editingTitle={editingTitleId === row.item.id}
               addingDepth={adding !== null && adding.anchorId === row.item.id ? adding.depth : null}
@@ -510,7 +514,7 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
               fontSize: panel.fontSize,
               actions: {
                 addCategory: () => startAdding({ parentId: null, anchorId: null, depth: 1 }),
-                toggleHideDone: () => todoPanelStore.setHideDone(!panel.hideDone),
+                toggleHideDone: () => setHideDone(!panel.hideDone),
                 fontLarger: () => todoPanelStore.changeFontSize(1),
                 fontSmaller: () => todoPanelStore.changeFontSize(-1),
               },
@@ -705,6 +709,8 @@ interface TodoRowViewProps {
   detailHidden: boolean;
   /** FR-TODO-008 AC-1/AC-2: null when no entry is under this one; else whether it is folded and how many entries, and how many in progress, are under it. */
   fold: { folded: boolean; count: number; doing: number } | null;
+  /** FR-TODO-011 AC-6: false, with the focus sent there, while a title over the limit waits in its field. */
+  mayHideRows: () => boolean;
   editingDetail: boolean;
   editingTitle: boolean;
   /** The depth of the new-entry box asked from this row, or null. */
@@ -731,7 +737,7 @@ interface TodoRowViewProps {
 }
 
 function TodoRowView({
-  row, selected, categoryShowDone, progress, detailHidden, fold, editingDetail, editingTitle, addingDepth, actions, menuOpen, onOpenMenu,
+  row, selected, categoryShowDone, progress, detailHidden, fold, mayHideRows, editingDetail, editingTitle, addingDepth, actions, menuOpen, onOpenMenu,
   onSubmitNew, onCancelNew, onSaveTitle, onCancelTitle, onSaveDetail, onCancelDetail, onContextMenu,
   dropZone, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
 }: TodoRowViewProps) {
@@ -748,7 +754,7 @@ function TodoRowView({
         aria-level={depth}
         aria-selected={selected}
         onClick={() => todoPanelStore.select(item.id)}
-        onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest('a, button, input')) actions.editTitle(); }}
+        onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest('a, button, textarea')) actions.editTitle(); }}
         onContextMenu={onContextMenu}
         draggable={!editingTitle}
         onDragStart={onDragStart}
@@ -766,7 +772,7 @@ function TodoRowView({
               aria-expanded={!folded}
               aria-label={folded ? t('todo.unfold') : t('todo.fold')}
               title={folded ? t('todo.unfold') : t('todo.fold')}
-              onClick={stop(() => todoPanelStore.setCollapsed(item.id, !folded))}
+              onClick={stop(() => { if (folded || mayHideRows()) todoPanelStore.setCollapsed(item.id, !folded); })}
             >
               <Icon name={folded ? 'chevron-right' : 'chevron-down'} size={14} />
             </button>
@@ -775,7 +781,7 @@ function TodoRowView({
         <TodoStateButton id={item.id} state={todoStateOf(item)} progress={progress} onChange={actions.setState} />
         <span className="todo-row__id">#{item.id}</span>
         {editingTitle
-          ? <TitleEditor title={item.title} onSave={onSaveTitle} onCancel={onCancelTitle} />
+          ? <TitleEditor id={item.id} title={item.title} onSave={onSaveTitle} onCancel={onCancelTitle} />
           : (
             <span className="todo-row__title" title={todoPlainTitle(item.title)}>
               <TodoTitleText title={item.title} />
@@ -823,7 +829,7 @@ function TodoRowView({
             aria-pressed={categoryShowDone}
             title={categoryShowDone ? t('todo.categoryHideDone') : t('todo.categoryShowDone')}
             aria-label={categoryShowDone ? t('todo.categoryHideDone') : t('todo.categoryShowDone')}
-            onClick={(event) => { event.stopPropagation(); todoPanelStore.toggleCategoryDone(item.id); }}
+            onClick={(event) => { event.stopPropagation(); if (!categoryShowDone || mayHideRows()) todoPanelStore.toggleCategoryDone(item.id); }}
           >
             <Icon name="check-circle" size={14} />
           </button>
@@ -846,7 +852,7 @@ function TodoRowView({
 }
 
 /** FR-TODO-007 AC-5: the title, edited where it is. */
-function TitleEditor({ title, onSave, onCancel }: { title: string; onSave: (title: string) => void; onCancel: () => void }) {
+function TitleEditor({ id, title, onSave, onCancel }: { id: number; title: string; onSave: (title: string) => void; onCancel: () => void }) {
   // Taking the field away after Enter or Escape can send its blur, which must not save again.
   const done = useRef(false);
   const finish = (next: string) => {
@@ -855,7 +861,7 @@ function TitleEditor({ title, onSave, onCancel }: { title: string; onSave: (titl
     if (next) onSave(next);
     else onCancel();
   };
-  return <TodoTitleField initial={title} className="todo-row__input todo-row__title-input" label={t('todo.editTitle')} onSubmit={finish} onCancel={() => finish('')} />;
+  return <TodoTitleField subject={`#${id}`} initial={title} className="todo-row__input todo-row__title-input" label={t('todo.editTitle')} onSubmit={finish} onCancel={() => finish('')} />;
 }
 
 const DETAIL_EDITOR_MIN_HEIGHT = 58;
@@ -870,8 +876,7 @@ function DetailEditor({ depth, detail, onSave, onCancel }: { depth: number; deta
   useEffect(() => {
     const area = ref.current;
     if (!area) return;
-    area.style.height = 'auto';
-    area.style.height = `${Math.max(area.scrollHeight, DETAIL_EDITOR_MIN_HEIGHT)}px`;
+    fitTextarea(area, DETAIL_EDITOR_MIN_HEIGHT);
   }, [value]);
   useEffect(() => {
     const area = ref.current;
@@ -932,6 +937,7 @@ function NewEntryInput({ depth, onSubmit, onCancel }: { depth: number; onSubmit:
       {/* @req FR-TODO-008 AC-1 */}
       <span className="todo-fold-space" aria-hidden="true" />
       <TodoTitleField
+        subject="new"
         initial=""
         className="todo-row__input"
         label={depth === 1 ? t('todo.addCategory') : t('todo.addChild')}

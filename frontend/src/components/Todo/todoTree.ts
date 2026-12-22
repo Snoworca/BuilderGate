@@ -56,10 +56,7 @@ export function todoProgress(items: readonly TodoItem[], id: number): { done: nu
   return { done, total };
 }
 
-/** FR-TODO-003 AC-11: the least the ring shows, so that nothing done yet still reads as a share. */
-const RING_MIN = 5;
-
 /** FR-TODO-003 AC-11: how much of a category's ring is filled, in percent. */
 export function todoRingShare({ done, total }: { done: number; total: number }): number {
-  return total === 0 ? RING_MIN : Math.max(RING_MIN, (done / total) * 100);
+  return total === 0 ? 0 : (done / total) * 100;
 }

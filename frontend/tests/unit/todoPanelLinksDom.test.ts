@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cleanup, click, en, entry, fire, key, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, todoPanelStore, type, view, type View } from './todoDomHarness.ts';
+import { act, cleanup, click, en, entry, fire, key, menuItem, menuText, popOut, renderTodo, rowOf, server, settle, todoPanelStore, type, view, type View } from './todoDomHarness.ts';
 
 test.afterEach(cleanup);
 
@@ -11,7 +11,7 @@ const URL_473 = 'https://github.com/Snoworca/BuilderGate/issues/473';
 const TITLE = `Fix [#473](${URL_473})`;
 const list = () => [entry(1, null, 'Release'), entry(2, 1, TITLE), entry(3, 1, 'Plain')];
 const linkOf = (id: number, doc: Document = document) => rowOf(id, doc).querySelector<HTMLAnchorElement>('.todo-row__title a');
-const titleField = () => document.querySelector<HTMLInputElement>('.todo-row__title-input');
+const titleField = () => document.querySelector<HTMLTextAreaElement>('textarea.todo-row__title-input');
 const titleProblem = () => document.querySelector('.todo-title-error')?.textContent ?? null;
 
 /** What a window opened and copied. */
@@ -130,7 +130,7 @@ test('FR-TODO-011 AC-6: Escape leaves an overlong title as it was', async () => 
 test('FR-TODO-011 AC-6: a new entry over 500 characters is not added or cut; the box stays with the reason', async () => {
   await renderTodo(list());
   await click(document.querySelector(`button[aria-label="${en['todo.addCategory']}"]`));
-  const box = () => document.querySelector<HTMLInputElement>('.todo-row--new input');
+  const box = () => document.querySelector<HTMLTextAreaElement>('.todo-row--new textarea');
   assert.equal(box()?.hasAttribute('maxlength'), false);
   await type(box(), 'b'.repeat(502));
   await key(box(), 'Enter');
@@ -144,6 +144,107 @@ test('FR-TODO-011 AC-6: a new entry over 500 characters is not added or cut; the
   await key(box(), 'Enter');
   assert.deepEqual(server.added, ['b'.repeat(500)]);
   await settle();
+});
+
+/** The row's title field, left with more than a title may have. */
+async function leaveOverlong(id: number): Promise<void> {
+  await fire(rowOf(id).querySelector('.todo-row__title'), 'dblclick');
+  await type(titleField(), 'a'.repeat(501));
+  await fire(titleField(), 'focusout');
+  assert.equal(titleProblem(), tooLong(501));
+}
+const button = (label: string, within: ParentNode = document) => within.querySelector(`button[aria-label="${label}"]`);
+
+test('FR-TODO-011 AC-6: folding, or hiding done entries, does not drop an overlong title; the focus goes back to it', async () => {
+  await renderTodo(list());
+  await leaveOverlong(3);
+  const ways: Array<[string, () => Element | null]> = [
+    ['fold', () => rowOf(1).querySelector('.todo-fold')],
+    ['hide done in the category', () => rowOf(1).querySelector('.todo-row__done-toggle')],
+    ['hide done', () => button(en['todo.hideDone'])],
+  ];
+  for (const [name, control] of ways) {
+    view().document.querySelector<HTMLElement>('.terminal-stand-in')?.focus();
+    await click(control());
+    assert.equal(titleField()?.value.length, 501, name);
+    assert.equal(document.activeElement === titleField(), true, `${name}: the focus is on the title`);
+  }
+  await fire(document.querySelector('.todo-panel__list'), 'contextmenu');
+  await click(menuItem(en['todo.hideDone']));
+  assert.equal(titleField()?.value.length, 501, 'hide done in the panel menu');
+  assert.deepEqual(todoPanelStore.getState().collapsed, {});
+  assert.equal(todoPanelStore.getState().hideDone, false);
+
+  await key(titleField(), 'Escape');
+  await click(rowOf(1).querySelector('.todo-fold'));
+  assert.deepEqual(todoPanelStore.getState().collapsed, { 1: true }, 'with no title waiting it folds');
+});
+
+test('FR-TODO-011 AC-6: closing the panel, or an entry hidden from elsewhere, keeps the overlong title for when it shows again', async () => {
+  await renderTodo(list());
+  await leaveOverlong(3);
+  await act(async () => { todoPanelStore.setOpen(false); });
+  await settle();
+  assert.equal(titleField() === null, true);
+  await act(async () => { todoPanelStore.setOpen(true); });
+  await settle();
+  assert.equal(titleField()?.value.length, 501, 'the panel was closed and opened');
+  assert.equal(titleProblem(), tooLong(501));
+
+  await act(async () => { todoPanelStore.setCollapsed(1, true); });
+  assert.equal(titleField() === null, true);
+  await act(async () => { todoPanelStore.setCollapsed(1, false); });
+  assert.equal(titleField()?.value.length, 501, 'its parent was folded and unfolded');
+
+  await key(titleField(), 'Escape');
+  await fire(rowOf(3).querySelector('.todo-row__title'), 'dblclick');
+  assert.equal(titleField()?.value, 'Plain', 'Escape gives it up');
+});
+
+test('FR-TODO-011 AC-6: an overlong title goes out into the separate window as it is', async () => {
+  await renderTodo(list());
+  await leaveOverlong(3);
+  const win = await popOut();
+  const field = win.document.querySelector<HTMLTextAreaElement>('textarea.todo-row__title-input');
+  assert.equal(field?.value.length, 501);
+  assert.equal(win.document.querySelector('.todo-title-error')?.textContent, tooLong(501));
+  await key(field, 'Escape');
+});
+
+test('FR-TODO-007 AC-5: the title field wraps and grows with its text; Enter saves, and a pasted line break becomes a space', async () => {
+  await renderTodo(list());
+  Object.defineProperty(view().HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get(this: HTMLTextAreaElement) { return 20 * Math.ceil(Math.max(1, this.value.length) / 30); } });
+  try {
+    await fire(rowOf(3).querySelector('.todo-row__title'), 'dblclick');
+    assert.equal(titleField()?.style.height, '20px');
+    await type(titleField(), 'a'.repeat(70));
+    assert.equal(titleField()?.style.height, '60px');
+    await fire(titleField(), 'dblclick');
+    await type(titleField(), 'one\r\n two\n\nthree');
+    assert.equal(titleField()?.value, 'one two three');
+    await key(titleField(), 'Enter');
+    assert.deepEqual(server.updates, [{ id: 3, title: 'one two three' }]);
+  } finally {
+    delete (view().HTMLTextAreaElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+  }
+});
+
+test('FR-TODO-007 AC-5: the Enter that ends an IME composition does not save the title or add the entry', async () => {
+  await renderTodo(list());
+  await fire(rowOf(3).querySelector('.todo-row__title'), 'dblclick');
+  await type(titleField(), 'Plan B');
+  await key(titleField(), 'Enter', { isComposing: true });
+  // Safari ends the composition first and marks its Enter with 229.
+  await key(titleField(), 'Enter', { keyCode: 229 } as KeyboardEventInit);
+  assert.equal(titleField()?.value, 'Plan B');
+  assert.equal(server.updates.length, 0);
+  await key(titleField(), 'Enter');
+  assert.deepEqual(server.updates, [{ id: 3, title: 'Plan B' }]);
+});
+
+test('FR-TODO-007 AC-5: on a phone the title field is 16px, so iOS does not zoom in', () => {
+  const css = readFileSync(new URL('../../src/components/Todo/TodoPanel.css', import.meta.url), 'utf8');
+  assert.match(css, /\.todo-panel--mobile \.todo-row__input \{[^}]*font-size:\s*16px/u);
 });
 
 test('FR-TODO-011 AC-7: the place More appears in is kept free beside the title', () => {
