@@ -68,6 +68,10 @@ type MetaRow = Record<string, string | null> & { session_key: string; tab_id: st
 const FIELDS: readonly MetaField[] = ['project', 'duty', 'goal', 'progress', 'agentNote', 'userMemo'];
 /** The name of a field in board_history and before _source in session_meta. */
 const STORED_NAME: Record<MetaField, string> = { project: 'project', duty: 'duty', goal: 'goal', progress: 'progress', agentNote: 'agent_note', userMemo: 'user_memo' };
+/** The columns of session_meta that hold the value of a field. */
+const VALUE_COLUMNS: Record<MetaField, readonly string[]> = {
+  project: ['project_id'], duty: ['duty_label'], goal: ['goal'], progress: ['progress_state', 'progress_summary', 'progress_reported_at'], agentNote: ['agent_note'], userMemo: ['user_memo'],
+};
 const RANK: Record<WriteSource, number> = { user: 4, supervisor: 3, self: 2, system: 1 };
 const SET_BY: Record<Exclude<WriteSource, 'system'>, WriteRefusal> = { user: 'FIELD_SET_BY_USER', supervisor: 'FIELD_SET_BY_SUPERVISOR', self: 'FIELD_SET_BY_SELF' };
 const SELF_WRITABLE: ReadonlySet<MetaField> = new Set(['project', 'progress', 'agentNote']);
@@ -151,6 +155,15 @@ function metaOf(row: MetaRow): SessionMeta {
   };
 }
 
+/** What a session reads as before its first write. */
+export function emptyMeta(sessionKey: string): Omit<SessionMeta, 'tabId'> {
+  return {
+    sessionKey, workspaceId: null, project: null, duty: null, goal: null, progress: null, agentNote: null, userMemo: null,
+    sources: { project: null, duty: null, goal: null, progress: null, agentNote: null, userMemo: null },
+    supervisorSessionKey: null, cwd: null, createdAt: null, updatedAt: null, closedAt: null,
+  };
+}
+
 /** The value of a field as board_history keeps it. */
 function historyValue(field: MetaField, meta: SessionMeta | undefined): string | null {
   if (!meta) return null;
@@ -167,6 +180,15 @@ export class SessionMetaStore {
   get(sessionKey: string): SessionMeta | undefined {
     const row = this.db.prepare(`${SELECT_META} WHERE m.session_key = ?`).get(sessionKey) as MetaRow | undefined;
     return row && metaOf(row);
+  }
+
+  /** Every session something was written about, closed ones too, oldest first. */
+  list(): SessionMeta[] {
+    return (this.db.prepare(`${SELECT_META} ORDER BY m.created_at, m.session_key`).all() as MetaRow[]).map(metaOf);
+  }
+
+  openRows(): Array<{ sessionKey: string; tabId: string }> {
+    return this.db.prepare('SELECT session_key AS sessionKey, tab_id AS tabId FROM session_meta WHERE closed_at IS NULL').all() as Array<{ sessionKey: string; tabId: string }>;
   }
 
   // @req FR-SBOARD-004 AC-1 AC-2 AC-3 AC-4 AC-6
@@ -204,6 +226,70 @@ export class SessionMetaStore {
       record('supervisor', before?.supervisorSessionKey ?? null, after.supervisorSessionKey);
       return { ok: true, createdProject };
     });
+  }
+
+  // @req FR-SBOARD-005 AC-1
+  /** Answers whether there was a row to close. */
+  close(sessionKey: string, lastCwd: string | null): boolean {
+    const at = this.now().toISOString();
+    return this.db.prepare('UPDATE session_meta SET closed_at = ?, last_cwd = coalesce(?, last_cwd), updated_at = ? WHERE session_key = ?')
+      .run(at, lastCwd, at, sessionKey).changes !== 0;
+  }
+
+  // @req FR-SBOARD-005 AC-5
+  /** Makes the row of an open tab say where the tab is now; answers whether it said something else. */
+  follow(tab: DeskTab): boolean {
+    const cwd = tab.lastCwd ?? null;
+    return this.db.prepare(`UPDATE session_meta SET tab_id = ?1, workspace_id = ?2, last_cwd = coalesce(?3, last_cwd), closed_at = NULL, updated_at = ?4
+      WHERE session_key = ?5 AND (tab_id <> ?1 OR workspace_id IS NOT ?2 OR last_cwd IS NOT coalesce(?3, last_cwd) OR closed_at IS NOT NULL)`)
+      .run(tab.id, tab.workspaceId, cwd, this.now().toISOString(), tab.sessionKey).changes !== 0;
+  }
+
+  // @req FR-SBOARD-005 AC-2
+  /** Hands the fields last kept for a tab to the tab that replaced it; answers the sessions whose row changed. */
+  inherit(oldTabId: string, tab: DeskTab): string[] {
+    return inTransaction(this.db, () => {
+      const old = this.db.prepare('SELECT session_key FROM session_meta WHERE tab_id = ? ORDER BY closed_at IS NULL DESC, created_at DESC, rowid DESC LIMIT 1')
+        .get(oldTabId) as { session_key: string } | undefined;
+      return old && old.session_key !== tab.sessionKey ? this.handOver(old.session_key, tab, 'restore') : [];
+    });
+  }
+
+  // @req FR-SBOARD-005 AC-4
+  /** The tab of the row now carries another sessionKey; answers the sessions whose row changed. */
+  rekey(oldKey: string, tab: DeskTab): string[] {
+    return inTransaction(this.db, () => {
+      if (this.get(tab.sessionKey!)) return this.handOver(oldKey, tab, 'rekey');
+      this.db.prepare('UPDATE session_meta SET session_key = ?, updated_at = ? WHERE session_key = ?').run(tab.sessionKey, this.now().toISOString(), oldKey);
+      this.db.prepare('UPDATE board_history SET session_key = ? WHERE session_key = ?').run(tab.sessionKey, oldKey);
+      return [tab.sessionKey!, ...this.link(oldKey, tab.id, tab, 'rekey')];
+    });
+  }
+
+  /** Copies every field the new row does not have yet, and closes the old row. */
+  private handOver(oldKey: string, tab: DeskTab, reason: 'restore' | 'rekey'): string[] {
+    const at = this.now().toISOString();
+    const old = this.db.prepare('SELECT * FROM session_meta WHERE session_key = ?').get(oldKey) as MetaRow;
+    this.db.prepare('INSERT INTO session_meta (session_key, tab_id, workspace_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (session_key) DO NOTHING')
+      .run(tab.sessionKey, tab.id, tab.workspaceId, at, at);
+    for (const field of FIELDS) {
+      const source = `${STORED_NAME[field]}_source`;
+      const columns = [...VALUE_COLUMNS[field], source];
+      this.db.prepare(`UPDATE session_meta SET ${columns.map((name) => `${name} = ?`).join(', ')} WHERE session_key = ? AND ${source} IS NULL`)
+        .run(...columns.map((name) => old[name]), tab.sessionKey);
+    }
+    this.db.prepare('UPDATE session_meta SET supervisor_session_key = coalesce(supervisor_session_key, ?) WHERE session_key = ?').run(old.supervisor_session_key, tab.sessionKey);
+    this.db.prepare('UPDATE session_meta SET closed_at = coalesce(closed_at, ?), updated_at = ? WHERE session_key = ?').run(at, at, oldKey);
+    return [oldKey, tab.sessionKey!, ...this.link(oldKey, old.tab_id, tab, reason)];
+  }
+
+  /** Records that one key became another and points the reports and supervisor links at the new one. */
+  private link(oldKey: string, oldTabId: string, tab: DeskTab, reason: 'restore' | 'rekey'): string[] {
+    this.db.prepare('INSERT INTO session_key_lineage (old_session_key, new_session_key, old_tab_id, new_tab_id, reason, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(oldKey, tab.sessionKey, oldTabId, tab.id, reason, this.now().toISOString());
+    this.db.prepare('UPDATE session_reports SET recipient_session_key = ? WHERE recipient_session_key = ?').run(tab.sessionKey, oldKey);
+    return (this.db.prepare('UPDATE session_meta SET supervisor_session_key = ? WHERE supervisor_session_key = ? RETURNING session_key').all(tab.sessionKey, oldKey) as Array<{ session_key: string }>)
+      .map((row) => row.session_key);
   }
 
   // @req DR-SBOARD-002 AC-7
@@ -247,7 +333,7 @@ export class SessionMetaStore {
         columns.progress_summary = reported?.summary ?? null;
         columns.progress_reported_at = reported && at;
       } else {
-        columns[field === 'duty' ? 'duty_label' : STORED_NAME[field]] = value;
+        columns[VALUE_COLUMNS[field][0]] = value;
       }
     }
     return { columns, createdProject };

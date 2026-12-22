@@ -244,6 +244,8 @@ export interface SessionSnapshotDeps {
    * client's active one) when that is gone, in the saved folder; the new tab's id, or null.
    */
   addTab?: (workspaceId: string, name: string, cwd: string | null, fallbackWorkspaceId?: string | null) => Promise<string | null>;
+  /** FR-SBOARD-005 AC-2: a restore opened `newTabId` in place of the saved tab. */
+  onTabReplaced?: (oldTabId: string, newTabId: string) => void;
   listProcesses?: () => Promise<ProcessInfo[]>;
   rootsFor?: (cwd: string | null) => Promise<AgentRoots>;
   /** FR-AITUI-013 AC-2: the commands each agent may be launched with (Tools › Agent commands). */
@@ -1377,6 +1379,12 @@ export class SessionSnapshotService {
       }
       if (!opened) return this.reportItemOf(entry, 'failed', 'tab-not-opened');
       tabId = opened;
+      // @req FR-SBOARD-005 AC-2 AC-3
+      try {
+        this.deps.onTabReplaced?.(entry.tabId, opened);
+      } catch (error) {
+        console.warn('[SessionSnapshot] Could not hand the session fields to the new tab:', error instanceof Error ? error.message : error);
+      }
     }
     const placed: SnapshotEntry = { ...entry, tabId };
     if (entry.mode === 'shell') {
