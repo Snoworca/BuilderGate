@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-22.BuilderGate.session-board",
+  "run_contract": "docs/research/session-board/00.run-contract.md@sha256:d581f11cf9c346d03fc435832f785b6afff2f3680c439159d549e2a2a5d43033",
+  "frozen": {
+    "engine": "kiwi-orchestrator",
+    "work_root": "docs/research/session-board/",
+    "journal": "kiwi/waves.jsonl",
+    "run_root": {
+      "git_toplevel": "/home/beom/work/git/BuilderGate",
+      "mcp_workspace_root": "/home/beom/work/git/BuilderGate"
+    },
+    "isolation_profile": "worktree-parallel",
+    "proof_strength": "strong",
+    "base_branch": "kiwi/orch/2026-12-14.BuilderGate.decision-improvements/integration",
+    "integration_branch": "kiwi/orch/2026-12-22.BuilderGate.session-board/integration",
+    "integration_base_sha": "eee9471cb506e4840a244dcb741daa5c15425a62"
+  },
+  "done": [],
+  "open": [],
+  "blocked_on": null,
+  "position": {
+    "wave": 0,
+    "stage": 0,
+    "phase": "phase-1"
+  },
+  "next_action": {
+    "verb": "intake-issue",
+    "args": {
+      "issues": [
+        418,
+        419,
+        420,
+        421,
+        422,
+        423,
+        424
+      ]
+    },
+    "preconditions": []
+  },
+  "invariant_digest": "sha256:18b40e14dbc59afd9cf69bab47c826a83a7c6113b7046472f447bc2d3e3a05cf",
+  "written_at": "2026-12-22T01:22:27.147Z"
+}
