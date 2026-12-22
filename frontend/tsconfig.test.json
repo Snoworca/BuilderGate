@@ -39,6 +39,8 @@
     "./tests/unit/memoryIndexIndicatorDom.test.ts",
     "./tests/unit/memoryViewerDom.test.ts",
     "./tests/unit/memoryViewerModel.test.ts",
+    "./tests/unit/externalApiModel.test.ts",
+    "./tests/unit/externalApiPanelDom.test.ts",
     "./tests/unit/useMemorySearchStatusDom.test.ts",
     "./tests/unit/memorySearchModel.test.ts",
     "./tests/unit/sessionComposerStore.test.ts",

@@ -41,6 +41,7 @@ import { copyPendingTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { claimClipboardText } from './mcpClaimClipboard.ts';
 import { t, tn } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
+import { ExternalApiPanel, type LeaveGuard } from './ExternalApiPanel';
 import { PeerLinksPanel } from './PeerLinksPanel';
 import './McpControlDialog.css';
 
@@ -49,7 +50,7 @@ export interface McpControlDialogProps {
   onClose: () => void;
 }
 
-type McpControlTab = 'security' | 'agents' | 'webhooks' | 'sessions' | 'peers' | 'status';
+type McpControlTab = 'security' | 'agents' | 'webhooks' | 'external' | 'sessions' | 'peers' | 'status';
 type FixedAccessKeyOperation = 'generate' | 'regenerate';
 
 interface AgentDraft {
@@ -78,6 +79,7 @@ const TAB_DEFINITIONS: Array<{ id: McpControlTab; labelKey: MessageKey }> = [
   { id: 'security', labelKey: 'mcp.tab.security' },
   { id: 'agents', labelKey: 'mcp.tab.agents' },
   { id: 'webhooks', labelKey: 'mcp.tab.webhooks' },
+  { id: 'external', labelKey: 'mcp.tab.external' },
   { id: 'sessions', labelKey: 'mcp.tab.sessions' },
   { id: 'peers', labelKey: 'mcp.tab.peers' },
   { id: 'status', labelKey: 'mcp.tab.status' },
@@ -365,17 +367,27 @@ export function McpControlDialog({ open, onClose }: McpControlDialogProps) {
     }
   }, [fixedAccessKeyOperation]);
 
-  const handleTabChange = useCallback((tab: McpControlTab) => {
-    if (tab !== 'security') {
-      invalidateFixedAccessKeyResponse();
-    }
-    setActiveTab(tab);
-  }, [invalidateFixedAccessKeyResponse]);
+  // FR-MCP-036 AC-1: set by the External API tab while it is shown; it may hold a token not copied yet.
+  const externalApiLeaveGuard = useRef<LeaveGuard | null>(null);
+  const leaveTab = useCallback((leave: () => void) => {
+    if (externalApiLeaveGuard.current) externalApiLeaveGuard.current(leave);
+    else leave();
+  }, []);
 
-  const handleClose = useCallback(() => {
+  const handleTabChange = useCallback((tab: McpControlTab) => {
+    if (tab === activeTab) return;
+    leaveTab(() => {
+      if (tab !== 'security') {
+        invalidateFixedAccessKeyResponse();
+      }
+      setActiveTab(tab);
+    });
+  }, [activeTab, invalidateFixedAccessKeyResponse, leaveTab]);
+
+  const handleClose = useCallback(() => leaveTab(() => {
     invalidateFixedAccessKeyResponse();
     onClose();
-  }, [invalidateFixedAccessKeyResponse, onClose]);
+  }), [invalidateFixedAccessKeyResponse, leaveTab, onClose]);
 
   // FR-MCP-014 AC-4: the address MCP clients connect to, from the saved config.
   const endpointUrl = formatMcpEndpointUrl(config);
@@ -814,6 +826,16 @@ export function McpControlDialog({ open, onClose }: McpControlDialogProps) {
             onReload: handleReloadWebhooks,
             onDismissCredential: () => setWebhookCredential(null),
           })}
+        </section>
+
+        <section
+          id="mcp-control-panel-external"
+          role="tabpanel"
+          aria-labelledby="mcp-control-tab-external"
+          hidden={activeTab !== 'external'}
+          className="mcp-control-panel"
+        >
+          <ExternalApiPanel active={activeTab === 'external'} leaveGuard={externalApiLeaveGuard} />
         </section>
 
         <section
@@ -1381,6 +1403,7 @@ function renderWebhooksPanel({
 }) {
   return (
     <div className="mcp-control-section">
+      <p className="mcp-peers-intro">{t('externalApi.webhookHint')}</p>
       <div className="mcp-control-form-grid">
         <Field label={t('mcp.webhook.targetSession')} htmlFor="mcp-webhook-target-session" className="mcp-control-field">
           <TextInput

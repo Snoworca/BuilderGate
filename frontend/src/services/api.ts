@@ -14,6 +14,7 @@ import { messengerErrorKey, messengerErrorParams } from '../components/Messenger
 import type { PostAttachment } from '../components/Messenger/attachmentModel.ts';
 import { createRoomFileUploadPort } from '../components/Messenger/attachmentTransport.ts';
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
+import type { ExternalApiCall, ExternalApiClient, ExternalApiIssued, ExternalApiTokenList } from '../components/McpControlManager/externalApiModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
 import type { DecisionTelegramState, DecisionTelegramUpdate } from '../components/Settings/decisionTelegramTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
@@ -1070,6 +1071,27 @@ export const mcpControlApi = {
     if (!res.ok) throw await parseError(res);
     return res.json();
   },
+};
+
+/** The tokens and the call record of the external session API. */
+async function externalApiRequest<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await authFetch(`${API_BASE}/mcp-control/external-api${path}`, {
+    method: init.method ?? 'GET',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    cache: 'no-store',
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
+// @req FR-MCP-036
+export const externalApiClient: ExternalApiClient = {
+  list: () => externalApiRequest<ExternalApiTokenList>('/tokens'),
+  issue: (input) => externalApiRequest<ExternalApiIssued>('/tokens', { method: 'POST', body: input }),
+  rotate: (id) => externalApiRequest<ExternalApiIssued>(`/tokens/${encodeURIComponent(id)}/rotate`, { method: 'POST' }),
+  revoke: async (id) => { await externalApiRequest(`/tokens/${encodeURIComponent(id)}/revoke`, { method: 'POST' }); },
+  calls: async () => (await externalApiRequest<{ calls: ExternalApiCall[] }>('/calls')).calls,
 };
 
 export const commandPresetApi = {
