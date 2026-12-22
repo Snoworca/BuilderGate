@@ -2,20 +2,26 @@
 // decides a state changes, and tells the browsers when the list of waiting sessions changed.
 import type { AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { FailureReports } from './failureReports.js';
+import { HandoffLog, type Handoff } from './handoffLog.js';
+import { createPullRequestMerges, type PullRequestMerges } from './pullRequestMerges.js';
 import { createProjectDetection } from './projectDetection.js';
 import { openSessionBoardDatabase, sessionBoardDatabasePath } from './sessionBoardDatabase.js';
 import { createSessionDesk, type SessionDesk } from './sessionDesk.js';
 import { SessionStateLog, type PendingDecision, type SessionObservation, type WaitingSession } from './sessionStateLog.js';
 import { readLimitNotice } from './usageLimitNotice.js';
 import { createWorkLookup, issueNumberOf, type WorkLookup } from './workKey.js';
+import { readWorkTimeline, type TimelineGroup } from './workTimeline.js';
 
 export const SESSION_BOARD_CHANGED_EVENT = 'session-board:changed';
+export const SESSION_TIMELINE_CHANGED_EVENT = 'session-board:timeline';
 export const SESSION_BOARD_UNAVAILABLE = 'SESSION_BOARD_UNAVAILABLE';
 
 // @req FR-SBOARD-001 AC-3
 const LOOK_EVERY_MS = 15_000;
+/** Seven days, and a day for the one that has begun. */
+const LONGEST_TIMELINE_MS = 8 * 86_400_000;
 
-export type SessionBoardSource = Omit<SessionObservation, 'decisions' | 'failure' | 'limit' | 'repo' | 'issue'> & { cwd: string | undefined };
+export type SessionBoardSource = Omit<SessionObservation, 'decisions' | 'failure' | 'limit' | 'repo' | 'issue' | 'branch'> & { cwd: string | undefined };
 
 /** What a changed tab may carry that decides a state or is shown. */
 export interface SessionBoardTabChanges {
@@ -45,6 +51,7 @@ export interface SessionBoardFeatureDeps {
   /** The bottom rows of a session's screen, or null when it has none. */
   screen: (sessionKey: string) => Promise<string | null>;
   lookup?: WorkLookup;
+  merges?: (onNews: () => void) => PullRequestMerges;
   now?: () => Date;
   scheduler?: SessionBoardScheduler;
   /** Changes that come together are looked at once. */
@@ -52,7 +59,17 @@ export interface SessionBoardFeatureDeps {
 }
 
 export type SessionBoardFeature =
-  | { ok: true; desk: SessionDesk; waiting: () => WaitingSession[]; poke: () => void; tabChanged: (sessionKey: string | undefined, changes: SessionBoardTabChanges) => void; close: () => Promise<void> }
+  | {
+    ok: true;
+    desk: SessionDesk;
+    waiting: () => WaitingSession[];
+    timeline: (from: Date) => Promise<{ from: string; now: string; groups: TimelineGroup[] }>;
+    /** Never throws: a hand-over that cannot be kept must not fail the tool that made it. */
+    handedOver: (handoff: Handoff) => void;
+    poke: () => void;
+    tabChanged: (sessionKey: string | undefined, changes: SessionBoardTabChanges) => void;
+    close: () => Promise<void>;
+  }
   | { ok: false; reason: string };
 
 const INTERVAL_SCHEDULER: SessionBoardScheduler = {
@@ -86,6 +103,10 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
   deps.onTabCwdChanged(({ sessionKey, cwd }) => { void detection.look(sessionKey, cwd); });
   for (const tab of deps.tabs()) if (tab.sessionKey && tab.lastCwd) void detection.look(tab.sessionKey, tab.lastCwd);
   const failures = new FailureReports();
+  const now = deps.now ?? (() => new Date());
+  const handoffs = new HandoffLog(db, now);
+  const createMerges = deps.merges ?? ((onNews: () => void) => createPullRequestMerges({ onNews }));
+  const merges = createMerges(() => { if (!closed) deps.broadcast(SESSION_TIMELINE_CHANGED_EVENT, {}); });
   let closed = false;
   let looking: Promise<void> | null = null;
   let again = false;
@@ -113,7 +134,7 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
     failures.keepOnly(new Set(sessions.map((seen) => seen.sessionKey)));
     const changed = log.observe(sessions.map(({ cwd: _cwd, ...seen }) => {
       const head = heads.get(seen.sessionKey) ?? null;
-      return { ...seen, failure: failures.current(seen.sessionKey, seen.running), limit: limits.get(seen.sessionKey) ?? null, decisions: decisions.get(seen.sessionKey) ?? [], repo: head?.repo ?? null, issue: issueNumberOf(seen.name, head?.branch ?? null) };
+      return { ...seen, failure: failures.current(seen.sessionKey, seen.running), limit: limits.get(seen.sessionKey) ?? null, decisions: decisions.get(seen.sessionKey) ?? [], repo: head?.repo ?? null, branch: head?.branch ?? null, issue: issueNumberOf(seen.name, head?.branch ?? null) };
     }));
     if (changed) deps.broadcast(SESSION_BOARD_CHANGED_EVENT, {});
   };
@@ -148,6 +169,26 @@ export async function startSessionBoardFeature(deps: SessionBoardFeatureDeps): P
     ok: true,
     desk,
     waiting: () => log.waiting(),
+    // @req FR-SBOARD-021 AC-6
+    // @req FR-SBOARD-022 AC-3
+    timeline: async (wanted) => {
+      const until = now();
+      const from = new Date(Math.min(until.getTime(), Math.max(wanted.getTime(), until.getTime() - LONGEST_TIMELINE_MS)));
+      const repos = new Set<string>();
+      const tabs = new Map(deps.sessions().map(({ sessionKey, name, workspaceId, workspaceName }) => [sessionKey, { name, workspaceId, workspaceName }]));
+      const groups = await readWorkTimeline(db, { from, now: until, tabs, merges: (repo) => { repos.add(repo); return merges.known(repo); } });
+      merges.ask([...repos]);
+      return { from: from.toISOString(), now: until.toISOString(), groups };
+    },
+    // @req FR-SBOARD-020 AC-3
+    handedOver: (handoff) => {
+      if (closed) return;
+      try {
+        handoffs.record(handoff);
+      } catch (error) {
+        console.warn('[SessionBoard] could not record a hand-over:', error);
+      }
+    },
     poke,
     // @req FR-SBOARD-001 AC-3 AC-6
     tabChanged: (sessionKey, changes) => {

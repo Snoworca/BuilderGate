@@ -3,6 +3,7 @@
 // injected McpWorkspaceControl; index.ts backs it with WorkspaceService, the MCP input gateway
 // and the WebSocket broadcasts the REST routes already send. Scopes: SEC-MCP-004.
 import { MCP_MISSION_PROPERTIES, readMission, storeMission } from './McpBoardTools.js';
+import type { Handoff } from './sessionBoard/handoffLog.js';
 import { leadProtected } from './roles/RoleRegistry.js';
 import type { AgentDesk } from './sessionBoard/agentDesk.js';
 
@@ -76,6 +77,8 @@ export interface McpManagementDeps {
   leadSessionKey?: () => string | null;
   /** FR-SBOARD-009: where the mission of a new terminal goes. */
   sessionBoard?: AgentDesk;
+  /** FR-SBOARD-020: told when a session opened a tab. */
+  handedOver?: (handoff: Handoff) => void;
   sleep?: (ms: number) => Promise<void>;
   /** ISO time; names the file open_markdown saves text to (FR-MCP-012 AC-2). */
   now?: () => string;
@@ -351,6 +354,8 @@ async function dispatch(
         ...(optionalString(args.shell) ? { shell: optionalString(args.shell) } : {}),
         ...(optionalString(args.cwd) ? { cwd: optionalString(args.cwd) } : {}),
       });
+      // @req FR-SBOARD-020 AC-1 AC-3
+      if (typeof actor.sessionKey === 'string' && created.sessionKey) deps.handedOver?.({ from: { key: actor.sessionKey, name: terminals.find((t) => t.sessionKey === actor.sessionKey)?.name ?? actor.sessionKey }, to: created.sessionKey, via: 'tab' });
       return { ok: true, terminal: terminalView(created, workspaces), ...storeMission(deps.sessionBoard, actor, created.sessionKey, read.mission, false) };
     }
     case 'buildergate.terminal.delete': {

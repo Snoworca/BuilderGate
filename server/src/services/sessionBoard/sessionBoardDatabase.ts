@@ -7,7 +7,8 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 // @req DR-SBOARD-001 AC-1
 // @req DR-SBOARD-002 AC-1
 // @req DR-SBOARD-003 AC-1
-export const SESSION_BOARD_SCHEMA_VERSION = 3;
+// @req DR-SBOARD-010 AC-1
+export const SESSION_BOARD_SCHEMA_VERSION = 4;
 
 export type SessionBoardDatabaseOpenResult = { ok: true; db: SqliteDatabase } | { ok: false; reason: string };
 
@@ -136,7 +137,7 @@ CREATE TABLE lead_input_hourly (
 // @req DR-SBOARD-003 AC-2 AC-3
 // A merged project hands its repository keys to the one that stays, so a project may have several. The column
 // projects.git_common_dir_key of schema 2 held one key at most and was never written; it stays unused.
-const SCHEMA_V3 = `
+export const SCHEMA_V3 = `
 CREATE TABLE project_repositories (
   repository_key TEXT PRIMARY KEY,
   project_id     INTEGER NOT NULL REFERENCES projects (id),
@@ -148,7 +149,26 @@ ALTER TABLE projects ADD COLUMN remote_url TEXT;
 CREATE INDEX session_meta_project ON session_meta (project_id);
 `;
 
-const SCHEMA_STEPS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+// @req DR-SBOARD-010 AC-1 AC-2
+// session_handoffs: which session gave work to which, and when; never what the message said.
+const SCHEMA_V4 = `
+ALTER TABLE session_state_spans ADD COLUMN branch TEXT;
+ALTER TABLE session_state_spans ADD COLUMN workspace_name TEXT;
+CREATE INDEX session_state_spans_branch ON session_state_spans (repo, branch) WHERE issue IS NULL AND branch IS NOT NULL;
+CREATE INDEX session_state_spans_session ON session_state_spans (session_key, started_at);
+CREATE TABLE session_handoffs (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_key  TEXT NOT NULL,
+  from_name TEXT NOT NULL,
+  to_key    TEXT NOT NULL,
+  via       TEXT NOT NULL CHECK (via IN ('tab', 'message')),
+  at        TEXT NOT NULL
+);
+CREATE INDEX session_handoffs_to ON session_handoffs (to_key, at);
+CREATE INDEX session_handoffs_at ON session_handoffs (at);
+`;
+
+const SCHEMA_STEPS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
 
 // @req DR-SBOARD-001 AC-1
 export const sessionBoardDatabasePath = (cwd: string): string => path.join(path.resolve(cwd, 'data'), 'sessions.db');

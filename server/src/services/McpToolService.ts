@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { Handoff } from './sessionBoard/handoffLog.js';
 import type { McpCallerRecheck, McpCallerSession } from './mcpCallerSession.js';
 import net from 'node:net';
 import {
@@ -158,6 +159,8 @@ type McpToolServiceDeps = {
   memoryEnabled?: () => boolean;
   /** SEC-MEM-003: the lead's sessionKey, whose tab MCP may not close. */
   leadSessionKey?: () => string | null;
+  /** FR-SBOARD-020: told when a session opened a tab for another or sent it a message. */
+  handedOver?: (handoff: Handoff) => void;
   /** FR-MCP-031: message.send's to; absent when memory.db could not be opened. */
   findRoleRecipient?: FindRoleRecipient;
   /** FR-SBOARD-006..FR-SBOARD-011: absent when sessions.db could not be opened. */
@@ -1427,11 +1430,9 @@ async function sendToRole(
   const targetResult = await resolveMessageTarget(deps, actor, { sessionKey: found.sessionKey });
   if (targetResult.ok === false) return targetResult;
   const target = asRecord(targetResult.target);
-  const delivered = await deliverToAgent(deps, state, {
+  const delivered = await deliverSentMessage(deps, state, input.sender, {
     actor,
     context,
-    action: MCP_MESSAGE_SEND_TOOL,
-    deliverySource: 'mcp-message-send',
     deliveryMode: input.deliveryMode,
     prompt: input.prompt,
     tag: senderTag(input.sender),
@@ -1545,11 +1546,9 @@ async function routeMessageSend(
   if (targetResult.ok === false) {
     return targetResult;
   }
-  return deliverToAgent(deps, state, {
+  return deliverSentMessage(deps, state, sender, {
     actor,
     context,
-    action: MCP_MESSAGE_SEND_TOOL,
-    deliverySource: 'mcp-message-send',
     deliveryMode,
     prompt,
     tag: senderTag(sender),
@@ -1557,6 +1556,23 @@ async function routeMessageSend(
     targetSessionKey: asString(targetResult.sessionKey) ?? '',
     target: asRecord(targetResult.target),
   });
+}
+
+// @req FR-SBOARD-020 AC-2
+/** One message.send to a session of this server; who sent it to whom is noted once it got there. */
+async function deliverSentMessage(
+  deps: McpToolServiceDeps,
+  state: McpToolServiceState,
+  sender: StringRecord,
+  message: Omit<Parameters<typeof deliverToAgent>[2], 'action' | 'deliverySource'>,
+): Promise<StringRecord> {
+  const delivered = await deliverToAgent(deps, state, { ...message, action: MCP_MESSAGE_SEND_TOOL, deliverySource: 'mcp-message-send' });
+  const senderKey = asString(sender.sessionKey);
+  // What was sent to a linked server is not known here, so its message could as well be the answer to one.
+  if (delivered.ok === true && senderKey && !isPeerRelay(message.actor)) {
+    deps.handedOver?.({ from: { key: senderKey, name: asString(sender.alias) ?? senderKey }, to: message.targetSessionKey, via: 'message' });
+  }
+  return delivered;
 }
 
 // FR-MCP-023: one shell command line (with Enter) or keys only, never a sender tag.
@@ -2230,6 +2246,9 @@ async function handleOpenAgent(deps: McpToolServiceDeps, actor: StringRecord, ar
     leaderSessionKey: asString(args.leaderSessionKey) ?? asString(actor.sessionKey),
     missionText: missionLine(read.mission),
   }));
+  // @req FR-SBOARD-020 AC-1 AC-3
+  const [openerKey, openedKey] = [asString(actor.sessionKey), asString(opened.sessionKey)];
+  if (opened.ok === true && openerKey && openedKey) deps.handedOver?.({ from: { key: openerKey, name: openerKey }, to: openedKey, via: 'tab' });
   return opened.ok === true ? { ...opened, ...storeMission(deps.sessionBoard, actor, opened.sessionKey, read.mission, true) } : opened;
 }
 

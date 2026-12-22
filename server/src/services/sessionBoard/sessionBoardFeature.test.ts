@@ -8,7 +8,8 @@ import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { loadSqlite } from '../../utils/nodeSqlite.js';
 import { createSessionBoardRoutes } from '../../routes/sessionBoardRoutes.js';
-import { SESSION_BOARD_CHANGED_EVENT, startSessionBoardFeature, type SessionBoardSource } from './sessionBoardFeature.js';
+import { SESSION_BOARD_SCHEMA_VERSION } from './sessionBoardDatabase.js';
+import { SESSION_BOARD_CHANGED_EVENT, SESSION_TIMELINE_CHANGED_EVENT, startSessionBoardFeature, type SessionBoardSource } from './sessionBoardFeature.js';
 import { QUIET_PORTS } from './testDesk.js';
 
 const source = (over: Partial<SessionBoardSource> = {}): SessionBoardSource => ({
@@ -22,11 +23,11 @@ async function withCwd(run: (cwd: string) => Promise<void>) {
   try { await run(cwd); } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 
-async function get(feature: Parameters<typeof createSessionBoardRoutes>[0]) {
+async function get(feature: Parameters<typeof createSessionBoardRoutes>[0], route = 'waiting') {
   const server = express().use('/api/session-board', createSessionBoardRoutes(feature)).listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   try {
-    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/session-board/waiting`);
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/session-board/${route}`);
     return { status: response.status, body: await response.json() as Record<string, any> };
   } finally {
     server.close();
@@ -154,7 +155,7 @@ test('DR-SBOARD-002 AC-2 without a usable store there is no desk, and what the f
     assert.equal(second.ok, false);
     assert.equal('desk' in second, false);
     const after = new sqlite!.DatabaseSync(file);
-    assert.equal((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 3);
+    assert.equal((after.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, SESSION_BOARD_SCHEMA_VERSION);
     after.close();
   });
 });
@@ -221,5 +222,38 @@ test('FR-SBOARD-004 AC-1 AC-2 only the screens of stopped agents are read, and o
     assert.deepEqual(read.sort(), ['B', 'C']);
     assert.deepEqual(feature.waiting().map((seen) => [seen.sessionKey, seen.state]), [['B', 'limited']]);
     await feature.close();
+  });
+});
+
+test('FR-SBOARD-022 AC-3 FR-SBOARD-023 AC-1 AC-6 the timeline is served over REST, asks for merges only then, and tells of news', async () => {
+  await withCwd(async (cwd) => {
+    const sent: string[] = [];
+    const asked: string[][] = [];
+    let news = () => {};
+    let ms = Date.parse('2026-12-22T12:00:00.000Z');
+    const feature = await startSessionBoardFeature({
+      cwd, sessions: () => [source()], tabs: () => [], onTabCwdChanged: () => {}, agents: QUIET_PORTS, decisions: () => new Map(), broadcast: (type) => { sent.push(type); }, screen: async () => null,
+      lookup: async () => ({ repo: '/r', branch: 'fix/418' }), pokeDelayMs: 0, scheduler: { every: () => ({ stop() {} }) }, now: () => new Date(ms),
+      merges: (onNews) => { news = onNews; return { known: () => [], ask: (repos) => { asked.push([...repos]); }, settled: async () => {} }; },
+    });
+    assert.ok(feature.ok);
+    await settle();
+    feature.handedOver({ from: { key: 'L', name: 'Lead' }, to: 'A', via: 'tab' });
+    ms += 60_000;
+    assert.deepEqual(asked, []);
+    const { status, body } = await get(() => feature, `timeline?from=${encodeURIComponent('2026-01-01T00:00:00Z')}`);
+    assert.equal(status, 200);
+    assert.equal(body.from, '2026-12-14T12:01:00.000Z', 'no further back than eight days');
+    assert.deepEqual([body.groups[0].name, body.groups[0].works[0].issue, body.groups[0].works[0].branch, body.groups[0].works[0].workedMs], ['Lead', 418, 'fix/418', 60_000]);
+    assert.deepEqual(asked, [['/r']]);
+    news();
+    assert.deepEqual(sent, [SESSION_TIMELINE_CHANGED_EVENT]);
+    assert.equal((await get(() => feature, 'timeline?from=yesterday')).status, 400);
+    assert.equal((await get(() => feature, 'timeline')).status, 400);
+    assert.equal((await get(() => undefined, 'timeline?from=2026-12-22T00:00:00Z')).status, 503);
+    await feature.close();
+    feature.handedOver({ from: { key: 'L', name: 'Lead' }, to: 'A', via: 'tab' });
+    news();
+    assert.equal(sent.length, 1);
   });
 });

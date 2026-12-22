@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSqlite, type SqliteDatabase } from '../../utils/nodeSqlite.js';
-import { openSessionBoardDatabase, SCHEMA_V1, SCHEMA_V2 } from './sessionBoardDatabase.js';
+import { openSessionBoardDatabase, SCHEMA_V1, SCHEMA_V2, SESSION_BOARD_SCHEMA_VERSION } from './sessionBoardDatabase.js';
 
 const NEW_TABLES = ['board_history', 'lead_input_hourly', 'projects', 'session_key_lineage', 'session_meta', 'session_reports'];
 const AT = '2026-12-01T00:00:00.000Z';
@@ -43,7 +43,7 @@ async function opened(file: string): Promise<SqliteDatabase> {
 test('DR-SBOARD-002 AC-1 a new file and a version 1 file both end at the current version, the old rows kept', async () => {
   await withFile(async (file) => {
     const db = await opened(file);
-    assert.equal(versionOf(db), 3);
+    assert.equal(versionOf(db), SESSION_BOARD_SCHEMA_VERSION);
     const tables = tablesOf(db);
     assert.equal(NEW_TABLES.filter((name) => tables.includes(name)).join(), NEW_TABLES.join());
     assert.equal(tables.includes('session_state_spans'), true);
@@ -52,13 +52,13 @@ test('DR-SBOARD-002 AC-1 a new file and a version 1 file both end at the current
   await withFile(async (file) => {
     await writeVersion1(file);
     const db = await opened(file);
-    assert.equal(versionOf(db), 3);
+    assert.equal(versionOf(db), SESSION_BOARD_SCHEMA_VERSION);
     assert.equal(NEW_TABLES.every((name) => tablesOf(db).includes(name)), true);
     assert.equal((db.prepare('SELECT tab_name FROM session_state_spans').get() as { tab_name: string }).tab_name, 'one');
     assert.equal((db.prepare('SELECT last_seen_at FROM session_board_clock').get() as { last_seen_at: string }).last_seen_at, AT);
     db.close();
     const again = await opened(file);
-    assert.equal(versionOf(again), 3);
+    assert.equal(versionOf(again), SESSION_BOARD_SCHEMA_VERSION);
     again.close();
   });
 });
@@ -82,12 +82,12 @@ test('DR-SBOARD-002 AC-2 a file newer than this server is refused and keeps its 
   await withFile(async (file) => {
     const sqlite = await loadSqlite();
     const newer = new sqlite!.DatabaseSync(file);
-    newer.exec('PRAGMA user_version = 4');
+    newer.exec(`PRAGMA user_version = ${SESSION_BOARD_SCHEMA_VERSION + 1}`);
     newer.close();
     const result = await openSessionBoardDatabase(file);
     assert.equal(result.ok, false);
     const db = new sqlite!.DatabaseSync(file);
-    assert.equal(versionOf(db), 4);
+    assert.equal(versionOf(db), SESSION_BOARD_SCHEMA_VERSION + 1);
     db.close();
   });
 });
@@ -112,7 +112,7 @@ test('DR-SBOARD-003 AC-1 a version 2 file goes to version 3 with every row it ha
   await withFile(async (file) => {
     await writeVersion2(file);
     const db = await opened(file);
-    assert.equal(versionOf(db), 3);
+    assert.equal(versionOf(db), SESSION_BOARD_SCHEMA_VERSION);
     assert.equal(rowOf(db, 'SELECT id, name, name_key, root_path, created_at, name_source, remote_url FROM projects'), `7|Board|board|/repo|${AT}|user|`);
     assert.equal(rowOf(db, 'SELECT session_key, project_id, project_source, goal FROM session_meta'), 'A|7|user|g');
     assert.equal(rowOf(db, 'SELECT session_key, new_value FROM board_history'), 'A|Board');

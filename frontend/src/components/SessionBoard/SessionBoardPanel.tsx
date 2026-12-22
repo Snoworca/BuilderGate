@@ -1,8 +1,8 @@
-// FR-SBOARD-003, FR-SBOARD-014: every open session: those that wait for the user's hand on top, the rest by project. A
-// side panel on a PC, a full page on a phone.
+// FR-SBOARD-003, FR-SBOARD-014, FR-SBOARD-023: every open session, those that wait for the user's hand on top and the rest
+// by project, and the timeline of the work. A side panel on a PC, a full page on a phone.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { t, tn } from '../../i18n/i18n.ts';
+import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { Icon } from '../common/Icon.tsx';
 import { useSideDockPanel } from '../sideDock/sideDockPanels.ts';
 import { todoPanelBackClose } from '../Todo/todoPanelBack.ts';
@@ -13,6 +13,11 @@ import { SessionBoardList } from './SessionBoardList.tsx';
 import { boardSessions, type BoardSources } from './sessionBoardModel.ts';
 import { openSessionBoard, SESSION_BOARD_PANEL_ID, sessionBoardPanelStore, useSessionBoardOpen } from './sessionBoardPanelStore.ts';
 import type { SessionBoardState } from './useSessionBoard.ts';
+import { raiseDialogById } from '../dialog/dialogStack.ts';
+import { useWorkTimeline } from './useWorkTimeline.ts';
+import { WorkTimeline } from './WorkTimeline.tsx';
+import { WORK_TIMELINE_DIALOG_ID, WorkTimelineWindow } from './WorkTimelineWindow.tsx';
+import type { TimelineRange } from './workTimelineModel.ts';
 import './SessionBoardPanel.css';
 
 const CLOCK_MS = 15_000;
@@ -90,8 +95,61 @@ function BoardBody({ board, tabs, workspaces, onGoToTerminal, onOpenDecision }: 
   );
 }
 
+function TimelineBody({ onGo, onWiden }: { onGo: (sessionKey: string) => void; onWiden?: (range: TimelineRange) => void }) {
+  const [range, setRange] = useState<TimelineRange>('today');
+  const state = useWorkTimeline(range);
+  return (
+    <WorkTimeline
+      state={state}
+      range={range}
+      onRange={setRange}
+      onGo={onGo}
+      actions={onWiden && <Button size="sm" variant="secondary" onClick={() => onWiden(range)}>{t('sessionTimeline.widen')}</Button>}
+    />
+  );
+}
+
+const VIEWS = [
+  { id: 'sessions', label: 'sessionBoard.view.sessions' },
+  { id: 'timeline', label: 'sessionTimeline.title' },
+] as const satisfies ReadonlyArray<{ id: string; label: MessageKey }>;
+
+// @req FR-SBOARD-023 AC-1
+/** Mounted while the board is open, so it starts with the sessions each time. */
+function BoardViews({ onWiden, ...body }: BodyProps & { onWiden?: (range: TimelineRange) => void }) {
+  const [view, setView] = useState<(typeof VIEWS)[number]['id']>('sessions');
+  return (
+    <>
+      <div className="session-board__views">
+        <div className="session-board-choice" role="tablist" aria-label={t('sessionBoard.title')}>
+          {VIEWS.map((one) => (
+            <button key={one.id} type="button" role="tab" aria-selected={one.id === view} onClick={() => setView(one.id)}>{t(one.label)}</button>
+          ))}
+        </div>
+      </div>
+      {view === 'sessions' ? <BoardBody {...body} /> : <TimelineBody onGo={body.onGoToTerminal} onWiden={onWiden} />}
+    </>
+  );
+}
+
+// @req FR-SBOARD-023 AC-3
+/** The board and, beside it, the wide timeline: closing the one leaves the other as it is. */
+export function SessionBoardPanel(props: PanelProps) {
+  const [wideRange, setWideRange] = useState<TimelineRange | null>(null);
+  const widen = (range: TimelineRange) => {
+    setWideRange(range);
+    raiseDialogById(WORK_TIMELINE_DIALOG_ID, 'modeless');
+  };
+  return (
+    <>
+      <Board {...props} onWiden={widen} />
+      {wideRange !== null && !props.isMobile && <WorkTimelineWindow range={wideRange} onRange={setWideRange} onGo={props.onGoToTerminal} onClose={() => setWideRange(null)} />}
+    </>
+  );
+}
+
 // @req FR-SBOARD-003 AC-4
-export function SessionBoardPanel({ count, isMobile, ...body }: PanelProps) {
+function Board({ count, isMobile, onWiden, ...body }: PanelProps & { onWiden: (range: TimelineRange) => void }) {
   const open = useSessionBoardOpen();
   const place = useSideDockPanel(SESSION_BOARD_PANEL_ID, open && !isMobile ? { title: t('sessionBoard.title'), icon: 'columns', count: count || null } : null);
   // The one instance the to-do page uses: only one of the two pages is ever open, and its entries stay apart.
@@ -117,7 +175,7 @@ export function SessionBoardPanel({ count, isMobile, ...body }: PanelProps) {
           <span className="session-board__title">{t('sessionBoard.title')}</span>
           <span className="session-board__total">{tn('sessionBoard.total', body.tabs.length)}</span>
         </header>
-        <BoardBody {...body} onGoToTerminal={leaveBy(body.onGoToTerminal)} onOpenDecision={leaveBy(body.onOpenDecision)} />
+        <BoardViews {...body} onGoToTerminal={leaveBy(body.onGoToTerminal)} onOpenDecision={leaveBy(body.onOpenDecision)} />
       </section>
     );
   }
@@ -131,7 +189,7 @@ export function SessionBoardPanel({ count, isMobile, ...body }: PanelProps) {
       )}
       {place.body !== null && createPortal(
         <section className="session-board" aria-label={t('sessionBoard.title')}>
-          <BoardBody {...body} />
+          <BoardViews {...body} onWiden={onWiden} />
         </section>,
         place.body,
       )}
