@@ -156,9 +156,9 @@ test('FR-MSG-037 AC-1 FR-MSG-038 AC-8: room.send takes files (at most 10) and ro
 test('FR-MSG-038 AC-8: MCP_SERVER_INSTRUCTIONS stays as it was and within 4,096 characters', () => {
   const instructions = (createMcpToolService({} as never) as unknown as { getInstructions: () => string }).getInstructions();
   assert.equal(instructions.length <= 4_096, true, String(instructions.length));
-  // FR-SBOARD-012 AC-1 added its own part at the end; the rest stays.
+  // FR-SBOARD-012 AC-1 added its own part at the end, FR-MCP-031 AC-10 reworded who to: coordinator reaches; the rest stays.
   const before = instructions.replace(` ${MCP_BOARD_INSTRUCTIONS}`, '');
-  assert.equal(createHash('sha256').update(before).digest('hex'), 'a2c653b04f6af1df705710677068f7acad83d36e9337d85c62b8b2492347b6d4');
+  assert.equal(createHash('sha256').update(before).digest('hex'), '166f7169c98f155dbd3a0b3478bd0cd3835593d0d4a2ae4c82bd627f747826ee');
 });
 
 test('FR-MSG-037 AC-1: eleven files are refused TOO_MANY_FILES before any is read', async () => {
