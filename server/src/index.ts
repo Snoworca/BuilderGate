@@ -725,6 +725,11 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   exclusive: mcpSessionExclusive,
   sessionIdOf: mcpCurrentSessionId,
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
+  // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6
+  heldLines: {
+    textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),
+    done: (sessionKey, line, typed) => sessionDesk?.agents.heldLines.done(sessionKey, line, typed),
+  },
   onHeld: (sessionKey) => {
     startMcpHeldTicker();
     console.warn('[MCP Held]', JSON.stringify({ sessionKey, reason: 'TARGET_SUBAGENT_VIEW' }));

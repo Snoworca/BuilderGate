@@ -86,6 +86,11 @@ export class SessionReportsStore {
       .run(delivery, delivery === 'raw' ? this.now().toISOString() : null, id);
   }
 
+  // @req FR-SBOARD-008 AC-6
+  isUnread(id: number): boolean {
+    return this.db.prepare('SELECT 1 FROM session_reports WHERE id = ? AND read_at IS NULL').get(id) !== undefined;
+  }
+
   // @req FR-SBOARD-007 AC-1 AC-4
   list(owner: InboxOwner, status: ReportStatus, limit: number): Inbox {
     const rows = this.db.prepare(`SELECT * FROM session_reports WHERE ${VISIBLE} ${STATUS[status]} ORDER BY id LIMIT ?`)

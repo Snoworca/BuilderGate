@@ -46,7 +46,9 @@ test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   for (const line of [
     'roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles.snapshot() : undefined)),',
-    'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',    'deliver: reportDelivery(createMcpGatewayDelivery()),',
+    'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',
+    'textNow: (sessionKey, line) => (sessionDesk ? sessionDesk.agents.heldLines.textNow(sessionKey, line) : line),',
+    'done: (sessionKey, line, typed) => sessionDesk?.agents.heldLines.done(sessionKey, line, typed),',    'deliver: reportDelivery(createMcpGatewayDelivery()),',
     'sessionBoard: sessionDesk?.agents,',
     'setClaudeCompactHook: (on) => usageSources.setClaudeCompactHook(on),',
   ]) assert.equal(index.includes(line), true, line);

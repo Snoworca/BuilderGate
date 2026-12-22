@@ -1,5 +1,6 @@
 // The session board as agents use it: who supervises whom, reports and their inbox, progress, missions and the board.
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
+import type { HeldLines } from '../mainConversationDelivery.js';
 import { LeadInputMetrics, SEVERAL_SENDERS, type LeadInput } from './leadInputMetrics.js';
 import { isShort, ReportQueue, reportForm, type InputOutcome, type ReportInput } from './reportRouting.js';
 import type { AgentSessionMeta } from './sessionDesk.js';
@@ -133,6 +134,8 @@ export interface AgentDesk {
   setUp(sessionKey: string, creator: string, fields: MissionFields): AssignResult;
   board(caller: string, query: BoardQuery): BoardResult;
   leadInput(hours: number): LeadInput;
+  /** For the input gateway, which types some lines later. */
+  heldLines: HeldLines;
 }
 
 export interface AgentDeskRuntime extends AgentDesk {
@@ -368,6 +371,19 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
     },
 
     leadInput: (hours) => metrics.recent(hours),
+    // @req FR-SBOARD-006 AC-8
+    heldLines: {
+      textNow: (sessionKey, line) => {
+        try {
+          return queue.textNow(sessionKey, line);
+        } catch (error) {
+          // Better typed twice than lost.
+          console.warn('[SessionBoard] could not look up a waiting report:', error);
+          return line;
+        }
+      },
+      done: (sessionKey, line, typed) => queue.gatewayDone(sessionKey, line, typed),
+    },
     flushReports: () => queue.flush(),
     dropReports: (sessionKeys) => sessionKeys.forEach((key) => queue.drop(key)),
   };

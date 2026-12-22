@@ -141,6 +141,13 @@ export function createHeldMessages(deps: HeldMessagesDeps) {
 
 export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
+/** What the session board says about a line that was kept back; a line it does not know stays as it is. */
+export interface HeldLines {
+  /** What to type now in place of the line; null when nobody needs it any more. */
+  textNow(sessionKey: string, line: string): string | null;
+  done(sessionKey: string, line: string, typed: boolean): void;
+}
+
 export interface SubagentAwareDeliveryDeps {
   gate: { prepare: (sessionId: string) => Promise<'ready' | 'hold'> };
   held: HeldMessages;
@@ -148,6 +155,7 @@ export interface SubagentAwareDeliveryDeps {
   /** The live session id behind a sessionKey, or '' when there is none. */
   sessionIdOf: (sessionKey: string) => string;
   deliverNow: (delivery: Rec) => Promise<Rec>;
+  heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
 }
 
@@ -167,7 +175,12 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
       if (sessionId === '') return deps.deliverNow(delivery);
       if (!deps.held.isHolding(sessionKey) && (await deps.gate.prepare(sessionId)) === 'ready') return deps.deliverNow(delivery);
       deps.held.hold(sessionKey, async () => {
-        const result = await deps.deliverNow(delivery);
+        // @req FR-SBOARD-006 AC-8
+        // @req FR-SBOARD-008 AC-6
+        const text = deps.heldLines ? deps.heldLines.textNow(sessionKey, prompt) : prompt;
+        if (text === null) return;
+        const result = await deps.deliverNow({ ...delivery, prompt: text });
+        deps.heldLines?.done(sessionKey, prompt, result.ok === true);
         if (result.ok !== true) throw new Error(String(result.code ?? 'DELIVERY_FAILED'));
       });
       deps.onHeld?.(sessionKey);
