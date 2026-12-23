@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { DecisionAnswerRecord } from '../decisionDatabase.js';
 import {
-  renderTelegramDecision, TELEGRAM_MESSAGE_MAX_BLOCKS, TELEGRAM_MESSAGE_MAX_CHARS, telegramBlockCount, type TelegramDecisionView,
+  renderTelegramDecision, TELEGRAM_MESSAGE_MAX_BLOCKS, TELEGRAM_MESSAGE_MAX_CHARS, telegramBlockCount, telegramDecisionKeyboard, type TelegramDecisionView,
 } from './telegramDecisionMessage.js';
 
 const single = {
@@ -26,7 +26,7 @@ function view(fields: Partial<TelegramDecisionView> & { request?: Record<string,
   return {
     id: 'DR-0007', status: 'pending', workspaceName: 'Work', requesterAlias: 'Alpha', lang: 'en',
     request: { title: 'Pick', background: 'Some **background**.', items: [single, multiple, text], ...request },
-    answers: [], explanations: [], touched: false, freshest: null, answeredIn: null, delivery: null, replacedBy: null, ...rest,
+    answers: [], explanations: [], touched: false, freshest: null, answeredIn: null, delivery: null, replacedBy: null, version: 1, ...rest,
   };
 }
 
@@ -175,4 +175,52 @@ test('FR-DEC-022 AC-8: the line shows code as written, and a title cut in it is 
   const [line, ...rest] = message.split('</summary>');
   assert.ok(!line.includes('&lt;') && line.includes('Map<'));
   assert.match(rest.join(''), /very end/);
+});
+
+test('FR-DEC-022 AC-9: the buttons below show each answer, what is left and Submit, and the text repeats none of it', () => {
+  const rows = (fields: Parameters<typeof view>[0]) => telegramDecisionKeyboard(view(fields)).inline_keyboard;
+  const some = { answers: [answer(1, { selectedOptionKeys: ['b'] }), answer(2, { formType: 'multiple', selectedOptionKeys: ['x', 'z'] })] };
+  assert.deepEqual(rows(some), [
+    [
+      { text: '1 (b)', callback_data: 'DR-0007:v:1', style: 'success' },
+      { text: '2 (x) (z)', callback_data: 'DR-0007:v:2', style: 'success' },
+      { text: '3 ·', callback_data: 'DR-0007:v:3' },
+    ],
+    [{ text: 'Submit (1 left)', callback_data: 'DR-0007:s:0' }],
+  ]);
+  const all = rows({ answers: [answer(1, { otherText: 'mine' }), answer(2, { via: 'deferred' }), answer(3, { text: 'words' })], lang: 'ko' });
+  assert.deepEqual(all.flat().map(({ text: label }) => label), ['1 직접', '2 나중에', '3 직접', '제출']);
+  assert.equal(all.at(-1)?.[0].style, 'primary');
+  assert.ok(rows({}).flat().some(({ callback_data: data }) => data === 'DR-0007:r:0'));
+  assert.ok(!buttons(renderTelegramDecision(view(some))).some(({ data }) => /:[rs]:/.test(data)), 'the text would show an old count on an iPhone');
+  assert.deepEqual(rows({ ...some, status: 'cancelled' }), []);
+});
+
+test('FR-DEC-022 AC-9: the largest request keeps within the 100 buttons of a keyboard, and long keys stay short', () => {
+  const items = Array.from({ length: 20 }, () => ({ ...multiple, options: Array.from({ length: 10 }, (_, index) => ({ key: `a-rather-long-key-${index}`, label: 'L' })) }));
+  const answers = items.map((_, index) => answer(index + 1, { selectedOptionKeys: ['a-rather-long-key-1', 'a-rather-long-key-2'] }));
+  const rows = telegramDecisionKeyboard(view({ request: { items }, answers })).inline_keyboard;
+  assert.ok(rows.flat().length <= 100);
+  for (const { text: label, callback_data: data } of rows.flat()) assert.ok([...label].length <= 20 && Buffer.byteLength(data) <= 64, label);
+});
+
+test('FR-DEC-022 AC-10: a question or an explanation of any item changes the start of the message', () => {
+  const start = (explanations: Array<Partial<TelegramDecisionView['explanations'][number]>>) => renderTelegramDecision(view({
+    explanations: explanations.map((fields, index) => ({ id: `Q${index}`, itemNo: 3, question: 'why?', state: 'asked', deliveryState: 'delivered', reasons: [], answers: [], ...fields })),
+  })).split('\n\n').slice(0, 3).join('\n');
+  const looks = [start([]), start([{}]), start([{ answers: ['one'] }]), start([{ answers: ['one', 'two'] }]), start([{ answers: ['one'] }, { itemNo: 1 }])];
+  assert.equal(new Set(looks).size, looks.length);
+  assert.match(looks[4], /question 3[\s\S]*question 1|question 1[\s\S]*question 3/);
+});
+
+test('FR-DEC-022 AC-10 AC-11: a revision, a question that failed and an answer not delivered show at the start', () => {
+  const start = (fields: Parameters<typeof view>[0]) => renderTelegramDecision(view(fields)).split('\n\n').slice(0, 4).join('\n');
+  const asked = (deliveryState: string) => start({ explanations: [{ id: 'Q1', itemNo: 3, question: 'why?', state: 'asked', deliveryState, reasons: [], answers: [] }] });
+  assert.match(asked('failed'), /could not be sent: question 3/i);
+  assert.doesNotMatch(asked('failed'), /Being explained/);
+  assert.match(start({ version: 2 }), /version 2/);
+  assert.notEqual(start({ version: 2 }), start({ version: 3 }));
+  const decided = (state: string, failure: string | null = null) => start({ status: 'decided', answeredIn: 'telegram', delivery: { state, reasons: [], failure } });
+  assert.match(decided('failed', 'SESSION_GONE'), /session is closed/);
+  assert.notEqual(decided('waiting'), decided('failed'));
 });

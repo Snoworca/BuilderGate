@@ -2,7 +2,7 @@
 // in-memory database, a Telegram that answers from memory, a hand-set clock and a store file in a temporary folder.
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SqliteDatabase } from '../../../utils/nodeSqlite.js';
@@ -32,6 +32,7 @@ interface Call { method: string; body: Record<string, any> }
 function fakeTelegram() {
   const calls: Call[] = [];
   const messages = new Map<number, string>();
+  const keyboards = new Map<number, Array<Array<{ text: string; callback_data: string; style?: string }>>>();
   const updates: Array<Record<string, any>> = [];
   const failures: Array<{ method: string; result: TelegramResult<never> }> = [];
   const rich = new Set<number>();
@@ -42,7 +43,7 @@ function fakeTelegram() {
   const of = (method: string) => calls.filter((call) => call.method === method);
   const push = (update: Record<string, unknown>) => { updates.push({ update_id: nextUpdate++, ...update }); wake?.(); };
   return {
-    calls, messages, of, updates,
+    calls, messages, keyboards, of, updates,
     /** The next request message arrives, but its answer does not. */
     loseAnswer: () => { lost += 1; },
     fail: (method: string, result: TelegramResult<never>) => { failures.push({ method, result }); },
@@ -75,6 +76,7 @@ function fakeTelegram() {
           const id = nextMessage++;
           messages.set(id, request.rich_message?.markdown ?? request.text);
           if (request.rich_message) rich.add(id);
+          keyboards.set(id, request.reply_markup?.inline_keyboard ?? []);
           if (request.rich_message && lost > 0) { lost -= 1; return { ok: false, status: 0, error: 'timed out' }; }
           return { ok: true, result: { message_id: id } };
         }
@@ -85,7 +87,10 @@ function fakeTelegram() {
           messages.set(id, original);
           return { ok: true, result: { message_id: id, ...(rich.has(request.message_id) ? { rich_message: { blocks: [{ text: original }] } } : { text: original }) } };
         }
-        if (method === 'editMessageText') messages.set(request.message_id, request.rich_message.markdown);
+        if (method === 'editMessageText') {
+          messages.set(request.message_id, request.rich_message.markdown);
+          keyboards.set(request.message_id, request.reply_markup?.inline_keyboard ?? []);
+        }
         if (method === 'deleteMessage') messages.delete(request.message_id);
         return { ok: true, result: true };
       },
@@ -160,6 +165,14 @@ async function harness(t: TestContext, options: { enabled?: boolean; file?: stri
     say: async (text: string, extra?: { from?: string; replyTo?: number }) => { const id = telegram.say(text, extra); await settle(); return id; },
   };
 }
+
+/** The buttons under a message, which Telegram keeps apart from its text. */
+const below = (h: Awaited<ReturnType<typeof harness>>, message: number) =>
+  (h.telegram.keyboards.get(message) ?? []).flat().map(({ text, callback_data: data, style }) => ({ text, data, style }));
+const told = (h: Awaited<ReturnType<typeof harness>>) => {
+  const { text, show_alert: alert = false } = h.telegram.of('answerCallbackQuery').at(-1)?.body ?? {};
+  return { text, alert };
+};
 
 test('FR-DEC-024 AC-2 SEC-DEC-005 AC-1: a new request is one message when nobody watches; nothing is called while it is off', async (t) => {
   const off = await harness(t, { enabled: false });
@@ -389,9 +402,9 @@ test('FR-DEC-024 AC-5 AC-11: a request its agent revised keeps its one message, 
   await h.settle();
   assert.equal(h.telegram.of('sendRichMessage').length, 1, 'edited, not sent again');
   assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /\(a\)/);
-  await h.press(`${id}:p1:1`, message);
+  await h.press(`${id}:p1:1:2`, message);
   assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['c']);
-  await h.press(`${id}:s:0`, message);
+  await h.press(`${id}:s:0:2`, message);
   assert.equal(h.status(id), 'decided');
 });
 
@@ -409,7 +422,7 @@ test('FR-DEC-024 AC-12: a button of a message that still shows the earlier versi
   assert.equal(h.draft(id, 1), undefined, '(b) was pressed; the button number means (c) now');
   assert.match(h.telegram.of('answerCallbackQuery').at(-1)?.body.text ?? '', /changed/);
   assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /\(a\)/, 'brought up to date by the press');
-  await h.press(`${id}:p0:1`, message);
+  await h.press(`${id}:p0:1:2`, message);
   assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['b']);
 });
 
@@ -498,7 +511,7 @@ test('FR-DEC-023 AC-6: recommendations leave an item begun below its min and own
   await h.press(`${id}:r:0`, message);
   assert.deepEqual(h.draft(id, 2)?.selectedOptionKeys, ['z']);
   assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['b']);
-  assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /:r:0/, 'nothing is left to fill');
+  assert.ok(!below(h, message).some(({ data }) => data.endsWith(':r:0')), 'nothing is left to fill');
 });
 
 test('FR-DEC-023 AC-1 AC-2: own words take no option place, as in the decision window', async (t) => {
@@ -853,4 +866,86 @@ test('FR-DEC-028 AC-4 AC-6: a list is sent again after an error, and a copy whos
   for (let no = 0; no < 3; no += 1) h.telegram.fail('sendRichMessage', many);
   const refused = await h.say('/pending');
   assert.equal(h.telegram.messages.has(refused), true, 'the text stays when no list came');
+});
+
+test('FR-DEC-022 AC-9 FR-DEC-023 AC-10: the buttons below the message follow every choice, and each press says what is chosen', async (t) => {
+  const h = await harness(t);
+  const id = await h.register();
+  const message = h.sentId();
+  assert.deepEqual(below(h, message).map(({ text }) => text), ['1 ·', '2 ·', '3 ·', '★ Fill the rest with recommendations', 'Submit (3 left)']);
+  await h.press(`${id}:p0:1`, message);
+  assert.deepEqual(below(h, message)[0], { text: '1 (a)', data: `${id}:v:1`, style: 'success' });
+  assert.deepEqual(told(h), { text: '1: (a) Now · 1 of 3 answered', alert: false });
+  await h.press(`${id}:p2:2`, message);
+  assert.equal(below(h, message)[1].style, undefined, 'one of two is no answer yet');
+  await h.press(`${id}:p2:2`, message);
+  assert.deepEqual(told(h), { text: '2: no answer · 1 of 3 answered', alert: false });
+  await h.press(`${id}:r:0`, message);
+  assert.deepEqual(told(h), { text: '2 of 3 answered', alert: false });
+  await h.press(`${id}:w:3`, message);
+  await h.say('no');
+  assert.deepEqual(below(h, message).slice(2).map(({ text }) => text), ['3 own', 'Submit']);
+  const before = h.draft(id, 3);
+  await h.press(`${id}:v:3`, message);
+  assert.deepEqual(told(h), { text: '3: no · 3 of 3 answered', alert: false });
+  assert.deepEqual(h.draft(id, 3), before, 'looking changes nothing');
+  await h.press(`${id}:v:9`, message);
+  assert.equal(told(h).alert, true);
+  await h.press(`${id}:s:0`, message);
+  assert.equal(h.status(id), 'decided');
+  assert.deepEqual(below(h, message), []);
+});
+
+test('FR-DEC-022 AC-9: a message shown before without the buttons below gets them', async (t) => {
+  const h = await harness(t);
+  await h.register();
+  const message = h.sentId();
+  const edits = h.telegram.of('editMessageText').length;
+  h.telegram.keyboards.delete(message);
+  await h.bridge.stop();
+  const state = JSON.parse(readFileSync(h.file, 'utf8'));
+  for (const kept of Object.values<Record<string, unknown>>(state.messages)) kept.shown = 'an earlier look';
+  writeFileSync(h.file, JSON.stringify(state));
+  await h.restart();
+  await h.settle();
+  assert.equal(h.telegram.of('editMessageText').length, edits + 1);
+  assert.equal(below(h, message).at(-1)?.text, 'Submit (3 left)');
+});
+
+const three = { items: [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }] }] };
+const withoutA = { reason: 'A is gone', operations: [{ op: 'removeOption' as const, item: 1, option: 'a' }] };
+
+test('FR-DEC-024 AC-13: an old button in a message that was already brought up to date changes nothing', async (t) => {
+  const h = await harness(t);
+  const id = await h.register(three);
+  const message = h.sentId();
+  h.service.revise(id, withoutA, { sessionKey: 'A' });
+  await h.settle();
+  assert.match(h.telegram.messages.get(message) ?? '', new RegExp(`data="${id}:p0:1:2"`));
+  await h.press(`${id}:p0:1`, message);
+  assert.equal(h.draft(id, 1), undefined, 'an iPhone still showed (a) at that place');
+  assert.match(told(h).text, /changed/);
+  await h.press(`${id}:s:0`, message);
+  assert.equal(h.status(id), 'pending');
+  for (const { data } of below(h, message)) assert.match(data, /:2$/);
+});
+
+test('FR-DEC-024 AC-11: a message stored without the time of its request, or refused before, follows a revision', async (t) => {
+  const h = await harness(t);
+  await h.register(three);
+  await h.bridge.stop();
+  const state = JSON.parse(readFileSync(h.file, 'utf8'));
+  for (const kept of Object.values<Record<string, unknown>>(state.messages)) { delete kept.createdAt; delete kept.requestVersion; }
+  writeFileSync(h.file, JSON.stringify(state));
+  await h.restart();
+  await h.settle();
+  h.service.revise('DR-0001', withoutA, { sessionKey: 'A' });
+  await h.settle();
+  assert.equal(h.telegram.of('sendRichMessage').length, 1);
+  for (let no = 0; no < 2; no += 1) h.telegram.fail('sendRichMessage', { ok: false, status: 400, error: "Bad Request: can't parse message text" });
+  const refused = await h.register({ ...three, title: 'Refused' });
+  assert.equal(h.sentId(1), undefined);
+  h.service.revise(refused, withoutA, { sessionKey: 'A' });
+  await h.settle();
+  assert.match(h.telegram.messages.get(h.sentId(1)) ?? '', /^## Refused/);
 });

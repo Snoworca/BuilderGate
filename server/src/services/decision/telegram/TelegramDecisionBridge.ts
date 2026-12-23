@@ -8,7 +8,7 @@ import type { DecisionExplanationView, DecisionRecord, DecisionService } from '.
 import { decisionTerminalLang, frameLangOf } from '../decisionTerminalText.js';
 import type { TelegramBotApi, TelegramResult } from './telegramBotApi.js';
 import {
-  renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
+  renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
 import { messageOf, TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
 import { TELEGRAM_DECISION_TEXT, type TelegramDecisionText } from './telegramDecisionText.js';
@@ -82,7 +82,7 @@ interface Run {
 
 interface Target { id: string; record: DecisionRecord; message: TelegramSentMessage; items: TelegramItem[]; text: TelegramDecisionText }
 
-const BUTTON = /^(DR-\d+):(p(\d+)|[wqrsg]):(\d+)$/;
+const BUTTON = /^(DR-\d+):(p(\d+)|[wqrsgv]):(\d+)(?::(\d+))?$/;
 const LIST_COMMAND = /^\/pending(@\w+)?\s*$/i;
 const FINAL_DELIVERIES = ['delivered', 'recorded'];
 
@@ -361,20 +361,20 @@ export class TelegramDecisionBridge {
   // @req FR-DEC-024 AC-10
   private async press(run: Run, query: NonNullable<Update['callback_query']>): Promise<void> {
     if (String(query.from.id) !== run.chatId || String(query.message?.chat.id) !== run.chatId) return;
-    const [, id, action, option, no] = BUTTON.exec(query.data ?? '') ?? [];
+    const [, id, action, option, no, version = '1'] = BUTTON.exec(query.data ?? '') ?? [];
     const messageId = query.message?.message_id;
     const picks = action === 'g';
     if (id && messageId !== undefined && !picks) this.adopt(id, messageId);
     const target = id && !picks ? this.target(id, messageId) : null;
     const texts = this.texts();
-    let answer: string | null = texts.unusable;
-    if (picks) answer = messageId !== undefined && await this.isList(run, messageId) ? await this.goTo(run, id) : texts.unusable;
-    else if (target) answer = await this.act(run, target, action, Number(option), Number(no));
+    let answer = warningOf(texts.unusable);
+    if (picks) answer = warningOf(messageId !== undefined && await this.isList(run, messageId) ? await this.goTo(run, id) : texts.unusable);
+    else if (target) answer = await this.act(run, target, action, Number(option), Number(no), Number(version));
     else if (id && messageId !== undefined && this.isCopy(id, messageId)) {
       await this.remove(run, messageId);
-      answer = texts.sentAgain;
+      answer = warningOf(texts.sentAgain);
     }
-    await run.api.call('answerCallbackQuery', { callback_query_id: query.id, ...(answer ? { text: answer.slice(0, 200), show_alert: true } : {}) });
+    await run.api.call('answerCallbackQuery', { callback_query_id: query.id, ...(answer ? { text: [...answer.text].slice(0, 200).join(''), ...(answer.alert ? { show_alert: true } : {}) } : {}) });
   }
 
   // @req FR-DEC-028 AC-6
@@ -436,24 +436,35 @@ export class TelegramDecisionBridge {
     return { id, record: got.decision, message, items: telegramItems(got.decision.request), text: this.textFor(got.decision) };
   }
 
-  /** What one button does; the answer is the warning to show, or null. */
-  private async act(run: Run, target: Target, action: string, option: number, no: number): Promise<string | null> {
+  /** What one button does, and what is told about it. */
+  private async act(run: Run, target: Target, action: string, option: number, no: number, version: number): Promise<ButtonAnswer | null> {
     const { id, record, message, items, text } = target;
-    // @req FR-DEC-024 AC-12: the button numbers belong to the version the message shows.
-    if (message.requestVersion !== record.requestVersion) {
+    // @req FR-DEC-024 AC-12 AC-13: the numbers of a button belong to its version, which a phone may show after the edit.
+    if (message.requestVersion !== record.requestVersion || version !== record.requestVersion) {
       this.changed(id);
-      return text.revised;
+      return warningOf(text.revised);
     }
-    if (!items[no - 1] && action !== 'r' && action !== 's') return text.unusable;
+    if (!items[no - 1] && action !== 'r' && action !== 's') return warningOf(text.unusable);
     message.touched = true;
     const seen = message.explainedThrough;
     if (seen !== null) this.deps.service()?.markExplanationsRead(id, seen);
     this.changed(id);
     // The draft was read just now, so it is written before anything is waited for.
     const notices = message.notices.splice(0);
-    const answer = await this.perform(run, target, action, option, no);
+    const answer = warningOf(await this.perform(run, target, action, option, no)) ?? this.confirmation(target, action, no);
     for (const notice of notices) await this.remove(run, notice);
     return answer;
+  }
+
+  // @req FR-DEC-023 AC-10
+  private confirmation({ id, items, text }: Target, action: string, no: number): ButtonAnswer | null {
+    const got = this.deps.service()?.get(id);
+    if (!got?.ok || got.decision.status !== 'pending' || !['p', 'v', 'r'].includes(action[0])) return null;
+    const { draft } = got.decision;
+    const answered = telegramAnsweredCount(items, draft);
+    if (action === 'r') return { text: text.answeredItems(answered, items.length), alert: false };
+    const answer = telegramAnswerText(items[no - 1], draft.find(({ itemNo }) => itemNo === no), text).replace(/\s+/g, ' ');
+    return { text: text.chosen(no, [...answer].length > TOLD_ANSWER_CHARS ? `${[...answer].slice(0, TOLD_ANSWER_CHARS).join('')}…` : answer, answered, items.length), alert: false };
   }
 
   private perform(run: Run, target: Target, action: string, option: number, no: number): string | null | Promise<string | null> {
@@ -462,6 +473,7 @@ export class TelegramDecisionBridge {
     if (action === 's') return this.submit(target);
     if (action === 'q') return this.promptQuestion(run, target, item, no);
     if (action === 'w') return this.promptAnswer(run, target, item, no);
+    if (action === 'v') return null;
     return this.choose(target, item, no, option);
   }
 
@@ -735,6 +747,7 @@ export class TelegramDecisionBridge {
     if (!await this.edit(run, message, view)) return;
     message.docHash = record.docHash;
     message.requestVersion = record.requestVersion;
+    message.createdAt = record.createdAt;
     this.noteExplanations(message, explanations);
     message.closed = message.lost || (record.status !== 'pending' && !message.pinned
       && (record.status !== 'decided' || FINAL_DELIVERIES.includes(delivery.state) || this.now() - Date.parse(message.sentAt) > FOLLOW_FAILED_MS));
@@ -795,7 +808,7 @@ export class TelegramDecisionBridge {
     }
     message.messageId = sent.ok ? sent.result.message_id : null;
     message.closed = !sent.ok;
-    message.shown = hashOf(renderTelegramDecision(view));
+    message.shown = shownOf(view);
     this.noteExplanations(message, explanations);
     messages[id] = message;
     delete unanswered[id];
@@ -827,7 +840,7 @@ export class TelegramDecisionBridge {
 
   /** False when the edit must be tried again. */
   private async edit(run: Run, message: TelegramSentMessage, view: TelegramDecisionView): Promise<boolean> {
-    const shown = hashOf(renderTelegramDecision(view));
+    const shown = shownOf(view);
     if (shown === message.shown) return true;
     for (let attempt = 1; ; attempt += 1) {
       const edited = await this.show(run, 'editMessageText', { message_id: message.messageId }, view);
@@ -845,12 +858,12 @@ export class TelegramDecisionBridge {
     }
   }
 
-  // @req FR-DEC-022 AC-4
+  // @req FR-DEC-022 AC-4 AC-9
   // @req FR-DEC-024 AC-7
   /** The message as it is, and once more in its shortest form when Telegram refuses the text; waits when asked to. */
   private async show<T>(run: Run, method: string, body: Record<string, unknown>, view: TelegramDecisionView): Promise<TelegramResult<T>> {
     const call = (markdown: string) => this.unhurried(run, () => run.api.call<T>(
-      method, { chat_id: run.chatId, ...body, rich_message: { markdown, skip_entity_detection: true } }, { timeoutMs: SEND_TIMEOUT_MS },
+      method, { chat_id: run.chatId, ...body, rich_message: { markdown, skip_entity_detection: true }, reply_markup: telegramDecisionKeyboard(view) }, { timeoutMs: SEND_TIMEOUT_MS },
     ));
     const first = await call(renderTelegramDecision(view));
     const result = isRefusedText(first) ? await call(renderShortestTelegramDecision(view)) : first;
@@ -869,7 +882,7 @@ export class TelegramDecisionBridge {
       touched: message.touched, freshest: message.freshest, 
       answeredIn: status !== 'decided' ? null : message.answeredRevision === record.revision ? 'telegram' : 'web',
       delivery: status === 'decided' ? { state: delivery.state, reasons: delivery.reasons, failure: delivery.failure } : null,
-      replacedBy: record.replacedBy,
+      replacedBy: record.replacedBy, version: record.requestVersion,
     };
   }
 
@@ -912,10 +925,17 @@ export class TelegramDecisionBridge {
 // @req FR-DEC-024 AC-8 AC-11
 /** Its agent may revise the body of a request; another body without a later version is another request under the same id. */
 const isSameRequest = (message: TelegramSentMessage, record: DecisionRecord): boolean =>
-  message.docHash === record.docHash || (message.createdAt === record.createdAt && record.requestVersion > message.requestVersion);
+  message.docHash === record.docHash || (message.messageId !== null && message.createdAt === record.createdAt && record.requestVersion > message.requestVersion);
 
 const botIdOf = (token: string): string => token.split(':')[0];
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
+const shownOf = (view: TelegramDecisionView): string => hashOf(renderTelegramDecision(view) + JSON.stringify(telegramDecisionKeyboard(view)));
+
+/** What Telegram shows after a press: a warning to close, or a line that goes away by itself. */
+interface ButtonAnswer { text: string; alert: boolean }
+const warningOf = (text: string | null): ButtonAnswer | null => (text === null ? null : { text, alert: true });
+/** Leaves room for the count in the 200 characters Telegram shows. */
+const TOLD_ANSWER_CHARS = 120;
 
 /** Telegram read the call and will not take this text; an unknown chat or message is another matter. */
 const isRefusedText = (result: TelegramResult<unknown>): boolean =>

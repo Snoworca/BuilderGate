@@ -15,13 +15,20 @@ export interface TelegramDecisionText {
   ownAnswer: string;
   textAnswer: string;
   deferred: string;
+  deferredShort: string;
+  ownShort: string;
   noAnswer: string;
   write: string;
   askMore: string;
   fillRest: string;
   submit: string;
   submitLeft: (left: number) => string;
-  progress: (answered: number, total: number) => string;
+  chosen: (no: number, answer: string, answered: number, total: number) => string;
+  /** Item numbers with how many explanations each has. */
+  explained: (items: ReadonlyArray<readonly [number, number]>) => string;
+  explaining: (itemNos: readonly number[]) => string;
+  askingFailed: (itemNos: readonly number[]) => string;
+  revisedTo: (version: number) => string;
   defaultQuestion: string;
   questionDelivered: string;
   questionSending: string;
@@ -74,13 +81,19 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     ownAnswer: 'My own answer:',
     textAnswer: 'My answer:',
     deferred: 'Decide later',
+    deferredShort: 'later',
+    ownShort: 'own',
     noAnswer: 'no answer',
     write: '✏️ Write my own',
     askMore: '💬 Ask more',
     fillRest: '★ Fill the rest with recommendations',
     submit: 'Submit',
     submitLeft: (left) => `Submit (${left} left)`,
-    progress: (answered, total) => `${answered} of ${total} answered.`,
+    chosen: (no, answer, answered, total) => `${no}: ${answer} · ${answered} of ${total} answered`,
+    explained: (items) => `Explained: ${items.map(([no, count]) => `question ${no}${count > 1 ? ` (${count})` : ''}`).join(', ')}`,
+    explaining: (itemNos) => `Being explained: ${itemNos.map((no) => `question ${no}`).join(', ')}`,
+    askingFailed: (itemNos) => `Could not be sent: ${itemNos.map((no) => `question ${no}`).join(', ')}`,
+    revisedTo: (version) => `The agent changed this request (version ${version}).`,
     defaultQuestion: 'Explain this item in more detail',
     questionDelivered: 'The agent is writing the answer',
     questionSending: 'Sending to the session',
@@ -148,13 +161,19 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     ownAnswer: '직접 쓴 답:',
     textAnswer: '쓴 답:',
     deferred: '지금 정하지 않음',
+    deferredShort: '나중에',
+    ownShort: '직접',
     noAnswer: '답하지 않음',
     write: '✏️ 직접 쓰기',
     askMore: '💬 더 물어보기',
     fillRest: '★ 남은 것은 권고안으로',
     submit: '제출',
     submitLeft: (left) => `제출 (${left}개 남음)`,
-    progress: (answered, total) => `${total}개 가운데 ${answered}개에 답했습니다.`,
+    chosen: (no, answer, answered, total) => `${no}번: ${answer} · ${total}개 가운데 ${answered}개에 답함`,
+    explained: (items) => `설명이 온 질문: ${items.map(([no, count]) => `${no}번${count > 1 ? `(${count}개)` : ''}`).join(', ')}`,
+    explaining: (itemNos) => `설명을 기다리는 질문: ${itemNos.map((no) => `${no}번`).join(', ')}`,
+    askingFailed: (itemNos) => `전달하지 못한 질문: ${itemNos.map((no) => `${no}번`).join(', ')}`,
+    revisedTo: (version) => `에이전트가 요청 내용을 바꾸었습니다(버전 ${version}).`,
     defaultQuestion: '이 항목을 더 자세히 설명해 주세요',
     questionDelivered: '에이전트가 답을 쓰는 중',
     questionSending: '세션에 전달하는 중',
