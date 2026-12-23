@@ -4,7 +4,8 @@
 // offers to add my sessions (public-room mockup ②, ④). After adding the participants as contacts, a notice tells how
 // many are still not contacts; a newcomer's acceptance card shows here, to me only (join contacts mockup ③, ⑤).
 // A sent message shows at once as a pending row; the rows of a room go out in order and a failed one offers retry and remove.
-// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019 FR-MSG-025
+// The filter in the header leaves the messages on screen that this PC sent or got.
+// @req FR-MSG-002 FR-MSG-005 FR-MSG-009 FR-MSG-011 FR-MSG-013 FR-MSG-020 FR-MSG-018 FR-MSG-019 FR-MSG-025 FR-MSG-042 FR-MSG-043
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '../ui';
 import { ContextMenu } from '../ContextMenu';
@@ -20,6 +21,8 @@ import { buildMessageMenu, buildSystemLineMenu, nextMessageIndex, useMessengerMe
 import type { MentionRoom } from './mentions.ts';
 import type { PickerSource } from './mentionPicker.ts';
 import { agentChip, foldAgentRuns, joinContactsNoticeCount, mergeRoomMessages, moveSuggestion, pendingMessage, senderView, sessionAgentNote, composerNotice } from './messengerModel.ts';
+import { itemId, useLogAnchor, type Place } from './logAnchor.ts';
+import { onlyMine } from './messengerMine.ts';
 import { dayKey, errorText, formatDay, formatTime } from './messengerFormat.ts';
 import { joinNoticeVisible, roomVisibility } from './messengerWindowModel.ts';
 import type { MessengerState, PendingFile, RoomMessage, RoomSummary, SendResult } from './messengerTypes.ts';
@@ -78,6 +81,10 @@ export function RoomView({
   const names = useMessengerNames();
   const detail = room.detail;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  // @req FR-MSG-042 AC-1
+  const [mineOnly, setMineOnly] = useState(false);
+  /** Where the filter was turned on (null: at the end), and the filtered log's scroll position right after. */
+  const placeRef = useRef<{ place: Place | null; filteredTop: number | null } | null>(null);
   const [notice, setNotice] = useState<'waiting-host' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [noticeClosed, setNoticeClosed] = useState(false);
@@ -138,7 +145,11 @@ export function RoomView({
     };
   }, [state.contacts, localSessions, joinedPeople, sessions, me, hostNode, names.labels]);
 
-  const items = useMemo(() => foldAgentRuns(messages, expanded), [messages, expanded]);
+  const allItems = useMemo(() => foldAgentRuns(messages, expanded), [messages, expanded]);
+  const items = useMemo(() => (mineOnly ? onlyMine(allItems, me, sessions) : allItems), [allItems, mineOnly, me, sessions]);
+  const navIds = items.flatMap((item) => (item.kind === 'fold' ? [] : [item.message.clientMsgId]));
+  // @req FR-MSG-043 AC-1 AC-2: the log no longer follows its end once messages were shown above the reader's place.
+  const anchor = useLogAnchor(logRef, items, () => { atBottomRef.current = false; });
   const lastSeq = room.messages.reduce((max, message) => Math.max(max, message.seq ?? 0), 0);
 
   // Read when the bottom of the log is visible (mockup ① 읽음 처리).
@@ -146,7 +157,8 @@ export function RoomView({
     const log = logRef.current;
     if (!log || !roomData) return;
     atBottomRef.current = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
-    if (atBottomRef.current && lastSeq > readSeqRef.current) {
+    // @req FR-MSG-042 AC-7: messages the filter hides were not read.
+    if (!mineOnly && atBottomRef.current && lastSeq > readSeqRef.current) {
       readSeqRef.current = lastSeq;
       void messengerApi.markRead(roomData.id, lastSeq).catch(() => undefined);
     }
@@ -156,6 +168,8 @@ export function RoomView({
     readSeqRef.current = 0;
     atBottomRef.current = true;
     setExpanded(new Set());
+    setMineOnly(false);
+    anchor.release();
     setNotice(null);
   }, [roomData?.id]);
 
@@ -166,6 +180,7 @@ export function RoomView({
   useEffect(() => {
     const log = logRef.current;
     if (log && atBottomRef.current) log.scrollTop = log.scrollHeight;
+    if (log && mineOnly && placeRef.current?.filteredTop === null) placeRef.current.filteredTop = log.scrollTop;
     markReadIfAtBottom();
   });
 
@@ -271,7 +286,6 @@ export function RoomView({
   const messageLabel = (message: RoomMessage) => (message.from.node === me
     ? t('messenger.room.lastFromMe', { text: message.text })
     : t('messenger.room.lastFrom', { from: names.person(message.from.node), text: message.text }));
-  const navIds = items.flatMap((item) => (item.kind === 'fold' ? [] : [item.message.clientMsgId]));
   const navCount = navIds.length;
   const focused = focusedId !== null && navIds.includes(focusedId) ? navIds.indexOf(focusedId) : navCount - 1;
   const navProps = (index: number, build: MenuBuilder, label: string) => ({
@@ -293,6 +307,41 @@ export function RoomView({
     logRef.current?.querySelector<HTMLElement>(`[data-msgr-nav="${next}"]`)?.focus();
     // The focus scrolled the log; record that before the re-render would pin it to the bottom.
     markReadIfAtBottom();
+  };
+
+  // @req FR-MSG-043 AC-1
+  const expandFold = (key: string, itemIndex: number) => {
+    const below = items.slice(itemIndex + 1).find((item) => item.kind === 'message');
+    anchor.reveal(below?.kind === 'message' ? below.message.clientMsgId : null, 'expand');
+    atBottomRef.current = false;
+    setExpanded((current) => new Set(current).add(key));
+  };
+  // @req FR-MSG-043 AC-2 AC-3: a run open at the top of the log stays open when earlier messages join it.
+  const loadOlder = () => {
+    const first = allItems[0];
+    if (first?.kind === 'message') setExpanded((current) => new Set(current).add(first.message.clientMsgId));
+    anchor.reveal(navIds[0] ?? null, 'older');
+    atBottomRef.current = false;
+    void room.loadOlder();
+  };
+  // @req FR-MSG-042 AC-1: the first message in view stays, or the nearest one after it that the other list has; else the newest shows.
+  const toggleMine = () => {
+    anchor.release();
+    const here = atBottomRef.current ? null : anchor.firstVisible();
+    if (mineOnly) {
+      const back = placeRef.current;
+      // The filter may fit in the view, which counts as its end: go back to the place it was turned on at.
+      const place = back !== null && logRef.current?.scrollTop === back.filteredTop ? back.place : here;
+      atBottomRef.current = place === null;
+      if (place !== null) anchor.keep(place);
+    } else {
+      placeRef.current = { place: here, filteredTop: null };
+      const staying = new Set(onlyMine(allItems, me, sessions).map(itemId));
+      const kept = here === null ? undefined : items.slice(items.findIndex((item) => itemId(item) === here.id)).map(itemId).find((id) => staying.has(id));
+      atBottomRef.current = kept === undefined;
+      if (kept !== undefined) anchor.keep(anchor.placeOf(kept));
+    }
+    setMineOnly(!mineOnly);
   };
 
   const draggingFiles = (event: React.DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -335,9 +384,24 @@ export function RoomView({
           ))}
           {avatars.length > 6 && <span className="msgr-av msgr-av-sm msgr-av-more">{`+${avatars.length - 6}`}</span>}
         </button>
+        <Button
+          size="sm"
+          icon="filter"
+          className="msgr-mine-btn"
+          aria-pressed={mineOnly}
+          aria-label={t('messenger.mine.toggle')}
+          title={t('messenger.mine.toggle')}
+          onClick={toggleMine}
+        />
         <Button size="sm" icon="plus" onClick={onInvite}>{t('messenger.room.invite')}</Button>
       </div>
 
+      {mineOnly && (
+        <div className="msgr-banner msgr-banner-info msgr-mine-on" role="status">
+          <span>{t('messenger.mine.on')}</span>
+          <Button size="sm" variant="secondary" onClick={toggleMine}>{t('messenger.mine.showAll')}</Button>
+        </div>
+      )}
       {joinNoticeVisible(summary) && !noticeClosed && (
         <div className="msgr-banner msgr-banner-info msgr-joined-notice" role="status">
           <span aria-hidden="true">ⓘ</span>
@@ -424,16 +488,20 @@ export function RoomView({
       <div
         className="msgr-log"
         ref={logRef}
-        onScroll={markReadIfAtBottom}
+        onScroll={() => { anchor.scrolled(); markReadIfAtBottom(); }}
         onKeyDown={moveFocus}
       >
         {room.hasOlder && (
-          <Button size="sm" variant="secondary" className="msgr-older" onClick={() => { atBottomRef.current = false; void room.loadOlder(); }}>
+          <Button size="sm" variant="secondary" className="msgr-older" onClick={loadOlder}>
             {t('messenger.room.loadOlder')}
           </Button>
         )}
-        {items.length === 0 && <div className="msgr-empty">{t('messenger.room.empty')}</div>}
-        {items.map((item) => {
+        {allItems.length === 0 && <div className="msgr-empty">{t('messenger.room.empty')}</div>}
+        {/* @req FR-MSG-042 AC-6 */}
+        {mineOnly && allItems.length > 0 && navIds.length === 0 && (
+          <div className="msgr-empty">{t(room.hasOlder || items.length > 0 ? 'messenger.mine.emptyMore' : 'messenger.mine.empty')}</div>
+        )}
+        {items.map((item, itemIndex) => {
           const at = item.kind === 'fold' ? item.firstAt : item.message.at;
           const day = dayKey(at);
           const separator = day !== lastDay ? <div className="msgr-day-sep">{formatDay(at)}</div> : null;
@@ -442,9 +510,9 @@ export function RoomView({
             return (
               <Fragment key={`fold:${item.key}`}>
                 {separator}
-                <div className="msgr-folded">
+                <div className="msgr-folded" data-msgr-fold={itemId(item)}>
                   {t('messenger.fold.summary', { count: item.count, from: formatTime(item.firstAt), to: formatTime(item.lastAt) })}
-                  <Button size="sm" variant="secondary" onClick={() => setExpanded((current) => new Set(current).add(item.key))}>{t('messenger.fold.expand')}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => expandFold(item.key, itemIndex)}>{t('messenger.fold.expand')}</Button>
                 </div>
               </Fragment>
             );

@@ -194,8 +194,8 @@ export function MenuRow({ build, children }: { build: MenuBuilder; children?: Re
     menu.menuProps === null ? null : React.createElement(ContextMenu, menu.menuProps));
 }
 
-export const messengerLayer = (state: MessengerState, refresh: () => Promise<void> = async () => undefined) => React.createElement(MessengerLayer, {
-  open: true, onOpen: () => undefined, onClose: () => undefined, messenger: { state, error: null, change: { seq: 0 }, refresh },
+export const messengerLayer = (state: MessengerState, refresh: () => Promise<void> = async () => undefined, changeSeq = 0) => React.createElement(MessengerLayer, {
+  open: true, onOpen: () => undefined, onClose: () => undefined, messenger: { state, error: null, change: { seq: changeSeq }, refresh },
   workspaces: [], isMobile: false,
 });
 

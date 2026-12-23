@@ -22,6 +22,8 @@
   },
   "include": ["src"],
   "files": [
+    "./tests/unit/messengerMine.test.ts",
+    "./tests/unit/msgrMineFilterDom.test.ts",
     "./tests/unit/sessionComposerModel.test.ts",
     "./tests/unit/decisionListModel.test.ts",
     "./tests/unit/decisionApplied.test.ts",

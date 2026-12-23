@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T13:35:30.189Z",
+  "generatedAt": "2026-12-23T14:04:53.960Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "0cfb973156d95a3d1afff1eea994d4cc0c89f31831bf966ca2b90017911e6284",
+    "value": "84878721f4355a8e46d282a5b1dd6f5759f1cd15d8077558e12aa85d2a9638c4",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "d2259204f0e6d9b9b87ffcde5fdac62b3cb3639bf30306d95553a699154873f6",
-        "size": 325267,
-        "mtimeMs": 1797920949400.4216
+        "sha256": "d2720621b328464c32d5aea1144016a60481976ee9a26a72c360025385d8a10c",
+        "size": 330868,
+        "mtimeMs": 1798034683027.2058
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -160,7 +160,7 @@
       "GIT": 24,
       "LOOP": 8,
       "USAGE": 8,
-      "MSG": 39,
+      "MSG": 43,
       "CMP": 3,
       "TODO": 11,
       "PASSKEY": 2,
