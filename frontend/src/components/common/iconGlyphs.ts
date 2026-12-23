@@ -34,6 +34,7 @@ export type IconName =
   | 'edit'
   | 'copy'
   | 'search'
+  | 'filter'
   | 'chevron-down'
   | 'chevron-right'
   | 'more'
@@ -346,6 +347,10 @@ export const ICON_GLYPHS: Record<IconName, IconGlyph> = {
       'M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0',
       'M20 20l-3.5-3.5',
     ],
+  },
+  // A funnel.
+  filter: {
+    paths: ['M4 5h16l-6.5 7.5V18l-3 2v-7.5z'],
   },
   // Opens downward.
   'chevron-down': {
