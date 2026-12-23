@@ -1,7 +1,7 @@
-// FR-UIDS-024 AC-6: whether mobile tabs show the folder name (the default) or the session title.
+// FR-UIDS-024 AC-6: whether mobile tabs show the session title (the default) or the folder name.
 // Kept in this browser; read with useSyncExternalStore so the tab bar changes the moment the
-// setting does. Every storage access may throw (private mode, blocked site data); the folder
-// name is used then.
+// setting does. Every storage access may throw (private mode, blocked site data); the session
+// title is used then.
 // @req FR-UIDS-024 AC-6
 
 import { useSyncExternalStore } from 'react';
@@ -22,9 +22,9 @@ export interface MobileTabLabelStore {
 
 function readMode(storage: MobileTabLabelStorage | null): MobileTabLabelMode {
   try {
-    return storage?.getItem(MOBILE_TAB_LABEL_STORAGE_KEY) === 'title' ? 'title' : 'folder';
+    return storage?.getItem(MOBILE_TAB_LABEL_STORAGE_KEY) === 'folder' ? 'folder' : 'title';
   } catch {
-    return 'folder';
+    return 'title';
   }
 }
 

@@ -111,27 +111,57 @@ export function WorkspaceTabBar({
     if (editingTabId) inputRef.current?.focus();
   }, [editingTabId]);
 
-  // FR-UIDS-024 AC-2: a tab added or picked ends up wholly inside the strip, not under its edge.
+  // The names as drawn: a title that arrives later changes the tab widths.
+  const shownLabels = tabs.map(tab => (compact ? mobileTabLabel(tab, tabLabelMode) : tab.name)).join('\n');
+  /** The user moved the strip to look at other tabs, so a new title leaves it there until a tab is picked, added or closed. */
+  const movedByUserRef = useRef(false);
+  const lastPickRef = useRef('');
+
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const moved = () => { movedByUserRef.current = true; };
+    const onWheel = (event: WheelEvent) => { if (event.deltaX !== 0 || event.shiftKey) moved(); };
+    // Only the scrollbar and the empty strip are the bar itself; a press on a tab is not a move.
+    const onPointerDown = (event: Event) => { if (event.target === bar) moved(); };
+    bar.addEventListener('touchmove', moved, { passive: true });
+    bar.addEventListener('wheel', onWheel, { passive: true });
+    bar.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      bar.removeEventListener('touchmove', moved);
+      bar.removeEventListener('wheel', onWheel);
+      bar.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, []);
+
+  // FR-UIDS-024 AC-2: a tab added or picked ends up wholly inside the strip, not under its edge,
+  // and stays so when a name changes.
   // @req FR-UIDS-024 AC-2
   useEffect(() => {
     const bar = tabBarRef.current;
     if (!bar || !activeTabId) return;
     const tabEl = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]')).find(el => el.dataset.tabId === activeTabId);
     if (!tabEl) return;
+    const pick = `${activeTabId} ${tabs.length}`;
+    const onlyNamesChanged = lastPickRef.current === pick;
+    lastPickRef.current = pick;
+    if (!onlyNamesChanged) movedByUserRef.current = false;
+    if (movedByUserRef.current) return;
     const barRect = bar.getBoundingClientRect();
     const tabRect = tabEl.getBoundingClientRect();
     const listButton = bar.querySelector<HTMLElement>('.workspace-tabbar-list');
-    const next = revealScrollLeft({
+    const place = {
       scrollLeft: bar.scrollLeft,
       viewportWidth: bar.clientWidth - (listButton?.offsetWidth ?? 0),
       itemLeft: tabRect.left - barRect.left + bar.scrollLeft,
       itemWidth: tabRect.width,
-      margin: ACTIVE_TAB_REVEAL_MARGIN_PX,
-    });
+    };
+    if (onlyNamesChanged && revealScrollLeft({ ...place, margin: 0 }) === null) return;
+    const next = revealScrollLeft({ ...place, margin: ACTIVE_TAB_REVEAL_MARGIN_PX });
     if (next === null) return;
     if (typeof bar.scrollTo === 'function') bar.scrollTo({ left: next, behavior: 'smooth' });
     else bar.scrollLeft = next;
-  }, [activeTabId, tabs.length]);
+  }, [activeTabId, tabs.length, shownLabels]);
 
   const sorted = [...tabs].sort((a, b) => a.sortOrder - b.sortOrder);
 

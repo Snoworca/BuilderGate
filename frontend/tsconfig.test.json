@@ -383,6 +383,7 @@
     "tests/unit/sessionBoardModel.test.ts",
     "tests/unit/sessionMetaDom.test.ts",
     "tests/unit/workspaceTabProgressDom.test.ts",
+    "tests/unit/workspaceTabRevealDom.test.ts",
     "tests/unit/sessionMetaEditorDom.test.ts",
     "tests/unit/sessionsTabDom.test.ts",
     "tests/unit/workTimelineDom.test.ts",
