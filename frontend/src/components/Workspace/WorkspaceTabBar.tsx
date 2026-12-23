@@ -138,7 +138,11 @@ export function WorkspaceTabBar({
     const place = { tabId: activeTabId, tabCount: tabs.length, left, width: tabRect.width, scrollTarget: scrollLeft, scrolledAt: before?.scrolledAt ?? 0 };
     activeTabPlaceRef.current = place;
     const onlyNamesChanged = before !== null && before.tabId === activeTabId && before.tabCount === tabs.length;
-    if (onlyNamesChanged && revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: before.left, itemWidth: before.width, margin: 0 }) !== null) return;
+    if (onlyNamesChanged) {
+      const wasHidden = revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: before.left, itemWidth: before.width, margin: 0 }) !== null;
+      const isWhole = revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: left, itemWidth: tabRect.width, margin: 0 }) === null;
+      if (wasHidden || isWhole) return;
+    }
     const next = revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: left, itemWidth: tabRect.width, margin: ACTIVE_TAB_REVEAL_MARGIN_PX });
     if (next === null) return;
     place.scrollTarget = next;

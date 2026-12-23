@@ -86,6 +86,21 @@ test('FR-UIDS-024 AC-2: a title that arrives while the strip is still moving to 
   await strip.cleanup();
 });
 
+test('FR-UIDS-024 AC-2: with the first tab in front, titles that keep changing never move the strip', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const strip = await openStrip(['first', 'two-long-name', 'three-long-name', 'four-long-name'], 0);
+  context.mock.timers.tick(5_000);
+  const calls = strip.scroll.calls;
+  await strip.rename(0, 'first-a');
+  assert.equal(strip.scroll.calls, calls);
+  context.mock.timers.tick(300);
+  strip.scroll.left = 150;
+  await strip.rename(0, 'first-b');
+  assert.equal(strip.scroll.left, 150);
+  assert.equal(strip.scroll.calls, calls);
+  await strip.cleanup();
+});
+
 test('FR-UIDS-024 AC-2: a strip the user moved away from the tab in front stays there when names change', async (context) => {
   context.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const strip = await openStrip(['one-long-name', 'two-long-name', 'three-long-name', 'four-long-name'], 3);
