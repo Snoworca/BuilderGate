@@ -1054,8 +1054,8 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                   value={tabLabelMode}
                   onChange={(e) => mobileTabLabelStore.setMode(e.target.value === 'title' ? 'title' : 'folder')}
                 >
-                  <option value="folder">{t('settings.mobileScroll.tabLabelFolder')}</option>
                   <option value="title">{t('settings.mobileScroll.tabLabelTitle')}</option>
+                  <option value="folder">{t('settings.mobileScroll.tabLabelFolder')}</option>
                 </Select>
               </SettingField>
             </Card>

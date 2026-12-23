@@ -19,7 +19,7 @@ export function tabShortName(tab: { name: string; cwd?: string }): string {
   return lastSegment(tab.name) || tab.name;
 }
 
-/** What a mobile tab shows: the folder name (the default) or the session title. */
+/** What a mobile tab shows: the session title (the default) or the folder name. */
 export type MobileTabLabelMode = 'folder' | 'title';
 
 // @req FR-UIDS-024 AC-1 AC-6
