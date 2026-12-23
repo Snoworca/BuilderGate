@@ -57,8 +57,6 @@ const TAB_BAR_REORDER_SLACK_PX = 40;
 
 /** FR-UIDS-024 AC-2: room left beside the active tab when the strip scrolls to it. */
 const ACTIVE_TAB_REVEAL_MARGIN_PX = 12;
-/** How long a smooth scroll to the active tab may take; until then the strip counts as being there. */
-const ACTIVE_TAB_REVEAL_MS = 1000;
 
 function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIcon']): string | null {
   if (recoveryIcon?.type === 'builtin') {
@@ -115,38 +113,52 @@ export function WorkspaceTabBar({
 
   // The names as drawn: a title that arrives later changes the tab widths.
   const shownLabels = tabs.map(tab => (compact ? mobileTabLabel(tab, tabLabelMode) : tab.name)).join('\n');
-  /** Where the active tab was when this last looked, and where the strip was being scrolled to. */
-  const activeTabPlaceRef = useRef<{ tabId: string; tabCount: number; left: number; width: number; scrollTarget: number; scrolledAt: number } | null>(null);
+  /** The user moved the strip to look at other tabs, so a new title leaves it there until a tab is picked, added or closed. */
+  const movedByUserRef = useRef(false);
+  const lastPickRef = useRef('');
 
-  // FR-UIDS-024 AC-2: a tab added or picked ends up wholly inside the strip, not under its edge.
-  // After a mere name change it is followed only if it was in view: the user may have moved the
-  // strip to look at other tabs, and titles change often.
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const moved = () => { movedByUserRef.current = true; };
+    const onWheel = (event: WheelEvent) => { if (event.deltaX !== 0 || event.shiftKey) moved(); };
+    // Only the scrollbar and the empty strip are the bar itself; a press on a tab is not a move.
+    const onPointerDown = (event: Event) => { if (event.target === bar) moved(); };
+    bar.addEventListener('touchmove', moved, { passive: true });
+    bar.addEventListener('wheel', onWheel, { passive: true });
+    bar.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      bar.removeEventListener('touchmove', moved);
+      bar.removeEventListener('wheel', onWheel);
+      bar.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, []);
+
+  // FR-UIDS-024 AC-2: a tab added or picked ends up wholly inside the strip, not under its edge,
+  // and stays so when a name changes.
   // @req FR-UIDS-024 AC-2
   useEffect(() => {
     const bar = tabBarRef.current;
     if (!bar || !activeTabId) return;
     const tabEl = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]')).find(el => el.dataset.tabId === activeTabId);
     if (!tabEl) return;
+    const pick = `${activeTabId} ${tabs.length}`;
+    const onlyNamesChanged = lastPickRef.current === pick;
+    lastPickRef.current = pick;
+    if (!onlyNamesChanged) movedByUserRef.current = false;
+    if (movedByUserRef.current) return;
     const barRect = bar.getBoundingClientRect();
     const tabRect = tabEl.getBoundingClientRect();
     const listButton = bar.querySelector<HTMLElement>('.workspace-tabbar-list');
-    const viewportWidth = bar.clientWidth - (listButton?.offsetWidth ?? 0);
-    const left = tabRect.left - barRect.left + bar.scrollLeft;
-    const before = activeTabPlaceRef.current;
-    const stillScrolling = before !== null && Date.now() - before.scrolledAt < ACTIVE_TAB_REVEAL_MS;
-    const scrollLeft = before && stillScrolling ? before.scrollTarget : bar.scrollLeft;
-    const place = { tabId: activeTabId, tabCount: tabs.length, left, width: tabRect.width, scrollTarget: scrollLeft, scrolledAt: before?.scrolledAt ?? 0 };
-    activeTabPlaceRef.current = place;
-    const onlyNamesChanged = before !== null && before.tabId === activeTabId && before.tabCount === tabs.length;
-    if (onlyNamesChanged) {
-      const wasHidden = revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: before.left, itemWidth: before.width, margin: 0 }) !== null;
-      const isWhole = revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: left, itemWidth: tabRect.width, margin: 0 }) === null;
-      if (wasHidden || isWhole) return;
-    }
-    const next = revealScrollLeft({ scrollLeft, viewportWidth, itemLeft: left, itemWidth: tabRect.width, margin: ACTIVE_TAB_REVEAL_MARGIN_PX });
+    const place = {
+      scrollLeft: bar.scrollLeft,
+      viewportWidth: bar.clientWidth - (listButton?.offsetWidth ?? 0),
+      itemLeft: tabRect.left - barRect.left + bar.scrollLeft,
+      itemWidth: tabRect.width,
+    };
+    if (onlyNamesChanged && revealScrollLeft({ ...place, margin: 0 }) === null) return;
+    const next = revealScrollLeft({ ...place, margin: ACTIVE_TAB_REVEAL_MARGIN_PX });
     if (next === null) return;
-    place.scrollTarget = next;
-    place.scrolledAt = Date.now();
     if (typeof bar.scrollTo === 'function') bar.scrollTo({ left: next, behavior: 'smooth' });
     else bar.scrollLeft = next;
   }, [activeTabId, tabs.length, shownLabels]);

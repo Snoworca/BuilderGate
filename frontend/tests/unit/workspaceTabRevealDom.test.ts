@@ -19,11 +19,12 @@ const STRIP_WIDTH = 300;
 const WIDTH_PER_LETTER = 10;
 
 /** A strip 300px wide whose tabs are 10px per letter of their name. `arrive` false: a smooth scroll that has not moved yet. */
-async function openStrip(names: string[], active: number) {
+async function openStrip(names: string[], firstActive: number) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   let shown = names;
+  let active = firstActive;
   const scroll = { left: 0, target: 0, calls: 0, arrive: true };
   const isStrip = (el: Element) => el.classList.contains('workspace-tabbar');
   const width = (index: number) => shown[index].length * WIDTH_PER_LETTER;
@@ -52,6 +53,16 @@ async function openStrip(names: string[], active: number) {
   return {
     scroll,
     rename: async (index: number, name: string) => { shown = shown.map((old, i) => (i === index ? name : old)); await draw(); },
+    pick: async (index: number) => { active = index; await draw(); },
+    /** What the browser reports when the user moves the strip, and where the strip then is. */
+    moveByUser: (input: 'swipe' | 'wheel' | 'scrollbar', left: number) => {
+      const bar = container.querySelector('.workspace-tabbar')!;
+      if (input === 'swipe') bar.querySelector('[data-tab-id]')!.dispatchEvent(new window.Event('touchmove', { bubbles: true }));
+      else if (input === 'wheel') bar.dispatchEvent(new window.WheelEvent('wheel', { bubbles: true, deltaX: -50 }));
+      else bar.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+      scroll.left = left;
+      scroll.target = left;
+    },
     hiddenPart: () => {
       const left = shown.slice(0, active).reduce((sum, _, i) => sum + width(i), 0);
       return Math.max(0, left + width(active) - (scroll.target + STRIP_WIDTH), scroll.target - left);
@@ -86,30 +97,36 @@ test('FR-UIDS-024 AC-2: a title that arrives while the strip is still moving to 
   await strip.cleanup();
 });
 
-test('FR-UIDS-024 AC-2: with the first tab in front, titles that keep changing never move the strip', async (context) => {
-  context.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+test('FR-UIDS-024 AC-2: a tab cut off after its rename, when the narrow input had pulled the strip back, is shown whole again', async () => {
+  const strip = await openStrip(['one-long-name', 'two-long-name', 'three-long-name'], 2);
+  strip.scroll.left = 0;
+  strip.scroll.target = 0;
+  await strip.rename(2, 'three-other-name');
+  assert.equal(strip.hiddenPart(), 0);
+  await strip.cleanup();
+});
+
+test('FR-UIDS-024 AC-2: with the first tab in front, titles that keep changing never move the strip', async () => {
   const strip = await openStrip(['first', 'two-long-name', 'three-long-name', 'four-long-name'], 0);
-  context.mock.timers.tick(5_000);
   const calls = strip.scroll.calls;
   await strip.rename(0, 'first-a');
-  assert.equal(strip.scroll.calls, calls);
-  context.mock.timers.tick(300);
-  strip.scroll.left = 150;
-  await strip.rename(0, 'first-b');
-  assert.equal(strip.scroll.left, 150);
   assert.equal(strip.scroll.calls, calls);
   await strip.cleanup();
 });
 
-test('FR-UIDS-024 AC-2: a strip the user moved away from the tab in front stays there when names change', async (context) => {
-  context.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
-  const strip = await openStrip(['one-long-name', 'two-long-name', 'three-long-name', 'four-long-name'], 3);
-  context.mock.timers.tick(5_000);
-  strip.scroll.left = 0;
-  const calls = strip.scroll.calls;
-  await strip.rename(3, 'four-longer-name');
-  await strip.rename(0, 'one-longer-name');
-  assert.equal(strip.scroll.left, 0);
-  assert.equal(strip.scroll.calls, calls);
-  await strip.cleanup();
-});
+for (const input of ['swipe', 'wheel', 'scrollbar'] as const) {
+  test(`FR-UIDS-024 AC-2: a strip the user moved by ${input} stays there while names change, until a tab is picked`, async () => {
+    const strip = await openStrip(['one-long-name', 'two-long-name', 'three-long-name', 'four-long-name'], 3);
+    strip.moveByUser(input, 0);
+    const calls = strip.scroll.calls;
+    await strip.rename(3, 'four-longer-name');
+    await strip.rename(0, 'one-longer-name');
+    assert.equal(strip.scroll.left, 0);
+    assert.equal(strip.scroll.calls, calls);
+    await strip.pick(2);
+    assert.equal(strip.hiddenPart(), 0);
+    await strip.rename(2, 'three-much-longer-name');
+    assert.equal(strip.hiddenPart(), 0);
+    await strip.cleanup();
+  });
+}
