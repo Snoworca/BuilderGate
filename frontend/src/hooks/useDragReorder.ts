@@ -276,6 +276,18 @@ export function useDragReorder({
     },
   }), [axis, isLocked, longPressMs]);
 
+  // @req FR-UIDS-029 AC-2: once an item is picked up the finger drags it. Without this the browser
+  // takes the move for a scroll of the list and cancels the pointer. The listener must be there
+  // before the touch starts to be allowed to stop the scroll, and it stops none before the pick-up.
+  const guardedItems = useRef(new WeakSet<HTMLElement>());
+  useEffect(() => {
+    for (const el of tabRefs.current) {
+      if (!el || guardedItems.current.has(el)) continue;
+      guardedItems.current.add(el);
+      el.addEventListener('touchmove', (event) => { if (isDragging.current && event.cancelable) event.preventDefault(); }, { passive: false });
+    }
+  });
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {

@@ -76,7 +76,7 @@ test('FR-UIDS-024 AC-1 AC-3: the tab bar shows the short name on mobile, keeps t
 test('FR-UIDS-024 AC-2: the tab bar scrolls the active tab into view when it, the tab count or a name changes', () => {
   const src = read('../../src/components/Workspace/WorkspaceTabBar.tsx');
   assert.match(src, /revealScrollLeft\(/);
-  assert.match(src, /\[activeTabId, tabs\.length, shownLabels\]/);
+  assert.match(src, /\[activeTabId, tabs\.length, shownLabels, revealActiveTab\]/);
 });
 
 test('FR-UIDS-024 AC-3 AC-4: the sheet has a labelled 16px search, a scrolling list and a 72% height cap', () => {
