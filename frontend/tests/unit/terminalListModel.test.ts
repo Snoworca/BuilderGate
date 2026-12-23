@@ -73,10 +73,10 @@ test('FR-UIDS-024 AC-1 AC-3: the tab bar shows the short name on mobile, keeps t
   assert.match(src, /<TerminalListSheet/);
 });
 
-test('FR-UIDS-024 AC-2: the tab bar scrolls the active tab into view when it or the tab count changes', () => {
+test('FR-UIDS-024 AC-2: the tab bar scrolls the active tab into view when it, the tab count or a name changes', () => {
   const src = read('../../src/components/Workspace/WorkspaceTabBar.tsx');
   assert.match(src, /revealScrollLeft\(/);
-  assert.match(src, /\[activeTabId, tabs\.length\]/);
+  assert.match(src, /\[activeTabId, tabs\.length, shownLabels\]/);
 });
 
 test('FR-UIDS-024 AC-3 AC-4: the sheet has a labelled 16px search, a scrolling list and a 72% height cap', () => {
