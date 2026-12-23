@@ -58,6 +58,20 @@ const TAB_BAR_REORDER_SLACK_PX = 40;
 /** FR-UIDS-024 AC-2: room left beside the active tab when the strip scrolls to it. */
 const ACTIVE_TAB_REVEAL_MARGIN_PX = 12;
 
+/** Where a tab lies in the strip, as revealScrollLeft takes it, or null when it is not there. */
+function placeOfTab(bar: HTMLElement, tabId: string | null) {
+  const tabEl = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]')).find(el => el.dataset.tabId === tabId);
+  if (!tabEl) return null;
+  const tabRect = tabEl.getBoundingClientRect();
+  return {
+    scrollLeft: bar.scrollLeft,
+    // The phone's list button covers the strip's end.
+    viewportWidth: bar.clientWidth - (bar.querySelector<HTMLElement>('.workspace-tabbar-list')?.offsetWidth ?? 0),
+    itemLeft: tabRect.left - bar.getBoundingClientRect().left + bar.scrollLeft,
+    itemWidth: tabRect.width,
+  };
+}
+
 function getSafeRecoveryIconLabel(recoveryIcon: WorkspaceTabRuntime['recoveryIcon']): string | null {
   if (recoveryIcon?.type === 'builtin') {
     return getRecoveryIconLabel(recoveryIcon);
@@ -113,55 +127,67 @@ export function WorkspaceTabBar({
 
   // The names as drawn: a title that arrives later changes the tab widths.
   const shownLabels = tabs.map(tab => (compact ? mobileTabLabel(tab, tabLabelMode) : tab.name)).join('\n');
-  /** The user moved the strip to look at other tabs, so a new title leaves it there until a tab is picked, added or closed. */
-  const movedByUserRef = useRef(false);
+  /** A swipe, sideways wheel or scrollbar press since the strip last went to the active tab. */
+  const userScrollRef = useRef(false);
+  /** The user left the active tab out of view to look at others, so a new title leaves the strip there. */
+  const awayRef = useRef(false);
   const lastPickRef = useRef('');
 
   useEffect(() => {
     const bar = tabBarRef.current;
     if (!bar) return;
-    const moved = () => { movedByUserRef.current = true; };
-    const onWheel = (event: WheelEvent) => { if (event.deltaX !== 0 || event.shiftKey) moved(); };
+    const onUserScroll = () => { userScrollRef.current = true; };
+    const onWheel = (event: WheelEvent) => { if (event.deltaX !== 0 || event.shiftKey) onUserScroll(); };
     // Only the scrollbar and the empty strip are the bar itself; a press on a tab is not a move.
-    const onPointerDown = (event: Event) => { if (event.target === bar) moved(); };
-    bar.addEventListener('touchmove', moved, { passive: true });
+    const onPointerDown = (event: Event) => { if (event.target === bar) onUserScroll(); };
+    const onScroll = () => {
+      if (!userScrollRef.current) return;
+      const place = placeOfTab(bar, activeTabId);
+      awayRef.current = place !== null && revealScrollLeft({ ...place, margin: 0 }) !== null;
+    };
+    bar.addEventListener('touchmove', onUserScroll, { passive: true });
     bar.addEventListener('wheel', onWheel, { passive: true });
     bar.addEventListener('pointerdown', onPointerDown);
+    bar.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      bar.removeEventListener('touchmove', moved);
+      bar.removeEventListener('touchmove', onUserScroll);
       bar.removeEventListener('wheel', onWheel);
       bar.removeEventListener('pointerdown', onPointerDown);
+      bar.removeEventListener('scroll', onScroll);
     };
-  }, []);
+  }, [activeTabId]);
+
+  const revealActiveTab = useCallback(() => {
+    userScrollRef.current = false;
+    awayRef.current = false;
+    const bar = tabBarRef.current;
+    const place = bar && placeOfTab(bar, activeTabId);
+    if (!bar || !place) return;
+    const next = revealScrollLeft({ ...place, margin: ACTIVE_TAB_REVEAL_MARGIN_PX });
+    if (next === null) return;
+    if (typeof bar.scrollTo === 'function') bar.scrollTo({ left: next, behavior: 'smooth' });
+    else bar.scrollLeft = next;
+  }, [activeTabId]);
 
   // FR-UIDS-024 AC-2: a tab added or picked ends up wholly inside the strip, not under its edge,
   // and stays so when a name changes.
   // @req FR-UIDS-024 AC-2
   useEffect(() => {
-    const bar = tabBarRef.current;
-    if (!bar || !activeTabId) return;
-    const tabEl = Array.from(bar.querySelectorAll<HTMLElement>('[data-tab-id]')).find(el => el.dataset.tabId === activeTabId);
-    if (!tabEl) return;
     const pick = `${activeTabId} ${tabs.length}`;
     const onlyNamesChanged = lastPickRef.current === pick;
     lastPickRef.current = pick;
-    if (!onlyNamesChanged) movedByUserRef.current = false;
-    if (movedByUserRef.current) return;
-    const barRect = bar.getBoundingClientRect();
-    const tabRect = tabEl.getBoundingClientRect();
-    const listButton = bar.querySelector<HTMLElement>('.workspace-tabbar-list');
-    const place = {
-      scrollLeft: bar.scrollLeft,
-      viewportWidth: bar.clientWidth - (listButton?.offsetWidth ?? 0),
-      itemLeft: tabRect.left - barRect.left + bar.scrollLeft,
-      itemWidth: tabRect.width,
-    };
-    if (onlyNamesChanged && revealScrollLeft({ ...place, margin: 0 }) === null) return;
-    const next = revealScrollLeft({ ...place, margin: ACTIVE_TAB_REVEAL_MARGIN_PX });
-    if (next === null) return;
-    if (typeof bar.scrollTo === 'function') bar.scrollTo({ left: next, behavior: 'smooth' });
-    else bar.scrollLeft = next;
-  }, [activeTabId, tabs.length, shownLabels]);
+    if (onlyNamesChanged) {
+      const place = tabBarRef.current && placeOfTab(tabBarRef.current, activeTabId);
+      if (awayRef.current || !place || revealScrollLeft({ ...place, margin: 0 }) === null) return;
+    }
+    revealActiveTab();
+  }, [activeTabId, tabs.length, shownLabels, revealActiveTab]);
+
+  // @req FR-UIDS-024 AC-7: picking the tab already in front changes nothing the effect above sees.
+  const selectTab = (tabId: string) => {
+    if (tabId === activeTabId) revealActiveTab();
+    onSelectTab(tabId);
+  };
 
   const sorted = [...tabs].sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -270,7 +296,7 @@ export function WorkspaceTabBar({
             aria-label={compact ? tab.name : undefined}
             aria-describedby={compact ? progressMarkId(tab.id) : undefined}
             title={compact ? tab.name : undefined}
-            onClick={() => onSelectTab(tab.id)}
+            onClick={() => selectTab(tab.id)}
             onDoubleClick={() => { setEditName(tab.name); setEditingTabId(tab.id); }}
             onContextMenu={(e) => { e.preventDefault(); ctx.open(e.clientX, e.clientY, tab.id); }}
             data-tab-id={tab.id}
@@ -383,7 +409,7 @@ export function WorkspaceTabBar({
         <TerminalListSheet
           tabs={sorted}
           activeTabId={activeTabId}
-          onSelect={onSelectTab}
+          onSelect={selectTab}
           onClose={closeList}
           onOpenMenu={openMenuFromList}
         />

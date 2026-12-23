@@ -204,5 +204,5 @@ test('FR-UIDS-029 AC-7: the phone sheet names the workspace or tab whose menu it
   const item = read('components/Workspace/WorkspaceItem.tsx');
   assert.match(item, /<ContextMenu[^>]*title=\{workspace\.name\}/s);
   const tabBar = read('components/Workspace/WorkspaceTabBar.tsx');
-  assert.match(tabBar, /<ContextMenu[^>]*title=\{menuTab && \(compact \? tabShortName\(menuTab\) : menuTab\.name\)\}/s);
+  assert.match(tabBar, /<ContextMenu[^>]*title=\{menuTab && \(compact \? mobileTabLabel\(menuTab, tabLabelMode\) : menuTab\.name\)\}/s);
 });

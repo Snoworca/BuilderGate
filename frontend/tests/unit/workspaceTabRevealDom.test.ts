@@ -62,7 +62,9 @@ async function openStrip(names: string[], firstActive: number) {
       else bar.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
       scroll.left = left;
       scroll.target = left;
+      bar.dispatchEvent(new window.Event('scroll'));
     },
+    find: (selector: string) => Array.from(container.ownerDocument.querySelectorAll<HTMLElement>(selector)),
     hiddenPart: () => {
       const left = shown.slice(0, active).reduce((sum, _, i) => sum + width(i), 0);
       return Math.max(0, left + width(active) - (scroll.target + STRIP_WIDTH), scroll.target - left);
@@ -130,3 +132,40 @@ for (const input of ['swipe', 'wheel', 'scrollbar'] as const) {
     await strip.cleanup();
   });
 }
+
+test('FR-UIDS-024 AC-2: a strip the user moved and brought back to the tab in front follows it again', async () => {
+  const strip = await openStrip(['one-long-name', 'two-long-name', 'three-long-name'], 2);
+  const home = strip.scroll.left;
+  strip.moveByUser('swipe', 0);
+  strip.moveByUser('swipe', home);
+  await strip.rename(2, 'three-much-longer-name');
+  assert.equal(strip.hiddenPart(), 0);
+  await strip.cleanup();
+});
+
+for (const place of ['the strip', 'the terminal list'] as const) {
+  test(`FR-UIDS-024 AC-7: picking the tab already in front from ${place} brings the strip back to it`, async () => {
+    const strip = await openStrip(['one-long-name', 'two-long-name', 'three-long-name', 'four-long-name'], 3);
+    strip.moveByUser('swipe', 0);
+    if (place === 'the terminal list') await act(async () => { strip.find('.workspace-tabbar-list')[0].click(); });
+    const target = place === 'the strip'
+      ? strip.find('[data-tab-id="3"]')[0]
+      : strip.find('.terminal-list-sheet-items button').find((button) => button.textContent?.includes('four-long-name'))!;
+    await act(async () => { target.click(); });
+    assert.equal(strip.hiddenPart(), 0);
+    await strip.cleanup();
+  });
+}
+
+test('FR-UIDS-029 AC-2: a finger that moves scrolls the strip, and once the hold picked the tab up it drags', async () => {
+  const strip = await openStrip(['one', 'two', 'three'], 0);
+  const tab = strip.find('[data-tab-id="0"]')[0];
+  const move = () => { const event = new window.Event('touchmove', { bubbles: true, cancelable: true }); tab.dispatchEvent(event); return event.defaultPrevented; };
+  await act(async () => { tab.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 5, clientY: 5 })); });
+  assert.equal(move(), false);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+  assert.equal(move(), true);
+  await act(async () => { window.dispatchEvent(new window.MouseEvent('pointerup', { clientX: 5, clientY: 5 })); });
+  assert.equal(move(), false);
+  await strip.cleanup();
+});
