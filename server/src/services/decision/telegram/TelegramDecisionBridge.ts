@@ -8,7 +8,7 @@ import type { DecisionExplanationView, DecisionRecord, DecisionService } from '.
 import { decisionTerminalLang, frameLangOf } from '../decisionTerminalText.js';
 import type { TelegramBotApi, TelegramResult } from './telegramBotApi.js';
 import {
-  renderShortestTelegramDecision, renderTelegramDecision, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
+  renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
 import { messageOf, TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
 import { TELEGRAM_DECISION_TEXT, type TelegramDecisionText } from './telegramDecisionText.js';
@@ -21,6 +21,7 @@ const RETRY_FIRST_MS = 2_000;
 const RETRY_MAX_MS = 60_000;
 const EDIT_TRIES = 3;
 const NOTICE_TRIES = 3;
+const LIST_TRIES = 3;
 /** A send whose answer is lost is sent again, so its answer is waited for longer. */
 const SEND_TIMEOUT_MS = 60_000;
 /** How many messages before the one sent again are looked at for the earlier copy. */
@@ -68,7 +69,7 @@ export class TelegramSettingsError extends Error {
 interface Update {
   update_id: number;
   callback_query?: { id: string; from: { id: number }; message?: { message_id: number; chat: { id: number } }; data?: string };
-  message?: { message_id: number; from?: { id: number }; chat: { id: number }; text?: string; reply_to_message?: { message_id: number } };
+  message?: { message_id: number; from?: { id: number }; chat: { id: number }; text?: string; reply_to_message?: { message_id: number }; pinned_message?: { message_id: number } };
 }
 
 /** One connection to one bot and chat; the settings make a new one. */
@@ -81,7 +82,8 @@ interface Run {
 
 interface Target { id: string; record: DecisionRecord; message: TelegramSentMessage; items: TelegramItem[]; text: TelegramDecisionText }
 
-const BUTTON = /^(DR-\d+):(p(\d+)|[wqrs]):(\d+)$/;
+const BUTTON = /^(DR-\d+):(p(\d+)|[wqrsgv]):(\d+)(?::(\d+))?$/;
+const LIST_COMMAND = /^\/pending(@\w+)?\s*$/i;
 const FINAL_DELIVERIES = ['delivered', 'recorded'];
 
 const abortableSleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve) => {
@@ -101,6 +103,9 @@ export class TelegramDecisionBridge {
   private sendFailure = '';
   private connected = false;
   private readonly waiting = new Set<string>();
+  /** Requests picked from the list whose message is not in the chat; sent without waiting for their time. */
+  private readonly picked = new Set<string>();
+  private listUnchecked = false;
   private updating: Promise<void> | null = null;
   private handling: Promise<void> = Promise.resolve();
   private changingSettings: Promise<void> = Promise.resolve();
@@ -156,6 +161,8 @@ export class TelegramDecisionBridge {
     const reconnect = enabled !== before.enabled || token !== this.token() || chatId !== before.chatId;
     if (reconnect) await this.disconnect();
     const { state } = this.store;
+    const sameChat = sameBot && chatId === before.chatId;
+    if (!sameChat) this.leavePins();
     this.store.state = {
       ...state,
       enabled,
@@ -164,13 +171,24 @@ export class TelegramDecisionBridge {
       lang: frameLangOf(input.lang) ?? state.lang,
       since: enabled && (!before.enabled || !sameBot || chatId !== before.chatId) ? new Date(this.now()).toISOString() : state.since,
       offset: sameBot ? state.offset : 0,
-      ...(sameBot && chatId === before.chatId ? {} : { messages: {}, prompt: null, unanswered: {}, newest: 0 }),
+      ...(sameChat ? {} : { messages: {}, prompt: null, unanswered: {}, newest: 0, list: null }),
     };
     try {
       await this.store.save();
     } finally {
       if (reconnect) this.start();
     }
+  }
+
+  // @req FR-DEC-028 AC-1
+  /** Tried once and not waited for: the old bot or chat may be out of reach, and its messages are forgotten next. */
+  private leavePins(): void {
+    const { chatId, messages } = this.store.state;
+    const pinned = Object.values(messages).filter((message) => message.pinned && message.messageId !== null);
+    const token = pinned.length > 0 ? this.token() : '';
+    if (!token) return;
+    const api = this.deps.createApi(token);
+    for (const { messageId } of pinned) void api.call('unpinChatMessage', { chat_id: chatId, message_id: messageId });
   }
 
   // @req IR-DEC-009 AC-3
@@ -188,10 +206,21 @@ export class TelegramDecisionBridge {
   changed(id: string): void {
     if (!this.run) return;
     this.waiting.add(id);
+    this.wake();
+  }
+
+  private wake(): void {
     this.updating ??= this.updateWaiting().finally(() => {
       this.updating = null;
-      if (this.run && this.waiting.size > 0) this.changed([...this.waiting][0]);
+      if (this.run && (this.waiting.size > 0 || this.listUnchecked)) this.wake();
     });
+  }
+
+  // @req FR-DEC-028 AC-6
+  private checkList(): void {
+    if (!this.run || !this.store.state.list) return;
+    this.listUnchecked = true;
+    this.wake();
   }
 
   /** Looks for requests whose time has come, and again at messages that wait: a hold reason, a failed edit. */
@@ -201,6 +230,7 @@ export class TelegramDecisionBridge {
     const { messages } = this.store.state;
     for (const row of listed.decisions) if (!messages[row.id] && this.isDue(row)) this.changed(row.id);
     for (const [id, message] of Object.entries(messages)) if (!message.closed) this.changed(id);
+    this.checkList();
   }
 
   async stop(): Promise<void> {
@@ -246,6 +276,7 @@ export class TelegramDecisionBridge {
     if (!run) return;
     run.abort.abort();
     this.waiting.clear();
+    this.listUnchecked = false;
     await run.receiving;
     await this.updating;
     await this.store.keep();
@@ -271,6 +302,7 @@ export class TelegramDecisionBridge {
     // Another program receives for the same bot: each takes turns ending the other's call, so only a call
     // that waited its whole time undisturbed shows that the other one is gone.
     let contested = false;
+    let named = false;
     while (!signal.aborted) {
       // The first call returns at once, so the settings screen soon shows whether the bot answers.
       const timeout: number = this.connected || contested ? POLL_SECONDS : 0;
@@ -294,7 +326,19 @@ export class TelegramDecisionBridge {
       }
       this.handling = this.handleAll(run, got.result);
       await this.handling;
+      if (!named) named = await this.nameCommand(run);
     }
+  }
+
+  // @req FR-DEC-028 AC-4
+  private async nameCommand(run: Run): Promise<boolean> {
+    const named = await run.api.call('setMyCommands', { commands: [{ command: 'pending', description: this.texts().pendingCommand }] }, { signal: run.abort.signal });
+    return named.ok || named.status === 400;
+  }
+
+  /** The texts that belong to no request, in the language of the screen that saved the settings. */
+  private texts(): TelegramDecisionText {
+    return TELEGRAM_DECISION_TEXT[decisionTerminalLang(null, this.store.state.lang)];
   }
 
   private async handleAll(run: Run, updates: readonly Update[]): Promise<void> {
@@ -317,18 +361,36 @@ export class TelegramDecisionBridge {
   // @req FR-DEC-024 AC-10
   private async press(run: Run, query: NonNullable<Update['callback_query']>): Promise<void> {
     if (String(query.from.id) !== run.chatId || String(query.message?.chat.id) !== run.chatId) return;
-    const [, id, action, option, no] = BUTTON.exec(query.data ?? '') ?? [];
+    const [, id, action, option, no, version = '1'] = BUTTON.exec(query.data ?? '') ?? [];
     const messageId = query.message?.message_id;
-    if (id && messageId !== undefined) this.adopt(id, messageId);
-    const target = id ? this.target(id, messageId) : null;
-    const texts = TELEGRAM_DECISION_TEXT[decisionTerminalLang(null, this.store.state.lang)];
-    let answer: string | null = texts.unusable;
-    if (target) answer = await this.act(run, target, action, Number(option), Number(no));
+    const picks = action === 'g';
+    if (id && messageId !== undefined && !picks) this.adopt(id, messageId);
+    const target = id && !picks ? this.target(id, messageId) : null;
+    const texts = this.texts();
+    let answer = warningOf(texts.unusable);
+    if (picks) answer = warningOf(messageId !== undefined && await this.isList(run, messageId) ? await this.goTo(run, id) : texts.unusable);
+    else if (target) answer = await this.act(run, target, action, Number(option), Number(no), Number(version));
     else if (id && messageId !== undefined && this.isCopy(id, messageId)) {
       await this.remove(run, messageId);
-      answer = texts.sentAgain;
+      answer = warningOf(texts.sentAgain);
     }
-    await run.api.call('answerCallbackQuery', { callback_query_id: query.id, ...(answer ? { text: answer.slice(0, 200), show_alert: true } : {}) });
+    await run.api.call('answerCallbackQuery', { callback_query_id: query.id, ...(answer ? { text: [...answer.text].slice(0, 200).join(''), ...(answer.alert ? { show_alert: true } : {}) } : {}) });
+  }
+
+  // @req FR-DEC-028 AC-6
+  /** A number is only on a list; one that is not known is a copy whose send got no answer, and only the newest stays. */
+  private async isList(run: Run, messageId: number): Promise<boolean> {
+    const { list } = this.store.state;
+    if (messageId === list?.messageId) return true;
+    if (this.ownMessages().has(messageId)) return false;
+    if (list && messageId < list.messageId) {
+      await this.remove(run, messageId);
+      return true;
+    }
+    this.store.state.list = { messageId, shown: '' };
+    if (list) await this.remove(run, list.messageId);
+    this.checkList();
+    return true;
   }
 
   /** A message whose send got no answer, now known by its button, becomes the one of its request. */
@@ -350,9 +412,9 @@ export class TelegramDecisionBridge {
 
   /** Every message known to be in use. */
   private ownMessages(): Set<number> {
-    const { messages, prompt } = this.store.state;
+    const { messages, prompt, list } = this.store.state;
     const own = Object.values(messages).flatMap(({ messageId, notices }) => [...(messageId === null ? [] : [messageId]), ...notices]);
-    return new Set(prompt ? [...own, prompt.messageId] : own);
+    return new Set([...own, ...(prompt ? [prompt.messageId] : []), ...(list ? [list.messageId] : [])]);
   }
 
   private newMessage(record: DecisionRecord, messageId: number | null): TelegramSentMessage {
@@ -374,24 +436,35 @@ export class TelegramDecisionBridge {
     return { id, record: got.decision, message, items: telegramItems(got.decision.request), text: this.textFor(got.decision) };
   }
 
-  /** What one button does; the answer is the warning to show, or null. */
-  private async act(run: Run, target: Target, action: string, option: number, no: number): Promise<string | null> {
+  /** What one button does, and what is told about it. */
+  private async act(run: Run, target: Target, action: string, option: number, no: number, version: number): Promise<ButtonAnswer | null> {
     const { id, record, message, items, text } = target;
-    // @req FR-DEC-024 AC-12: the button numbers belong to the version the message shows.
-    if (message.requestVersion !== record.requestVersion) {
+    // @req FR-DEC-024 AC-12 AC-13: the numbers of a button belong to its version, which a phone may show after the edit.
+    if (message.requestVersion !== record.requestVersion || version !== record.requestVersion) {
       this.changed(id);
-      return text.revised;
+      return warningOf(text.revised);
     }
-    if (!items[no - 1] && action !== 'r' && action !== 's') return text.unusable;
+    if (!items[no - 1] && action !== 'r' && action !== 's') return warningOf(text.unusable);
     message.touched = true;
     const seen = message.explainedThrough;
     if (seen !== null) this.deps.service()?.markExplanationsRead(id, seen);
     this.changed(id);
     // The draft was read just now, so it is written before anything is waited for.
     const notices = message.notices.splice(0);
-    const answer = await this.perform(run, target, action, option, no);
+    const answer = warningOf(await this.perform(run, target, action, option, no)) ?? this.confirmation(target, action, no);
     for (const notice of notices) await this.remove(run, notice);
     return answer;
+  }
+
+  // @req FR-DEC-023 AC-10
+  private confirmation({ id, items, text }: Target, action: string, no: number): ButtonAnswer | null {
+    const got = this.deps.service()?.get(id);
+    if (!got?.ok || got.decision.status !== 'pending' || !['p', 'v', 'r'].includes(action[0])) return null;
+    const { draft } = got.decision;
+    const answered = telegramAnsweredCount(items, draft);
+    if (action === 'r') return { text: text.answeredItems(answered, items.length), alert: false };
+    const answer = telegramAnswerText(items[no - 1], draft.find(({ itemNo }) => itemNo === no), text).replace(/\s+/g, ' ');
+    return { text: text.chosen(no, [...answer].length > TOLD_ANSWER_CHARS ? `${[...answer].slice(0, TOLD_ANSWER_CHARS).join('')}…` : answer, answered, items.length), alert: false };
   }
 
   private perform(run: Run, target: Target, action: string, option: number, no: number): string | null | Promise<string | null> {
@@ -400,6 +473,7 @@ export class TelegramDecisionBridge {
     if (action === 's') return this.submit(target);
     if (action === 'q') return this.promptQuestion(run, target, item, no);
     if (action === 'w') return this.promptAnswer(run, target, item, no);
+    if (action === 'v') return null;
     return this.choose(target, item, no, option);
   }
 
@@ -484,12 +558,25 @@ export class TelegramDecisionBridge {
   // @req FR-DEC-023 AC-2 AC-3 AC-9
   private async hear(run: Run, heard: NonNullable<Update['message']>): Promise<void> {
     if (String(heard.chat.id) === run.chatId) this.sawMessage(heard.message_id);
+    // @req FR-DEC-028 AC-2
+    const pinned = heard.pinned_message?.message_id;
+    if (pinned !== undefined) {
+      const ours = String(heard.chat.id) === run.chatId && Object.values(this.store.state.messages).some(({ messageId }) => messageId === pinned);
+      if (ours) await this.remove(run, heard.message_id);
+      return;
+    }
+    if (String(heard.from?.id) !== run.chatId || String(heard.chat.id) !== run.chatId || !isFilledText(heard.text)) return;
+    // @req FR-DEC-028 AC-7
+    if (LIST_COMMAND.test(heard.text)) {
+      if (await this.showList(run)) await this.remove(run, heard.message_id);
+      return;
+    }
     const { prompt } = this.store.state;
-    if (String(heard.from?.id) !== run.chatId || String(heard.chat.id) !== run.chatId || !prompt || !isFilledText(heard.text)) return;
+    if (!prompt) return;
     if (heard.reply_to_message && heard.reply_to_message.message_id !== prompt.messageId) return;
     const message = this.store.state.messages[prompt.id];
     const target = message?.messageId ? this.target(prompt.id, message.messageId) : null;
-    const refused = !target ? this.refusal(TELEGRAM_DECISION_TEXT[decisionTerminalLang(null, this.store.state.lang)], 'DECISION_STATE_CONFLICT')
+    const refused = !target ? this.refusal(this.texts(), 'DECISION_STATE_CONFLICT')
       : prompt.kind === 'question' ? this.askQuestion(target, prompt.itemNo, heard.text) : this.writeAnswer(target, prompt.itemNo, heard.text);
     await this.dropPrompt(run);
     // Words that were not taken stay in the chat, so they can be copied and shortened.
@@ -539,6 +626,72 @@ export class TelegramDecisionBridge {
     }
   }
 
+  // ---- the list of waiting requests
+
+  // @req FR-DEC-028 AC-4
+  private waitingList(): string | null {
+    const listed = this.deps.service()?.list('pending');
+    return listed?.ok ? renderTelegramWaitingList(listed.decisions, this.texts()) : null;
+  }
+
+  // @req FR-DEC-028 AC-4 AC-6
+  private async showList(run: Run): Promise<boolean> {
+    for (let attempt = 1; ; attempt += 1) {
+      const markdown = this.waitingList();
+      if (markdown === null) return false;
+      const sent = await this.unhurried(run, () => run.api.call<{ message_id: number }>('sendRichMessage', { chat_id: run.chatId, rich_message: { markdown, skip_entity_detection: true } }));
+      if (sent.ok) {
+        const old = this.store.state.list;
+        this.sawMessage(sent.result.message_id);
+        this.store.state.list = { messageId: sent.result.message_id, shown: hashOf(markdown) };
+        this.checkList();
+        if (old) await this.remove(run, old.messageId);
+        return true;
+      }
+      if (attempt >= LIST_TRIES || (sent.status > 0 && sent.status < 500) || run.abort.signal.aborted) {
+        this.log(`the list could not be sent: ${sent.error}`);
+        return false;
+      }
+      await this.sleep(RETRY_FIRST_MS, run.abort.signal);
+    }
+  }
+
+  // @req FR-DEC-028 AC-6
+  private async refreshList(run: Run): Promise<void> {
+    const { list } = this.store.state;
+    const markdown = list && this.waitingList();
+    if (!list || !markdown || hashOf(markdown) === list.shown) return;
+    const edited = await this.unhurried(run, () => run.api.call('editMessageText', { chat_id: run.chatId, message_id: list.messageId, rich_message: { markdown, skip_entity_detection: true } }));
+    if (edited.ok || /not modified/i.test(edited.error)) list.shown = hashOf(markdown);
+    else if (edited.status === 400 && this.store.state.list === list) this.store.state.list = null;
+    await this.store.keep();
+  }
+
+  // @req FR-DEC-028 AC-5
+  /** A private chat has no link to a message, so a reply to it is what the user taps. */
+  private async goTo(run: Run, id: string): Promise<string | null> {
+    const { messages } = this.store.state;
+    const message = messages[id];
+    const got = this.deps.service()?.get(id);
+    if (!got?.ok || got.decision.status !== 'pending') return this.texts().unusable;
+    if (message?.messageId && !message.lost) {
+      await this.dropNotices(run, message);
+      const sent = await this.unhurried(run, () => run.api.call<{ message_id: number }>('sendMessage', {
+        chat_id: run.chatId, text: this.texts().requestHere(id), reply_parameters: { message_id: message.messageId },
+      }));
+      if (sent.ok) {
+        this.sawMessage(sent.result.message_id);
+        message.notices.push(sent.result.message_id);
+        return null;
+      }
+      if (!/message to be replied not found/i.test(sent.error)) return this.texts().refusedOther;
+    }
+    delete messages[id];
+    this.picked.add(id);
+    this.changed(id);
+    return null;
+  }
+
   private async dropNotices(run: Run, message: TelegramSentMessage): Promise<void> {
     for (const notice of message.notices.splice(0)) await this.remove(run, notice);
   }
@@ -557,14 +710,16 @@ export class TelegramDecisionBridge {
 
   private async updateWaiting(): Promise<void> {
     await Promise.resolve();
-    for (let run = this.run; run && this.waiting.size > 0; run = this.run) {
+    for (let run = this.run; run && (this.waiting.size > 0 || this.listUnchecked); run = this.run) {
+      this.listUnchecked = false;
       const [id] = this.waiting;
       this.waiting.delete(id);
       try {
-        await this.update(run, id);
+        if (id !== undefined) await this.update(run, id);
       } catch (error) {
         this.log(`${id} could not be brought up to date: ${messageOf(error)}`);
       }
+      await this.refreshList(run);
     }
   }
 
@@ -583,6 +738,7 @@ export class TelegramDecisionBridge {
       return;
     }
     if (message.messageId === null || message.lost) return;
+    await this.syncPin(run, message, record.status === 'pending');
     const explanations = this.explanationsOf(id);
     const arrived = explanations.filter((explanation) => explanation.answers.length > (message.explained[explanation.id] ?? 0));
     if (arrived.length > 0) message.freshest = arrived[arrived.length - 1].id;
@@ -591,16 +747,32 @@ export class TelegramDecisionBridge {
     if (!await this.edit(run, message, view)) return;
     message.docHash = record.docHash;
     message.requestVersion = record.requestVersion;
+    message.createdAt = record.createdAt;
     this.noteExplanations(message, explanations);
-    message.closed = message.lost || (record.status !== 'pending'
+    message.closed = message.lost || (record.status !== 'pending' && !message.pinned
       && (record.status !== 'decided' || FINAL_DELIVERIES.includes(delivery.state) || this.now() - Date.parse(message.sentAt) > FOLLOW_FAILED_MS));
     if (record.status === 'pending' && !message.lost) await this.announce(run, id, record, message, arrived);
     await this.store.keep();
   }
 
+  // @req FR-DEC-028 AC-1 AC-3
+  private async syncPin(run: Run, message: TelegramSentMessage, waits: boolean): Promise<void> {
+    if (waits ? message.pinned === true : !message.pinned) return;
+    if (waits) {
+      // Stored first, so a pin whose answer is lost is undone too.
+      message.pinned = 'asked';
+      await this.store.keep();
+    }
+    const done = await this.unhurried(run, () => run.api.call(waits ? 'pinChatMessage' : 'unpinChatMessage', { chat_id: run.chatId, message_id: message.messageId }));
+    if (done.ok || done.status === 400) message.pinned = waits;
+    if (!done.ok && done.status === 400) this.log(`message ${message.messageId} could not be ${waits ? 'pinned' : 'unpinned'}: ${done.error}`);
+  }
+
   // @req FR-DEC-024 AC-2 AC-3 AC-4
-  private isDue(record: Pick<DecisionRecord, 'status' | 'createdAt'>): boolean {
+  // @req FR-DEC-028 AC-5
+  private isDue(record: Pick<DecisionRecord, 'id' | 'status' | 'createdAt'>): boolean {
     const { since } = this.store.state;
+    if (record.status === 'pending' && this.picked.has(record.id)) return true;
     if (record.status !== 'pending' || since === null || record.createdAt < since) return false;
     return !this.deps.watching() || this.now() - Date.parse(record.createdAt) >= TELEGRAM_SEND_AFTER_MS;
   }
@@ -636,10 +808,11 @@ export class TelegramDecisionBridge {
     }
     message.messageId = sent.ok ? sent.result.message_id : null;
     message.closed = !sent.ok;
-    message.shown = hashOf(renderTelegramDecision(view));
+    message.shown = shownOf(view);
     this.noteExplanations(message, explanations);
     messages[id] = message;
     delete unanswered[id];
+    this.picked.delete(id);
     await this.store.keep();
     if (sent.ok && lostAfter !== undefined) await this.removeCopies(run, id, sent.result.message_id, lostAfter);
     // What changed while it was being sent.
@@ -667,7 +840,7 @@ export class TelegramDecisionBridge {
 
   /** False when the edit must be tried again. */
   private async edit(run: Run, message: TelegramSentMessage, view: TelegramDecisionView): Promise<boolean> {
-    const shown = hashOf(renderTelegramDecision(view));
+    const shown = shownOf(view);
     if (shown === message.shown) return true;
     for (let attempt = 1; ; attempt += 1) {
       const edited = await this.show(run, 'editMessageText', { message_id: message.messageId }, view);
@@ -685,12 +858,12 @@ export class TelegramDecisionBridge {
     }
   }
 
-  // @req FR-DEC-022 AC-4
+  // @req FR-DEC-022 AC-4 AC-9
   // @req FR-DEC-024 AC-7
   /** The message as it is, and once more in its shortest form when Telegram refuses the text; waits when asked to. */
   private async show<T>(run: Run, method: string, body: Record<string, unknown>, view: TelegramDecisionView): Promise<TelegramResult<T>> {
     const call = (markdown: string) => this.unhurried(run, () => run.api.call<T>(
-      method, { chat_id: run.chatId, ...body, rich_message: { markdown, skip_entity_detection: true } }, { timeoutMs: SEND_TIMEOUT_MS },
+      method, { chat_id: run.chatId, ...body, rich_message: { markdown, skip_entity_detection: true }, reply_markup: telegramDecisionKeyboard(view) }, { timeoutMs: SEND_TIMEOUT_MS },
     ));
     const first = await call(renderTelegramDecision(view));
     const result = isRefusedText(first) ? await call(renderShortestTelegramDecision(view)) : first;
@@ -709,7 +882,7 @@ export class TelegramDecisionBridge {
       touched: message.touched, freshest: message.freshest, 
       answeredIn: status !== 'decided' ? null : message.answeredRevision === record.revision ? 'telegram' : 'web',
       delivery: status === 'decided' ? { state: delivery.state, reasons: delivery.reasons, failure: delivery.failure } : null,
-      replacedBy: record.replacedBy,
+      replacedBy: record.replacedBy, version: record.requestVersion,
     };
   }
 
@@ -752,10 +925,17 @@ export class TelegramDecisionBridge {
 // @req FR-DEC-024 AC-8 AC-11
 /** Its agent may revise the body of a request; another body without a later version is another request under the same id. */
 const isSameRequest = (message: TelegramSentMessage, record: DecisionRecord): boolean =>
-  message.docHash === record.docHash || (message.createdAt === record.createdAt && record.requestVersion > message.requestVersion);
+  message.docHash === record.docHash || (message.messageId !== null && message.createdAt === record.createdAt && record.requestVersion > message.requestVersion);
 
 const botIdOf = (token: string): string => token.split(':')[0];
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
+const shownOf = (view: TelegramDecisionView): string => hashOf(renderTelegramDecision(view) + JSON.stringify(telegramDecisionKeyboard(view)));
+
+/** What Telegram shows after a press: a warning to close, or a line that goes away by itself. */
+interface ButtonAnswer { text: string; alert: boolean }
+const warningOf = (text: string | null): ButtonAnswer | null => (text === null ? null : { text, alert: true });
+/** Leaves room for the count in the 200 characters Telegram shows. */
+const TOLD_ANSWER_CHARS = 120;
 
 /** Telegram read the call and will not take this text; an unknown chat or message is another matter. */
 const isRefusedText = (result: TelegramResult<unknown>): boolean =>

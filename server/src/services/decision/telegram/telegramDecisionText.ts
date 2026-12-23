@@ -15,13 +15,20 @@ export interface TelegramDecisionText {
   ownAnswer: string;
   textAnswer: string;
   deferred: string;
+  deferredShort: string;
+  ownShort: string;
   noAnswer: string;
   write: string;
   askMore: string;
   fillRest: string;
   submit: string;
   submitLeft: (left: number) => string;
-  progress: (answered: number, total: number) => string;
+  chosen: (no: number, answer: string, answered: number, total: number) => string;
+  /** Item numbers with how many explanations each has. */
+  explained: (items: ReadonlyArray<readonly [number, number]>) => string;
+  explaining: (itemNos: readonly number[]) => string;
+  askingFailed: (itemNos: readonly number[]) => string;
+  revisedTo: (version: number) => string;
   defaultQuestion: string;
   questionDelivered: string;
   questionSending: string;
@@ -41,6 +48,13 @@ export interface TelegramDecisionText {
   promptQuestionHint: string;
   promptAnswerHint: string;
   explanationArrived: (id: string, no: number, title: string) => string;
+  answeredItems: (answered: number, total: number) => string;
+  pendingCommand: string;
+  pendingTitle: (count: number) => string;
+  pendingHint: string;
+  pendingNone: string;
+  pendingMore: (count: number) => string;
+  requestHere: (id: string) => string;
   unusable: string;
   revised: string;
   sentAgain: string;
@@ -67,13 +81,19 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     ownAnswer: 'My own answer:',
     textAnswer: 'My answer:',
     deferred: 'Decide later',
+    deferredShort: 'later',
+    ownShort: 'own',
     noAnswer: 'no answer',
     write: '✏️ Write my own',
     askMore: '💬 Ask more',
     fillRest: '★ Fill the rest with recommendations',
     submit: 'Submit',
     submitLeft: (left) => `Submit (${left} left)`,
-    progress: (answered, total) => `${answered} of ${total} answered.`,
+    chosen: (no, answer, answered, total) => `${no}: ${answer} · ${answered} of ${total} answered`,
+    explained: (items) => `Explained: ${items.map(([no, count]) => `question ${no}${count > 1 ? ` (${count})` : ''}`).join(', ')}`,
+    explaining: (itemNos) => `Being explained: ${itemNos.map((no) => `question ${no}`).join(', ')}`,
+    askingFailed: (itemNos) => `Could not be sent: ${itemNos.map((no) => `question ${no}`).join(', ')}`,
+    revisedTo: (version) => `The agent changed this request (version ${version}).`,
     defaultQuestion: 'Explain this item in more detail',
     questionDelivered: 'The agent is writing the answer',
     questionSending: 'Sending to the session',
@@ -104,6 +124,13 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     promptQuestionHint: 'Your question',
     promptAnswerHint: 'Your answer',
     explanationArrived: (id, no, title) => `💬 The explanation for ${id}, question ${no} "${title}" has arrived. Tap the message above to go to it.`,
+    answeredItems: (answered, total) => `${answered} of ${total} answered`,
+    pendingCommand: 'Show the requests that wait for an answer',
+    pendingTitle: (count) => `${count} ${count === 1 ? 'request waits' : 'requests wait'} for an answer`,
+    pendingHint: 'Press a number to go to its request.',
+    pendingNone: 'No request waits for an answer.',
+    pendingMore: (count) => `${count} more in the BuilderGate decision window.`,
+    requestHere: (id) => `${id} is here. Tap the quoted message to go to it.`,
     unusable: 'This button can no longer be used.',
     revised: 'The agent changed this request. Please read it again and then answer.',
     sentAgain: 'This request was sent twice. Please use its other message.',
@@ -134,13 +161,19 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     ownAnswer: '직접 쓴 답:',
     textAnswer: '쓴 답:',
     deferred: '지금 정하지 않음',
+    deferredShort: '나중에',
+    ownShort: '직접',
     noAnswer: '답하지 않음',
     write: '✏️ 직접 쓰기',
     askMore: '💬 더 물어보기',
     fillRest: '★ 남은 것은 권고안으로',
     submit: '제출',
     submitLeft: (left) => `제출 (${left}개 남음)`,
-    progress: (answered, total) => `${total}개 가운데 ${answered}개에 답했습니다.`,
+    chosen: (no, answer, answered, total) => `${no}번: ${answer} · ${total}개 가운데 ${answered}개에 답함`,
+    explained: (items) => `설명이 온 질문: ${items.map(([no, count]) => `${no}번${count > 1 ? `(${count}개)` : ''}`).join(', ')}`,
+    explaining: (itemNos) => `설명을 기다리는 질문: ${itemNos.map((no) => `${no}번`).join(', ')}`,
+    askingFailed: (itemNos) => `전달하지 못한 질문: ${itemNos.map((no) => `${no}번`).join(', ')}`,
+    revisedTo: (version) => `에이전트가 요청 내용을 바꾸었습니다(버전 ${version}).`,
     defaultQuestion: '이 항목을 더 자세히 설명해 주세요',
     questionDelivered: '에이전트가 답을 쓰는 중',
     questionSending: '세션에 전달하는 중',
@@ -171,6 +204,13 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     promptQuestionHint: '궁금한 점',
     promptAnswerHint: '직접 쓰는 답',
     explanationArrived: (id, no, title) => `💬 ${id}의 ${no}번 「${title}」 설명이 왔습니다. 위 메시지를 누르면 이동합니다.`,
+    answeredItems: (answered, total) => `${total}개 가운데 ${answered}개에 답함`,
+    pendingCommand: '답을 기다리는 요청 보기',
+    pendingTitle: (count) => `답을 기다리는 요청 ${count}개`,
+    pendingHint: '번호를 누르면 그 요청으로 갑니다.',
+    pendingNone: '답을 기다리는 요청이 없습니다.',
+    pendingMore: (count) => `이 밖에 ${count}개가 더 있습니다. BuilderGate 결정 창에서 보실 수 있습니다.`,
+    requestHere: (id) => `${id} 요청입니다. 위에 인용된 메시지를 누르면 이동합니다.`,
     unusable: '이 버튼은 이제 쓸 수 없습니다.',
     revised: '에이전트가 요청 내용을 바꾸었습니다. 바뀐 내용을 확인한 뒤 다시 답해 주세요.',
     sentAgain: '같은 요청이 두 번 전송되어 이 메시지를 지웠습니다. 남은 메시지에서 답해 주세요.',

@@ -27,6 +27,14 @@ export interface TelegramSentMessage {
   asked: string[];
   /** Short messages to delete at the next button of the request. */
   notices: number[];
+  /** Whether the bot pinned the message and did not unpin it; 'asked' while no answer to the pin came. */
+  pinned?: boolean | 'asked';
+}
+
+/** The list of waiting requests in the chat. */
+export interface TelegramSentList {
+  messageId: number;
+  shown: string;
 }
 
 export interface TelegramPrompt {
@@ -53,10 +61,11 @@ export interface TelegramDecisionState {
   unanswered: Record<string, number>;
   /** The newest message number seen in the chat. */
   newest: number;
+  list: TelegramSentList | null;
 }
 
 const EMPTY: TelegramDecisionState = {
-  version: 1, enabled: false, botToken: null, chatId: '', lang: null, since: null, offset: 0, messages: {}, prompt: null, unanswered: {}, newest: 0,
+  version: 1, enabled: false, botToken: null, chatId: '', lang: null, since: null, offset: 0, messages: {}, prompt: null, unanswered: {}, newest: 0, list: null,
 };
 
 /** Closed messages past this are forgotten, oldest first; a pending request is never forgotten. */
