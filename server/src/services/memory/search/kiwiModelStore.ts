@@ -150,6 +150,8 @@ export interface KiwiModelGate {
   modelDir(): string | null;
   /** The memory search needs the model: check or fetch it in the background, unless waiting out a backoff. */
   request(): void;
+  /** FR-DEC-027 AC-6: check a folder an earlier run left in the data folder against the pinned hashes; never fetches. */
+  checkOnDisk(): void;
   status(): { phase: KiwiModelPhase; reason: string | null };
   onAvailable(listener: () => void): void;
 }
@@ -178,14 +180,34 @@ export function createKiwiModelGate(options: KiwiModelGateOptions): KiwiModelGat
   let reason: string | null = null;
   let failures = 0;
   let retryAt = 0;
+  let requested = false;
+  let onDisk: Promise<boolean> | null = null;
   const listeners: Array<() => void> = [];
 
+  // @req OPS-MEM-001 AC-4: a folder from an earlier run is used only after its hashes are checked.
+  /** Whether the data folder holds the model with every pinned hash; one check at a time, shared by its callers. */
+  function checkDataFolder(): Promise<boolean> {
+    onDisk ??= (async () => {
+      if (!existsSync(target)) return false;
+      const problems = await checkModelDir(target, manifest, (name) => log(`[memory-search] deleted ${name}: it does not match its pinned SHA-256`));
+      return problems.length === 0;
+    })().finally(() => { onDisk = null; });
+    return onDisk;
+  }
+
+  function becomeAvailable(): void {
+    if (checked !== null) return;
+    checked = target;
+    phase = 'present';
+    failures = 0;
+    log(`[memory-search] the Kiwi model ${manifest.version} is ready in ${target}`);
+    for (const listener of listeners) listener();
+  }
+
   async function obtain(): Promise<void> {
-    // @req OPS-MEM-001 AC-4: a folder from an earlier run is used only after its hashes are checked.
     if (existsSync(target)) {
       phase = 'checking';
-      const problems = await checkModelDir(target, manifest, (name) => log(`[memory-search] deleted ${name}: it does not match its pinned SHA-256`));
-      if (problems.length === 0) return;
+      if (await checkDataFolder()) return;
     }
     phase = 'downloading';
     log(`[memory-search] downloading the Kiwi model ${manifest.version} (${manifest.archiveBytes ?? '?'} bytes) into ${target}`);
@@ -202,18 +224,26 @@ export function createKiwiModelGate(options: KiwiModelGateOptions): KiwiModelGat
     modelDir: () => checked,
     status: () => ({ phase, reason }),
     onAvailable: (listener) => { listeners.push(listener); },
+    checkOnDisk() {
+      if (checked !== null || requested || onDisk !== null) return;
+      const before = phase;
+      phase = 'checking';
+      checkDataFolder().catch(() => false).then((present) => {
+        if (present) becomeAvailable();
+        else if (!requested && checked === null) phase = before;
+      });
+    },
     request() {
-      if (checked !== null || phase === 'checking' || phase === 'downloading') return;
+      if (checked !== null || requested) return;
       if (phase === 'failed' && now() < retryAt) return;
+      requested = true;
       reason = null;
       phase = 'checking';
       obtain().then(() => {
-        checked = target;
-        phase = 'present';
-        failures = 0;
-        log(`[memory-search] the Kiwi model ${manifest.version} is ready in ${target}`);
-        for (const listener of listeners) listener();
+        requested = false;
+        becomeAvailable();
       }, (error: unknown) => {
+        requested = false;
         failures += 1;
         const delay = KIWI_MODEL_RETRY_DELAYS_MS[Math.min(failures, KIWI_MODEL_RETRY_DELAYS_MS.length) - 1];
         retryAt = now() + delay;

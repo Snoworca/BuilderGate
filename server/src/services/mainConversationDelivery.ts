@@ -3,6 +3,7 @@
 // here, in memory, until the screen shows the main conversation (DR-0060: no time limit). Everything
 // one session receives through this path runs one at a time, so two senders never press keys at once.
 import { nextReturnKey, readClaudeSubagentView } from './claudeSubagentView.js';
+import { inputOutcomeOf, type InputOutcome } from './McpGatewayDeliveryResult.js';
 
 type Rec = Record<string, unknown>;
 
@@ -141,6 +142,16 @@ export function createHeldMessages(deps: HeldMessagesDeps) {
 
 export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
+/** The sources whose submitted text is meant for the main conversation. */
+const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
+
+/** What the session board says about a line that was kept back; a line it does not know stays as it is. */
+export interface HeldLines {
+  /** What to type now in place of the line; null when nobody needs it any more. */
+  textNow(sessionKey: string, line: string): string | null;
+  done(sessionKey: string, line: string, outcome: InputOutcome): void;
+}
+
 export interface SubagentAwareDeliveryDeps {
   gate: { prepare: (sessionId: string) => Promise<'ready' | 'hold'> };
   held: HeldMessages;
@@ -148,18 +159,19 @@ export interface SubagentAwareDeliveryDeps {
   /** The live session id behind a sessionKey, or '' when there is none. */
   sessionIdOf: (sessionKey: string) => string;
   deliverNow: (delivery: Rec) => Promise<Rec>;
+  heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
 }
 
 /**
- * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5: a submitted message.send passes the gate first, one at a time per session;
+ * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5, IR-MCP-007 AC-1: a submitted message.send or external API prompt passes the gate first, one at a time per session;
  * behind a held message, or when the gate holds, it is held too. Every other delivery goes straight through.
  */
 export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (delivery: Rec) => Promise<Rec> {
   return async (delivery) => {
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
-    if (delivery.source !== 'mcp-message-send' || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
+    if (!GATED_SOURCES.has(delivery.source) || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
       return deps.deliverNow(delivery);
     }
     return deps.exclusive(sessionKey, async () => {
@@ -167,7 +179,12 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
       if (sessionId === '') return deps.deliverNow(delivery);
       if (!deps.held.isHolding(sessionKey) && (await deps.gate.prepare(sessionId)) === 'ready') return deps.deliverNow(delivery);
       deps.held.hold(sessionKey, async () => {
-        const result = await deps.deliverNow(delivery);
+        // @req FR-SBOARD-006 AC-8
+        // @req FR-SBOARD-008 AC-6
+        const text = deps.heldLines ? deps.heldLines.textNow(sessionKey, prompt) : prompt;
+        if (text === null) return;
+        const result = await deps.deliverNow({ ...delivery, prompt: text });
+        deps.heldLines?.done(sessionKey, prompt, inputOutcomeOf(result));
         if (result.ok !== true) throw new Error(String(result.code ?? 'DELIVERY_FAILED'));
       });
       deps.onHeld?.(sessionKey);

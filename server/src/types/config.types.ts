@@ -261,6 +261,11 @@ export interface MemoryConfig {
   enabled: boolean;
 }
 
+/** FR-SBOARD-024 */
+export interface SessionBoardConfig {
+  enabled: boolean;
+}
+
 /** OBS-BGSTAB-012 AC-8 */
 export interface DiagnosticsConfig {
   inputLatencyLog: boolean;
@@ -276,6 +281,8 @@ export interface Config {
   terminalAuthority?: TerminalAuthorityConfig;
   /** FR-MEM-023 */
   memory?: MemoryConfig;
+  /** FR-SBOARD-024 */
+  sessionBoard?: SessionBoardConfig;
   /** OBS-BGSTAB-012 AC-8 */
   diagnostics?: DiagnosticsConfig;
   ssl?: SSLConfig;

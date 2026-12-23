@@ -1,0 +1,270 @@
+{
+  "findings": [
+    {
+      "id": "FND-A01",
+      "axis": "P3",
+      "verdict": "drop",
+      "title": "POST /submit to an unknown id without requestVersion answers DECISION_ANSWER_INVALID before DECISION_NOT_FOUND",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-A/probe4.test.ts",
+        "output": "no version: DECISION_ANSWER_INVALID | with version: DECISION_NOT_FOUND\nℹ pass 1\nℹ fail 0",
+        "intent_output": "FR-DEC-023 AC-14 requires a submit without requestVersion to be refused with DECISION_ANSWER_INVALID; no AC fixes the order of the two checks for an unknown id, and the window always sends the version."
+      },
+      "drop_reason": "Refusal order only; the AC-14 refusal is specified, nothing is written, no user path sends a submit to an unknown id without a version.",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "1286-1289, 1546-1553"
+      },
+      "description": "checkRequestVersion runs before the existence check, so an unknown id without a version gets 400 instead of 404.",
+      "suggested_fix": "None needed.",
+      "is_behavioral": true,
+      "tags": [
+        "ordering"
+      ]
+    },
+    {
+      "id": "FND-A02",
+      "axis": "P2",
+      "verdict": "drop",
+      "title": "revise × draft: an option removed by an earlier revise can be re-added by a later one",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-A/probe3.test.ts ; cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-A/probe1.test.ts",
+        "output": "revise false DECISION_INVALID operations[0].option (removing the option the draft holds after cancelDelivery is refused); submit with stored draft true; probe1: duplicate item key -> DECISION_INVALID items[2].key, duplicate option key -> DECISION_INVALID items[0].options[3].key; ℹ fail 0",
+        "intent_output": "AC-7 refuses removing a drafted option; draft saves validate against the current body; an import exported before a revise is refused by doc_hash (AC-4)."
+      },
+      "drop_reason": "No draft, staged import or exported file can hold the removed key when it comes back, so no choice silently changes meaning; the change list then shows the option as edited against the seen version, which is a display nuance, not a defect of an AC.",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "applyOperation addOptions"
+      },
+      "description": "The re-add guard is per revise only.",
+      "suggested_fix": "None needed.",
+      "is_behavioral": false,
+      "tags": [
+        "cross-wave"
+      ]
+    },
+    {
+      "id": "FND-A03",
+      "axis": "P5",
+      "verdict": "drop",
+      "title": "decision_search_parts.id is a rowid without AUTOINCREMENT, so a deleted top id can be reused by another request",
+      "evidence": {
+        "command": "reading decisionDatabase.ts SCHEMA_V7_STEP and MemorySearch.ts SearchHost.post/DecisionCorpusSearch",
+        "output": "rewriteDecisionSearchParts inserts before it deletes in one transaction; removed(id) and changed(id) are posted in order; SearchHost.post drops messages until the corpus is inited and the worker reloads stale (NULL terms) parts from decisions.db.",
+        "intent_output": "No execution showed a stale hit returning another request."
+      },
+      "drop_reason": "Unproven worry; ordering of removed/changed is preserved and the worker rebuilds from the database.",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "SCHEMA_V7_STEP"
+      },
+      "description": "Possible id reuse across requests.",
+      "suggested_fix": "None required.",
+      "is_behavioral": false,
+      "tags": [
+        "search"
+      ]
+    },
+    {
+      "id": "FND-A04",
+      "axis": "P6",
+      "verdict": "drop",
+      "title": "REST failureMessage for DECISION_NOT_PERMITTED names only the ack case",
+      "evidence": {
+        "command": "grep -n \"router\\.\" server/src/routes/decisionRoutes.ts",
+        "output": "No REST route calls ack or revise; DECISION_NOT_PERMITTED only comes from the MCP tools, which set their own messages for ack and revise.",
+        "intent_output": "FR-DEC-022 AC-3 mapping to 403 holds."
+      },
+      "drop_reason": "Message wording on a path no REST call reaches.",
+      "location": {
+        "file": "server/src/routes/decisionRoutes.ts",
+        "line_range": "53"
+      },
+      "description": "Wording only.",
+      "suggested_fix": "None.",
+      "is_behavioral": false,
+      "tags": [
+        "message"
+      ]
+    },
+    {
+      "id": "FND-A05",
+      "axis": "P8",
+      "verdict": "drop",
+      "title": "tsconfig.test.json typecheck reports TS6133 unused marks in decisionRevise.test.ts:188",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/frontend && npx tsc -p tsconfig.test.json --noEmit 2>&1 | grep -i decision",
+        "output": "tests/unit/decisionRevise.test.ts(188,7): error TS6133: 'marks' is declared but its value is never read. (other errors in the output are in files outside this run's diff)",
+        "intent_output": "test:unit:decision 616/616 pass; tsconfig.app.json exit 0."
+      },
+      "drop_reason": "Unused variable in test code; style, no behaviour.",
+      "location": {
+        "file": "frontend/tests/unit/decisionRevise.test.ts",
+        "line_range": "188"
+      },
+      "description": "Unused local in a test.",
+      "suggested_fix": "Remove the variable.",
+      "is_behavioral": false,
+      "tags": [
+        "style"
+      ]
+    },
+    {
+      "id": "FND-A06",
+      "axis": "P7",
+      "verdict": "drop",
+      "title": "Every overall-note keystroke saves a draft, which rewrites the search parts and re-posts the note part to the index",
+      "evidence": {
+        "command": "reading DecisionWindow.tsx changeOverallNote and DecisionService constructor notifier wrapper",
+        "output": "saveOverallNote per change; saveDraft -> this.changed -> rewriteSearchParts -> searchIndex.changed(partId) only for the part whose hash changed.",
+        "intent_output": "Performance worry only."
+      },
+      "drop_reason": "Unmeasured performance worry; performance findings are not kept in this run.",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionWindow.tsx",
+        "line_range": "611-622"
+      },
+      "description": "Possible extra analysis load.",
+      "suggested_fix": "None required.",
+      "is_behavioral": false,
+      "tags": [
+        "perf"
+      ]
+    },
+    {
+      "id": "FND-B01",
+      "axis": "P2",
+      "verdict": "keep",
+      "title": "A ready corpus search waits behind the other corpus init on the shared worker, with no bound (recall and decision.search hang during the other corpus re-analysis)",
+      "location": {
+        "file": "server/src/services/memory/search/MemorySearch.ts",
+        "line_range": "SearchHost.search/ask (~245-262), MemorySearch.search (~575-579), DecisionCorpusSearch.search (~711-717); server/src/services/memory/search/searchWorkerCore.ts receive queue (~171-178) and init indexing loop (~95-114)"
+      },
+      "description": "The worker core handles messages one at a time in a single promise chain, and an init (with its whole indexing loop, which only yields to the event loop between batches) is one message. Before this run only the memory corpus used the worker, so a recall could only queue behind its own init, which also kept memory not ready (recall then answered by substring within 5 s, FR-MEM-020 AC-5; VE-8 measured 99 ms during a re-analysis). With the shared worker, a corpus whose state is ready posts its search/locate straight to the worker, and it waits until the other corpus init finishes. MemorySearch.search in state ready and DecisionCorpusSearch.search/locate in state ready have no timeout, so memory.recall and buildergate.decision.search hang for the whole re-analysis of the other corpus (e.g. after the Kiwi model arrives both corpora re-analyse; memory 20k items take 23-25 s per the SRS, decision parts after the v7 backfill). Probe 1: memory ready, decision corpus joins and indexes (indexing held at its batch yield); after 30 s of fake time (6x RECALL_READY_WAIT_MS) the recall has not settled; it answers bm25 only after the decision init ends. Probe 2 (reverse): decision index ready, memory boots with stale items; decision.search does not settle within 60 s, answers only when the memory init ends.",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-recall-hol.test.ts ; timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-decision-hol.test.ts",
+        "output": "memory state ready recall settled after 30000 ms: null held yields 1\nafter the decision init finished: bm25\n✖ probe: a recall with the memory index ready is not answered while the decision corpus is being indexed (156.047337ms)\nℹ pass 0\nℹ fail 1\n✖ probe: a recall with the memory index ready is not answered while the decision corpus is being indexed (156.047337ms)\n  AssertionError [ERR_ASSERTION]: a ready memory index answers a recall within the 5 s recall bound (FR-MEM-020 AC-5) even while the decision corpus indexes\n  null !== 'bm25'\n---\nmemory state indexing decision search settled after 60 s: null\nafter the memory init finished: index\n✖ probe: a decision search with its index ready is not answered while the memory corpus is being indexed (57.489281ms)\nℹ pass 0\nℹ fail 1\n✖ probe: a decision search with its index ready is not answered while the memory corpus is being indexed (57.489281ms)\n  AssertionError [ERR_ASSERTION]: decision.search answers (index or substring) while the memory corpus indexes, instead of waiting for it",
+        "intent_output": "FR-MEM-020 AC-5: recall waits for ready at most 5 s, otherwise answers by substring, and a ready index answers by BM25 (VE-8: recall answered in 99 ms during a 30k re-analysis). FR-DEC-024 AC-6/requirement: decision search answers by substring until its index is ready; the DecisionCorpusSearch doc says it never waits for the index. Both probes show an unbounded wait (null after 30 s / 60 s) that exists only because the two corpora share one serial queue (FR-DEC-024 AC-5)."
+      },
+      "drop_reason": "",
+      "suggested_fix": "Do not let a ready corpus request wait behind another corpus init: e.g. in the worker core, run search/locate of a corpus that is already loaded between the indexing batches of another corpus (handle them outside the init chain, keeping per-corpus order for changed/removed/search), or in SearchHost treat a corpus whose init is not at the head/finished as busy and have MemorySearch/DecisionCorpusSearch fall back to substring (with a bounded wait such as RECALL_READY_WAIT_MS) while another corpus init is in progress. Add the two probes as regression tests.",
+      "is_behavioral": true,
+      "tags": [
+        "bug",
+        "cross-wave",
+        "availability"
+      ]
+    },
+    {
+      "id": "FND-B02",
+      "axis": "P1",
+      "verdict": "drop",
+      "title": "searchAnalyzer refactor (TermSink/analyzerOf) could change analyze output under unchanged analyzer ids, leaving stored terms inconsistent",
+      "location": {
+        "file": "server/src/services/memory/search/searchAnalyzer.ts",
+        "line_range": "analyzerOf, splitForeignWords, splitIdentifiers, createKiwiAnalyzer, basicAnalyzer"
+      },
+      "description": "Checked by a differential probe: the base analyzer (6d87ceaf) and the head analyzer give identical analyze() output for basic and Kiwi (stub tokenizer) on 20,000 random mixes of Hangul, identifiers, camelCase, foreign scripts, combining marks and astral code points.",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-B/probe-analyzer-equiv.test.ts",
+        "output": "diffs 0 \nℹ pass 1\nℹ fail 0",
+        "intent_output": "diffs 0, pass 1"
+      },
+      "drop_reason": "Disproven by execution: analyze output is unchanged (0 differences in 20,000 inputs).",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "disproven"
+      ]
+    },
+    {
+      "id": "FND-B03",
+      "axis": "P2",
+      "verdict": "drop",
+      "title": "A corpus init queued behind another corpus indexing stays starting longer than 30 s without the start-up limit (FR-MEM-020 AC-8 wording)",
+      "location": {
+        "file": "server/src/services/memory/search/MemorySearch.ts",
+        "line_range": "SearchHost.init/initProgress"
+      },
+      "description": "The start-up deadline is armed only for the init at the head of initQueue, so a queued memory init shows starting while the decision corpus indexes.",
+      "evidence": {
+        "command": "code reading of SearchHost.initProgress/init",
+        "output": "deadline armed only for the head init (documented in the @req FR-MEM-020 AC-8 comment)",
+        "intent_output": ""
+      },
+      "drop_reason": "Deliberate design documented in the code: failing a queued init would kill a healthy worker; AC-8 aims at start errors, not queued inits. The user-visible effect is part of FND-B01.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "design"
+      ]
+    },
+    {
+      "id": "FND-B04",
+      "axis": "P5",
+      "verdict": "drop",
+      "title": "checkOnDisk overwrites a failed phase with checking, so a request during the check could skip the download backoff",
+      "location": {
+        "file": "server/src/services/memory/search/kiwiModelStore.ts",
+        "line_range": "checkOnDisk / request"
+      },
+      "description": "request() checks phase === failed for the backoff; checkOnDisk sets phase = checking while it runs.",
+      "evidence": {
+        "command": "code reading",
+        "output": "checkOnDisk is called only from DecisionCorpusSearch.boot at start-up, and returns early while a request is in flight (requested); a failed phase cannot exist before that boot in the real start order",
+        "intent_output": ""
+      },
+      "drop_reason": "Not reachable in the real call path; unproven.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "unproven"
+      ]
+    },
+    {
+      "id": "FND-B05",
+      "axis": "P8",
+      "verdict": "drop",
+      "title": "The run-pinned verify.sh does not run the memory search test files this run changed",
+      "location": {
+        "file": "docs/research/decision-improvements/waves/verify.sh",
+        "line_range": "9"
+      },
+      "description": "server_tests lists decision, MCP and two memory files only; sharedSearchWorkerLife, searchHost, searchHostCorpusFailure, searchWorkerCorpora etc. are not in it.",
+      "evidence": {
+        "command": "for each of the 16 test files in this denominator: timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test <file> (cwd server)",
+        "output": "src/services/memory/memoryDisabledSharedSearch.test.ts: exit 0 ℹ tests 7 | ℹ pass 7 | ℹ fail 0\nsrc/services/memory/memoryFeature.test.ts: exit 0 ℹ tests 13 | ℹ pass 13 | ℹ fail 0\nsrc/services/memory/memorySearchWorkerFailure.test.ts: exit 0 ℹ tests 4 | ℹ pass 4 | ℹ fail 0\nsrc/services/memory/search/MemorySearch.test.ts: exit 0 ℹ tests 20 | ℹ pass 20 | ℹ fail 0\nsrc/services/memory/search/MemorySearchKiwiModel.test.ts: exit 0 ℹ tests 6 | ℹ pass 6 | ℹ fail 0\nsrc/services/memory/search/kiwiModelStore.test.ts: exit 0 ℹ tests 11 | ℹ pass 11 | ℹ fail 0\nsrc/services/memory/search/memorySearchKiwi.test.ts: exit 0 ℹ tests 14 | ℹ pass 14 | ℹ fail 0\nsrc/services/memory/search/memorySearchStateMeaning.test.ts: exit 0 ℹ tests 4 | ℹ pass 4 | ℹ fail 0\nsrc/services/memory/search/searchAnalyzer.test.ts: exit 0 ℹ tests 15 | ℹ pass 15 | ℹ fail 0\nsrc/services/memory/search/searchCorpusPlacement.test.ts: exit 0 ℹ tests 1 | ℹ pass 1 | ℹ fail 0\nsrc/services/memory/search/searchHost.test.ts: exit 0 ℹ tests 13 | ℹ pass 13 | ℹ fail 0\nsrc/services/memory/search/searchHostCorpusFailure.test.ts: exit 0 ℹ tests 9 | ℹ pass 9 | ℹ fail 0\nsrc/services/memory/search/searchWorkerCore.test.ts: exit 0 ℹ tests 14 | ℹ pass 14 | ℹ fail 0\nsrc/services/memory/search/searchWorkerCorpora.test.ts: exit 0 ℹ tests 2 | ℹ pass 2 | ℹ fail 0\nsrc/services/memory/search/searchWorkerHost.test.ts: exit 0 ℹ tests 3 | ℹ pass 3 | ℹ fail 0\nsrc/services/memory/search/sharedSearchWorkerLife.test.ts: exit 0 ℹ tests 6 | ℹ pass 6 | ℹ fail 0",
+        "intent_output": "all 16 files exit 0"
+      },
+      "drop_reason": "Process/coverage remark, not a product defect; every changed test file passes on the head.",
+      "suggested_fix": "",
+      "is_behavioral": false,
+      "tags": [
+        "process"
+      ]
+    },
+    {
+      "id": "FND-B06",
+      "axis": "P3",
+      "verdict": "drop",
+      "title": "createSharedSearchHost runs in startServer outside the memory feature, so a throw there would stop the server start",
+      "location": {
+        "file": "server/src/index.ts",
+        "line_range": "1849-1851"
+      },
+      "description": "builtSearchAssets moved from inside startMemoryFeature to startServer.",
+      "evidence": {
+        "command": "grep -n -A25 \"export function resolveMemorySearchAssets\" server/src/services/memory/search/searchAssets.ts",
+        "output": "resolveMemorySearchAssets falls back to candidates[0] and does not throw; createKiwiModelGate only reads the manifest and checks files",
+        "intent_output": ""
+      },
+      "drop_reason": "No throwing path found; unproven worry.",
+      "suggested_fix": "",
+      "is_behavioral": true,
+      "tags": [
+        "unproven"
+      ]
+    }
+  ]
+}

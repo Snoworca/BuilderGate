@@ -8,7 +8,7 @@ import { t } from '../../src/i18n/i18n.ts';
 import { createTodoPanelStore, TODO_PANEL_DEFAULT_FONT_SIZE, TODO_PANEL_MAX_FONT_SIZE, TODO_PANEL_MIN_FONT_SIZE, TODO_PANEL_DEFAULT_WIDTH, TODO_PANEL_MAX_WIDTH, TODO_PANEL_MIN_WIDTH } from '../../src/components/Todo/todoPanelStore.ts';
 
 function item(id: number, parentId: number | null, done = false): TodoItem {
-  return { id, parentId, title: `t${id}`, detail: '', done, createdAt: '', updatedAt: '' };
+  return { id, parentId, title: `t${id}`, detail: '', done, inProgress: false, createdAt: '', updatedAt: '' };
 }
 
 // 1 (category) > 2 (item, done) > 4 (sub) ; 1 > 5 ; 3 (category, done) > 6
@@ -29,6 +29,46 @@ test('FR-TODO-003 AC-4: a category icon shows or hides only that category\'s don
   assert.deepEqual(rowIds({ hideDone: false, categoryShowDone: { 1: false } }), ['1@1', '5@2', '3@1', '6@2']);
   assert.equal(categoryShowsDone(1, { hideDone: true, categoryShowDone: { 1: true } }), true);
   assert.equal(categoryShowsDone(3, { hideDone: true, categoryShowDone: { 1: true } }), false);
+});
+
+// 1 > 2 (done) > 3 (in progress), 4, 5 (done) ; 6 (category, done) > 7 > 8 (in progress), 9 ; 6 > 10 (done) ; 11 (category, done) > 12
+const doing = (entry: TodoItem): TodoItem => ({ ...entry, inProgress: true });
+const mixed = [
+  item(1, null), item(2, 1, true), doing(item(3, 2)), item(4, 2), item(5, 2, true),
+  item(6, null, true), item(7, 6), doing(item(8, 7)), item(9, 6), item(10, 6, true), item(11, null, true), item(12, 11),
+];
+const mixedIds = (view: Parameters<typeof todoRows>[1]) => todoRows(mixed, view).map((row) => `${row.item.id}@${row.depth}`).join(' ');
+
+test('FR-TODO-003 AC-14: hiding done keeps an entry in progress, every row above it and what is not done under those', () => {
+  assert.equal(mixedIds({ hideDone: true, categoryShowDone: {} }), '1@1 2@2 3@3 4@3 6@1 7@2 8@3 9@2');
+});
+
+test('FR-TODO-003 AC-14: the icon of a category keeps the same rows as the top toggle', () => {
+  assert.equal(mixedIds({ hideDone: false, categoryShowDone: { 1: false } }), '1@1 2@2 3@3 4@3 6@1 7@2 8@3 9@2 10@2 11@1 12@2');
+  assert.equal(mixedIds({ hideDone: true, categoryShowDone: { 6: true } }), '1@1 2@2 3@3 4@3 6@1 7@2 8@3 9@2 10@2', 'a kept category shows its done entries again');
+});
+
+test('FR-TODO-003 AC-14: an entry in progress keeps the open entries under it; folding still hides what is under a kept row', () => {
+  const list = [doing(item(1, null)), item(2, 1), item(3, 1, true)];
+  assert.deepEqual(todoRows(list, { hideDone: true, categoryShowDone: {} }).map((row) => row.item.id), [1, 2]);
+  assert.equal(mixedIds({ hideDone: true, categoryShowDone: {}, collapsed: { 2: true, 6: true } }), '1@1 2@2 6@1');
+});
+
+test('FR-TODO-003 AC-14: an entry added under, or dragged into, a kept done row shows there, with either toggle', () => {
+  const views = [{ hideDone: true, categoryShowDone: {} }, { hideDone: true, categoryShowDone: { 1: false, 6: false } }];
+  for (const parentId of [2, 6]) {
+    for (const view of views) {
+      const added = todoRows([...mixed, item(20, parentId)], view).map((row) => row.item.id);
+      assert.equal(added.includes(20), true, `added under ${parentId}`);
+    }
+    const loose = [...mixed, item(21, 1)];
+    const move = todoDropMove(loose, 21, parentId, 'inside');
+    assert.equal(move?.parentId, parentId);
+    const dropped = loose.map((entry) => (entry.id === 21 ? { ...entry, parentId } : entry));
+    for (const view of views) assert.equal(todoRows(dropped, view).some((row) => row.item.id === 21), true, `dropped into ${parentId}`);
+  }
+  const byIcon = todoRows([...mixed, item(20, 2)], { hideDone: false, categoryShowDone: { 1: false } });
+  assert.equal(byIcon.some((row) => row.item.id === 20), true, 'only the icon of the category hides done');
 });
 
 test('FR-TODO-001 AC-3: children may be added down to the third level only', () => {
@@ -134,11 +174,16 @@ test('FR-TODO-002 AC-5: the font size steps within its range and is kept', () =>
   assert.equal(createTodoPanelStore(storage).getState().fontSize, TODO_PANEL_MIN_FONT_SIZE + 2);
 });
 
-test('FR-TODO-002 AC-5 / FR-TODO-003 AC-7/AC-8: the panel draws the font buttons, the author label and both add buttons', () => {
+test('FR-TODO-002 AC-5 / FR-TODO-003 AC-7/AC-8: the panel draws the font buttons and the author label; the row menu has both add entries', () => {
   const source = readFileSync(new URL('../../src/components/Todo/TodoPanel.tsx', import.meta.url), 'utf-8');
-  for (const glyph of ['text-larger', 'text-smaller', 'add-sibling', 'add-child'] as const) {
+  for (const glyph of ['text-larger', 'text-smaller'] as const) {
     assert.ok(isIconName(glyph), `${glyph} glyph`);
     assert.ok(source.includes(`name="${glyph}"`), `${glyph} drawn`);
+  }
+  const menu = readFileSync(new URL('../../src/components/Todo/todoRowMenu.ts', import.meta.url), 'utf-8');
+  for (const glyph of ['add-sibling', 'add-child'] as const) {
+    assert.ok(isIconName(glyph), `${glyph} glyph`);
+    assert.ok(menu.includes(`icon: '${glyph}'`), `${glyph} in the row menu`);
   }
   assert.match(source, /changeFontSize\(1\)/);
   assert.match(source, /changeFontSize\(-1\)/);
@@ -190,11 +235,12 @@ test('FR-TODO-006 AC-3/AC-4: a drop becomes a move; drops into itself or past th
   assert.equal(todoDropMove(list, 2, 5, 'before'), null);
 });
 
-test('FR-TODO-006 AC-2/AC-3: the panel draws up/down buttons and makes rows draggable', () => {
+test('FR-TODO-006 AC-2/AC-3: the row menu has up and down, and rows are draggable', () => {
   const source = readFileSync(new URL('../../src/components/Todo/TodoPanel.tsx', import.meta.url), 'utf-8');
+  const menu = readFileSync(new URL('../../src/components/Todo/todoRowMenu.ts', import.meta.url), 'utf-8');
   for (const glyph of ['arrow-up', 'arrow-down'] as const) {
     assert.ok(isIconName(glyph), `${glyph} glyph`);
-    assert.ok(source.includes(`name="${glyph}"`), `${glyph} drawn`);
+    assert.ok(menu.includes(`icon: '${glyph}'`), `${glyph} in the row menu`);
   }
   assert.match(source, /draggable/);
   assert.match(source, /onDrop=/);

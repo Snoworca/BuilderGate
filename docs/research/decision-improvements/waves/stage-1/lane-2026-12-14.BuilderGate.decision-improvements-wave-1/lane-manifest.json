@@ -1,0 +1,17 @@
+{
+  "lane": "lane-2026-12-14.BuilderGate.decision-improvements-wave-1",
+  "wave": "wave-1",
+  "status": "TASK_DONE",
+  "commits": [
+    "6d3e01614237dd883737eac73046fd72431885b4",
+    "4db1533eb833d91548754b0d6d4a2d40a8ab4535",
+    "5119cbe1ecaa99ec5d4cd7166241334187d428b1"
+  ],
+  "tests_added": [
+    "frontend/tests/unit/decisionSummaryOverallNote.test.ts"
+  ],
+  "verification_exit": 0,
+  "deferred_srs_mutations": 7,
+  "srs_deltas": [],
+  "notes": "FR-DEC-007 AC-29..AC-32 (#416) done test-first: test commit, implementation commit, then a comment-only refactor from the review clean-code round (all trailers Orch-*/REQ/Commit-Kind, no AI signature). New test 8/8, frontend decision suite 590/590, i18nGuards pass, tsc -b 0; verify.sh exit 0. Review: 2 findings both dropped, 0 kept, coverage check passed, check_review_round PASS; test sufficiency for FR-DEC-007 shows no citation gap. The deferred queue holds 7 add_verification_evidence entries; it has no check_acceptance_criteria entries for AC-29..AC-32, so the host should tick those boxes at promotion. Open: the new test file is covered by verify.sh's decision*.test.ts glob, but frontend/package.json test:unit:decision does not list it (package.json is outside the write set). The two WSL crashes were caused by the first draft of the test passing jsdom nodes to assert.equal; a failure then serialized the whole DOM (21 GB RSS). The committed test compares primitives only. Review artifacts are in .kiwi/sessions/2026-12-18.buildergate.self-w1l1/ (untracked), not in docs/analysis, which is outside the write set."
+}

@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.0.0",
+  "classifier_version": "route-classifier@2.0.0",
+  "run_id": "2026-12-14.BuilderGate.decision-improvements",
+  "rung": "R-ORCH",
+  "proposed_rung": "R-ORCH",
+  "overridden_by": null,
+  "decisive": {
+    "predicate": "D1",
+    "rung": "R-STEP",
+    "observed": [
+      "FR-DEC-007",
+      "FR-DEC-003",
+      "FR-DEC-013",
+      "DR-DEC-001",
+      "SEC-DEC-001",
+      "IR-DEC-002",
+      "IR-DEC-003",
+      "FR-DEC-005",
+      "FR-DEC-002",
+      "FR-DEC-008",
+      "IR-DEC-004",
+      "FR-DEC-001",
+      "FR-DEC-012",
+      "IR-DEC-001",
+      "FR-MEM-017",
+      "FR-MEM-020",
+      "FR-MEM-023",
+      "FR-MEM-019",
+      "FR-MEM-021",
+      "PERF-MEM-002",
+      "OPS-MEM-001"
+    ]
+  },
+  "removed": [
+    {
+      "rung": "R-STEP",
+      "by": "D1",
+      "observed": [
+        "FR-DEC-007",
+        "FR-DEC-003",
+        "FR-DEC-013",
+        "DR-DEC-001",
+        "SEC-DEC-001",
+        "IR-DEC-002",
+        "IR-DEC-003",
+        "FR-DEC-005",
+        "FR-DEC-002",
+        "FR-DEC-008",
+        "IR-DEC-004",
+        "FR-DEC-001",
+        "FR-DEC-012",
+        "IR-DEC-001",
+        "FR-MEM-017",
+        "FR-MEM-020",
+        "FR-MEM-023",
+        "FR-MEM-019",
+        "FR-MEM-021",
+        "PERF-MEM-002",
+        "OPS-MEM-001"
+      ]
+    },
+    {
+      "rung": "R-STEP",
+      "by": "D1",
+      "observed": "declared"
+    },
+    {
+      "rung": "R-STEP",
+      "by": "D3",
+      "observed": [
+        "DEC",
+        "MEM"
+      ]
+    }
+  ],
+  "alternative": null,
+  "work_mode": {
+    "value": "sdd",
+    "source": "mcp",
+    "divergence": null
+  },
+  "gates": [
+    {
+      "gate_id": "route-proposal",
+      "severity": "business-decision",
+      "options": [
+        "R-ORCH",
+        "abort"
+      ],
+      "recommended": true,
+      "withheld_because": [],
+      "resolution": {
+        "rule": "recommended-fastpath",
+        "committee_size": 0,
+        "marked_by": "classifier",
+        "note": "no --auto; single survivor; user instructed to proceed"
+      }
+    }
+  ],
+  "probe_path": "docs/research/decision-improvements/routing/probe.json",
+  "probe_digest": "sha256:e6f8e6a57028345cdd6e6622bd10a8bcffb459dfef2d85105632274df41fb92b",
+  "decided_at": "2026-12-14T07:23:14.047Z"
+}

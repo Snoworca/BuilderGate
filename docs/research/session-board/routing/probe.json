@@ -1,0 +1,155 @@
+{
+  "fields": {
+    "S1": {
+      "producer": "MCP get_work_mode",
+      "call": "get_work_mode",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "mode": "sdd",
+        "active_task": null,
+        "source": "mcp"
+      }
+    },
+    "S3": {
+      "producer": "MCP list_requirements traceReference",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "anchored_reqs": [
+          "FR-MCP-011",
+          "FR-MCP-031",
+          "FR-MCP-002",
+          "IR-MCP-001",
+          "FR-MCP-001",
+          "FR-MCP-003",
+          "FR-MCP-008",
+          "SEC-MCP-004",
+          "SEC-MEM-002",
+          "FR-MEM-024",
+          "DR-MEM-002",
+          "FR-MEM-007",
+          "FR-MEM-012",
+          "CON-MEM-001",
+          "FR-MEM-023",
+          "FR-DEC-006",
+          "FR-DEC-022",
+          "IR-DEC-003",
+          "FR-DEC-002",
+          "FR-MCP-010",
+          "FR-USAGE-003",
+          "FR-USAGE-002",
+          "OPS-BGSTAB-011",
+          "FR-MCP-026",
+          "SEC-MCP-003",
+          "FR-MCP-030",
+          "FR-AITUI-024",
+          "IR-MCP-003",
+          "FR-AITUI-018",
+          "FR-MCP-034",
+          "OBS-MCP-001"
+        ]
+      }
+    },
+    "S3c": {
+      "producer": "MCP list_requirements target",
+      "call": "list_requirements({target:\"session-board\"})",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "anchor_coverage": 0
+      }
+    },
+    "S4": {
+      "producer": "architecture-fit investigator",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "scopes": [
+          "MCP",
+          "MEM",
+          "DEC",
+          "USAGE",
+          "BGSTAB",
+          "AITUI",
+          "BOARD"
+        ],
+        "scope_req_ids": [],
+        "unresolved": []
+      }
+    },
+    "S5": {
+      "producer": "code-context investigator",
+      "call": "investigation/code_context.json",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "files": 54,
+        "modules": 9,
+        "external_paths": []
+      }
+    },
+    "S6": {
+      "producer": "intent investigator after 1.c",
+      "call": "investigation/intent.json",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "ambiguities": 0,
+        "key_entities": [
+          "sessions.db",
+          "session_meta",
+          "session_reports",
+          "session.inbox",
+          "notice batching",
+          "open_agent mission",
+          "set_progress",
+          "whoami",
+          "assign",
+          "board",
+          "server instructions",
+          "mission hook",
+          "lead input metrics"
+        ]
+      }
+    },
+    "S7": {
+      "producer": "1.a source classification",
+      "call": "intake-issue",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "ordered_sections": 0
+      }
+    },
+    "S8": {
+      "producer": "gh issue view",
+      "call": "gh issue view 418 419 420 421 422 423 424",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "linked_sub_issues": 0,
+        "task_list_groups": 0
+      }
+    },
+    "S9": {
+      "producer": "MCP get_active_target",
+      "call": "get_active_target",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "activeTarget": "decision-request"
+      }
+    },
+    "S10": {
+      "producer": "MCP list_requirements target",
+      "call": "list_requirements({target:\"session-board\"})",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "blocked_stability": []
+      }
+    },
+    "S12": {
+      "producer": "existing SRS context",
+      "call": "investigation/existing_srs_context.json",
+      "read_at": "2026-12-22T03:52:03.920Z",
+      "value": {
+        "declared_existing_req_edit": true
+      }
+    }
+  },
+  "unreadable": []
+}

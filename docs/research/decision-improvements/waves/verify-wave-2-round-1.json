@@ -1,0 +1,147 @@
+{
+ "wave": "wave-2",
+ "round": 1,
+ "verdict": "pass",
+ "acs": [
+  {
+   "id": "FR-DEC-022 AC-1",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/DecisionService.ts:1380 (ack, ACKABLE :470), server/src/services/McpDecisionTools.ts:607; DecisionService.test.ts:1387,1401; McpDecisionTools.test.ts:2242"
+  },
+  {
+   "id": "FR-DEC-022 AC-2",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:1380-1395 refusal with current state; DecisionService.test.ts:1411; McpDecisionTools.test.ts:2255"
+  },
+  {
+   "id": "FR-DEC-022 AC-3",
+   "verdict": "met",
+   "evidence": "DecisionService.ts mayAck :538 and :1384; server/src/routes/decisionRoutes.ts:31 (403); messages.en.json/messages.ko.json apiError.DECISION_NOT_PERMITTED; DecisionService.test.ts:1433,1450,1478; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  },
+  {
+   "id": "FR-DEC-022 AC-4",
+   "verdict": "met",
+   "evidence": "DecisionService.ts ackNoteProblem :528; McpDecisionTools.ts:607 path note; DecisionService.test.ts:1460,1490; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  },
+  {
+   "id": "FR-DEC-022 AC-5",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:1180 (correct) and :1364 (cancelDelivery) carry DECISION_APPLIED_CLEARED in the same UPDATE; DecisionService.test.ts:1504,1515,1523; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  },
+  {
+   "id": "FR-DEC-022 AC-6",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:1392 this.changed -> notifier.changed; DecisionService.test.ts:1545; McpDecisionTools.test.ts:2242"
+  },
+  {
+   "id": "FR-DEC-022 AC-7",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/decisionDatabase.ts:382 listUnappliedDecisionRequests; DecisionService.ts:623 list(filter, callerSessionKey); McpDecisionTools.ts:428; decisionRoutes.ts:175 (no caller -> every session); DecisionService.test.ts:1555; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  },
+  {
+   "id": "FR-DEC-022 AC-8",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:401 (get), list rows appliedAt/appliedNote; DecisionService.ts toRecord getDecisionAppliedMark; DecisionService.test.ts:1548; McpDecisionTools.test.ts:2233; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  },
+  {
+   "id": "FR-DEC-022 AC-9",
+   "verdict": "met",
+   "evidence": "frontend/src/components/decision/DecisionList.tsx:94 and :313, decisionListModel.ts entryOf applied, api.ts:1386 listUnapplied, DecisionWindow.css rules for every new decision-* class (tokens exist in styles/tokens.css); frontend/tests/unit/decisionApplied.test.ts 9/9, decisionListApi.test.ts 1/1"
+  },
+  {
+   "id": "DR-DEC-001 AC-14",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/decisionDatabase.ts:11 (version 5), :152 SCHEMA_V5_STEP, :233 guarded v4 step, :235; decisionDatabase.test.ts:805,846; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  },
+  {
+   "id": "IR-DEC-002 AC-3",
+   "verdict": "met",
+   "evidence": "server/src/services/decision/decisionRequestValidation.ts:726 followUpRefusal (code points, DECISION_TOO_LARGE field followUp limit 500); McpDecisionTools.test.ts:337,356,369,383"
+  },
+  {
+   "id": "IR-DEC-003 AC-2",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:428 list with unapplied scoped to caller, rows with requesterAlive, pendingQuestions, appliedAt, appliedNote, urlPath, no bodies, ORDER BY created_at; McpDecisionTools.test.ts:2342,2357,2396; probe: /tmp/claude-1000/s/622358901341/scratchpad/verify-w2/probe-w2.test.ts (5/5 pass)"
+  }
+ ],
+ "prd_items": [
+  {
+   "id": "PRD-1",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-9",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-10",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-11",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-12",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-26",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-27",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-32",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-34",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-35",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-36",
+   "verdict": "met"
+  }
+ ],
+ "findings": [
+  {
+   "disposition": "drop",
+   "summary": "MCP ack note limit might be enforced by the JSON schema maxLength in UTF-16 units instead of code points, or answer another code than DECISION_INVALID at path note",
+   "red_test": "node --test probe-w2.test.ts \"probe FR-DEC-022 AC-4 over MCP\"",
+   "output": "pass: 201 chars -> DECISION_INVALID path note, 200 astral code points accepted, line break -> DECISION_INVALID note",
+   "reason": "probe test passed; no defect"
+  },
+  {
+   "disposition": "drop",
+   "summary": "decision.list unapplied over MCP might leak other sessions, misorder rows or keep an acked request hidden after Decide again",
+   "red_test": "probe-w2.test.ts \"probe FR-DEC-022 AC-7 IR-DEC-003 AC-2\"",
+   "output": "pass: caller rows only, oldest first, REST list shows every session, correction returns the row to the list",
+   "reason": "probe test passed; no defect"
+  },
+  {
+   "disposition": "drop",
+   "summary": "a version 4 decisions.db that already has decided_by_agent might fail to open at version 5 (re-run of the v4 step) or lose rows",
+   "red_test": "probe-w2.test.ts \"probe DR-DEC-001 AC-14\"",
+   "output": "pass: version 4 file opens at version 5 with its row and the four applied columns; version 6 refused with DECISION_STORE_UNAVAILABLE",
+   "reason": "probe test passed; no defect"
+  },
+  {
+   "disposition": "drop",
+   "summary": "choose-session (delivery target change) does not clear the applied mark",
+   "red_test": "none",
+   "output": "",
+   "reason": "not required by FR-DEC-022 AC-5, which names only Decide again and DELETE /delivery; the answers do not change, so the mark stays valid; no red test possible against the AC"
+  }
+ ],
+ "regression": {
+  "command": "cd server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test src/services/decision/decisionDatabase.test.ts; ... src/services/decision/DecisionService.test.ts; ... src/services/McpDecisionTools.test.ts; ... src/routes/decisionRoutes.test.ts (22/22); cd frontend && ... --test tests/unit/decisionApplied.test.ts (9/9); ... tests/unit/decisionListApi.test.ts (1/1)",
+  "exit_code": 0
+ }
+}

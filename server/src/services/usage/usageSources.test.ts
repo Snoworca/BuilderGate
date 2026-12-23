@@ -417,3 +417,57 @@ test('FR-USAGE-005 AC-5: a distribution that never shows as running is reread at
     h.stop();
   }
 });
+
+test('FR-SBOARD-013 AC-2 AC-3: the compact hook goes in and out of each Claude folder that exists; a folder in trouble does not stop the others', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createUsageSources } = await import('./usageSources.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-hook-src-'));
+  try {
+    const folder = (name: string, settings: string) => {
+      const configDir = path.join(dir, name);
+      fs.mkdirSync(configDir);
+      fs.writeFileSync(path.join(configDir, 'settings.json'), settings);
+      return { configDir, source: 'local' as const };
+    };
+    const broken = folder('broken', '{ not json');
+    const good = folder('good', '{"model":"opus"}');
+    const missing = { configDir: path.join(dir, 'missing'), source: 'local' as const };
+    const sources = createUsageSources({
+      locations: async () => ({ codex: [], claude: [broken, missing, good] }),
+      nodeExists: async () => true,
+    });
+    const settings = () => fs.readFileSync(path.join(good.configDir, 'settings.json'), 'utf8');
+
+    const on = await sources.setClaudeCompactHook(true);
+    assert.equal(on.map((result) => `${path.basename(result.configDir)}:${result.installed}:${Boolean(result.error)}`).join(), 'broken:false:true,good:true:false');
+    assert.equal(settings().includes(`${good.configDir}/buildergate-compact-hook.cjs`), true);
+    assert.equal(fs.existsSync(missing.configDir), false);
+
+    const off = await sources.setClaudeCompactHook(false);
+    assert.equal(off[1].installed, false);
+    assert.equal(JSON.stringify(JSON.parse(settings())), '{"model":"opus"}');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-SBOARD-013 AC-2: a folder whose node cannot be found gets no compact hook', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createUsageSources } = await import('./usageSources.js');
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-hook-node-'));
+  try {
+    const sources = createUsageSources({
+      locations: async () => ({ codex: [], claude: [{ configDir, source: 'local' }] }),
+      nodeExists: async () => false,
+    });
+    const [result] = await sources.setClaudeCompactHook(true);
+    assert.match(result.error ?? '', /node/u);
+    assert.equal(fs.readdirSync(configDir).length, 0);
+  } finally {
+    fs.rmSync(configDir, { recursive: true, force: true });
+  }
+});

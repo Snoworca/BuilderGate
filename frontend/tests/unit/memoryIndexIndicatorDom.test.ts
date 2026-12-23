@@ -59,13 +59,13 @@ const statusOf = (state: string, busyElapsedMs: number | null, progress: { done:
 const mounted: Array<() => Promise<void>> = [];
 test.afterEach(async () => { for (const cleanup of mounted.splice(0)) await cleanup(); });
 
-async function render(clock: Clock = fakeClock()) {
+async function render(clock: Clock = fakeClock(), onOpen: () => void = () => {}) {
   const store: Store = createMemorySearchStore();
   store.set({ received: null, connected: true });
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => { root.render(React.createElement(MemoryIndexIndicator, { store, clock })); });
+  await act(async () => { root.render(React.createElement(MemoryIndexIndicator, { store, clock, onOpen })); });
   mounted.push(async () => { await act(async () => { root.unmount(); }); container.remove(); });
   /** The server's answer arriving now, on this screen's clock. */
   const receive = async (state: string, busyElapsedMs: number | null, progress: { done: number; total: number } | null = null) => {
@@ -96,16 +96,22 @@ test('FR-MEM-022 AC-4 AC-7: nothing is drawn when idle, ready, failed, unavailab
 });
 
 // @req FR-MEM-022 AC-2 AC-5 AC-6
-test('FR-MEM-022 AC-2 AC-5 AC-6: past 3 s it shows at once - a progress bar that is not a button and takes no focus', async () => {
-  const view = await render();
+test('FR-MEM-022 AC-2 AC-5 AC-6: past 3 s it shows at once - a progress bar inside a button that opens the memory window and takes no focus by itself', async () => {
+  let opened = 0;
+  const view = await render(fakeClock(), () => { opened += 1; });
+  const before = document.activeElement;
   await view.receive('starting', 3500);
   await view.clock.advance(0);
   const pill = view.pill();
   assert.ok(pill, 'shown');
   assert.equal(pill.tagName, 'SPAN');
-  assert.equal(pill.closest('button'), null);
-  assert.equal(pill.hasAttribute('tabindex'), false);
-  assert.equal(pill.querySelector('[tabindex], button, a, input'), null);
+  const button = pill.closest('button');
+  assert.equal(document.activeElement === before, true, 'appearing moves no focus');
+  assert.equal(button?.tabIndex, 0, 'in Tab order');
+  assert.equal(button?.closest('[aria-modal]') === null, true);
+  await act(async () => { button?.click(); });
+  assert.equal(opened, 1);
+  assert.equal(button?.getAttribute('aria-label'), en['memory.indexStatus.open']);
   assert.equal(pill.getAttribute('role'), 'progressbar');
   assert.equal(pill.getAttribute('aria-label'), en['memory.indexStatus.preparing']);
   assert.equal(pill.hasAttribute('aria-valuenow'), false, 'no progress: indeterminate');
@@ -263,7 +269,7 @@ function rule(block: string, selector: string): string {
 test('FR-MEM-022 AC-4 AC-5 AC-7: below 1200 px only the ring; it fades in over 0.16 s and out over 0.2 s, tooltip with it', () => {
   assert.match(rule(mediaBlock('(width < 1200px)'), '.memory-index-label, .memory-index-percent'), /display:\s*none/u);
   assert.equal(css.includes('340px'), false, 'the phone rule is the mobile layout, drawn by nobody');
-  assert.match(rule(css, '.memory-index-pill'), /cursor:\s*default/u);
+  assert.match(rule(css, '.memory-index-open'), /cursor:\s*pointer/u);
   const body = rule(css, '.memory-index-body');
   assert.match(body, /transition:\s*opacity 0\.2s/u);
   assert.match(body, /animation:\s*memory-index-in 0\.16s/u);

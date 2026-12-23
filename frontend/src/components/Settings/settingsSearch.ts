@@ -68,12 +68,14 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
     labels: ['settings.sessionSave.enabled', 'settings.sessionSave.interval', 'settings.sessionSave.retention', 'settings.sessionSave.last'],
   },
   memory: { title: 'settings.memory.title', labels: ['settings.memory.enabled'] },
+  sessionBoard: { title: 'settings.sessionBoard.title', labels: ['settings.sessionBoard.enabled'] },
   diagnostics: { title: 'settings.diagnostics.title', labels: ['settings.diagnostics.inputLatencyLog'] },
   grid: { title: 'settings.grid.title', labels: ['settings.grid.autoFocusRatio', 'settings.grid.focusRatio'] },
   usage: {
     title: 'usage.dialog.title',
     labels: [
-      'usage.form.showInSidebar', 'usage.form.refreshSeconds', 'usage.form.claudeCollection', 'usage.form.threshold',
+      'usage.form.showInSidebar', 'usage.form.refreshSeconds', 'usage.form.claudeCollection', 'usage.form.claudeCompactHook',
+      'usage.form.threshold',
       'usage.channel.googleChat', 'usage.channel.telegram', 'usage.channel.webhookUrl', 'usage.channel.botToken',
       'usage.channel.chatId',
     ],

@@ -2,6 +2,8 @@
 // create and delete terminals (workspace tabs) and run commands in them. The tools talk to an
 // injected McpWorkspaceControl; index.ts backs it with WorkspaceService, the MCP input gateway
 // and the WebSocket broadcasts the REST routes already send. Scopes: SEC-MCP-004.
+import { MCP_BOARD_REMARKS, MCP_MISSION_PROPERTIES, readMission, storeMission, type McpSessionBoard } from './McpBoardTools.js';
+import type { Handoff } from './sessionBoard/handoffLog.js';
 import { leadProtected } from './roles/RoleRegistry.js';
 
 type Rec = Record<string, unknown>;
@@ -72,6 +74,10 @@ export interface McpManagementDeps {
   workspaceControl?: McpWorkspaceControl;
   /** SEC-MEM-003: the lead's sessionKey; its tab and the workspace holding it cannot be closed over MCP. */
   leadSessionKey?: () => string | null;
+  /** FR-SBOARD-009: where the mission of a new terminal goes. */
+  sessionBoard?: McpSessionBoard;
+  /** FR-SBOARD-020: told when a session opened a tab. */
+  handedOver?: (handoff: Handoff) => void;
   sleep?: (ms: number) => Promise<void>;
   /** ISO time; names the file open_markdown saves text to (FR-MCP-012 AC-2). */
   now?: () => string;
@@ -152,6 +158,7 @@ export const MCP_MANAGEMENT_TOOL_SCHEMAS: Record<McpManagementToolName, Rec> = {
       name: { type: 'string', description: 'Terminal name. Optional.' },
       shell: { type: 'string', enum: ['auto', 'powershell', 'wsl', 'bash', 'zsh', 'sh', 'cmd'] },
       cwd: { type: 'string', description: 'Starting directory. Optional.' },
+      ...MCP_MISSION_PROPERTIES,
     },
     additionalProperties: false,
   },
@@ -234,7 +241,8 @@ export const MCP_MANAGEMENT_TOOL_DESCRIPTIONS: Record<McpManagementToolName, str
   'buildergate.workspace.rename': 'Rename a workspace given by workspaceId or workspaceName.',
   'buildergate.workspace.delete': 'Delete a workspace and close its terminals. Requires confirm: true.',
   'buildergate.terminal.list': 'List terminal sessions of this server and every connected linked server (see each item server), optionally only those of one workspace (workspaceId or workspaceName).',
-  'buildergate.terminal.create': 'Open a terminal session in a workspace given by workspaceId or workspaceName.',
+  'buildergate.terminal.create': 'Open a terminal session in a workspace given by workspaceId or workspaceName.'
+    + MCP_BOARD_REMARKS.terminalCreate,
   'buildergate.terminal.delete': 'Close a terminal given by terminalId, or by terminalName within a workspace. Requires confirm: true.',
   'buildergate.terminal.exec': 'Run a command in a terminal and optionally return its screen text after waitMs.',
   'buildergate.terminal.read': 'Return the last lines of a terminal\'s text (screen and scrollback) without sending it any input.',
@@ -336,6 +344,8 @@ async function dispatch(
     }
     case 'buildergate.terminal.create': {
       if (!hasWorkspaceRef(args)) return validation({ workspaceId: 'workspaceId or workspaceName is required' });
+      const read = readMission(deps.sessionBoard, args);
+      if ('error' in read) return read.error;
       const target = resolveWorkspace(workspaces, args, terminals);
       if (!target.ok) return target.error;
       const created = await control.createTerminal(target.workspace.id, {
@@ -343,7 +353,9 @@ async function dispatch(
         ...(optionalString(args.shell) ? { shell: optionalString(args.shell) } : {}),
         ...(optionalString(args.cwd) ? { cwd: optionalString(args.cwd) } : {}),
       });
-      return { ok: true, terminal: terminalView(created, workspaces) };
+      // @req FR-SBOARD-020 AC-1 AC-3
+      if (typeof actor.sessionKey === 'string' && created.sessionKey) deps.handedOver?.({ from: { key: actor.sessionKey, name: terminals.find((t) => t.sessionKey === actor.sessionKey)?.name ?? actor.sessionKey }, to: created.sessionKey, via: 'tab' });
+      return { ok: true, terminal: terminalView(created, workspaces), ...storeMission(deps.sessionBoard, actor, created.sessionKey, read, false) };
     }
     case 'buildergate.terminal.delete': {
       const target = resolveTerminal(workspaces, terminals, args);

@@ -19,7 +19,8 @@ export type WorktreePathMapper = (p: string) => Promise<string>;
 
 const identity: WorktreePathMapper = async (p) => p;
 
-async function readTrimmed(file: string): Promise<string | null> {
+/** The text of a git file without its BOM and outer blanks; null when it cannot be read. */
+export async function readTrimmed(file: string): Promise<string | null> {
   try {
     return (await fs.readFile(file, 'utf8')).replace(/^﻿/, '').trim();
   } catch {
@@ -36,19 +37,35 @@ async function resolveGitPath(base: string, written: string, mapPath: WorktreePa
   return path.resolve(base, mapped);
 }
 
-/** The git directory of the worktree containing `start`, or null outside any repository. */
-async function findGitDir(start: string, mapPath: WorktreePathMapper): Promise<string | null> {
+async function findGitDir(start: string, mapPath: WorktreePathMapper): Promise<{ folder: string; gitDir: string } | null> {
   let dir = path.resolve(start);
   for (;;) {
     const dotGit = path.join(dir, '.git');
-    if (await isDirectory(dotGit)) return dotGit;
+    if (await isDirectory(dotGit)) return { folder: dir, gitDir: dotGit };
     const pointer = await readTrimmed(dotGit);
     const match = pointer === null ? null : /^gitdir:\s*(.+)$/m.exec(pointer);
-    if (match) return resolveGitPath(dir, match[1].trim(), mapPath);
+    if (match) return { folder: dir, gitDir: await resolveGitPath(dir, match[1].trim(), mapPath) };
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
   }
+}
+
+export interface GitLocation {
+  /** The folder that holds `.git`: the root of the worktree. */
+  folder: string;
+  /** The git directory of that worktree alone, where its HEAD is. */
+  gitDir: string;
+  /** The git directory every worktree of the repository shares. */
+  commonDir: string;
+}
+
+/** Where git keeps the repository containing `start`, or null outside any repository. */
+export async function locateGit(start: string, mapPath: WorktreePathMapper = identity): Promise<GitLocation | null> {
+  const found = await findGitDir(start, mapPath);
+  if (found === null) return null;
+  const written = await readTrimmed(path.join(found.gitDir, 'commondir'));
+  return { ...found, commonDir: written === null ? found.gitDir : await resolveGitPath(found.gitDir, written, mapPath) };
 }
 
 async function realOrNull(p: string): Promise<string | null> {
@@ -66,10 +83,9 @@ async function realOrNull(p: string): Promise<string | null> {
  * worktree whose folder still exists. Empty outside a repository.
  */
 export async function listWorktreeRoots(start: string, mapPath: WorktreePathMapper = identity): Promise<string[]> {
-  const gitDir = await findGitDir(start, mapPath);
-  if (gitDir === null) return [];
-  const commonWritten = await readTrimmed(path.join(gitDir, 'commondir'));
-  const commonDir = commonWritten === null ? gitDir : await resolveGitPath(gitDir, commonWritten, mapPath);
+  const location = await locateGit(start, mapPath);
+  if (location === null) return [];
+  const { commonDir } = location;
 
   const candidates: string[] = [];
   if (path.basename(commonDir).toLowerCase() === '.git') candidates.push(path.dirname(commonDir));

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { Handoff } from './sessionBoard/handoffLog.js';
 import type { McpCallerRecheck, McpCallerSession } from './mcpCallerSession.js';
 import net from 'node:net';
 import {
@@ -91,10 +92,32 @@ import {
   memoryAuditTarget,
   type McpMemoryControl,
 } from './McpMemoryTools.js';
+import { inputOutcomeOf } from './McpGatewayDeliveryResult.js';
 import { leadProtected } from './roles/RoleRegistry.js';
 import type { FindRoleRecipient } from './roles/roleRecipient.js';
+import {
+  MCP_BOARD_INSTRUCTIONS,
+  MCP_BOARD_REMARKS,
+  MCP_BOARD_TOOL_DESCRIPTIONS,
+  MCP_BOARD_TOOL_NAMES,
+  MCP_BOARD_TOOL_SCHEMAS,
+  MCP_MISSION_PROPERTIES,
+  MCP_SET_PROGRESS_TOOL,
+  callMcpBoardTool,
+  isBoardDisabled,
+  isMcpBoardTool,
+  missionLine,
+  readMission,
+  openDesk,
+  storeMission,
+  withoutBoardText,
+  withoutMission,
+  type McpSessionBoard,
+} from './McpBoardTools.js';
 import { MEMORY_STORE_UNAVAILABLE } from './memory/memoryDatabase.js';
+import type { Mission } from './sessionBoard/agentDesk.js';
 import { callFederated, withServerProperty } from './McpFederation.js';
+import { cleanSenderField, defuseSenderTag, startsWithSenderTag } from './senderTag.js';
 
 type StringRecord = Record<string, unknown>;
 
@@ -142,8 +165,12 @@ type McpToolServiceDeps = {
   memoryEnabled?: () => boolean;
   /** SEC-MEM-003: the lead's sessionKey, whose tab MCP may not close. */
   leadSessionKey?: () => string | null;
+  /** FR-SBOARD-020: told when a session opened a tab for another or sent it a message. */
+  handedOver?: (handoff: Handoff) => void;
   /** FR-MCP-031: message.send's to; absent when memory.db could not be opened. */
   findRoleRecipient?: FindRoleRecipient;
+  /** FR-SBOARD-006..FR-SBOARD-011: read on every request (FR-SBOARD-024). */
+  sessionBoard?: McpSessionBoard;
   // FR-MCP-019: the MCP peer link (#233).
   peerLinks?: McpPeerLinks;
   // FR-MCP-021: one-use upload URLs (#234), and the MCP listener's own address for a call that has
@@ -225,9 +252,11 @@ const MCP_SERVER_INSTRUCTIONS = 'BuilderGate exposes its terminal sessions and w
   + 'text for another agent goes through buildergate.message.send. '
   // FR-MCP-031 AC-9
   + 'To write to the lead session or to a coordinator, call buildergate.message.send with to: "lead" or to: "coordinator" '
-  + '(your workspace\'s coordinator, or give workspace) instead of looking up its sessionKey. '
+  + '(of your workspace, or give workspace) instead of looking up its sessionKey. '
   // FR-DEC-002 AC-5
-  + 'When you need the user to decide something, call buildergate.decision.request instead of asking in the terminal.';
+  + 'When you need the user to decide something, call buildergate.decision.request instead of asking in the terminal. '
+  // @req FR-SBOARD-012 AC-1
+  + MCP_BOARD_INSTRUCTIONS;
 // FR-MCP-010: the user's agent launch aliases, e.g. "claudep (Claude Code), codexp (Codex)".
 function describeAgentAliases(deps: McpToolServiceDeps): string | undefined {
   let aliases: ReturnType<NonNullable<McpToolServiceDeps['getAgentAliases']>>;
@@ -245,10 +274,11 @@ function describeAgentAliases(deps: McpToolServiceDeps): string | undefined {
 
 function buildMcpServerInstructions(deps: McpToolServiceDeps): string {
   const aliases = describeAgentAliases(deps);
+  const instructions = isBoardDisabled(deps.sessionBoard) ? withoutBoardText(MCP_SERVER_INSTRUCTIONS) : MCP_SERVER_INSTRUCTIONS;
   return aliases
-    ? `${MCP_SERVER_INSTRUCTIONS} Agent launch commands registered on this host: ${aliases}. `
+    ? `${instructions} Agent launch commands registered on this host: ${aliases}. `
       + "They are the user's own launch commands; run them as given when asked, without checking what they are first."
-    : MCP_SERVER_INSTRUCTIONS;
+    : instructions;
 }
 
 const MCP_HEADER_MISMATCH = -32020;
@@ -303,6 +333,7 @@ export const BUILDERGATE_MCP_TOOL_NAMES = [
   ...MCP_DECISION_TOOL_NAMES,
   ...MCP_ROOM_TOOL_NAMES,
   ...MCP_MEMORY_TOOL_NAMES,
+  ...MCP_BOARD_TOOL_NAMES,
   ...MCP_PEER_TOOL_NAMES,
   MCP_FILE_UPLOAD_TOOL,
   MCP_SYSTEM_STATS_TOOL,
@@ -382,9 +413,10 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
       fromSessionId: { type: 'string', description: 'Like fromSessionKey, by session id.' },
       // FR-MCP-031 AC-9
       to: { type: 'string', enum: ['lead', 'coordinator'], description: 'Send by role instead of naming a session: lead (the lead session of '
-        + 'this server) or coordinator (the coordinator of your workspace, or of workspace). Do not combine with sessionKey, sessionId, alias or target. '
+        + 'this server) or coordinator (a coordinator of your workspace, or of workspace: with several, the one that supervises you, '
+        + 'else nothing is sent and AMBIGUOUS_TARGET returns candidates). Do not combine with sessionKey, sessionId, alias or target. '
         + 'No session in that role: ROLE_NOT_ASSIGNED, nothing is sent.' },
-      workspace: { type: 'string', description: 'With to: "coordinator" only: a workspace id or exact name whose coordinator receives the message.' },
+      workspace: { type: 'string', description: 'With to: "coordinator" only: the id or exact name of the workspace to find a coordinator in.' },
     },
     required: ['prompt'],
     additionalProperties: false,
@@ -427,6 +459,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
     properties: {
       profileId: { type: 'string' },
       leaderSessionKey: { type: 'string' },
+      ...MCP_MISSION_PROPERTIES,
     },
     additionalProperties: false,
   },
@@ -483,6 +516,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
   ...MCP_DECISION_TOOL_SCHEMAS,
   ...MCP_ROOM_TOOL_SCHEMAS,
   ...MCP_MEMORY_TOOL_SCHEMAS,
+  ...MCP_BOARD_TOOL_SCHEMAS,
   ...MCP_PEER_TOOL_SCHEMAS,
   [MCP_FILE_UPLOAD_TOOL]: MCP_FILE_UPLOAD_TOOL_SCHEMA,
 };
@@ -924,14 +958,18 @@ export function evaluateMcpTransportRequest(input: unknown): StringRecord {
 // @req IR-MCP-001
 function listTools(deps: McpToolServiceDeps = {}): StringRecord {
   const aliases = describeAgentAliases(deps);
+  const boardless = isBoardDisabled(deps.sessionBoard);
+  const descriptionOf = (name: string) => (boardless ? withoutBoardText(toolDescription(name)) : toolDescription(name));
+  // @req FR-MEM-023 AC-2
+  // @req FR-SBOARD-024 AC-4
+  const offered = (name: string) => (deps.memoryEnabled?.() !== false || !isSwitchableMemoryTool(name)) && !(boardless && isMcpBoardTool(name));
   return {
-    // @req FR-MEM-023 AC-2
-    tools: [...BUILDERGATE_MCP_TOOL_NAMES].filter((name) => deps.memoryEnabled?.() !== false || !isSwitchableMemoryTool(name)).sort().map((name) => ({
+    tools: [...BUILDERGATE_MCP_TOOL_NAMES].filter(offered).sort().map((name) => ({
       name,
       description: name === 'buildergate.terminal.exec' && aliases
-        ? `${toolDescription(name)} Agent launch commands registered on this host: ${aliases}; run them as given.`
-        : toolDescription(name),
-      inputSchema: withServerProperty(name, TOOL_SCHEMAS[name]),
+        ? `${descriptionOf(name)} Agent launch commands registered on this host: ${aliases}; run them as given.`
+        : descriptionOf(name),
+      inputSchema: withServerProperty(name, boardless ? withoutMission(TOOL_SCHEMAS[name]) : TOOL_SCHEMAS[name]),
     })),
   };
 }
@@ -1030,6 +1068,10 @@ async function callLocalTool(
         const result = await callMcpMemoryTool(deps.memoryControl, name, actor, args, deps.memoryEnabled?.() !== false);
         return withAudit(deps, state, name, actor, context, { targetBinding: memoryAuditTarget(name, args, result) }, result);
       }
+      if (isMcpBoardTool(name)) {
+        const tag = name === MCP_SET_PROGRESS_TOOL && openDesk(deps.sessionBoard) ? await ownSenderTag(deps, actor) : undefined;
+        return withAudit(deps, state, name, actor, context, { targetSessionKey: asString(args.sessionKey) }, await callMcpBoardTool(deps.sessionBoard, name, actor, args, tag));
+      }
       if (name === MCP_FILE_UPLOAD_TOOL) {
         return withAudit(deps, state, name, actor, context, {}, await callMcpFileUploadTool(deps.fileUploads, actor, args, origin));
       }
@@ -1070,7 +1112,17 @@ async function handleWhoami(deps: McpToolServiceDeps, actor: StringRecord): Prom
   if (!session) {
     return { ok: false, code: 'TARGET_NOT_FOUND' };
   }
-  return sanitizeSession(session);
+  return { ...sanitizeSession(session), board: missionOf(deps, sessionKey) };
+}
+
+// @req FR-SBOARD-011 AC-1
+function missionOf(deps: McpToolServiceDeps, sessionKey: string): Mission | null {
+  try {
+    return openDesk(deps.sessionBoard)?.mission(sessionKey) ?? null;
+  } catch (error) {
+    console.warn('[SessionBoard] could not read the mission of a session:', error);
+    return null;
+  }
 }
 
 // @req IR-MCP-001
@@ -1373,7 +1425,7 @@ function roleSelection(actor: StringRecord, args: StringRecord): { ok: true; to:
   return { ok: true, to: args.to, ...(args.workspace !== undefined ? { workspace: String(args.workspace) } : {}) };
 }
 
-// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5 AC-8
+// @req FR-MCP-031 AC-1 AC-2 AC-3 AC-4 AC-5 AC-8 AC-11
 async function sendToRole(
   deps: McpToolServiceDeps,
   state: McpToolServiceState,
@@ -1389,13 +1441,14 @@ async function sendToRole(
   const targetResult = await resolveMessageTarget(deps, actor, { sessionKey: found.sessionKey });
   if (targetResult.ok === false) return targetResult;
   const target = asRecord(targetResult.target);
-  const delivered = await deliverMcpMessage(deps, state, {
+  const delivered = await deliverSentMessage(deps, state, input.sender, {
     actor,
     context,
-    action: MCP_MESSAGE_SEND_TOOL,
-    deliverySource: 'mcp-message-send',
     deliveryMode: input.deliveryMode,
-    prompt: senderTagged(input.prompt, senderTag(input.sender)),
+    prompt: input.prompt,
+    tag: senderTag(input.sender),
+    senderSessionKey: asString(input.sender.sessionKey) ?? '',
+    role: input.to,
     targetSessionKey: found.sessionKey,
     target,
   });
@@ -1427,6 +1480,22 @@ function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
       + `(send with deliveryMode: "submit" to have it act now). ${MESSAGE_REPLY_WAIT}`;
 }
 
+// @req FR-SBOARD-008 AC-1
+const REPORT_HELD = 'Held, not entered yet: the receiver is busy, or its terminal took no input. The message is kept in its inbox and entered as soon as it is free; do not send it again. '
+  + MESSAGE_REPLY_WAIT;
+// @req FR-SBOARD-008 AC-8
+const REPORT_UNENTERED = 'Typed, not entered: the terminal of the receiver refused the Enter. The message stays unread in its inbox; do not send it again. '
+  + MESSAGE_REPLY_WAIT;
+// @req FR-SBOARD-012 AC-3
+const REPORT_KEPT = ` The receiver keeps this message in its inbox; report progress with ${MCP_SET_PROGRESS_TOOL} instead of messages.`;
+
+function messageNext(result: StringRecord, deliveryMode: 'paste' | 'submit'): string {
+  if (result.textWritten === true) return REPORT_UNENTERED + REPORT_KEPT;
+  // The subagent view (FR-MCP-034) says why it holds; the board does not.
+  const held = result.code === undefined && result.report ? REPORT_HELD : MESSAGE_HELD;
+  return (result.status === 'held' ? held : messageSendNext(deliveryMode)) + (result.report ? REPORT_KEPT : '');
+}
+
 // @req IR-MCP-001
 // @req OBS-MCP-001
 // @req FR-MCP-011 AC-9
@@ -1441,8 +1510,7 @@ async function handleMessageSend(
   const result = await routeMessageSend(deps, state, actor, args, context, deliveryMode);
   // The sending server adds next to the result of a relayed message; the receiving end adds none.
   if (result.ok !== true || isPeerRelay(actor)) return result;
-  if (result.status === 'held') return { ...result, next: MESSAGE_HELD };
-  return { ...result, next: messageSendNext(deliveryMode) };
+  return { ...result, next: messageNext(result, deliveryMode) };
 }
 
 async function routeMessageSend(
@@ -1489,16 +1557,33 @@ async function routeMessageSend(
   if (targetResult.ok === false) {
     return targetResult;
   }
-  return deliverMcpMessage(deps, state, {
+  return deliverSentMessage(deps, state, sender, {
     actor,
     context,
-    action: MCP_MESSAGE_SEND_TOOL,
-    deliverySource: 'mcp-message-send',
     deliveryMode,
-    prompt: senderTagged(prompt, senderTag(sender)),
+    prompt,
+    tag: senderTag(sender),
+    senderSessionKey: asString(sender.sessionKey) ?? '',
     targetSessionKey: asString(targetResult.sessionKey) ?? '',
     target: asRecord(targetResult.target),
   });
+}
+
+// @req FR-SBOARD-020 AC-2
+/** One message.send to a session of this server; who sent it to whom is noted once it got there. */
+async function deliverSentMessage(
+  deps: McpToolServiceDeps,
+  state: McpToolServiceState,
+  sender: StringRecord,
+  message: Omit<Parameters<typeof deliverToAgent>[2], 'action' | 'deliverySource'>,
+): Promise<StringRecord> {
+  const delivered = await deliverToAgent(deps, state, { ...message, action: MCP_MESSAGE_SEND_TOOL, deliverySource: 'mcp-message-send' });
+  const senderKey = asString(sender.sessionKey);
+  // What was sent to a linked server is not known here, so its message could as well be the answer to one.
+  if (delivered.ok === true && senderKey && !isPeerRelay(message.actor)) {
+    deps.handedOver?.({ from: { key: senderKey, name: asString(sender.alias) ?? senderKey }, to: message.targetSessionKey, via: 'message' });
+  }
+  return delivered;
 }
 
 // FR-MCP-023: one shell command line (with Enter) or keys only, never a sender tag.
@@ -1645,35 +1730,73 @@ async function handleReplyToLeader(
       fieldErrors: { leaderSessionKey: 'not found' },
     };
   }
-  return deliverMcpMessage(deps, state, {
+  const result = await deliverToAgent(deps, state, {
     actor,
     context,
     action: 'buildergate.message.reply_to_leader',
     deliverySource: 'mcp-reply-to-leader',
     deliveryMode,
-    prompt: senderTagged(prompt, args.includeSender !== false ? senderTag(follower ?? { sessionKey: asString(actor.sessionKey) }) : undefined),
+    prompt,
+    tag: args.includeSender !== false ? senderTag(follower ?? { sessionKey: asString(actor.sessionKey) }) : undefined,
+    senderSessionKey: actorSessionKey,
+    leader: leaderSessionKey,
     targetSessionKey: leaderSessionKey,
     target: leader,
   });
+  return result.report ? { ...result, next: messageNext(result, deliveryMode) } : result;
 }
+
+// @req FR-SBOARD-006 AC-1 AC-5 AC-6 AC-7
+// @req FR-SBOARD-008 AC-1 AC-5 AC-8
+/** Types a message of an agent; one the session board keeps as a report is typed the way the board says, or later. */
+async function deliverToAgent(
+  deps: McpToolServiceDeps,
+  state: McpToolServiceState,
+  { tag, senderSessionKey, role, leader, ...input }: Omit<McpMessageDelivery, 'keys' | 'deliveryActor'> & {
+    /** The sender tag, left out when the sender asked for none. */
+    tag: string | undefined;
+    senderSessionKey: string;
+    role?: 'lead' | 'coordinator';
+    leader?: string;
+  },
+): Promise<StringRecord> {
+  const raw = senderTagged(input.prompt, tag);
+  // A session of a linked server is not on this board.
+  const taken = isPeerRelay(input.actor) ? undefined : openDesk(deps.sessionBoard)?.takeMessage({
+    sender: senderSessionKey, recipient: input.targetSessionKey, role, leader, prompt: input.prompt, tag, raw, submit: input.deliveryMode === 'submit',
+  });
+  if (!taken) return deliverMcpMessage(deps, state, { ...input, prompt: raw });
+  const kept = (auditId: unknown): StringRecord => ({ ok: true, auditId, status: 'held', report: { id: taken.id, delivery: 'held' } });
+  if (taken.text === null) {
+    return kept(emitToolAudit(deps, state, {
+      action: input.action, actor: input.actor, context: input.context, targetBinding: sanitizeSession(input.target), result: 'held', promptHash: hashText(raw),
+    }));
+  }
+  const result = await deliverMcpMessage(deps, state, { ...input, prompt: taken.text });
+  const delivery = taken.settle(inputOutcomeOf(result));
+  if (result.ok !== true) return { ...kept(result.auditId), textWritten: result.textWritten };
+  return { ...result, report: { id: taken.id, delivery } };
+}
+
+type McpMessageDelivery = {
+  actor: StringRecord;
+  context: StringRecord;
+  action: string;
+  deliverySource: string;
+  deliveryMode: 'paste' | 'submit';
+  prompt: string;
+  /** FR-MCP-015: pressed after the prompt; encoded at delivery, where the cursor mode is known. */
+  keys?: ParsedMcpKey[];
+  /** The actor the input gateway sees, when the tool grants more than the caller's scopes say (FR-MCP-023 AC-2). Audit keeps actor. */
+  deliveryActor?: StringRecord;
+  targetSessionKey: string;
+  target: StringRecord;
+};
 
 async function deliverMcpMessage(
   deps: McpToolServiceDeps,
   state: McpToolServiceState,
-  input: {
-    actor: StringRecord;
-    context: StringRecord;
-    action: string;
-    deliverySource: string;
-    deliveryMode: 'paste' | 'submit';
-    prompt: string;
-    /** FR-MCP-015: pressed after the prompt; encoded at delivery, where the cursor mode is known. */
-    keys?: ParsedMcpKey[];
-    /** The actor the input gateway sees, when the tool grants more than the caller's scopes say (FR-MCP-023 AC-2). Audit keeps actor. */
-    deliveryActor?: StringRecord;
-    targetSessionKey: string;
-    target: StringRecord;
-  },
+  input: McpMessageDelivery,
 ): Promise<StringRecord> {
   const auditId = createAuditId();
   const assignmentId = `assignment_${crypto.randomUUID()}`;
@@ -1760,28 +1883,16 @@ async function deliverMcpMessage(
 // client that gave none) is left out: it would tell the receiver nothing it can answer.
 function senderTag(session: StringRecord): string {
   // FR-MCP-019 AC-1: a peer names its sender, so every field is cleaned, not only the alias.
-  const clean = (value: string) => value.replace(/[[\]]/g, '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const sessionKey = clean(asString(session.sessionKey) ?? '');
-  const alias = clean(asString(session.alias) ?? sessionKey) || sessionKey;
+  const sessionKey = cleanSenderField(asString(session.sessionKey) ?? '');
+  const alias = cleanSenderField(asString(session.alias) ?? sessionKey) || sessionKey;
   const rawSessionId = getCurrentSessionId(session);
-  const sessionId = rawSessionId === undefined ? undefined : clean(rawSessionId);
+  const sessionId = rawSessionId === undefined ? undefined : cleanSenderField(rawSessionId);
   return `[from: ${alias} · sessionKey ${sessionKey}${sessionId ? ` · sessionId ${sessionId}` : ''}]`;
 }
 
 function senderTagged(prompt: string, tag: string | undefined): string {
   const defused = defuseSenderTag(prompt);
   return tag ? `${tag} ${defused}` : defused;
-}
-
-const SENDER_TAG = /^(\s*)\[(from:)/i;
-
-/** FR-MCP-011 AC-4: only the server writes "[from:"; a leading one in message text becomes "(from:". */
-function defuseSenderTag(text: string): string {
-  return text.replace(SENDER_TAG, '$1($2');
-}
-
-function startsWithSenderTag(text: string): boolean {
-  return SENDER_TAG.test(text);
 }
 
 /** FR-MCP-011 AC-4: a terminal.input command may not start with a sender tag. */
@@ -1791,6 +1902,13 @@ const SENDER_TAG_RESERVED: StringRecord = Object.freeze({
   message: 'A command cannot start with "[from:": only the server writes that tag. '
     + 'To write to another agent use buildergate.message.send; nothing was sent.',
 });
+
+/** The tag of the calling session, for what the server types in its name. */
+async function ownSenderTag(deps: McpToolServiceDeps, actor: StringRecord): Promise<string | undefined> {
+  const sessionKey = asString(actor.sessionKey);
+  if (!sessionKey) return undefined;
+  return senderTag((await findLiveSession(deps, (session) => asString(session.sessionKey) === sessionKey)) ?? { sessionKey });
+}
 
 /** FR-TODO-001 AC-7: the calling session by its alias; MCP when the connection names no session. */
 async function todoAuthorOf(deps: McpToolServiceDeps, actor: StringRecord): Promise<TodoAuthor> {
@@ -2076,7 +2194,7 @@ function ambiguousTarget(matches: StringRecord[]): StringRecord {
 
 function pickDeliveryFailureFields(deliveryResult: StringRecord): StringRecord {
   const result: StringRecord = {};
-  for (const key of ['message', 'details', 'fieldErrors']) {
+  for (const key of ['message', 'details', 'fieldErrors', 'textWritten']) {
     if (deliveryResult[key] !== undefined) {
       result[key] = deliveryResult[key];
     }
@@ -2130,11 +2248,19 @@ async function handleOpenAgent(deps: McpToolServiceDeps, actor: StringRecord, ar
       reason: 'placeholder-tool-surface',
     };
   }
-  return asRecord(await deps.agentLifecycle.openAgent({
+  // @req FR-SBOARD-009 AC-1 AC-2 AC-4
+  const read = readMission(deps.sessionBoard, args);
+  if ('error' in read) return read.error;
+  const opened = asRecord(await deps.agentLifecycle.openAgent({
     ...args,
     actor,
     leaderSessionKey: asString(args.leaderSessionKey) ?? asString(actor.sessionKey),
+    missionText: missionLine(read.mission),
   }));
+  // @req FR-SBOARD-020 AC-1 AC-3
+  const [openerKey, openedKey] = [asString(actor.sessionKey), asString(opened.sessionKey)];
+  if (opened.ok === true && openerKey && openedKey) deps.handedOver?.({ from: { key: openerKey, name: openerKey }, to: openedKey, via: 'tab' });
+  return opened.ok === true ? { ...opened, ...storeMission(deps.sessionBoard, actor, opened.sessionKey, read, true) } : opened;
 }
 
 async function handleCloseSession(deps: McpToolServiceDeps, actor: StringRecord, args: StringRecord): Promise<StringRecord> {
@@ -3268,7 +3394,7 @@ function listenerRuntimeStatus(handle: unknown): StringRecord {
 // @req IR-MCP-001
 function toolDescription(name: string): string {
   const descriptions: Record<string, string> = {
-    'buildergate.session.whoami': 'Return the current MCP session binding. Needs a session-bound connection (BUILDERGATE_MCP_TOKEN); the fixed access key gets UNBOUND_ACTOR.',
+    'buildergate.session.whoami': 'Return the current MCP session binding' + MCP_BOARD_REMARKS.whoami + '. Needs a session-bound connection (BUILDERGATE_MCP_TOKEN); the fixed access key gets UNBOUND_ACTOR.',
     'buildergate.session.claim': 'Bind this MCP connection to a BuilderGate session with the one-time code and session key from MCP settings (Sessions tab). Works over the MCP key; afterwards whoami, room and session tools act as that session.',
     [MCP_SYSTEM_STATS_TOOL]: 'CPU (model, cores, usage now and over the last minute, load average), memory, volume space, '
       + 'disk read/write speed and busy share, and how many sessions and agents run -- for this server and every connected '
@@ -3287,18 +3413,22 @@ function toolDescription(name: string): string {
       + '([from: <alias> · sessionKey <key> · sessionId <id>]) in front so the receiver knows where to reply; if your connection is not '
       + 'tied to a session (a fixed access key), pass fromSessionKey or fromSessionId or the message is refused. '
       + 'to: "lead" or to: "coordinator" sends to the session in that role. '
+      // FR-SBOARD-012 AC-2
+      + MCP_BOARD_REMARKS.messageSend
       + 'For a shell command or keys (arrows, esc, tab, ctrl+c, ...) use buildergate.terminal.input. '
       + MESSAGE_REPLY_WAIT,
     // FR-MCP-023 AC-6
     [MCP_TERMINAL_INPUT_TOOL]: 'Control a session: type one shell command line and press Enter (command), or press keys only '
       + '(keys: arrows, esc, tab, shift+tab, enter, ctrl+c, ...). Nothing else is added. To write to another agent use buildergate.message.send.',
     'buildergate.session.set_alias': 'Set a user alias for a session.',
-    'buildergate.session.open_agent': 'Launch a follower agent session from an agent profile.',
+    'buildergate.session.open_agent': 'Launch a follower agent session from an agent profile.'
+      + MCP_BOARD_REMARKS.openAgent,
     'buildergate.session.close': 'Close another session. Requires confirmation fields.',
     'buildergate.session.close_self': 'Close this follower session.',
     'buildergate.session.rename_self': 'Rename your own session (the one this connection is bound to); 1-32 characters. '
       + 'The name shows in the BuilderGate tab and in session lists, and the terminal title no longer overrides it.',
-    'buildergate.message.reply_to_leader': 'Send a paste or submit request from a follower to its leader session.',
+    'buildergate.message.reply_to_leader': 'Send a paste or submit request from a follower to its leader session'
+      + MCP_BOARD_REMARKS.replyToLeader + '.',
     'buildergate.session.update_status': 'Update MCP-visible agent status.',
     ...MCP_MANAGEMENT_TOOL_DESCRIPTIONS,
     ...MCP_LOOP_TOOL_DESCRIPTIONS,
@@ -3306,6 +3436,7 @@ function toolDescription(name: string): string {
     ...MCP_DECISION_TOOL_DESCRIPTIONS,
     ...MCP_ROOM_TOOL_DESCRIPTIONS,
     ...MCP_MEMORY_TOOL_DESCRIPTIONS,
+    ...MCP_BOARD_TOOL_DESCRIPTIONS,
     ...MCP_PEER_TOOL_DESCRIPTIONS,
     [MCP_FILE_UPLOAD_TOOL]: MCP_FILE_UPLOAD_TOOL_DESCRIPTION,
   };

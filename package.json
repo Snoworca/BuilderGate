@@ -1,7 +1,7 @@
 {
   "name": "buildergate",
   "private": true,
-  "version": "0.11.35",
+  "version": "0.13.0",
   "bin": {
     "buildergate": "tools/start-runtime.js"
   },

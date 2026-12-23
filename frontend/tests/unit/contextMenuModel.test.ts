@@ -226,3 +226,9 @@ test('FR-ARCH-001 AC-4: the same separator rules hold inside a child menu', () =
   assert.ok(!parent.separator);
   assert.deepEqual(labelsOf(parent.children!), ['X']);
 });
+
+test('FR-TODO-010 AC-4: a heading stays at the start and after a line, and goes when nothing follows it', () => {
+  const shape = (items: ContextMenuItem[]) => normalizeContextMenuItems(items).map((item) => (item.separator ? item.heading ?? '---' : item.label));
+  assert.deepEqual(shape([{ separator: true, heading: 'Status' }, action('A'), { separator: true }, { separator: true, heading: 'More' }, action('B')]), ['Status', 'A', '---', 'More', 'B']);
+  assert.deepEqual(shape([{ separator: true, heading: 'Empty' }, { separator: true, heading: 'Status' }, action('A'), { separator: true }, { separator: true, heading: 'Last' }]), ['Status', 'A']);
+});

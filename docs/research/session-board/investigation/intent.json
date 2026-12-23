@@ -1,0 +1,329 @@
+{
+  "summary": "Stage 1 of #417 (#418-#424) adds a separate node:sqlite sessions.db (workspaces.json untouched) holding per-session project/duty/goal/progress, a lead/coordinator report inbox, and MCP tools so that (1) the lead's context is not flooded by follower replies (long messages stored and replaced by one line, busy-time notices batched, blocked sent at once, read/handled marks), (2) leads and followers recover their mission after compaction (whoami, session.inbox, opt-in Claude Code SessionStart:compact hook, off by default), and (3) the effect is measured (count/length of MCP input to leads, no bodies). Screens and git auto-detection (#425-#427) are out of scope. Code facts: message.send/reply_to_leader prompts have no length limit (server/src/services/McpToolService.ts:369-391, 461-470); MCP input policy always passes (server/src/index.ts:723, 796, 869); the busy/hold predicate to reuse is decisionHoldReasons/decisionTerminalSignals (server/src/services/decision/decisionDelivery.ts:73-113); open_agent accepts only profileId and leaderSessionKey (McpToolService.ts:425-432); whoami returns only the registry binding (McpToolService.ts:1051-1074); base server instructions are 2,293 chars, about 2,626 with the realistic alias suffix of the length test (computed from McpToolService.ts:201-251 against McpServerInstructionsLength.test.ts:9-14, limit 4,096); BUILDERGATE_MCP_SESSION_KEY is set only for open_agent launches (server/src/services/AgentLifecycleService.ts:662-677).",
+  "per_issue": [
+    {
+      "issue": "#418",
+      "goals": [
+        "sessions.db (WAL, synchronous=NORMAL, user_version) in the server data folder; failure to open disables only this feature, messages keep raw delivery (PRD-5, PRD-6)",
+        "tables projects, session_meta (project, duty_label 1-40, goal <=500, progress enum + summary + progress_reported_at, per-field *_source, tab_id, closed_at), board_history, session_key_lineage (PRD-7..PRD-13)",
+        "write precedence user > lead/coordinator > self > system; duty/goal not writable by the session itself; user-set values not overwritable by agents (PRD-14, PRD-60)",
+        "closed tab keeps row with closed_at, purge beyond 90 days or 2,000 rows; snapshot restore inherits by old tab_id via a new restoreOne callback; periodic reconcile for silent key changes (PRD-15..PRD-17)",
+        "cwd only from auto-detected tab.lastCwd; REST /api/session-meta and /api/projects; WS delta events batched per 250 ms (PRD-18..PRD-20)"
+      ],
+      "acceptance_hints": [
+        "Corrupt or newer-schema sessions.db: server starts, terminals and restore work, board tools/REST answer an unavailable code, message.send delivers raw text as today",
+        "workspaces.json bytes unchanged by any board write (PRD-55)",
+        "A follower calling assign on its own duty/goal is refused (FIELD_NOT_SELF_WRITABLE); a lead overwriting a user-set field is refused",
+        "Restoring a snapshot tab carries project/duty/goal/progress to the new sessionKey and records lineage; restoreOne lives at server/src/services/SessionSnapshotService.ts:1367",
+        "Closing a tab sets closed_at instead of deleting; rows beyond 90 days / 2,000 are purged",
+        "Many writes inside 250 ms produce one WS delta carrying only changed rows"
+      ]
+    },
+    {
+      "issue": "#419",
+      "goals": [
+        "session_reports table (sender, recipient, state, summary, body, received/read/handled at, handled note) (PRD-21)",
+        "lead/coordinator-bound messages over 800 chars are stored; the terminal gets one line 'who · state · head · report id' (PRD-22, PRD-57)",
+        "short messages still delivered raw and also recorded in the inbox (PRD-58)",
+        "MCP session.inbox: list unread/unhandled, read one body, mark read/handled (PRD-23..PRD-25)",
+        "supersede FR-MCP-011 for the delivered body of long lead-bound messages (PRD-26)"
+      ],
+      "acceptance_hints": [
+        "An 801-char message.send to:'lead' types exactly one line containing sender alias, state, a head excerpt and the report id; the body is retrievable by id",
+        "An 800-char message is delivered raw and appears in the inbox list",
+        "After marking handled, the unhandled list no longer shows the report; reading a body marks it read",
+        "With sessions.db off, a long message is delivered raw (fallback) — no loss",
+        "The one-line notice still carries the server-written [from: ...] sender tag (FR-MCP-011 AC-1/AC-4 safety kept)"
+      ]
+    },
+    {
+      "issue": "#420",
+      "goals": [
+        "while the lead/coordinator is busy, report notices are held and flushed as one summary line when it becomes ready (PRD-27)",
+        "blocked reports bypass batching (PRD-28)",
+        "reuse the decision delivery hold predicate (PRD-29)",
+        "every batched notice resolvable to its report id (PRD-30)"
+      ],
+      "acceptance_hints": [
+        "Five reports during busy produce zero terminal writes until ready, then one line like 'reports 5: 2 done, 1 review, 2 in_progress — session.inbox'",
+        "A blocked report during busy is typed at once",
+        "Batched line lists ids or points to session.inbox so each original is reachable",
+        "Hold reasons come from decisionHoldReasons (decisionDelivery.ts:73-83), not a second busy definition"
+      ]
+    },
+    {
+      "issue": "#421",
+      "goals": [
+        "optional project, duty, goal on session.open_agent and terminal.create; meta failure never blocks session creation, reported as metaRefused (PRD-31, PRD-32)",
+        "goal typed as the follower's first instruction (PRD-33)",
+        "session.set_progress {state enum, summary, detail?} as the single report path to the lead; body goes to the inbox; blocked requires a reason (PRD-34..PRD-36, PRD-59)",
+        "whoami adds project, duty, goal, supervisor, progress, reported time, unread report count (PRD-37)",
+        "session.assign (project, duty, goal, memo; default self; others only lead=all, coordinator=own workspace) (PRD-38, PRD-39)",
+        "session.board returns assigned sessions' goal, progress, reported time and 'needs a hand' signals derived from awaiting input, open decision, blocked, exit error (PRD-40, PRD-61)",
+        "scopes mcp:board.read / mcp:board.write and error codes FIELD_SET_BY_SUPERVISOR, TARGET_OUTSIDE_WORKSPACE, FIELD_NOT_SELF_WRITABLE (PRD-41)"
+      ],
+      "acceptance_hints": [
+        "open_agent with goal: session opens, meta stored, goal delivered as first input after readiness; with DB off: session opens and response has metaRefused",
+        "set_progress blocked without summary/reason: VALIDATION_ERROR, nothing stored",
+        "whoami of a follower returns the mission fields and unreadReports",
+        "coordinator assign to a session in another workspace: TARGET_OUTSIDE_WORKSPACE",
+        "board row shows needsHand true for awaitingInput, pending decision, blocked, or failed exit",
+        "tools/list lists the new tools with schemas; fixed access key scope behaviour defined"
+      ]
+    },
+    {
+      "issue": "#422",
+      "goals": [
+        "guidance lives in BuilderGate-owned surfaces, not user CLAUDE.md (PRD-42)",
+        "server instructions add: pass project/duty/goal when creating sessions; call set_progress on phase change and blocked with reason; after compaction call whoami and session.inbox (PRD-43..PRD-45)",
+        "tool descriptions carry the same behaviour (PRD-46)",
+        "response 'next' wording: suggest assigning when a session is created without goal; suggest set_progress after message to lead (PRD-47, PRD-48)"
+      ],
+      "acceptance_hints": [
+        "Built instructions with realistic aliases stay <= 4,096 chars (existing guard McpServerInstructionsLength.test.ts)",
+        "open_agent/terminal.create result without goal carries a next hint; message.send to lead result carries a set_progress hint",
+        "Each of the three behaviours appears once in instructions and in the matching tool description"
+      ]
+    },
+    {
+      "issue": "#423",
+      "goals": [
+        "Claude Code SessionStart hook (matcher compact) injects project, duty, goal, supervisor, progress, unread count (PRD-49)",
+        "installed into each Claude config folder like the statusline relay; on/off by a setting; default off, installed only after the user turns it on, removed on off (PRD-50, PRD-51, PRD-65)",
+        "works only when BuilderGate provides the sessionKey via env var; otherwise outputs nothing (PRD-63)",
+        "no Codex hook (PRD-52, PRD-64)"
+      ],
+      "acceptance_hints": [
+        "Fresh server start: no hook entry in any Claude settings.json",
+        "Turning the setting on adds one SessionStart compact hook per config folder without disturbing other hooks; turning off removes only ours; re-enabling does not duplicate",
+        "Hook run without the env var prints nothing and exits 0; with it, prints the mission block",
+        "Server or DB down: hook exits 0 quickly without blocking Claude"
+      ]
+    },
+    {
+      "issue": "#424",
+      "goals": [
+        "record count and character length of MCP input typed into lead/coordinator sessions per sender and per time bucket, no bodies (PRD-53)",
+        "enable before/after comparison of inbox and batching (PRD-54)",
+        "expose via one diagnostic REST path and server log (PRD-62)"
+      ],
+      "acceptance_hints": [
+        "Delivering a message to the lead increments count and chars for that sender/bucket; no text is stored",
+        "Diagnostic REST returns per-sender per-bucket totals and distinguishes raw vs notice deliveries",
+        "Log line carries only counts"
+      ]
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "Q1",
+      "issue": "#419/#420",
+      "question": "Which deliveries count as 'to the lead/coordinator' and go through the inbox, notice and batching: only message.send to:'lead'|'coordinator', or also message.send by sessionKey to a session that holds that role, and reply_to_leader to the open_agent leaderSessionKey (which may be any session, not a role holder)?",
+      "why_it_changes_scope_or_behavior": "reply_to_leader resolves the leader from leaderSessionKey (McpToolService.ts:1629-1645), not from the role registry; FR-MCP-031 role routing is separate (server/src/services/roles/roleRecipient.ts). The answer decides which code paths are rerouted and whether a supervisor that is not a registered lead is protected.",
+      "options": [
+        "A: recipient-based — any message.send/reply_to_leader whose receiving session currently holds lead/coordinator role OR is the sender's leaderSessionKey",
+        "B: only to:'lead'/'coordinator' and reply_to_leader",
+        "C: only to:'lead'/'coordinator'"
+      ],
+      "recommended": "A",
+      "reason": "Leads are flooded whatever address form followers use; recipient-based routing gives the full context saving and one rule."
+    },
+    {
+      "id": "Q2",
+      "issue": "#421",
+      "question": "Who is a session's 'supervisor' (팀장) for whoami, set_progress delivery and board 'assigned sessions': the open_agent leaderSessionKey, the session that last assigned duty/goal, or the role holder (coordinator of its workspace, else lead)? And where does set_progress go when a session has none?",
+      "why_it_changes_scope_or_behavior": "leaderSessionKey exists only for open_agent launches (AgentLifecycleService.ts:662-677, McpToolService.ts:2136); human-launched sessions have none. This picks the stored column, the recipient of every progress report and the board's default filter.",
+      "options": [
+        "A: last assigner (lead/coordinator that set duty/goal, incl. via open_agent); fallback workspace coordinator, then lead; if none, store only",
+        "B: open_agent leaderSessionKey only; none → store only",
+        "C: always the workspace coordinator, else lead"
+      ],
+      "recommended": "A",
+      "reason": "Matches the confirmed rule that the lead/coordinator assigns the mission, covers human-opened sessions, and never reports into the void silently."
+    },
+    {
+      "id": "Q3",
+      "issue": "#420",
+      "question": "While the lead is held, are short (<=800) raw messages also held and folded into the batched line, or still typed raw at once (only inbox notices and set_progress being batched)?",
+      "why_it_changes_scope_or_behavior": "PRD-58 keeps raw delivery for short messages; PRD-27 batches 'report notices'. Today nothing is held for MCP messages (index.ts:723). The answer decides whether message.send itself becomes hold-aware.",
+      "options": [
+        "A: hold all lead-bound items during hold; on ready, a single held short message is typed raw, two or more become one summary line (blocked always immediate)",
+        "B: batch only notices/set_progress; short raw messages typed at once as today"
+      ],
+      "recommended": "A",
+      "reason": "Most interruptions are short replies; A gives the largest context saving while a lone message still arrives verbatim."
+    },
+    {
+      "id": "Q4",
+      "issue": "#420",
+      "question": "Does 'busy' mean every hold reason of decisionHoldReasons (agent not foreground, bracketed paste off, awaiting input, replay pending, running/busy) or only running/busy?",
+      "why_it_changes_scope_or_behavior": "decisionHoldReasons (decisionDelivery.ts:73-83) holds on six reasons; typing into a lead that shows a permission menu or has left the agent can select options or run text as shell input.",
+      "options": [
+        "A: full predicate except EXPLANATION_UNANSWERED",
+        "B: only SESSION_BUSY"
+      ],
+      "recommended": "A",
+      "reason": "One hold definition (PRD-29) and no text typed into menus or a bare shell; the inbox keeps everything meanwhile."
+    },
+    {
+      "id": "Q5",
+      "issue": "#421",
+      "question": "For terminal.create (a plain shell, no agent) is goal only stored, or also typed as the first instruction like open_agent?",
+      "why_it_changes_scope_or_behavior": "PRD-33 says goal is typed as the first instruction; typed into a shell it would run as a command. terminal.create opens a shell (server/src/services/McpManagementTools.ts:148, 237, 337).",
+      "options": [
+        "A: open_agent types goal; terminal.create stores it only",
+        "B: both type it"
+      ],
+      "recommended": "A",
+      "reason": "Avoids executing prose as a shell command."
+    },
+    {
+      "id": "Q6",
+      "issue": "#421",
+      "question": "When open_agent gets both a goal and a profile kickoffPrompt, which is typed?",
+      "why_it_changes_scope_or_behavior": "AgentLifecycleService already types kickoffPrompt (input or profile) after readiness (AgentLifecycleService.ts:282, 319-363). Two first inputs or a silent drop must be ruled out.",
+      "options": [
+        "A: one combined first input: kickoff text then a mission block (project/duty/goal)",
+        "B: goal replaces kickoff",
+        "C: kickoff only, goal stored"
+      ],
+      "recommended": "A",
+      "reason": "Keeps the user's profile kickoff and still gives the follower its mission in one message."
+    },
+    {
+      "id": "Q7",
+      "issue": "#421",
+      "question": "If project names a project that does not exist, create it or refuse?",
+      "why_it_changes_scope_or_behavior": "Decides whether open_agent/terminal.create/assign can insert into projects (and the error PROJECT_NOT_FOUND) — not answered by PRD-31/PRD-38.",
+      "options": [
+        "A: create by exact name (case-insensitive match reuses existing)",
+        "B: create only with createProject:true, else PROJECT_NOT_FOUND",
+        "C: always refuse; projects created via REST only"
+      ],
+      "recommended": "A",
+      "reason": "One call assigns a project without a second tool; case-insensitive reuse limits typo duplicates. (Design sketch preferred B; A is simpler for agents.)"
+    },
+    {
+      "id": "Q8",
+      "issue": "#418/#421",
+      "question": "May a session set its own project when neither the user nor a supervisor set it?",
+      "why_it_changes_scope_or_behavior": "PRD-14 forbids only duty/goal for the session itself; project self-write rules and FIELD_SET_BY_SUPERVISOR usage depend on this.",
+      "options": [
+        "A: yes while unset or self-set; refused if set by supervisor/user",
+        "B: never"
+      ],
+      "recommended": "A",
+      "reason": "Human-opened sessions can fill the board themselves; supervisor/user values stay protected."
+    },
+    {
+      "id": "Q9",
+      "issue": "#421",
+      "question": "May a session that is neither lead nor coordinator pass project/duty/goal to open_agent/terminal.create for the session it creates?",
+      "why_it_changes_scope_or_behavior": "PRD-39 limits writing other sessions to lead/coordinator; a creator writing its new child's meta is not addressed. Decides metaRefused vs accept.",
+      "options": [
+        "A: yes for sessions it creates itself (creator counts as supervisor of that child)",
+        "B: no, metaRefused for non-lead/coordinator callers"
+      ],
+      "recommended": "A",
+      "reason": "Any orchestrating agent can hand a mission at creation; it touches only its own child."
+    },
+    {
+      "id": "Q10",
+      "issue": "#421",
+      "question": "Is assign's 'memo' one field writable by agents, or split into an agent progress note and a user-only memo hidden from MCP responses?",
+      "why_it_changes_scope_or_behavior": "Changes columns and MCP output; a user memo returned to agents can be read as an instruction.",
+      "options": [
+        "A: split — agent/supervisor note (short) via MCP; user memo REST-only and omitted from MCP",
+        "B: one memo for all"
+      ],
+      "recommended": "A",
+      "reason": "User notes are not overwritten by agents nor leaked into agent context."
+    },
+    {
+      "id": "Q11",
+      "issue": "#421",
+      "question": "What does session.board return by default: only sessions the caller supervises, or for a lead all sessions / for a coordinator its workspace? Are closed sessions included?",
+      "why_it_changes_scope_or_behavior": "Board output size drives lead context use; filter arguments and defaults are not set by PRD-40.",
+      "options": [
+        "A: default = sessions the caller supervises, open only; optional scope 'workspace'|'all' (role-checked), includeClosed, needsHandOnly",
+        "B: lead=all, coordinator=workspace by default"
+      ],
+      "recommended": "A",
+      "reason": "Smallest default answer for the agent's context; wider views remain one argument away."
+    },
+    {
+      "id": "Q12",
+      "issue": "#419",
+      "question": "Do reports belong to the recipient sessionKey or to the role, i.e. when the lead role moves to another session (roles replace) do unread reports follow it? And do they follow session_key_lineage after restore?",
+      "why_it_changes_scope_or_behavior": "Decides the inbox key and the query of session.inbox/whoami unread count.",
+      "options": [
+        "A: keyed by recipient sessionKey, follow lineage on restore; role-addressed reports also tagged with the role so a new holder of that role sees unhandled ones",
+        "B: sessionKey only"
+      ],
+      "recommended": "A",
+      "reason": "A replaced lead does not lose the backlog and a restored lead keeps its inbox."
+    },
+    {
+      "id": "Q13",
+      "issue": "#419",
+      "question": "Retention of session_reports (bodies can be large): purge rule?",
+      "why_it_changes_scope_or_behavior": "PRD-15 sets retention for session_meta only; reports need their own purge job and limits.",
+      "options": [
+        "A: handled reports 30 days, any report 90 days, cap 5,000 per recipient, oldest first",
+        "B: same as session_meta (90 days / 2,000 total)"
+      ],
+      "recommended": "A",
+      "reason": "Unhandled work is kept long enough; disk stays bounded."
+    },
+    {
+      "id": "Q14",
+      "issue": "#423",
+      "question": "Should every BuilderGate terminal (not only open_agent launches) get the session key env var so the hook also works for agents the user starts by hand, and how does the hook authenticate to the server?",
+      "why_it_changes_scope_or_behavior": "BUILDERGATE_MCP_SESSION_KEY is set only by open_agent (AgentLifecycleService.ts:671-676); PRD-63 needs an env var. Auth is still open from #423. FR-MCP-026 already binds loopback MCP clients by process ancestry (server/src/services/mcpCallerSession.ts:1-30), which could authenticate without a secret.",
+      "options": [
+        "A: add the sessionKey env var to every PTY; hook calls a loopback endpoint authenticated by FR-MCP-026 process ancestry (no token in env)",
+        "B: open_agent sessions only, authenticated with the existing BUILDERGATE_MCP_TOKEN",
+        "C: every PTY gets a per-session token env var"
+      ],
+      "recommended": "A",
+      "reason": "Most agents are started by hand in BuilderGate tabs; ancestry auth adds no new secret to the environment."
+    },
+    {
+      "id": "Q15",
+      "issue": "#423",
+      "question": "Is the hook on/off toggle a settings-page control in stage 1 (next to the Claude usage collection switch) or a config/REST setting only?",
+      "why_it_changes_scope_or_behavior": "Adds frontend work and i18n keys; PRD-56 excludes the board panel and session tab but not a settings toggle. Usage collection is stored in data/usage-limits.json (UsageLimitsService.ts:155) and toggled via its service (UsageLimitsService.ts:283-291).",
+      "options": [
+        "A: one toggle in the existing settings page beside usage collection",
+        "B: config/REST only in stage 1"
+      ],
+      "recommended": "A",
+      "reason": "The default is off, so without a visible switch users cannot discover or enable it."
+    },
+    {
+      "id": "Q16",
+      "issue": "#421",
+      "question": "Do the new board scopes go to the fixed MCP access key, and are board tools federated over peer links in stage 1?",
+      "why_it_changes_scope_or_behavior": "Decides McpSecurityContract scope grants and whether tools are added to LOCAL_ONLY_TOOLS (server/src/services/McpFederation.ts:32-51).",
+      "options": [
+        "A: session agents only (no fixed key), local server only in stage 1",
+        "B: fixed key read-only, local only",
+        "C: fixed key read+write, federated"
+      ],
+      "recommended": "A",
+      "reason": "Same as memory/decision tools; smaller scope; federation can come with stage 2."
+    },
+    {
+      "id": "Q17",
+      "issue": "#424",
+      "question": "Measurement granularity and retention: hourly buckets kept how long, and stored in sessions.db or memory?",
+      "why_it_changes_scope_or_behavior": "Defines a table/structure and the REST shape; in-memory loses the before/after baseline on restart.",
+      "options": [
+        "A: hourly buckets in sessions.db, 30 days, separate counters for raw vs notice vs batched",
+        "B: in memory since start only"
+      ],
+      "recommended": "A",
+      "reason": "Before/after comparison spans restarts and releases."
+    }
+  ]
+}

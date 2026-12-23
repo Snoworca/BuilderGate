@@ -1,0 +1,680 @@
+{
+  "duplicateId": "FR-DEC-024",
+  "keep": {
+    "filePath": "docs/spec/55.decision-request.srs.md",
+    "headingLine": 3931,
+    "blockHash": "62cd67e037229bc6a893b4650e0d399dd22d31c17ff32ae25a7510f7976652a6"
+  },
+  "rename": {
+    "filePath": "docs/spec/55.decision-request.srs.md",
+    "headingLine": 3678,
+    "blockHash": "bea04e931c33f27f6d7ddf4a3bd48ba2511af10d75e089b81f493ddc5f96987a"
+  },
+  "replacementId": "FR-DEC-027",
+  "referenceEdits": [
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2007,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2083,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2093,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2140,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2448,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 36,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 44,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 424,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3726,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3727,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3728,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3729,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3730,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3731,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3732,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3733,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3734,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3735,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3736,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3737,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3738,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3739,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3740,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3741,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3742,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3743,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3744,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3745,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3746,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3747,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3748,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3749,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3750,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3751,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3752,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3753,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3754,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3755,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3778,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3779,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3780,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3781,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3782,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3783,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3784,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3785,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3786,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3787,
+      "from": "FR-DEC-024",
+      "to": "FR-DEC-027",
+      "occurrence": "all"
+    }
+  ],
+  "keepReferences": [
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 4024
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 4052
+    }
+  ],
+  "touchedFiles": [
+    "docs/spec/54.agent-memory.srs.md",
+    "docs/spec/55.decision-request.srs.md"
+  ],
+  "operations": [
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3678,
+      "original": "### FR-DEC-024 — Agents search decision requests and their explanation conversations by content",
+      "replacement": "### FR-DEC-027 — Agents search decision requests and their explanation conversations by content"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 36,
+      "original": "- [2026-12-14] 결정 요청 개선(docs/prd/2026-12-14.decision-improvements.prd.md): 결정을 반영했다는 표시(buildergate.decision.ack, FR-DEC-025), 대기 중인 요청의 본문 고치기와 변경 기록(buildergate.decision.revise, FR-DEC-026), 요청과 설명 대화의 내용 검색(buildergate.decision.search, FR-DEC-024)",
+      "replacement": "- [2026-12-14] 결정 요청 개선(docs/prd/2026-12-14.decision-improvements.prd.md): 결정을 반영했다는 표시(buildergate.decision.ack, FR-DEC-025), 대기 중인 요청의 본문 고치기와 변경 기록(buildergate.decision.revise, FR-DEC-026), 요청과 설명 대화의 내용 검색(buildergate.decision.search, FR-DEC-027)"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 44,
+      "original": "- 선택지 비교표 보기, 항목 묶음, 브라우저 알림과 소리, 목록 검색(화면의 목록 검색. 에이전트용 내용 검색 buildergate.decision.search 는 2026-12-14 부터 범위 안이다, FR-DEC-024), BuilderGate 가 docs/spec 을 직접 읽어 참조를 푸는 기능, 세션에 묶이지 않은 호출자의 요청, 위협 검사(PRD-46)",
+      "replacement": "- 선택지 비교표 보기, 항목 묶음, 브라우저 알림과 소리, 목록 검색(화면의 목록 검색. 에이전트용 내용 검색 buildergate.decision.search 는 2026-12-14 부터 범위 안이다, FR-DEC-027), BuilderGate 가 docs/spec 을 직접 읽어 참조를 푸는 기능, 세션에 묶이지 않은 호출자의 요청, 위협 검사(PRD-46)"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 424,
+      "original": "- [x] AC-1: WHEN an MCP client lists tools THE SYSTEM SHALL list buildergate.decision.request, buildergate.decision.get, buildergate.decision.list, buildergate.decision.cancel, buildergate.decision.guide, buildergate.decision.ack (FR-DEC-025), buildergate.decision.revise (FR-DEC-026) and buildergate.decision.search (FR-DEC-024) from McpDecisionTools.ts, each input schema having additionalProperties false.",
+      "replacement": "- [x] AC-1: WHEN an MCP client lists tools THE SYSTEM SHALL list buildergate.decision.request, buildergate.decision.get, buildergate.decision.list, buildergate.decision.cancel, buildergate.decision.guide, buildergate.decision.ack (FR-DEC-025), buildergate.decision.revise (FR-DEC-026) and buildergate.decision.search (FR-DEC-027) from McpDecisionTools.ts, each input schema having additionalProperties false."
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3726,
+      "original": "| VE-1 | test | server/src/services/decision/decisionSearch.test.ts:82 | AC-3 | FR-DEC-024 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-1 | test | server/src/services/decision/decisionSearch.test.ts:82 | AC-3 | FR-DEC-027 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3727,
+      "original": "| VE-2 | test | server/src/services/decision/decisionSearch.test.ts:94 | AC-3 | FR-DEC-024 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-2 | test | server/src/services/decision/decisionSearch.test.ts:94 | AC-3 | FR-DEC-027 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3728,
+      "original": "| VE-3 | test | server/src/services/decision/decisionSearch.test.ts:112 | AC-3 | FR-DEC-024 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-3 | test | server/src/services/decision/decisionSearch.test.ts:112 | AC-3 | FR-DEC-027 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3729,
+      "original": "| VE-4 | test | server/src/services/decision/decisionSearch.test.ts:133 | AC-3 | FR-DEC-024 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-4 | test | server/src/services/decision/decisionSearch.test.ts:133 | AC-3 | FR-DEC-027 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3730,
+      "original": "| VE-5 | test | server/src/services/decision/decisionSearch.test.ts:147 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-5 | test | server/src/services/decision/decisionSearch.test.ts:147 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3731,
+      "original": "| VE-6 | test | server/src/services/decision/decisionSearch.test.ts:176 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-6 | test | server/src/services/decision/decisionSearch.test.ts:176 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3732,
+      "original": "| VE-7 | test | server/src/services/decision/decisionSearch.test.ts:193 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-7 | test | server/src/services/decision/decisionSearch.test.ts:193 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3733,
+      "original": "| VE-8 | test | server/src/services/decision/decisionSearch.test.ts:210 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-8 | test | server/src/services/decision/decisionSearch.test.ts:210 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3734,
+      "original": "| VE-9 | test | server/src/services/decision/decisionSearch.test.ts:210 | AC-2 | FR-DEC-024 AC-2 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-9 | test | server/src/services/decision/decisionSearch.test.ts:210 | AC-2 | FR-DEC-027 AC-2 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3735,
+      "original": "| VE-10 | test | server/src/services/decision/decisionSearch.test.ts:230 | AC-2 | FR-DEC-024 AC-2 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-10 | test | server/src/services/decision/decisionSearch.test.ts:230 | AC-2 | FR-DEC-027 AC-2 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3736,
+      "original": "| VE-11 | test | server/src/services/decision/decisionSearch.test.ts:263 | AC-6 | FR-DEC-024 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-11 | test | server/src/services/decision/decisionSearch.test.ts:263 | AC-6 | FR-DEC-027 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3737,
+      "original": "| VE-12 | test | server/src/services/decision/decisionSearch.test.ts:275 | AC-7 | FR-DEC-024 AC-7 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-12 | test | server/src/services/decision/decisionSearch.test.ts:275 | AC-7 | FR-DEC-027 AC-7 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3738,
+      "original": "| VE-13 | test | server/src/services/decision/decisionSearch.test.ts:289 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-13 | test | server/src/services/decision/decisionSearch.test.ts:289 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3739,
+      "original": "| VE-14 | test | server/src/services/decision/decisionSearch.test.ts:289 | AC-3 | FR-DEC-024 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-14 | test | server/src/services/decision/decisionSearch.test.ts:289 | AC-3 | FR-DEC-027 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3740,
+      "original": "| VE-15 | test | server/src/services/decision/decisionDatabase.test.ts:1074 | AC-3 | FR-DEC-024 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-15 | test | server/src/services/decision/decisionDatabase.test.ts:1074 | AC-3 | FR-DEC-027 AC-3 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3741,
+      "original": "| VE-16 | test | server/src/services/decision/decisionDatabase.test.ts:1074 | AC-4 | FR-DEC-024 AC-4 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-16 | test | server/src/services/decision/decisionDatabase.test.ts:1074 | AC-4 | FR-DEC-027 AC-4 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3742,
+      "original": "| VE-17 | test | server/src/services/McpDecisionTools.test.ts:2672 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-17 | test | server/src/services/McpDecisionTools.test.ts:2672 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3743,
+      "original": "| VE-18 | test | server/src/services/McpDecisionTools.test.ts:2695 | AC-1 | FR-DEC-024 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-18 | test | server/src/services/McpDecisionTools.test.ts:2695 | AC-1 | FR-DEC-027 AC-1 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3744,
+      "original": "| VE-19 | test | server/src/services/memory/search/searchHost.test.ts:100 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-19 | test | server/src/services/memory/search/searchHost.test.ts:100 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3745,
+      "original": "| VE-20 | test | server/src/services/memory/search/searchHost.test.ts:121 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-20 | test | server/src/services/memory/search/searchHost.test.ts:121 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3746,
+      "original": "| VE-21 | test | server/src/services/memory/search/searchHost.test.ts:136 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-21 | test | server/src/services/memory/search/searchHost.test.ts:136 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3747,
+      "original": "| VE-22 | test | server/src/services/memory/search/searchHost.test.ts:150 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-22 | test | server/src/services/memory/search/searchHost.test.ts:150 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3748,
+      "original": "| VE-23 | test | server/src/services/memory/search/searchHost.test.ts:165 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-23 | test | server/src/services/memory/search/searchHost.test.ts:165 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3749,
+      "original": "| VE-24 | test | server/src/services/memory/search/searchHost.test.ts:177 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-24 | test | server/src/services/memory/search/searchHost.test.ts:177 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3750,
+      "original": "| VE-25 | test | server/src/services/memory/search/searchHost.test.ts:193 | AC-6 | FR-DEC-024 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-25 | test | server/src/services/memory/search/searchHost.test.ts:193 | AC-6 | FR-DEC-027 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3751,
+      "original": "| VE-26 | test | server/src/services/memory/search/searchHost.test.ts:206 | AC-6 | FR-DEC-024 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-26 | test | server/src/services/memory/search/searchHost.test.ts:206 | AC-6 | FR-DEC-027 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3752,
+      "original": "| VE-27 | test | server/src/services/memory/search/searchHost.test.ts:217 | AC-6 | FR-DEC-024 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-27 | test | server/src/services/memory/search/searchHost.test.ts:217 | AC-6 | FR-DEC-027 AC-6 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3753,
+      "original": "| VE-28 | test | server/src/services/memory/search/searchHost.test.ts:241 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-28 | test | server/src/services/memory/search/searchHost.test.ts:241 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3754,
+      "original": "| VE-29 | test | server/src/services/memory/search/searchWorkerCorpora.test.ts:74 | AC-5 | FR-DEC-024 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-29 | test | server/src/services/memory/search/searchWorkerCorpora.test.ts:74 | AC-5 | FR-DEC-027 AC-5 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3755,
+      "original": "| VE-30 | test | server/src/services/memory/search/searchWorkerCorpora.test.ts:98 | AC-4 | FR-DEC-024 AC-4 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |",
+      "replacement": "| VE-30 | test | server/src/services/memory/search/searchWorkerCorpora.test.ts:98 | AC-4 | FR-DEC-027 AC-4 decision search and memory search suites green (memory search 117/117; decisionSearch, decisionDatabase, McpDecisionTools); lane verify.sh exit 0 (lane wave-4) |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3778,
+      "original": "| Code | server/src/services/McpDecisionTools.ts:76 | implements | FR-DEC-024 AC-1 AC-2 |",
+      "replacement": "| Code | server/src/services/McpDecisionTools.ts:76 | implements | FR-DEC-027 AC-1 AC-2 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3779,
+      "original": "| Code | server/src/services/decision/decisionSearch.ts:7 | implements | FR-DEC-024 AC-1 AC-2 AC-3 AC-6 AC-7 |",
+      "replacement": "| Code | server/src/services/decision/decisionSearch.ts:7 | implements | FR-DEC-027 AC-1 AC-2 AC-3 AC-6 AC-7 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3780,
+      "original": "| Code | server/src/services/memory/search/searchWorkerCore.ts:28 | implements | FR-DEC-024 AC-4 AC-5 |",
+      "replacement": "| Code | server/src/services/memory/search/searchWorkerCore.ts:28 | implements | FR-DEC-027 AC-4 AC-5 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3781,
+      "original": "| Code | server/src/services/decision/DecisionService.ts:607 | implements | FR-DEC-024 AC-1 AC-2 AC-3 AC-6 |",
+      "replacement": "| Code | server/src/services/decision/DecisionService.ts:607 | implements | FR-DEC-027 AC-1 AC-2 AC-3 AC-6 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3782,
+      "original": "| Code | server/src/services/memory/search/searchProtocol.ts:8 | implements | FR-DEC-024 AC-5 |",
+      "replacement": "| Code | server/src/services/memory/search/searchProtocol.ts:8 | implements | FR-DEC-027 AC-5 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3783,
+      "original": "| Code | server/src/services/decision/decisionDatabase.ts:177 | implements | FR-DEC-024 AC-2 AC-3 AC-4 |",
+      "replacement": "| Code | server/src/services/decision/decisionDatabase.ts:177 | implements | FR-DEC-027 AC-2 AC-3 AC-4 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3784,
+      "original": "| Code | server/src/services/memory/memoryFeature.ts:108 | implements | FR-DEC-024 AC-5 AC-6 AC-7 |",
+      "replacement": "| Code | server/src/services/memory/memoryFeature.ts:108 | implements | FR-DEC-027 AC-5 AC-6 AC-7 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3785,
+      "original": "| Code | server/src/services/memory/search/MemorySearch.ts:79 | implements | FR-DEC-024 AC-5 AC-6 |",
+      "replacement": "| Code | server/src/services/memory/search/MemorySearch.ts:79 | implements | FR-DEC-027 AC-5 AC-6 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3786,
+      "original": "| Code | server/src/services/memory/search/searchStore.ts:41 | implements | FR-DEC-024 AC-4 AC-5 |",
+      "replacement": "| Code | server/src/services/memory/search/searchStore.ts:41 | implements | FR-DEC-027 AC-4 AC-5 |"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 3787,
+      "original": "| Code | server/src/index.ts:1851 | implements | FR-DEC-024 AC-5 |",
+      "replacement": "| Code | server/src/index.ts:1851 | implements | FR-DEC-027 AC-5 |"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2007,
+      "original": "- [x] AC-8: 검색 색인은 memory.db 에서 memory_items 의 search_terms 와 search_analyzer 열만 쓴다. content 등 다른 열과 memory.db 의 다른 표는 바꾸지 않는다. 결정 검색의 낱말은 decisions.db 의 decision_search_parts 에 따로 둔다(FR-DEC-024).",
+      "replacement": "- [x] AC-8: 검색 색인은 memory.db 에서 memory_items 의 search_terms 와 search_analyzer 열만 쓴다. content 등 다른 열과 memory.db 의 다른 표는 바꾸지 않는다. 결정 검색의 낱말은 decisions.db 의 decision_search_parts 에 따로 둔다(FR-DEC-027)."
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2083,
+      "original": "- [2026-12-14] AC-7 다시 고침 ← docs/prd/2026-12-14.decision-improvements.prd.md#PRD-42: 공유 검색 호스트가 작업자의 연속 실패 횟수를 하나만 가진다(FR-DEC-024 AC-5). 그래서 기억을 다시 켜면 호스트를 다시 띄우고 그 횟수를 0으로 되돌린다. 바로 위 줄의 「공유 호스트는 건드리지 않는다」는 이 줄로 대체한다",
+      "replacement": "- [2026-12-14] AC-7 다시 고침 ← docs/prd/2026-12-14.decision-improvements.prd.md#PRD-42: 공유 검색 호스트가 작업자의 연속 실패 횟수를 하나만 가진다(FR-DEC-027 AC-5). 그래서 기억을 다시 켜면 호스트를 다시 띄우고 그 횟수를 0으로 되돌린다. 바로 위 줄의 「공유 호스트는 건드리지 않는다」는 이 줄로 대체한다"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2093,
+      "original": "- [x] AC-7: 검색 작업자가 시작되지 못하거나 도중에 끝나면(시험: 작업자를 강제로 끝냄) 기억 상태는 failed 가 되고, recall 은 부분 문자열로 답하며, 서버와 다른 기억 도구는 계속 동작한다. 공유 검색 호스트(FR-DEC-024 AC-5)는 실패 뒤 다음 검색 요청 때 작업자를 스스로 한 번 다시 시작한다. 연달아 두 번 실패하면 서버를 다시 시작하거나 memory.enabled 를 끄고 다시 켤 때까지 기억 말뭉치는 failed 로 둔다. memory.enabled 를 다시 켜면(FR-MEM-023) 공유 검색 호스트가 떠 있지 않을 때 호스트를 다시 띄우고 호스트의 연속 실패 횟수를 0으로 되돌린다. 그래서 두 번 실패해 멈춘 기억 말뭉치도 다시 시작할 수 있다. 이것은 지금 기억을 다시 켤 때의 동작과 같다. 〔결정에서 유도〕",
+      "replacement": "- [x] AC-7: 검색 작업자가 시작되지 못하거나 도중에 끝나면(시험: 작업자를 강제로 끝냄) 기억 상태는 failed 가 되고, recall 은 부분 문자열로 답하며, 서버와 다른 기억 도구는 계속 동작한다. 공유 검색 호스트(FR-DEC-027 AC-5)는 실패 뒤 다음 검색 요청 때 작업자를 스스로 한 번 다시 시작한다. 연달아 두 번 실패하면 서버를 다시 시작하거나 memory.enabled 를 끄고 다시 켤 때까지 기억 말뭉치는 failed 로 둔다. memory.enabled 를 다시 켜면(FR-MEM-023) 공유 검색 호스트가 떠 있지 않을 때 호스트를 다시 띄우고 호스트의 연속 실패 횟수를 0으로 되돌린다. 그래서 두 번 실패해 멈춘 기억 말뭉치도 다시 시작할 수 있다. 이것은 지금 기억을 다시 켤 때의 동작과 같다. 〔결정에서 유도〕"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2140,
+      "original": "| 2026-12-14 | AC-7 다시 고침: 공유 검색 호스트가 실패 뒤 작업자를 스스로 한 번 다시 시작하고, memory.enabled 를 다시 켜면 호스트가 떠 있지 않을 때 다시 띄우고 연속 실패 횟수를 0으로 되돌린다 | kiwi-srs 1회차 검토 F-002: FR-DEC-024 AC-5 와 재시작 규칙이 어긋났다. 실패 횟수를 공유 호스트 한 곳에 두어 두 AC 를 맞춘다 |",
+      "replacement": "| 2026-12-14 | AC-7 다시 고침: 공유 검색 호스트가 실패 뒤 작업자를 스스로 한 번 다시 시작하고, memory.enabled 를 다시 켜면 호스트가 떠 있지 않을 때 다시 띄우고 연속 실패 횟수를 0으로 되돌린다 | kiwi-srs 1회차 검토 F-002: FR-DEC-027 AC-5 와 재시작 규칙이 어긋났다. 실패 횟수를 공유 호스트 한 곳에 두어 두 AC 를 맞춘다 |"
+    },
+    {
+      "filePath": "docs/spec/54.agent-memory.srs.md",
+      "line": 2448,
+      "original": "- [x] AC-4: memory.enabled 를 false 로 바꾸면 기억 검색과 결정 검색이 함께 쓰는 검색 작업자에서 기억 말뭉치만 떼어 내고(FR-DEC-024 AC-5), false 인 동안에는 기억 말뭉치를 다시 붙이지 않는다. 결정 검색이 쓰는 작업자와 결정 말뭉치는 그대로 둔다. 그동안 GET /api/memory/search-status 의 state 와 WebSocket memory:search-status 의 state 는 \"disabled\" 이고 analyzer·progress·busySince·busyElapsedMs 는 null 이다(FR-MEM-021 AC-1 의 state 목록에 disabled 를 더한다).",
+      "replacement": "- [x] AC-4: memory.enabled 를 false 로 바꾸면 기억 검색과 결정 검색이 함께 쓰는 검색 작업자에서 기억 말뭉치만 떼어 내고(FR-DEC-027 AC-5), false 인 동안에는 기억 말뭉치를 다시 붙이지 않는다. 결정 검색이 쓰는 작업자와 결정 말뭉치는 그대로 둔다. 그동안 GET /api/memory/search-status 의 state 와 WebSocket memory:search-status 의 state 는 \"disabled\" 이고 analyzer·progress·busySince·busyElapsedMs 는 null 이다(FR-MEM-021 AC-1 의 state 목록에 disabled 를 더한다)."
+    }
+  ],
+  "ambiguousReferences": [],
+  "keptReferences": [
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 4024,
+      "excerpt": "- [x] AC-4: WHEN a button of an unknown message, another request or a closed request is pressed THE SYSTEM SHALL change nothing and say that the button cannot b",
+      "source": "keepReferences"
+    },
+    {
+      "filePath": "docs/spec/55.decision-request.srs.md",
+      "line": 4052,
+      "excerpt": "| 2026-12-22 | AC-4 names the earlier copy of a pending request as its exception | FR-DEC-024 AC-10 (#460) |",
+      "source": "keepReferences"
+    }
+  ],
+  "remainingReferences": [],
+  "pendingDuplicateGroups": [],
+  "written": false
+}

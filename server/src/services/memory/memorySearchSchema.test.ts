@@ -43,6 +43,8 @@ test('FR-MEM-019 AC-1: a version 1 file keeps its items and moves to the current
     // Turn the file back into what a version 1 server wrote.
     first.exec('ALTER TABLE memory_items DROP COLUMN search_terms');
     first.exec('ALTER TABLE memory_items DROP COLUMN search_analyzer');
+    first.exec('ALTER TABLE memory_items DROP COLUMN author_kind');
+    first.exec('ALTER TABLE memory_items DROP COLUMN updated_by_kind');
     first.exec('PRAGMA user_version = 1');
     first.close();
     const sqlite = await loadSqlite();

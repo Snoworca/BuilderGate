@@ -296,6 +296,9 @@ test('SEC-MCP-004 AC-1 AC-3: fixed access key carries the management scopes', ()
 test('SEC-MCP-004 AC-2 AC-3: session actors get read-only management scopes', () => {
   const scopes = getDefaultMcpSessionScopes();
   assert.deepEqual([...scopes].sort(), [
+    // SEC-SBOARD-001 AC-2: the session board, session agents only (not the fixed key).
+    'mcp:board.read',
+    'mcp:board.write',
     // SEC-DEC-001 AC-1: decision requests, session agents only (not the fixed key).
     'mcp:decisions.read',
     'mcp:decisions.write',

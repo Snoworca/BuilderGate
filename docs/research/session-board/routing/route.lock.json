@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "classifier_version": "route-classifier@2.0.0",
+  "run_id": "2026-12-22.BuilderGate.session-board",
+  "rung": "R-ORCH",
+  "proposed_rung": "R-ORCH",
+  "overridden_by": null,
+  "decisive": {
+    "predicate": "D1",
+    "rung": "R-STEP",
+    "observed": "declared"
+  },
+  "removed": [
+    {
+      "rung": "R-STEP",
+      "by": "D1",
+      "observed": "declared"
+    },
+    {
+      "rung": "R-STEP",
+      "by": "D3",
+      "observed": [
+        "MCP",
+        "MEM",
+        "DEC",
+        "USAGE",
+        "BGSTAB",
+        "AITUI",
+        "BOARD"
+      ]
+    }
+  ],
+  "alternative": null,
+  "work_mode": {
+    "value": "sdd",
+    "source": "mcp",
+    "divergence": null
+  },
+  "gates": [
+    {
+      "gate_id": "route-proposal",
+      "severity": "business-decision",
+      "options": [
+        "R-ORCH",
+        "abort"
+      ],
+      "recommended": true,
+      "withheld_because": [],
+      "resolution": {
+        "rule": "recommended-fastpath",
+        "committee_size": 0,
+        "marked_by": "classifier",
+        "note": "no --auto; single survivor R-ORCH; user instructed to proceed (U-4)"
+      }
+    }
+  ],
+  "probe_path": "docs/research/session-board/routing/probe.json",
+  "probe_digest": "sha256:c02501cd5d1f72db3871f0fcb1aa872043734870f2bad8db000bcaa23f615fea",
+  "decided_at": "2026-12-22T03:52:14.916Z"
+}

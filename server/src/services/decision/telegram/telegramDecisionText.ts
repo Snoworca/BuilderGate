@@ -49,6 +49,7 @@ export interface TelegramDecisionText {
   pendingMore: (count: number) => string;
   requestHere: (id: string) => string;
   unusable: string;
+  revised: string;
   sentAgain: string;
   questionWaiting: string;
   missing: (itemNos: readonly number[]) => string;
@@ -118,6 +119,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     pendingMore: (count) => `${count} more in the BuilderGate decision window.`,
     requestHere: (id) => `${id} is here. Tap the quoted message to go to it.`,
     unusable: 'This button can no longer be used.',
+    revised: 'The agent changed this request. Please read it again and then answer.',
     sentAgain: 'This request was sent twice. Please use its other message.',
     questionWaiting: 'The explanation for this question has not arrived yet. You can ask again when it does.',
     missing: (itemNos) => `Not answered yet: ${itemNos.join(', ')}`,
@@ -191,6 +193,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     pendingMore: (count) => `이 밖에 ${count}개가 더 있습니다. BuilderGate 결정 창에서 보실 수 있습니다.`,
     requestHere: (id) => `${id} 요청입니다. 위에 인용된 메시지를 누르면 이동합니다.`,
     unusable: '이 버튼은 이제 쓸 수 없습니다.',
+    revised: '에이전트가 요청 내용을 바꾸었습니다. 바뀐 내용을 확인한 뒤 다시 답해 주세요.',
     sentAgain: '같은 요청이 두 번 전송되어 이 메시지를 지웠습니다. 남은 메시지에서 답해 주세요.',
     questionWaiting: '이 질문의 설명이 아직 오지 않았습니다. 설명이 오면 이어서 물어보실 수 있습니다.',
     missing: (itemNos) => `아직 답하지 않은 질문이 있습니다: ${itemNos.join(', ')}번`,

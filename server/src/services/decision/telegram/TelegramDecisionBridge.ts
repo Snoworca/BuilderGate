@@ -180,7 +180,7 @@ export class TelegramDecisionBridge {
     }
   }
 
-  // @req FR-DEC-025 AC-1
+  // @req FR-DEC-028 AC-1
   /** Tried once and not waited for: the old bot or chat may be out of reach, and its messages are forgotten next. */
   private leavePins(): void {
     const { chatId, messages } = this.store.state;
@@ -216,7 +216,7 @@ export class TelegramDecisionBridge {
     });
   }
 
-  // @req FR-DEC-025 AC-6
+  // @req FR-DEC-028 AC-6
   private checkList(): void {
     if (!this.run || !this.store.state.list) return;
     this.listUnchecked = true;
@@ -330,7 +330,7 @@ export class TelegramDecisionBridge {
     }
   }
 
-  // @req FR-DEC-025 AC-4
+  // @req FR-DEC-028 AC-4
   private async nameCommand(run: Run): Promise<boolean> {
     const named = await run.api.call('setMyCommands', { commands: [{ command: 'pending', description: this.texts().pendingCommand }] }, { signal: run.abort.signal });
     return named.ok || named.status === 400;
@@ -377,7 +377,7 @@ export class TelegramDecisionBridge {
     await run.api.call('answerCallbackQuery', { callback_query_id: query.id, ...(answer ? { text: answer.slice(0, 200), show_alert: true } : {}) });
   }
 
-  // @req FR-DEC-025 AC-6
+  // @req FR-DEC-028 AC-6
   /** A number is only on a list; one that is not known is a copy whose send got no answer, and only the newest stays. */
   private async isList(run: Run, messageId: number): Promise<boolean> {
     const { list } = this.store.state;
@@ -419,7 +419,7 @@ export class TelegramDecisionBridge {
 
   private newMessage(record: DecisionRecord, messageId: number | null): TelegramSentMessage {
     return {
-      messageId, docHash: record.docHash, sentAt: new Date(this.now()).toISOString(), shown: '', touched: false, closed: false, lost: false,
+      messageId, docHash: record.docHash, createdAt: record.createdAt, requestVersion: record.requestVersion, sentAt: new Date(this.now()).toISOString(), shown: '', touched: false, closed: false, lost: false,
       answeredRevision: null, explained: {}, explainedThrough: null, freshest: null, asked: [], notices: [],
     };
   }
@@ -432,13 +432,18 @@ export class TelegramDecisionBridge {
   private target(id: string, messageId: number | undefined): Target | null {
     const message = this.store.state.messages[id];
     const got = message && message.messageId === messageId ? this.deps.service()?.get(id) : undefined;
-    if (!got?.ok || got.decision.status !== 'pending' || got.decision.docHash !== message.docHash) return null;
+    if (!got?.ok || got.decision.status !== 'pending' || !isSameRequest(message, got.decision)) return null;
     return { id, record: got.decision, message, items: telegramItems(got.decision.request), text: this.textFor(got.decision) };
   }
 
   /** What one button does; the answer is the warning to show, or null. */
   private async act(run: Run, target: Target, action: string, option: number, no: number): Promise<string | null> {
-    const { id, message, items, text } = target;
+    const { id, record, message, items, text } = target;
+    // @req FR-DEC-024 AC-12: the button numbers belong to the version the message shows.
+    if (message.requestVersion !== record.requestVersion) {
+      this.changed(id);
+      return text.revised;
+    }
     if (!items[no - 1] && action !== 'r' && action !== 's') return text.unusable;
     message.touched = true;
     const seen = message.explainedThrough;
@@ -500,10 +505,11 @@ export class TelegramDecisionBridge {
   }
 
   // @req FR-DEC-023 AC-7 AC-8
+  // @req FR-DEC-024 AC-11
   private submit(target: Target): string | null {
     const missing = target.items.flatMap((item, index) => (telegramItemAnswered(item, this.draftOf(target, index + 1)) ? [] : [index + 1]));
     if (missing.length > 0) return target.text.missing(missing);
-    const submitted = this.deps.service()?.submit(target.id, { pressEnter: true, uiLang: this.store.state.lang });
+    const submitted = this.deps.service()?.submit(target.id, { requestVersion: target.message.requestVersion, pressEnter: true, uiLang: this.store.state.lang });
     if (!submitted?.ok) return this.refusal(target.text, submitted?.code);
     target.message.answeredRevision = submitted.decision.revision;
     return null;
@@ -540,7 +546,7 @@ export class TelegramDecisionBridge {
   // @req FR-DEC-023 AC-2 AC-3 AC-9
   private async hear(run: Run, heard: NonNullable<Update['message']>): Promise<void> {
     if (String(heard.chat.id) === run.chatId) this.sawMessage(heard.message_id);
-    // @req FR-DEC-025 AC-2
+    // @req FR-DEC-028 AC-2
     const pinned = heard.pinned_message?.message_id;
     if (pinned !== undefined) {
       const ours = String(heard.chat.id) === run.chatId && Object.values(this.store.state.messages).some(({ messageId }) => messageId === pinned);
@@ -548,7 +554,7 @@ export class TelegramDecisionBridge {
       return;
     }
     if (String(heard.from?.id) !== run.chatId || String(heard.chat.id) !== run.chatId || !isFilledText(heard.text)) return;
-    // @req FR-DEC-025 AC-7
+    // @req FR-DEC-028 AC-7
     if (LIST_COMMAND.test(heard.text)) {
       if (await this.showList(run)) await this.remove(run, heard.message_id);
       return;
@@ -610,13 +616,13 @@ export class TelegramDecisionBridge {
 
   // ---- the list of waiting requests
 
-  // @req FR-DEC-025 AC-4
+  // @req FR-DEC-028 AC-4
   private waitingList(): string | null {
     const listed = this.deps.service()?.list('pending');
     return listed?.ok ? renderTelegramWaitingList(listed.decisions, this.texts()) : null;
   }
 
-  // @req FR-DEC-025 AC-4 AC-6
+  // @req FR-DEC-028 AC-4 AC-6
   private async showList(run: Run): Promise<boolean> {
     for (let attempt = 1; ; attempt += 1) {
       const markdown = this.waitingList();
@@ -638,7 +644,7 @@ export class TelegramDecisionBridge {
     }
   }
 
-  // @req FR-DEC-025 AC-6
+  // @req FR-DEC-028 AC-6
   private async refreshList(run: Run): Promise<void> {
     const { list } = this.store.state;
     const markdown = list && this.waitingList();
@@ -649,7 +655,7 @@ export class TelegramDecisionBridge {
     await this.store.keep();
   }
 
-  // @req FR-DEC-025 AC-5
+  // @req FR-DEC-028 AC-5
   /** A private chat has no link to a message, so a reply to it is what the user taps. */
   private async goTo(run: Run, id: string): Promise<string | null> {
     const { messages } = this.store.state;
@@ -712,7 +718,7 @@ export class TelegramDecisionBridge {
     if (viewed?.ok === false && viewed.code === 'DECISION_NOT_FOUND') delete messages[id];
     if (!viewed?.ok) return;
     const { decision: record, delivery } = viewed;
-    if (messages[id] && messages[id].docHash !== record.docHash) delete messages[id];
+    if (messages[id] && !isSameRequest(messages[id], record)) delete messages[id];
     const message = messages[id];
     if (!message) {
       if (record.status !== 'pending') delete this.store.state.unanswered[id];
@@ -727,6 +733,8 @@ export class TelegramDecisionBridge {
     if (record.status !== 'pending') await this.dropLeftovers(run, id, message);
     const view = this.view(id, record, delivery, explanations, message);
     if (!await this.edit(run, message, view)) return;
+    message.docHash = record.docHash;
+    message.requestVersion = record.requestVersion;
     this.noteExplanations(message, explanations);
     message.closed = message.lost || (record.status !== 'pending' && !message.pinned
       && (record.status !== 'decided' || FINAL_DELIVERIES.includes(delivery.state) || this.now() - Date.parse(message.sentAt) > FOLLOW_FAILED_MS));
@@ -734,7 +742,7 @@ export class TelegramDecisionBridge {
     await this.store.keep();
   }
 
-  // @req FR-DEC-025 AC-1 AC-3
+  // @req FR-DEC-028 AC-1 AC-3
   private async syncPin(run: Run, message: TelegramSentMessage, waits: boolean): Promise<void> {
     if (waits ? message.pinned === true : !message.pinned) return;
     if (waits) {
@@ -748,7 +756,7 @@ export class TelegramDecisionBridge {
   }
 
   // @req FR-DEC-024 AC-2 AC-3 AC-4
-  // @req FR-DEC-025 AC-5
+  // @req FR-DEC-028 AC-5
   private isDue(record: Pick<DecisionRecord, 'id' | 'status' | 'createdAt'>): boolean {
     const { since } = this.store.state;
     if (record.status === 'pending' && this.picked.has(record.id)) return true;
@@ -900,6 +908,11 @@ export class TelegramDecisionBridge {
     return TELEGRAM_DECISION_TEXT[this.langOf(record)];
   }
 }
+
+// @req FR-DEC-024 AC-8 AC-11
+/** Its agent may revise the body of a request; another body without a later version is another request under the same id. */
+const isSameRequest = (message: TelegramSentMessage, record: DecisionRecord): boolean =>
+  message.docHash === record.docHash || (message.createdAt === record.createdAt && record.requestVersion > message.requestVersion);
 
 const botIdOf = (token: string): string => token.split(':')[0];
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);

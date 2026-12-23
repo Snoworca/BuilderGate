@@ -1,0 +1,25 @@
+{
+  "run_id": "2026-12-22.BuilderGate.session-board",
+  "head_sha": "eee9471cb506e4840a244dcb741daa5c15425a62",
+  "command": "timeout 1800 env NODE_OPTIONS=--max-old-space-size=4096 bash docs/research/session-board/waves/verify.sh",
+  "exit_code": 0,
+  "failing_tests": [],
+  "server_node_test": {
+    "tests": 390,
+    "pass": 390,
+    "fail": 0
+  },
+  "frontend_node_test": {
+    "tests": 11,
+    "pass": 11,
+    "fail": 0
+  },
+  "test_runner_summary": [
+    "[Config] Configuration validation failed:",
+    "[SettingsService] TOTP runtime refresh failed after save: Error: simulated runtime callback failure",
+    "PASS ProcessTreeTerminator reports a failed Windows tree kill without throwing",
+    "[SessionManager] Process-tree termination failed: Error: terminator failed",
+    "[Shutdown] Internal shutdown failed: flush failed"
+  ],
+  "captured_at": "2026-12-22T01:26:17.228Z"
+}

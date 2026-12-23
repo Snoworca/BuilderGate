@@ -1,0 +1,749 @@
+{
+ "run_id": "2026-12-14.BuilderGate.decision-improvements",
+ "prd": "docs/prd/2026-12-14.decision-improvements.prd.md",
+ "mcp_calls": [
+  {
+   "tool": "add_requirement",
+   "id": "Agents mark a decided request as applied, and unapplied decisions are listed for the agent and the user",
+   "result_id": "FR-DEC-022",
+   "ok": true
+  },
+  {
+   "tool": "add_requirement",
+   "id": "Agents revise a pending decision request in place, keeping the draft and showing the user what changed",
+   "result_id": "FR-DEC-023",
+   "ok": true
+  },
+  {
+   "tool": "add_requirement",
+   "id": "Agents search decision requests and their explanation conversations by content",
+   "result_id": "FR-DEC-024",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-DEC-007",
+   "result_id": "FR-DEC-007",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "check_acceptance_criteria",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "IR-DEC-002",
+   "result_id": "IR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "check_acceptance_criteria",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "DR-DEC-001",
+   "result_id": "DR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "check_acceptance_criteria",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-DEC-005",
+   "result_id": "FR-DEC-005",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "IR-DEC-001",
+   "result_id": "IR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "IR-DEC-001",
+   "result_id": "IR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "check_acceptance_criteria",
+   "id": "IR-DEC-001",
+   "result_id": "IR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-001",
+   "result_id": "IR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "IR-DEC-001",
+   "result_id": "IR-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "check_acceptance_criteria",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "IR-DEC-003",
+   "result_id": "IR-DEC-003",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "SEC-DEC-001",
+   "result_id": "SEC-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "SEC-DEC-001",
+   "result_id": "SEC-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "SEC-DEC-001",
+   "result_id": "SEC-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "SEC-DEC-001",
+   "result_id": "SEC-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "SEC-DEC-001",
+   "result_id": "SEC-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "SEC-DEC-001",
+   "result_id": "SEC-DEC-001",
+   "ok": true
+  },
+  {
+   "tool": "update_status",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_acceptance_criterion",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "add_trace_link",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-DEC-002",
+   "result_id": "FR-DEC-002",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "FR-MEM-023",
+   "result_id": "FR-MEM-023",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-MEM-023",
+   "result_id": "FR-MEM-023",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-MEM-023",
+   "result_id": "FR-MEM-023",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "FR-MEM-019",
+   "result_id": "FR-MEM-019",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "FR-MEM-019",
+   "result_id": "FR-MEM-019",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-MEM-019",
+   "result_id": "FR-MEM-019",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-MEM-019",
+   "result_id": "FR-MEM-019",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-MEM-019",
+   "result_id": "FR-MEM-019",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "FR-MEM-021",
+   "result_id": "FR-MEM-021",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-MEM-021",
+   "result_id": "FR-MEM-021",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-MEM-021",
+   "result_id": "FR-MEM-021",
+   "ok": true
+  },
+  {
+   "tool": "edit_acceptance_criterion",
+   "id": "FR-MEM-020",
+   "result_id": "FR-MEM-020",
+   "ok": true
+  },
+  {
+   "tool": "append_section_note",
+   "id": "FR-MEM-020",
+   "result_id": "FR-MEM-020",
+   "ok": true
+  },
+  {
+   "tool": "add_change_note",
+   "id": "FR-MEM-020",
+   "result_id": "FR-MEM-020",
+   "ok": true
+  }
+ ],
+ "added_ids": [
+  "FR-DEC-022",
+  "FR-DEC-023",
+  "FR-DEC-024"
+ ],
+ "added_detail": {
+  "FR-DEC-022": "#413 applied mark (ack), unapplied list, list chip; AC-1..AC-9",
+  "FR-DEC-023": "#415 decision.revise; AC-1..AC-16",
+  "FR-DEC-024": "#415 decision.search and shared search worker; AC-1..AC-7"
+ },
+ "edited": {
+  "FR-DEC-007": [
+   "AC-29",
+   "AC-30",
+   "AC-31",
+   "AC-32"
+  ],
+  "IR-DEC-002": [
+   "AC-1",
+   "AC-3",
+   "AC-10"
+  ],
+  "DR-DEC-001": [
+   "AC-4",
+   "AC-14",
+   "AC-15",
+   "AC-16"
+  ],
+  "FR-DEC-005": [
+   "AC-1"
+  ],
+  "IR-DEC-001": [
+   "AC-5"
+  ],
+  "IR-DEC-003": [
+   "AC-1",
+   "AC-2"
+  ],
+  "SEC-DEC-001": [
+   "AC-10",
+   "AC-11"
+  ],
+  "FR-DEC-002": [
+   "AC-9",
+   "AC-10",
+   "AC-11"
+  ],
+  "FR-MEM-023": [
+   "AC-4"
+  ],
+  "FR-MEM-019": [
+   "AC-8",
+   "AC-9"
+  ],
+  "FR-MEM-021": [
+   "AC-2"
+  ],
+  "FR-MEM-020": [
+   "AC-7"
+  ]
+ },
+ "demoted_ids": [
+  "FR-DEC-007",
+  "IR-DEC-002",
+  "DR-DEC-001",
+  "FR-DEC-005",
+  "IR-DEC-001",
+  "IR-DEC-003",
+  "SEC-DEC-001",
+  "FR-DEC-002"
+ ],
+ "unticked": {
+  "IR-DEC-002": [
+   "AC-1",
+   "AC-3",
+   "AC-10"
+  ],
+  "DR-DEC-001": [
+   "AC-4"
+  ],
+  "FR-DEC-005": [
+   "AC-1"
+  ],
+  "IR-DEC-001": [
+   "AC-5"
+  ],
+  "IR-DEC-003": [
+   "AC-1",
+   "AC-2"
+  ]
+ },
+ "deviations_from_plan": [
+  "SKILL.md guidance went to FR-DEC-002 (owner of SKILL.md, AC-1) as AC-9..AC-11 instead of IR-DEC-003; IR-DEC-003 got only the get/list field and filter rewording.",
+  "Result text line order (followUp, revision, ack hint, closing decision.get) lives once in FR-DEC-005 AC-1; FR-DEC-022/023 do not repeat it.",
+  "followUp acceptance and limit live in IR-DEC-002 AC-3; DECISION_NOT_PERMITTED (HTTP 403, catalog key) is in FR-DEC-022 AC-3 because the SRS has no central failure code list (IR-DEC-001 AC-2 is the generic catalog rule).",
+  "D-052/D-053 styling is FR-DEC-023 AC-12 and AC-16, not FR-DEC-007.",
+  "D-046 amended: re-enabling memory restarts the shared host and resets its failure count (SRS FR-DEC-024 AC-5, FR-MEM-020 AC-7 win; eval_iter2 F-101)."
+ ],
+ "validate_spec_result": {
+  "errors": 0,
+  "warnings": 798,
+  "baseline_warnings": 795,
+  "new_warnings": [
+   "SRS-W023 FR-DEC-022",
+   "SRS-W023 FR-DEC-023",
+   "SRS-W023 FR-DEC-024"
+  ],
+  "new_warning_cause": "Stability=draft on the three new requirements (as instructed)"
+ },
+ "prd_coverage": {
+  "target": "decision-request",
+  "missingItems": [],
+  "uncitedItems": [],
+  "ungroundedCriteria_in_changed_reqs": []
+ },
+ "change_notes_check": "No Change Note rows were lost (npm run check:srs-change-notes)",
+ "kiwi_status_check": "no lock held",
+ "iter1_fixes": {
+  "date": "2026-12-14",
+  "source": "eval_iter1.json",
+  "findings_fixed": [
+   "F-001",
+   "F-002",
+   "F-003",
+   "F-004"
+  ],
+  "residuals_grounded": [
+   "FR-DEC-024 AC-1",
+   "FR-DEC-023 AC-6",
+   "FR-DEC-024 AC-6"
+  ],
+  "mcp_calls": [
+   {
+    "tool": "append_section_note",
+    "id": "FR-DEC-024",
+    "section": "rationale",
+    "ok": true
+   },
+   {
+    "tool": "append_section_note",
+    "id": "FR-DEC-024",
+    "section": "rationale",
+    "ok": true
+   },
+   {
+    "tool": "edit_acceptance_criterion",
+    "id": "FR-DEC-024",
+    "acId": "AC-5",
+    "ok": true
+   },
+   {
+    "tool": "append_section_note",
+    "id": "FR-DEC-023",
+    "section": "rationale",
+    "ok": true
+   },
+   {
+    "tool": "edit_acceptance_criterion",
+    "id": "FR-MEM-020",
+    "acId": "AC-7",
+    "ok": true
+   },
+   {
+    "tool": "append_section_note",
+    "id": "FR-MEM-020",
+    "section": "rationale",
+    "ok": true
+   },
+   {
+    "tool": "edit_acceptance_criterion",
+    "id": "IR-DEC-002",
+    "acId": "AC-10",
+    "ok": true
+   },
+   {
+    "tool": "append_section_note",
+    "id": "FR-DEC-001",
+    "section": "rationale",
+    "ok": true
+   },
+   {
+    "tool": "Edit (hand, §2 Scope Boundaries of docs/spec/55.decision-request.srs.md)",
+    "id": null,
+    "ok": true,
+    "note": "4 replacements: in-scope tool list + ack/revise/search, dated in-scope bullet, decision.update exclusion narrowed, 목록 검색 clarified; no MCP tool reaches document-level scope prose"
+   },
+   {
+    "tool": "add_change_note",
+    "id": "FR-DEC-024",
+    "ok": true
+   },
+   {
+    "tool": "add_change_note",
+    "id": "FR-DEC-023",
+    "ok": true
+   },
+   {
+    "tool": "add_change_note",
+    "id": "FR-MEM-020",
+    "ok": true
+   },
+   {
+    "tool": "add_change_note",
+    "id": "IR-DEC-002",
+    "ok": true
+   },
+   {
+    "tool": "add_change_note",
+    "id": "FR-DEC-001",
+    "ok": true
+   }
+  ],
+  "validate_spec_result": {
+   "errors": 0,
+   "warnings": 798,
+   "baseline_warnings": 798,
+   "delta": 0
+  },
+  "change_notes_check": "pass (623 requirements checked against HEAD)",
+  "kiwi_status_check": "pass (22 spec files, no lock)"
+ }
+}

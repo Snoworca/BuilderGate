@@ -1,10 +1,14 @@
 import type { JSX } from 'react';
 import { Icon } from '../common/Icon';
 import { Button, DialogFooter } from '../ui';
+import { useOwnerDocument } from '../popout/ownerDocument.ts';
+import { centeredX } from './dialogGeometry';
 import { WindowDialog } from './WindowDialog';
 import { createMessageBoxViewModel } from './messageBoxModel';
 import type { MessageBoxProps } from './types';
 import './MessageBox.css';
+
+const WIDTH = 440;
 
 export function MessageBox({
   dialogId,
@@ -18,6 +22,7 @@ export function MessageBox({
   onOk,
   onCancel,
 }: MessageBoxProps): JSX.Element {
+  const owner = useOwnerDocument();
   const viewModel = createMessageBoxViewModel({
     okLabel,
     cancelLabel,
@@ -28,11 +33,12 @@ export function MessageBox({
   const isDanger = viewModel.okVariant === 'danger';
 
   return (
-    <WindowDialog fitContent
+    <WindowDialog fitContent keepCentered
       dialogId={dialogId}
       title={title}
       mode="modal"
-      defaultRect={{ x: 180, y: 120, width: 440, height: 240 }}
+      // @req FR-TODO-007 AC-10: fitContent centres the height once it is measured.
+      defaultRect={{ x: centeredX(WIDTH, owner.window), y: 120, width: WIDTH, height: 240 }}
       minSize={{ width: 360, height: 200 }}
       onClose={onCancel}
       role={viewModel.role}

@@ -271,6 +271,10 @@ test('FR-MEM-024 AC-2, FR-MEM-007 AC-7: register takes no force and only role co
     const description = listTools().find((tool) => tool.name === 'buildergate.roles.register')!.description as string;
     assert.match(description, /coordinator/);
     assert.doesNotMatch(description, /force|approval/i);
+    // FR-MEM-024 AC-5 AC-6: a workspace may have several.
+    const listing = listTools().find((tool) => tool.name === 'buildergate.roles.list')!.description as string;
+    assert.doesNotMatch(`${description} ${listing}`, /ROLE_TAKEN|one per workspace/);
+    assert.match(description, /replace: true.*only coordinator/);
   });
 });
 
@@ -374,4 +378,15 @@ test('FR-MEM-023 AC-3: MEMORY_DISABLED comes before MEMORY_STORE_UNAVAILABLE; a 
     const readOnly = { type: 'mcp', sessionKey: 'A', scopes: ['mcp:memory.read'] };
     assert.equal((await call('buildergate.memory.remember', { content: 'x', scope: 'global' }, readOnly)).code, 'INVALID_SCOPE');
   }, { store: false, enabled: { value: false } });
+});
+
+test('FR-MEM-034 AC-7: no memory tool deletes everything: no tool or input is named for it, and forget with all deletes nothing', async () => {
+  await withTools(async ({ call, listTools }) => {
+    const memoryTools = listTools().filter((tool) => String(tool.name).startsWith('buildergate.memory.'));
+    assert.equal(memoryTools.map((tool) => tool.name).sort().join(), [...FOUR].sort().join());
+    assert.equal(memoryTools.some((tool) => 'all' in tool.inputSchema.properties || 'ids' in tool.inputSchema.properties), false);
+    for (const content of ['one', 'two']) await call('buildergate.memory.remember', { content, scope: 'global' });
+    assert.notEqual((await call('buildergate.memory.forget', { all: true, confirm: true })).ok, true);
+    assert.equal((await call('buildergate.memory.recall', {})).total, 2);
+  });
 });

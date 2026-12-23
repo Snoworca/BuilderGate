@@ -1,0 +1,62 @@
+/* FR-SBOARD-016: the "Sessions" tab. The list gives up its widest columns when the editor stands beside it. */
+.sessions-tab { display: flex; flex: 1; min-height: 0; }
+.sessions-list-pane { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; container-type: inline-size; }
+.sessions-scroll { flex: 1; min-height: 0; padding: 0 var(--sp-3) var(--sp-3); overflow: auto; }
+.sessions-count { min-height: 24px; justify-content: flex-start; }
+.sessions-link { padding: 0; border: 0; background: transparent; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
+.sessions-none { color: var(--fg-muted); }
+.sessions-failed { margin: 0 var(--sp-3) var(--sp-2); align-items: center; }
+
+.sessions-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sessions-table th, .sessions-table td { overflow: hidden; padding: 7px var(--sp-2); border-bottom: 1px solid var(--line); text-align: start; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-regular); }
+.sessions-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg-surface); color: var(--fg-muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.sessions-table tbody tr:hover { background: var(--bg-hover); }
+.sessions-table tbody tr.is-selected { background: var(--accent-tint); }
+.sessions-table .sessions-check { width: 32px; text-overflow: clip; }
+.sessions-table .sessions-state { width: 92px; }
+.sessions-table .sessions-closed-at { width: 100px; white-space: normal; word-break: keep-all; }
+.sessions-check input { display: block; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.sessions-name { max-width: 100%; padding: 2px 0; overflow: hidden; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--fg-strong); font: inherit; font-weight: var(--fw-semibold); text-align: start; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sessions-name:hover { text-decoration: underline; }
+@container (max-width: 620px) {
+  .sessions-table .sessions-wide { display: none; }
+}
+
+.sessions-pane { display: flex; flex-direction: column; flex: none; width: min(380px, 50%); min-height: 0; border-left: 1px solid var(--line); }
+.sessions-pane-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); }
+.sessions-pane-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--fg-strong); font-size: var(--fs-md); text-overflow: ellipsis; white-space: nowrap; }
+.sessions-back { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--accent-text); font: inherit; cursor: pointer; }
+.sessions-note { margin: 0 0 var(--sp-3); color: var(--fg-muted); font-size: var(--fs-xs); }
+
+.sessions-closed { flex: 1; min-height: 0; padding: var(--sp-4); overflow: auto; }
+.sessions-closed dl { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; }
+.sessions-closed dl div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: var(--sp-2); }
+.sessions-closed dt { color: var(--fg-muted); }
+.sessions-closed dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.session-history { margin-top: var(--sp-5); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.session-history h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); }
+.session-history ul { margin: 0; padding: 0; list-style: none; }
+.session-history-entry { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-xs); }
+.session-history-entry p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.session-history-head { display: flex; flex-wrap: wrap; gap: 2px var(--sp-2); color: var(--fg-muted); }
+.session-history-head strong { color: var(--fg); }
+.session-history-head time { margin-inline-start: auto; }
+.session-history .ui-button { margin-top: var(--sp-2); }
+
+.sessions-off h2 { margin: var(--sp-2) 0; font-size: var(--fs-lg); }
+.sessions-off p { margin: 0 0 var(--sp-2); color: var(--fg-muted); }
+
+.sessions-tab.is-phone .sessions-pane { width: auto; flex: 1; border-left: 0; }
+.sessions-cards { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.sessions-cards li { display: flex; border: 1px solid var(--line); border-radius: var(--r-md); }
+.sessions-cards li.is-selected { border-color: var(--accent); background: var(--accent-tint); }
+.sessions-cards .sessions-check { display: flex; align-items: center; justify-content: center; min-width: var(--ctl-touch); cursor: pointer; }
+.sessions-cards .sessions-check input { width: 20px; height: 20px; }
+.sessions-card-open { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; padding: var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.sessions-check + .sessions-card-open { padding-inline-start: 0; }
+.sessions-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.sessions-card-top strong, .sessions-card-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessions-card-line { color: var(--fg-muted); font-size: var(--fs-xs); }
+.sessions-selection-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); background: var(--bg-chrome); }
+.sessions-selection-bar span { flex: 1; }

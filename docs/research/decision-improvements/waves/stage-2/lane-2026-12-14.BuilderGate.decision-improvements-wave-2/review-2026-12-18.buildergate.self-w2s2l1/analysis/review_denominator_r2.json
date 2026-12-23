@@ -1,0 +1,18 @@
+[
+ {
+  "file": "frontend/src/components/decision/DecisionList.tsx",
+  "hunks_total": 5
+ },
+ {
+  "file": "frontend/tests/unit/decisionApplied.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/services/decision/DecisionService.test.ts",
+  "hunks_total": 1
+ },
+ {
+  "file": "server/src/services/decision/DecisionService.ts",
+  "hunks_total": 2
+ }
+]

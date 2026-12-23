@@ -236,7 +236,7 @@ const LISTED_REQUESTS = 30;
 
 export interface TelegramWaitingRequest { id: string; title: string; workspaceName: string | null; requesterAlias: string }
 
-// @req FR-DEC-025 AC-4
+// @req FR-DEC-028 AC-4
 /** The numbers are the buttons, since a title does not fit into one on a phone. */
 export function renderTelegramWaitingList(requests: readonly TelegramWaitingRequest[], text: TelegramDecisionText): string {
   if (requests.length === 0) return text.pendingNone;

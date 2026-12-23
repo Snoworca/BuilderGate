@@ -195,3 +195,69 @@ test('OPS-MEM-001 AC-3: a failed download is retried with backoff, not on every 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function placeModel(dir: string, manifest: KiwiModelManifest, contents: Record<string, string>): string {
+  const target = dataModelDir(dir, manifest);
+  fs.mkdirSync(target, { recursive: true });
+  for (const [name, text] of Object.entries(contents)) fs.writeFileSync(path.join(target, name), text);
+  return target;
+}
+
+test('FR-DEC-027 AC-6 / OPS-MEM-001 AC-4: checkOnDisk uses a model an earlier run left in the data folder once its hashes match, and fetches nothing', async () => {
+  const { manifest, fetchImpl, calls } = await fakeRelease({ 'a.mdl': 'alpha', 'b.txt': 'beta' });
+  const dir = tempDir();
+  try {
+    const target = placeModel(dir, manifest, { 'a.mdl': 'alpha', 'b.txt': 'beta' });
+    let became = 0;
+    const gate = createKiwiModelGate({ manifest, builtInDirs: [], dataDir: dir, fetchImpl, log: () => undefined });
+    gate.onAvailable(() => { became += 1; });
+    assert.equal(gate.available(), false);
+    gate.checkOnDisk();
+    await until(() => gate.available());
+    assert.equal(calls(), 0, 'checking the files on disk never downloads');
+    assert.equal(became, 1);
+    assert.equal(gate.modelDir(), target);
+    assert.equal(gate.status().phase, 'present');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-DEC-027 AC-6 / OPS-MEM-001 AC-4: checkOnDisk with a file that does not match deletes it, stays unavailable and fetches nothing; a later request still downloads', async () => {
+  const { manifest, fetchImpl, calls } = await fakeRelease({ 'a.mdl': 'alpha', 'b.txt': 'beta' });
+  const dir = tempDir();
+  try {
+    const target = placeModel(dir, manifest, { 'a.mdl': 'alpha', 'b.txt': 'tampered' });
+    const gate = createKiwiModelGate({ manifest, builtInDirs: [], dataDir: dir, fetchImpl, log: () => undefined });
+    gate.checkOnDisk();
+    await until(() => gate.status().phase !== 'checking');
+    assert.equal(gate.available(), false);
+    assert.equal(gate.status().phase, 'missing');
+    assert.equal(calls(), 0, 'a bad file on disk never starts a download');
+    assert.equal(fs.existsSync(path.join(target, 'b.txt')), false, 'the file that does not match is deleted');
+    gate.request();
+    await until(() => gate.available());
+    assert.equal(calls(), 1, 'the memory request still downloads');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FR-DEC-027 AC-6 / OPS-MEM-001 AC-2: checkOnDisk with no folder fetches nothing, and a request made while it runs still downloads', async () => {
+  const { manifest, fetchImpl, calls } = await fakeRelease({ 'a.mdl': 'alpha' });
+  const dir = tempDir();
+  try {
+    const gate = createKiwiModelGate({ manifest, builtInDirs: [], dataDir: dir, fetchImpl, log: () => undefined });
+    gate.checkOnDisk();
+    await until(() => gate.status().phase !== 'checking');
+    assert.equal(gate.available(), false);
+    assert.equal(calls(), 0);
+    placeModel(dir, manifest, { 'a.mdl': 'wrong' });
+    gate.checkOnDisk();
+    gate.request();
+    await until(() => gate.available());
+    assert.equal(calls(), 1, 'the request made during the check downloads once');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

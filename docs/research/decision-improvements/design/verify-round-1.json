@@ -1,0 +1,467 @@
+{
+ "rows": [
+  {
+   "id": "D-001",
+   "verdict": "implementable",
+   "note": "Fixed row is a separate DecideBar component; FR-DEC-007 AC-12 keeps it to progress + Decide, so the textarea goes in the scrolling summary.",
+   "pointer": "frontend/src/components/decision/DecisionSummary.tsx:133-145"
+  },
+  {
+   "id": "D-002",
+   "verdict": "implementable",
+   "note": "useLimitedInput is private at DecisionItemCard.tsx:117; DECISION_NOTE_MAX_CHARS=2000 at decisionModel.ts:778.",
+   "pointer": "frontend/src/components/decision/DecisionItemCard.tsx:117"
+  },
+  {
+   "id": "D-003",
+   "verdict": "implementable",
+   "note": "saveDraft sends only {answers, uiLang} today; server KEEP_OR_SET_DRAFT_FIELDS already stores overallNote.",
+   "pointer": "frontend/src/components/decision/DecisionWindow.tsx:568; server/src/services/decision/DecisionService.ts:383"
+  },
+  {
+   "id": "D-004",
+   "verdict": "implementable",
+   "note": "Pending preview follows the saved draft (server resultText). The correction preview body (DecisionWindow.tsx:537) also omits overallNote; see D-005.",
+   "pointer": "frontend/src/components/decision/DecisionWindow.tsx:537,571"
+  },
+  {
+   "id": "D-005",
+   "verdict": "implementable",
+   "note": "correctionPreview and the Decide body carry no overallNote today; both call sites must add it. Server decideParams already accepts it.",
+   "pointer": "frontend/src/components/decision/DecisionWindow.tsx:537,659; server/src/services/decision/DecisionService.ts:393-394"
+  },
+  {
+   "id": "D-006",
+   "verdict": "implementable",
+   "note": "DecisionSummary already takes readOnly.",
+   "pointer": "frontend/src/components/decision/DecisionSummary.tsx:13"
+  },
+  {
+   "id": "D-007",
+   "verdict": "implementable",
+   "note": "Matches C-007.",
+   "pointer": ""
+  },
+  {
+   "id": "D-008",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-009",
+   "verdict": "implementable",
+   "note": "Confirmed: v4 step runs unguarded; v1-v3 are guarded. Ground fills: PRD-9 is valid.",
+   "pointer": "server/src/services/decision/decisionDatabase.ts:208-213"
+  },
+  {
+   "id": "D-010",
+   "verdict": "implementable",
+   "note": "No new status value, so DR-DEC-001 AC-6 holds. DR-DEC-001 AC-12 names schema version 4 and must be superseded (not listed in I-003).",
+   "pointer": "docs/spec/55.decision-request.srs.md:113"
+  },
+  {
+   "id": "D-011",
+   "verdict": "implementable",
+   "note": "DECISION_STATE_CONFLICT with the current record already exists.",
+   "pointer": "server/src/services/decision/DecisionService.ts:236"
+  },
+  {
+   "id": "D-012",
+   "verdict": "implementable",
+   "note": "\"existing permission refusal\" does not exist: DecisionFailure has no permission code and explain deliberately accepts non-requesters. A refusal code must be named. Ground PRD-27 is wrong (should be PRD-26); PRD-36 is valid.",
+   "pointer": "server/src/services/decision/DecisionService.ts:225-256; server/src/services/McpDecisionTools.ts:449"
+  },
+  {
+   "id": "D-013",
+   "verdict": "implementable",
+   "note": "fills: PRD-9 valid.",
+   "pointer": ""
+  },
+  {
+   "id": "D-014",
+   "verdict": "implementable",
+   "note": "cancelDelivery returns decided to pending (revision 1, waiting only); correct() is the single conditional UPDATE.",
+   "pointer": "server/src/services/decision/DecisionService.ts:1122-1150,1313-1327"
+  },
+  {
+   "id": "D-015",
+   "verdict": "implementable",
+   "note": "Spread into LOCAL_ONLY_TOOLS keeps SEC-DEC-001 AC-4 with no McpFederation/McpToolService edit. IR-DEC-002 AC-1 tool list needs amendment.",
+   "pointer": "server/src/services/McpFederation.ts:47; docs/spec/55.decision-request.srs.md:386"
+  },
+  {
+   "id": "D-016",
+   "verdict": "implementable",
+   "note": "DECISION_LIST_FILTERS is the single source. IR-DEC-003 AC-2 enumerates the filters and needs amendment.",
+   "pointer": "server/src/services/decision/DecisionService.ts:147; docs/spec/55.decision-request.srs.md:483"
+  },
+  {
+   "id": "D-017",
+   "verdict": "implementable",
+   "note": "Ground PRD-28 is wrong (PRD-28 is the selected-option rule; should be PRD-27); PRD-9 valid.",
+   "pointer": ""
+  },
+  {
+   "id": "D-018",
+   "verdict": "implementable",
+   "note": "REQUEST_FIELDS refuses unknown fields, so validation must add followUp. IR-DEC-002 AC-3 field list needs amendment.",
+   "pointer": "docs/spec/55.decision-request.srs.md:388"
+  },
+  {
+   "id": "D-019",
+   "verdict": "implementable",
+   "note": "FR-DEC-005 AC-1 enumerates the result text content; it needs amendment for the new line.",
+   "pointer": "docs/spec/55.decision-request.srs.md:1055"
+  },
+  {
+   "id": "D-020",
+   "verdict": "contradicts-existing",
+   "note": "FR-DEC-005 AC-1 and SKILL.md make the decision.get line the last line; \"MUST end with\" the ack line moves it. Either place the ack line before the decision.get line or list FR-DEC-005 AC-1 for supersession in I-003.",
+   "pointer": "docs/spec/55.decision-request.srs.md:1055; server/src/mcp-skills/decision-request/SKILL.md:30"
+  },
+  {
+   "id": "D-021",
+   "verdict": "implementable",
+   "note": "SKILL.md already covers decision.get after compaction (SKILL.md:119); FR-DEC-002 AC-7 sentence-sharing rule applies.",
+   "pointer": "server/src/mcp-skills/decision-request/SKILL.md:119; docs/spec/55.decision-request.srs.md:642"
+  },
+  {
+   "id": "D-022",
+   "verdict": "implementable",
+   "note": "Ground PRD-28 is wrong (should be PRD-27); PRD-32 valid. New UI strings/classes fall under C-007 though D-007/D-008 are scoped to #416.",
+   "pointer": ""
+  },
+  {
+   "id": "D-023",
+   "verdict": "implementable",
+   "note": "doc_hash drives duplicate detection and import staleness; rewrite in one transaction. Contradicts DR-DEC-001 AC-4 (verbatim), listed in I-003.",
+   "pointer": "server/src/services/decision/DecisionService.ts:545,903; docs/spec/55.decision-request.srs.md:105"
+  },
+  {
+   "id": "D-024",
+   "verdict": "implementable",
+   "note": "revision/expectedRevision already mean the answer revision; C-003 respected.",
+   "pointer": "server/src/services/decision/DecisionService.ts:1091"
+  },
+  {
+   "id": "D-025",
+   "verdict": "implementable",
+   "note": "Same gap as D-012: no existing refusal code for a non-requester session; name one.",
+   "pointer": "server/src/services/decision/DecisionService.ts:225-256"
+  },
+  {
+   "id": "D-026",
+   "verdict": "implementable",
+   "note": "Staged import lives in decision_imports. PRD-37 second half (export before revise refused as stale) follows from the doc_hash rewrite and the existing DECISION_RESULT_STALE check, but no item states it.",
+   "pointer": "server/src/services/decision/DecisionService.ts:903,977"
+  },
+  {
+   "id": "D-027",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-028",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-029",
+   "verdict": "implementable",
+   "note": "checkDecisionRequest already refuses <2 options (IR-DEC-002 AC-5).",
+   "pointer": "docs/spec/55.decision-request.srs.md:390"
+  },
+  {
+   "id": "D-030",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-031",
+   "verdict": "implementable",
+   "note": "Consistent with PRD-22 since a selected option cannot be removed (D-029). Unsaved local choices in an open window are not addressed.",
+   "pointer": ""
+  },
+  {
+   "id": "D-032",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-033",
+   "verdict": "implementable",
+   "note": "decisions:changed already makes open windows reread; broadcast via broadcastAll (C-001).",
+   "pointer": "frontend/src/components/decision/decisionWindowStore.ts:335-351"
+  },
+  {
+   "id": "D-034",
+   "verdict": "implementable",
+   "note": "Requires a stored seen version; the v6 schema in D-023 does not name where it is stored.",
+   "pointer": ""
+  },
+  {
+   "id": "D-035",
+   "verdict": "implementable",
+   "note": "Existing read-mark call: markExplanationsRead / POST /:id/explanations/read.",
+   "pointer": "server/src/routes/decisionRoutes.ts:261; server/src/services/decision/DecisionService.ts:785"
+  },
+  {
+   "id": "D-036",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-037",
+   "verdict": "implementable",
+   "note": "Same FR-DEC-005 AC-1 amendment as D-019; order relative to the decision.get line unspecified.",
+   "pointer": "docs/spec/55.decision-request.srs.md:1055"
+  },
+  {
+   "id": "D-038",
+   "verdict": "implementable",
+   "note": "Agent-side only; PRD-40 \"full history stays visible\" for the user has no UI item.",
+   "pointer": ""
+  },
+  {
+   "id": "D-039",
+   "verdict": "implementable",
+   "note": "Contradicts IR-DEC-002 AC-10 (no edit tool), listed in I-003.",
+   "pointer": "docs/spec/55.decision-request.srs.md:395"
+  },
+  {
+   "id": "D-040",
+   "verdict": "implementable",
+   "note": "Ground PRD-2 (intent, confirmed) valid.",
+   "pointer": ""
+  },
+  {
+   "id": "D-041",
+   "verdict": "implementable",
+   "note": "fills: PRD-16 (filters) is a weak ground; PRD-15 is the matching item.",
+   "pointer": ""
+  },
+  {
+   "id": "D-042",
+   "verdict": "implementable",
+   "note": "Columns fit the SearchStore contract (id, content_hash, workspace_id, updated_at, search_terms, search_analyzer).",
+   "pointer": "server/src/services/memory/search/searchStore.ts:28-85"
+  },
+  {
+   "id": "D-043",
+   "verdict": "implementable",
+   "note": "Trigger list omits Decide again (correct()), which rewrites answers and notes.",
+   "pointer": "server/src/services/decision/DecisionService.ts:1122"
+  },
+  {
+   "id": "D-044",
+   "verdict": "implementable",
+   "note": "Protocol has no corpus field today; init carries one dbPath.",
+   "pointer": "server/src/services/memory/search/searchProtocol.ts:19-23"
+  },
+  {
+   "id": "D-045",
+   "verdict": "implementable",
+   "note": "Store is hard-wired to memory_items.",
+   "pointer": "server/src/services/memory/search/searchStore.ts:53-75"
+  },
+  {
+   "id": "D-046",
+   "verdict": "implementable",
+   "note": "Contradicts FR-MEM-023 AC-4, FR-MEM-019 AC-9, FR-MEM-021 AC-2 (listed in I-003). Also touches FR-MEM-020 AC-7 (restart on next memory call; memory off/on resets the failure count) which I-003 omits; whether a memory toggle resets the shared host failure count is not stated.",
+   "pointer": "docs/spec/54.agent-memory.srs.md:2081,2006,2215,2420"
+  },
+  {
+   "id": "D-047",
+   "verdict": "implementable",
+   "note": "Matches existing memory behaviour (substring while the Kiwi model is unavailable).",
+   "pointer": "server/src/services/memory/search/MemorySearch.ts:41,134"
+  },
+  {
+   "id": "D-048",
+   "verdict": "implementable",
+   "note": "No MCP scope stated for decision.search; SEC-DEC-001 AC-1 assigns read/write scopes per tool and needs it named.",
+   "pointer": "docs/spec/55.decision-request.srs.md:552"
+  },
+  {
+   "id": "D-049",
+   "verdict": "implementable",
+   "note": "Matches C-102 and SEC-DEC-001 AC-5.",
+   "pointer": "docs/spec/55.decision-request.srs.md:556"
+  },
+  {
+   "id": "D-050",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "D-051",
+   "verdict": "implementable",
+   "note": "index.ts is hash-pinned; memory/decision features start at index.ts:1850-1866. Reseal last matches C-002.",
+   "pointer": "server/src/index.ts:1850-1866"
+  },
+  {
+   "id": "I-001",
+   "verdict": "implementable",
+   "note": "",
+   "pointer": ""
+  },
+  {
+   "id": "I-002",
+   "verdict": "implementable",
+   "note": "One UX subagent within the C-104 cap of two.",
+   "pointer": ""
+  },
+  {
+   "id": "I-003",
+   "verdict": "implementable",
+   "note": "Listed ACs exist and contradict as stated. Missing: DR-DEC-001 AC-12 (schema version 4), FR-DEC-005 AC-1 (if D-020 kept), FR-MEM-020 AC-7. Enumerated ACs needing amendment: IR-DEC-002 AC-1/AC-3, IR-DEC-003 AC-2, SEC-DEC-001 AC-1.",
+   "pointer": "docs/spec/55.decision-request.srs.md:113,1055; docs/spec/54.agent-memory.srs.md:2081"
+  },
+  {
+   "id": "I-004",
+   "verdict": "implementable",
+   "note": "McpToolService spreads MCP_DECISION_TOOL_NAMES/SCHEMAS/DESCRIPTIONS.",
+   "pointer": "server/src/services/McpToolService.ts:63-65,303"
+  },
+  {
+   "id": "I-005",
+   "verdict": "implementable",
+   "note": "Applies also to decision.search in wave-4.",
+   "pointer": ""
+  },
+  {
+   "id": "I-006",
+   "verdict": "implementable",
+   "note": "\"run verification script\" not named by path.",
+   "pointer": ""
+  },
+  {
+   "id": "I-007",
+   "verdict": "implementable",
+   "note": "Guard exists.",
+   "pointer": "server/src/services/McpServerInstructionsLength.test.ts:14"
+  }
+ ],
+ "open_questions_unresolved": [],
+ "invalid_grounds": [
+  {
+   "id": "D-012",
+   "ground": "PRD-27",
+   "why": "PRD-27 is the list applied mark; the ack session rule is PRD-26. PRD-36 remains valid."
+  },
+  {
+   "id": "D-017",
+   "ground": "PRD-28",
+   "why": "PRD-28 is the selected-option change/removal rule; the applied mark display is PRD-27. PRD-9 remains valid."
+  },
+  {
+   "id": "D-022",
+   "ground": "PRD-28",
+   "why": "Should be PRD-27. PRD-32 remains valid."
+  },
+  {
+   "id": "D-041",
+   "ground": "fills: PRD-16",
+   "why": "Valid id but topic mismatch (filters); PRD-15 is the reuse item. Not invalid, low."
+  }
+ ],
+ "missed_prd": [
+  "PRD-26 (no item cites it; D-012 covers the content under the wrong id PRD-27)",
+  "PRD-27 (no item cites it correctly; D-022 covers the content under PRD-28)"
+ ],
+ "constraint_violations": [],
+ "fixes": [
+  {
+   "id": "D-020",
+   "severity": "high",
+   "change": "Do not make the ack line the last line, or add FR-DEC-005 AC-1 (55.decision-request.srs.md:1055) and SKILL.md:30 to the supersede list in I-003."
+  },
+  {
+   "id": "D-012",
+   "severity": "high",
+   "change": "Replace \"the existing permission refusal\" with a named refusal code; none exists in DecisionFailure (DecisionService.ts:225-256). Same for D-025."
+  },
+  {
+   "id": "D-012",
+   "severity": "medium",
+   "change": "Ground PRD-27 -> PRD-26."
+  },
+  {
+   "id": "D-017",
+   "severity": "medium",
+   "change": "Ground PRD-28 -> PRD-27."
+  },
+  {
+   "id": "D-022",
+   "severity": "medium",
+   "change": "Ground PRD-28 -> PRD-27."
+  },
+  {
+   "id": "I-003",
+   "severity": "medium",
+   "change": "Add DR-DEC-001 AC-12 (schema version 4, 55:113) and FR-MEM-020 AC-7 (54:2081) to the supersede list; note the enumerated ACs to amend: IR-DEC-002 AC-1/AC-3, IR-DEC-003 AC-2, SEC-DEC-001 AC-1, FR-DEC-005 AC-1."
+  },
+  {
+   "id": "D-048",
+   "severity": "medium",
+   "change": "State the MCP scope of buildergate.decision.search (SEC-DEC-001 AC-1 assigns one per tool)."
+  },
+  {
+   "id": "D-046",
+   "severity": "medium",
+   "change": "State how the shared host failure count interacts with the memory toggle reset of FR-MEM-020 AC-7."
+  },
+  {
+   "id": "D-038",
+   "severity": "medium",
+   "change": "PRD-40 says the full change history stays viewable; only the agent tool provides it. State whether the window shows it or that decision.get is the only history view."
+  },
+  {
+   "id": "D-026",
+   "severity": "low",
+   "change": "State PRD-37 second half: a revise rewrites doc_hash, so a file exported before it is refused by the existing DECISION_RESULT_STALE check (DecisionService.ts:903); add a test."
+  },
+  {
+   "id": "D-034",
+   "severity": "low",
+   "change": "Name where schema v6 stores the seen requestVersion."
+  },
+  {
+   "id": "D-043",
+   "severity": "low",
+   "change": "Add Decide again (correct()) to the reindex triggers."
+  },
+  {
+   "id": "D-005",
+   "severity": "low",
+   "change": "Name both call sites that must carry overallNote: correctionPreview (DecisionWindow.tsx:537) and Decide (DecisionWindow.tsx:659)."
+  },
+  {
+   "id": "D-031",
+   "severity": "low",
+   "change": "PRD-22: state what an open window does with an unsaved local choice whose option a revise removed."
+  },
+  {
+   "id": "D-007",
+   "severity": "low",
+   "change": "Extend the i18n and decisionStyleCoverage rules (D-007, D-008) to the UI of D-022 and D-035."
+  },
+  {
+   "id": "D-041",
+   "severity": "low",
+   "change": "Ground fills: PRD-16 -> PRD-15."
+  },
+  {
+   "id": "I-006",
+   "severity": "low",
+   "change": "Name the run verification script path."
+  }
+ ]
+}

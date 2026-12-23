@@ -1,4 +1,4 @@
-// FR-MEM-025 AC-18: the notice over the bottom bar when a role was taken first or could not be changed,
+// FR-MEM-025 AC-18: the notice over the bottom bar when the lead was taken first or could not be changed,
 // and the hidden sentence a screen reader hears after a change that worked. Rendered under jsdom; runs
 // through test:unit:session-roles (tsx + asset stubs). docs/design/session-roles-menu.html ②
 // @req FR-MEM-025
@@ -43,7 +43,7 @@ async function render(props: Props) {
 
 // @req FR-MEM-025 AC-18
 test('FR-MEM-025 AC-18: a lead taken first is named with its workspace', async () => {
-  const view = await render({ notice: { id: 1, notice: { kind: 'taken', role: 'lead', name: 'claude-main', workspace: 'web-front' } }, announcement: null });
+  const view = await render({ notice: { id: 1, notice: { kind: 'taken', name: 'claude-main', workspace: 'web-front' } }, announcement: null });
   const toast = view.toast()!;
   assert.ok(toast.textContent?.includes(en['sessionRole.taken.lead']));
   assert.ok(toast.textContent?.includes('Lead now: claude-main (web-front)'));
@@ -54,16 +54,13 @@ test('FR-MEM-025 AC-18: a lead taken first is named with its workspace', async (
 
 // @req FR-MEM-025 AC-18
 test('FR-MEM-025 AC-18: a lead whose workspace is not known is still named', async () => {
-  const view = await render({ notice: { id: 1, notice: { kind: 'taken', role: 'lead', name: 'claude-main', workspace: null } }, announcement: null });
+  const view = await render({ notice: { id: 1, notice: { kind: 'taken', name: 'claude-main', workspace: null } }, announcement: null });
   assert.ok(view.toast()!.textContent?.includes('Lead now: claude-main'));
   assert.equal(view.toast()!.textContent?.includes('('), false);
 });
 
 // @req FR-MEM-025 AC-18
-test('FR-MEM-025 AC-18: a coordinator taken first is named; any other failure asks to try again', async () => {
-  const taken = await render({ notice: { id: 1, notice: { kind: 'taken', role: 'coordinator', name: 'shell', workspace: null } }, announcement: null });
-  assert.ok(taken.toast()!.textContent?.includes(en['sessionRole.taken.coordinator']));
-  assert.ok(taken.toast()!.textContent?.includes('Coordinator now: shell'));
+test('FR-MEM-025 AC-18: any other failure asks to try again', async () => {
   const failed = await render({ notice: { id: 2, notice: { kind: 'failed' } }, announcement: null });
   assert.ok(failed.toast()!.textContent?.includes(en['sessionRole.change.failed']));
   assert.ok(failed.toast()!.textContent?.includes(en['sessionRole.change.retry']));

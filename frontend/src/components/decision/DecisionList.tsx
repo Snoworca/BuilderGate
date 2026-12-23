@@ -1,13 +1,15 @@
 // FR-DEC-008: the list of decision requests, drawn in the decision window (DecisionListWindow). It draws the
 // rows it is given, which App reads from the one feed of useDecisions, and opens or closes requests.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { activeLanguage, t } from '../../i18n/i18n.ts';
 import { Button } from '../ui';
 import { IconButton } from '../common/IconButton';
 import { Chip } from '../ui';
 import {
+  decisionAppliedTimeText,
   decisionListView,
   decisionWaitText,
+  type DecisionAppliedView,
   type DecisionListClient,
   type DecisionListEntry,
   type DecisionListSource,
@@ -87,6 +89,25 @@ function deliveryMarkText(mark: DecisionRowDeliveryMark): string {
   return t('decision.batch.mark.soon');
 }
 
+// @req FR-DEC-025 AC-9
+/** Applied, with its time and note on hover or focus, or not applied: the chip at the end of a decided row. */
+function DecisionAppliedMark({ mark }: { mark: DecisionAppliedView }) {
+  const tipId = useId();
+  if (!mark.applied) {
+    return <span className="decision-applied is-not-applied" title={t('decision.list.notApplied.title')}>{t('decision.list.notApplied.mark')}</span>;
+  }
+  return (
+    <span className="decision-applied is-applied" tabIndex={0} aria-describedby={tipId}>
+      <span aria-hidden="true">✓</span>
+      <span className="decision-applied-label">{t('decision.list.applied.mark')}</span>
+      <span className="decision-applied-tip" role="tooltip" id={tipId}>
+        {mark.at !== null && <time dateTime={mark.at}>{t('decision.list.applied.at', { time: decisionAppliedTimeText(mark.at, activeLanguage()) })}</time>}
+        {mark.note !== null && <span className="decision-applied-note">{mark.note}</span>}
+      </span>
+    </span>
+  );
+}
+
 function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleMenu, onDismiss, docked }: DecisionListRowViewProps) {
   // @req FR-DEC-021 AC-6 AC-7
   const open = () => (docked === undefined ? openDecision(entry.id) : docked.open(entry.id));
@@ -115,6 +136,7 @@ function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleM
       </button>
       {entry.noSession && <Chip tone="neutral" className="decision-list-no-session">{t('decision.list.row.noSession')}</Chip>}
       {entry.stale && <Chip tone="warn" className="decision-list-stale">{t('decision.list.row.stale')}</Chip>}
+      {entry.applied !== null && <DecisionAppliedMark mark={entry.applied} />}
       <IconButton
         icon="more"
         className="decision-list-menu-button"
@@ -142,6 +164,10 @@ function DecisionListRowView({ entry, delivery, marks, menuOpen, busy, onToggleM
 // @req FR-DEC-008 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7
 export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = false, docked }: DecisionListProps) {
   const [onlyHere, setOnlyHere] = useState(false);
+  // @req FR-DEC-025 AC-9: the rows GET /api/decisions?status=unapplied answered, read again whenever the feed changes.
+  const [unappliedOnly, setUnappliedOnly] = useState(false);
+  const [unappliedRows, setUnappliedRows] = useState<readonly DecisionListSource[] | null>(null);
+  const [unappliedError, setUnappliedError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,7 +185,27 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
     return () => window.clearInterval(timer);
   }, [nowMs]);
 
-  const view = decisionListView(rows, {
+  useEffect(() => {
+    const listUnapplied = client.listUnapplied?.bind(client);
+    if (!unappliedOnly || listUnapplied === undefined) {
+      setUnappliedRows(null);
+      setUnappliedError(null);
+      return undefined;
+    }
+    let current = true;
+    listUnapplied().then((listed) => {
+      if (!current) return;
+      setUnappliedRows(listed ?? []);
+      setUnappliedError(null);
+    }, (failure: unknown) => {
+      if (current) setUnappliedError(failure instanceof Error ? failure.message : String(failure));
+    });
+    return () => { current = false; };
+  }, [unappliedOnly, rows, client]);
+
+  const shown = unappliedOnly ? unappliedRows ?? [] : rows;
+  const shownError = error ?? (unappliedOnly ? unappliedError : null);
+  const view = decisionListView(shown, {
     nowMs: nowMs ?? tick,
     workspaceId: onlyHere ? workspaceId : null,
   });
@@ -210,7 +256,7 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
   }
 
   // @req FR-DEC-019 AC-1
-  const shownRows = rows.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id));
+  const shownRows = shown.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id));
   const sendable = batch === undefined ? 0 : decisionBatchCount(shownRows);
   // @req FR-DEC-019 AC-9: results a running batch has not typed yet lead back to its progress.
   const sending = batch !== undefined && shownRows.some((row) => row.batchExclusion === 'ALREADY_SENDING');
@@ -233,8 +279,8 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
         <DecisionListRowView
           key={entry.id}
           entry={entry}
-          delivery={decisionRowDeliveryMark(rows.find((row) => row.id === entry.id) ?? { id: entry.id, title: entry.title, status: 'pending' })}
-          marks={decisionRowMarks(rows.find((row) => row.id === entry.id) ?? {})}
+          delivery={decisionRowDeliveryMark(shown.find((row) => row.id === entry.id) ?? { id: entry.id, title: entry.title, status: 'pending' })}
+          marks={decisionRowMarks(shown.find((row) => row.id === entry.id) ?? {})}
           menuOpen={menuFor === entry.id}
           busy={busy}
           onToggleMenu={() => setMenuFor((open) => (open === entry.id ? null : entry.id))}
@@ -245,20 +291,34 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
     </ul>
   );
 
-  const empty = view.needsDecision.length + view.waitingDelivery.length + view.finished.length === 0;
+  const loadingUnapplied = unappliedOnly && unappliedRows === null;
+  const empty = !loadingUnapplied && view.needsDecision.length + view.waitingDelivery.length + view.finished.length === 0;
   return (
     <div className="decision-list">
-      <label className="decision-list-filter-label">
-        <input
-          type="checkbox"
-          className="decision-list-filter"
-          checked={onlyHere}
-          disabled={workspaceId === null}
-          onChange={(event) => setOnlyHere(event.target.checked)}
-        />
-        {t('decision.list.thisWorkspaceOnly')}
-      </label>
-      {error !== null && <p className="decision-list-error" role="alert">{error}</p>}
+      <div className="decision-list-filters">
+        <label className="decision-list-filter-label">
+          <input
+            type="checkbox"
+            className="decision-list-filter"
+            checked={onlyHere}
+            disabled={workspaceId === null}
+            onChange={(event) => setOnlyHere(event.target.checked)}
+          />
+          {t('decision.list.thisWorkspaceOnly')}
+        </label>
+        {client.listUnapplied !== undefined && (
+          <label className="decision-list-filter-label">
+            <input
+              type="checkbox"
+              className="decision-list-filter"
+              checked={unappliedOnly}
+              onChange={(event) => setUnappliedOnly(event.target.checked)}
+            />
+            {t('decision.list.unappliedOnly')}
+          </label>
+        )}
+      </div>
+      {shownError !== null && <p className="decision-list-error" role="alert">{shownError}</p>}
       {empty && <p className="decision-list-empty">{t('decision.list.empty')}</p>}
       {view.needsDecision.length > 0 && (
         <section className="decision-list-group">

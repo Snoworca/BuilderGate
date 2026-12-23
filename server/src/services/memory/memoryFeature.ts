@@ -7,7 +7,7 @@ import { presentRoleSnapshot, RoleRegistry } from '../roles/RoleRegistry.js';
 import { createWorkspaceTabLookup } from '../roles/workspaceTabLookup.js';
 import { createRoleRecipientFinder, type FindRoleRecipient } from '../roles/roleRecipient.js';
 import type { McpMemoryControl } from '../McpMemoryTools.js';
-import { MemorySearch, type MemorySearchDeps, type SearchStatus } from './search/MemorySearch.js';
+import { DecisionCorpusSearch, MemorySearch, SearchHost, type SearchHostDeps, type SearchStatus } from './search/MemorySearch.js';
 import { dirname } from 'node:path';
 import { kiwiFilesPresent, readKiwiBytes, resolveMemorySearchAssets, type MemorySearchAssets } from './search/searchAssets.js';
 import { createKiwiModelGate, type KiwiModelManifest } from './search/kiwiModelStore.js';
@@ -23,6 +23,9 @@ export const MEMORY_SEARCH_STATUS_EVENT = 'memory:search-status';
 // @req FR-MEM-012 AC-2
 export const ROLE_SWEEP_INTERVAL_MS = 60_000;
 
+/** FR-MEM-029 AC-1: the WebSocket event that names the memories a saved change touched. */
+export const MEMORY_CHANGED_EVENT = 'memory:changed';
+
 export interface MemoryFeatureDeps {
   /** data/memory.db under the server working directory; ':memory:' in tests. */
   file: string;
@@ -31,9 +34,11 @@ export interface MemoryFeatureDeps {
     isInitialized(): boolean;
     getState(): Pick<WorkspaceState, 'workspaces' | 'tabs'>;
     onTabsRemoved(listener: (sessionKeys: readonly string[]) => void): void;
-    /** FR-MEM-027 AC-1: a tab moved to another workspace. */
+    /** FR-MEM-014 AC-6, FR-MEM-027 AC-1: a tab moved to another workspace. */
     onTabMoved(listener: (sessionKey: string) => void): void;
   };
+  /** FR-MCP-031 AC-10: the open session that assigned a session its work, from the session board; nobody while the board is off. */
+  assignedSupervisorOf?: (sessionKey: string) => string | null;
   /** To every signed-in browser (WsRouter.broadcastAll: only authenticated sockets). */
   broadcast: (type: string, data: object) => void;
   now?: () => Date;
@@ -48,14 +53,18 @@ export interface MemoryFeatureDeps {
   memoryEnabled?: () => boolean;
   /** The search worker and the Kiwi files; the built assets by default (CON-MEM-004). */
   search?: SearchAssetDeps;
+  /** FR-DEC-027 AC-5: the process-level search host shared with decision search; search is not used when given. */
+  searchHost?: SearchHost;
 }
 
-type SearchAssetDeps = Pick<MemorySearchDeps, 'startWorker' | 'loadKiwiBytes' | 'kiwiAvailable' | 'kiwiModel'>;
+type SearchAssetDeps = Omit<SearchHostDeps, 'setTimer'>;
 
 export type MemoryFeature =
   | {
     ok: true;
     memoryControl: McpMemoryControl;
+    /** IR-MEM-001: the memory window's REST. */
+    memory: MemoryService;
     roles: RoleRegistry;
     leadSessionKey: () => string | null;
     /** FR-MCP-031: message.send's to: "lead" | "coordinator". */
@@ -103,6 +112,21 @@ export function builtSearchAssets(file: string, overrides: { assets?: MemorySear
   };
 }
 
+// @req FR-DEC-027 AC-5 AC-6
+/**
+ * The one search host of the server, made once at start-up and handed to the memory and the decision feature. It
+ * opens no database itself, so decision search works when memory is off or memory.db cannot be opened.
+ */
+export function createSharedSearchHost(memoryFile: string, overrides: { search?: SearchAssetDeps; setTimer?: SearchHostDeps['setTimer'] } = {}): SearchHost {
+  return new SearchHost({ ...(overrides.search ?? builtSearchAssets(memoryFile)), setTimer: overrides.setTimer ?? realTimer });
+}
+
+// @req FR-DEC-027 AC-5 AC-7
+/** The decision corpus client on the shared host, as the decision feature's search index factory. */
+export function decisionSearchIndexOn(host: SearchHost): (dbPath: string) => DecisionCorpusSearch {
+  return (dbPath) => new DecisionCorpusSearch(host, dbPath);
+}
+
 /** Opens the store and links it up. The periodic check skips until the workspaces are loaded (FR-MEM-012 AC-3). */
 export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<MemoryFeature> {
   const opened = await openMemoryDatabase(deps.file);
@@ -114,7 +138,7 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   const memoryEnabled = deps.memoryEnabled ?? (() => true);
   const search = new MemorySearch({
     dbPath: deps.file,
-    ...(deps.search ?? builtSearchAssets(deps.file)),
+    ...(deps.searchHost ? { host: deps.searchHost } : { ...(deps.search ?? builtSearchAssets(deps.file)), setTimer }),
     countStale: (analyzerId) => Number((db.prepare(
       'SELECT count(*) AS n FROM memory_items WHERE search_analyzer IS NOT ? OR search_terms IS NULL',
     ).get(analyzerId) as { n: number }).n),
@@ -126,7 +150,15 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   // @req FR-MEM-023 AC-4
   if (memoryEnabled()) search.boot();
   else search.setEnabled(false);
-  const memory = new MemoryService({ db, now, tabOf: lookup.tabOf, workspaceExists: lookup.workspaceExists, search });
+  const memory = new MemoryService({
+    db,
+    now,
+    tabOf: lookup.tabOf,
+    workspaceExists: lookup.workspaceExists,
+    search,
+    // @req FR-MEM-029 AC-1 AC-2
+    onChanged: (change) => deps.broadcast(MEMORY_CHANGED_EVENT, change),
+  });
   const roles = new RoleRegistry({
     db,
     now,
@@ -138,37 +170,26 @@ export async function startMemoryFeature(deps: MemoryFeatureDeps): Promise<Memor
   deps.workspaces.onTabsRemoved((keys) => roles.tabsRemoved(keys));
   // @req FR-MEM-027 AC-1
   deps.workspaces.onTabMoved((key) => roles.tabMoved(key));
-  // @req FR-MEM-027 AC-4 AC-5: once, as soon as the workspaces are loaded (now, or at a later check).
-  // Marked done only after it ran, so a failure is tried again at the next check.
-  let deduplicated = false;
-  const dedupeOnceLoaded = () => {
-    if (deduplicated || !deps.workspaces.isInitialized()) return;
-    roles.dedupeCoordinators();
-    deduplicated = true;
-  };
-  // A failure in the timer would be an uncaught exception: it is logged and the next check runs again.
-  const guarded = (task: string, fn: () => void) => {
-    try {
-      fn();
-    } catch (error) {
-      console.warn(`[Memory] The ${task} failed; it runs again at the next check:`, error);
-    }
-  };
-  guarded('start-up coordinator clean-up', dedupeOnceLoaded);
   // @req FR-MEM-012 AC-2 AC-3
-  const stopSweep = (deps.every ?? realEvery)(
-    () => {
-      guarded('start-up coordinator clean-up', dedupeOnceLoaded);
-      guarded('role check', () => roles.sweep(deps.workspaces.isInitialized() ? lookup.openSessionKeys() : undefined));
-    },
-    ROLE_SWEEP_INTERVAL_MS,
-  );
+  const stopSweep = (deps.every ?? realEvery)(() => {
+    // A failure in the timer would be an uncaught exception: it is logged and the next check runs again.
+    try {
+      roles.sweep(deps.workspaces.isInitialized() ? lookup.openSessionKeys() : undefined);
+    } catch (error) {
+      console.warn('[Memory] The role check failed; it runs again at the next check:', error);
+    }
+  }, ROLE_SWEEP_INTERVAL_MS);
+  // @req FR-MCP-031 AC-10
+  const supervisorOf = (sessionKey: string) => deps.assignedSupervisorOf?.(sessionKey)
+    ?? deps.workspaces.getState().tabs.find((tab) => tab.sessionKey === sessionKey)?.leaderSessionKey
+    ?? null;
   return {
     ok: true,
     memoryControl: { memory, roles },
+    memory,
     roles,
     leadSessionKey: () => roles.leadSessionKey(),
-    findRoleRecipient: createRoleRecipientFinder({ roles, tabOf: lookup.tabOf, workspaces: () => deps.workspaces.getState().workspaces }),
+    findRoleRecipient: createRoleRecipientFinder({ roles, tabOf: lookup.tabOf, workspaces: () => deps.workspaces.getState().workspaces, supervisorOf }),
     searchStatus: () => search.status(),
     syncMemoryEnabled: () => search.setEnabled(memoryEnabled()),
     close: () => {

@@ -28,21 +28,17 @@ export interface RoleMenuEntry {
 }
 
 /**
- * The role items at the top of a session's menu, lead first. One lead for the server, one
- * coordinator per workspace, one role per session; an item that cannot apply is left out.
- * @req FR-MEM-025 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9
+ * The role items at the top of a session's menu, lead first. One lead for the server, any number of
+ * coordinators, one role per session; an item that cannot apply is left out.
+ * @req FR-MEM-025 AC-1 AC-2 AC-3 AC-4 AC-5 AC-7 AC-8 AC-9
  */
-export function roleMenuActions(snapshot: RoleSnapshot | null, sessionKey: string | undefined, workspaceId: string): RoleMenuEntry[] {
+export function roleMenuActions(snapshot: RoleSnapshot | null, sessionKey: string | undefined): RoleMenuEntry[] {
   if (!snapshot || !sessionKey) return [];
   const own = roleOfSession(snapshot, sessionKey);
   if (own === 'lead') return [{ action: 'clear-lead', endsCoordinator: false }];
   const entries: RoleMenuEntry[] = [];
   if (snapshot.lead === null) entries.push({ action: 'set-lead', endsCoordinator: own === 'coordinator' });
-  if (own === 'coordinator') {
-    entries.push({ action: 'clear-coordinator', endsCoordinator: false });
-  } else if (!snapshot.coordinators.some((item) => item.workspaceId === workspaceId)) {
-    entries.push({ action: 'set-coordinator', endsCoordinator: false });
-  }
+  entries.push({ action: own === 'coordinator' ? 'clear-coordinator' : 'set-coordinator', endsCoordinator: false });
   return entries;
 }
 
@@ -72,7 +68,8 @@ export interface RoleHolder {
 export type RoleChangeAnswer =
   /** `snapshot` null: the registry is to be read again. */
   | { kind: 'changed'; snapshot: RoleSnapshot | null }
-  | { kind: 'taken'; role: SessionRole; holder: RoleHolder }
+  /** Another session is the lead; a coordinator is never taken. */
+  | { kind: 'taken'; holder: RoleHolder }
   | { kind: 'failed' };
 
 function recordOf(value: unknown): Record<string, unknown> | null {
@@ -108,25 +105,24 @@ export function readRoleSnapshot(data: unknown): RoleSnapshot | null {
 /**
  * The answer to a menu choice. A 200 carries the registry (a release already done answers 200
  * too); ROLE_ALREADY_ASSIGNED on a register is settled against the registry read again; ROLE_TAKEN
- * names who holds the role. Everything else changes nothing.
+ * names who the lead is. Everything else changes nothing.
  * @req FR-MEM-025 AC-13 AC-14
  */
 export function readRoleChangeAnswer(action: RoleMenuAction, status: number, data: unknown): RoleChangeAnswer {
   if (status === 200) return { kind: 'changed', snapshot: readRoleSnapshot(data) };
   const error = recordOf(recordOf(data)?.error);
   const code = error?.code;
-  const { method, role } = roleChangeRequest(action);
-  if (method === 'POST' && status === 409 && code === 'ROLE_ALREADY_ASSIGNED') return { kind: 'changed', snapshot: null };
+  if (roleChangeRequest(action).method === 'POST' && status === 409 && code === 'ROLE_ALREADY_ASSIGNED') return { kind: 'changed', snapshot: null };
   const current = recordOf(error?.current);
-  if (status === 409 && code === 'ROLE_TAKEN' && typeof current?.sessionKey === 'string' && typeof current.alias === 'string') {
+  if (action === 'set-lead' && status === 409 && code === 'ROLE_TAKEN' && typeof current?.sessionKey === 'string' && typeof current.alias === 'string') {
     const workspaceName = typeof current.workspaceName === 'string' ? current.workspaceName : null;
-    return { kind: 'taken', role, holder: { sessionKey: current.sessionKey, alias: current.alias, workspaceName } };
+    return { kind: 'taken', holder: { sessionKey: current.sessionKey, alias: current.alias, workspaceName } };
   }
   return { kind: 'failed' };
 }
 
 export type RoleNotice =
-  | { kind: 'taken'; role: SessionRole; name: string; workspace: string | null }
+  | { kind: 'taken'; name: string; workspace: string | null }
   | { kind: 'failed' };
 
 export interface RoleNoticeLines {
@@ -137,9 +133,6 @@ export interface RoleNoticeLines {
 /** The two lines of the notice over the bottom bar. @req FR-MEM-025 AC-18 */
 export function roleNoticeLines(notice: RoleNotice): RoleNoticeLines {
   if (notice.kind === 'failed') return { title: 'sessionRole.change.failed', detail: { key: 'sessionRole.change.retry', params: {} } };
-  if (notice.role === 'coordinator') {
-    return { title: 'sessionRole.taken.coordinator', detail: { key: 'sessionRole.taken.currentCoordinator', params: { name: notice.name } } };
-  }
   return {
     title: 'sessionRole.taken.lead',
     detail: notice.workspace === null

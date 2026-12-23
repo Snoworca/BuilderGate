@@ -65,6 +65,8 @@ import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
 import { DecisionTelegramForm } from './DecisionTelegramForm';
+import { DeleteAllMemories } from './DeleteAllMemories.tsx';
+import type { MemoryViewerClient, MemoryWorkspace } from '../MemoryViewer/memoryViewerModel.ts';
 import { createMemorySearchStore, useMemorySearchView, type MemorySearchStore } from '../MemoryIndex/memorySearchStore.ts';
 
 interface SecretDraft {
@@ -78,6 +80,11 @@ interface Props {
   onBack: () => void;
   /** FR-MEM-023 AC-8: the memory search state App reads, for the memory card's reason line. */
   memorySearch?: MemorySearchStore;
+  /** FR-MEM-030 AC-1: opens the memory window from the memory card. */
+  onOpenMemoryViewer?: () => void;
+  /** FR-MEM-034: the memory calls, and the Workspace names its export writes. */
+  memoryClient?: MemoryViewerClient;
+  workspaces?: readonly MemoryWorkspace[];
   isMobile?: boolean;
 }
 
@@ -106,10 +113,11 @@ const POWERSHELL_BACKEND_LABELS: Record<string, MessageKey | string> = {
 
 /** FR-MEM-023 AC-8: an empty store for a page drawn without one. */
 const NO_MEMORY_SEARCH = createMemorySearchStore();
+const NO_WORKSPACES: readonly MemoryWorkspace[] = [];
 /** FR-UIDS-027 AC-1: the card ids the search keeps; null shows every card. */
 const SettingsCardFilter = createContext<ReadonlySet<string> | null>(null);
 
-export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, isMobile = false }: Props) {
+export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH, onOpenMemoryViewer, memoryClient, workspaces = NO_WORKSPACES, isMobile = false }: Props) {
   const isInteractiveRef = useRef(false);
   const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
   const [draft, setDraft] = useState<EditableSettingsValues | null>(null);
@@ -460,6 +468,7 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
       'grid', 'usage', 'redraw', 'mobileScroll', 'messenger', 'decision',
     ];
     if (snapshot.capabilities['memory.enabled']?.available && draft.memory) staticIds.push('memory');
+    if (snapshot.capabilities['sessionBoard.enabled']?.available && draft.sessionBoard) staticIds.push('sessionBoard');
     if (snapshot.capabilities['diagnostics.inputLatencyLog']?.available && draft.diagnostics) staticIds.push('diagnostics');
     searchEntries.push(...staticIds.map((id) => settingsSearchEntry(id, t)));
     for (const group of WAVE6_RESOURCE_LIMIT_GROUPS) {
@@ -866,6 +875,26 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
                   onChange={(checked) => updateDraft((next) => { if (next.memory) next.memory.enabled = checked; })}
                 />
                 <MemoryProblemLine store={memorySearch} />
+                {onOpenMemoryViewer && (
+                  <div className="settings-field-row settings-memory-actions">
+                    <Button size="md" data-testid="settings-memory-open" onClick={onOpenMemoryViewer}>{t('settings.memory.open')}</Button>
+                    {memoryClient && <DeleteAllMemories client={memoryClient} workspaces={workspaces} />}
+                  </div>
+                )}
+              </Card>
+            )}
+
+            {/* FR-SBOARD-024 AC-9: the session board switch. */}
+            {snapshot.capabilities['sessionBoard.enabled']?.available && draft.sessionBoard && (
+              <Card cardId="sessionBoard" order={settingsCardOrder('sessionBoard')} title={t('settings.sessionBoard.title')} icon="columns" description={t('settings.sessionBoard.description')}>
+                <CheckField
+                  label={t('settings.sessionBoard.enabled')}
+                  scope={scope(snapshot, 'sessionBoard.enabled')}
+                  help={t('settings.sessionBoard.enabledHelp')}
+                  checked={draft.sessionBoard.enabled}
+                  testId="settings-session-board-enabled"
+                  onChange={(checked) => updateDraft((next) => { if (next.sessionBoard) next.sessionBoard.enabled = checked; })}
+                />
               </Card>
             )}
 

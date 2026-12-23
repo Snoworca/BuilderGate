@@ -1,5 +1,5 @@
 // The to-do panel's tree drawing: the dotted lines from each parent to its children, and the
-// category's progress pie. Pure, so it is tested without a browser; the panel measures the boxes.
+// category's progress ring. Pure, so it is tested without a browser; the panel measures the boxes.
 // @req FR-TODO-003
 import type { TodoItem } from './todoModel.ts';
 
@@ -56,13 +56,7 @@ export function todoProgress(items: readonly TodoItem[], id: number): { done: nu
   return { done, total };
 }
 
-const PIE_MIN = 0.12;
-const PIE_MAX = 0.999;
-
-/** FR-TODO-003 AC-11: the filled slice of a 24x24 pie, clockwise from 12 o'clock; never empty, never closed. */
-export function todoPieSlicePath(ratio: number): string {
-  const turn = Math.min(PIE_MAX, Math.max(PIE_MIN, Number.isFinite(ratio) ? ratio : 0)) * 2 * Math.PI;
-  const x = 12 + 7 * Math.sin(turn);
-  const y = 12 - 7 * Math.cos(turn);
-  return `M12 12V5A7 7 0 ${turn > Math.PI ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)}z`;
+/** FR-TODO-003 AC-11: how much of a category's ring is filled, in percent. */
+export function todoRingShare({ done, total }: { done: number; total: number }): number {
+  return total === 0 ? 0 : (done / total) * 100;
 }

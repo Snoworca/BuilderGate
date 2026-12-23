@@ -250,7 +250,7 @@ test('IR-DEC-004 AC-4: an unprompted note answered again by naming its question 
 
 test('IR-DEC-004 AC-5: an answer to a decided, cancelled, dismissed or superseded request is recorded and answered ok with its status', async () => {
   const close: Record<string, (h: Awaited<ReturnType<typeof harness>>) => void> = {
-    decided: (h) => assert.equal(h.service.submit(h.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true),
+    decided: (h) => assert.equal(h.service.submit(h.id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true),
     cancelled: (h) => assert.equal(h.service.cancel(h.id).ok, true),
     dismissed: (h) => assert.equal(h.service.dismiss(h.id).ok, true),
     superseded: (h) => assert.equal(h.service.register({ body: JSON.stringify({ ...JSON.parse(body), title: 'Newer' }), requester: requesterA, replacesId: h.id }).ok, true),
@@ -337,7 +337,7 @@ const viewOf = (h: DeliveryHarness, id: string, q: string): View => {
   return found;
 };
 const decideAll = (h: DeliveryHarness, id: string) => {
-  const submitted = h.service.submit(id, { answers: [
+  const submitted = h.service.submit(id, { requestVersion: 1, answers: [
     { itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'no' },
   ] });
   assert.equal(submitted.ok, true, JSON.stringify(submitted).slice(0, 300));

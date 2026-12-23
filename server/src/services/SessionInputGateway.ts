@@ -40,6 +40,8 @@ export const SESSION_INPUT_GATEWAY_INGRESS_SOURCES = [
   'open-agent-command',
   'open-agent-kickoff',
   'webhook',
+  // IR-MCP-007: the external session API, which checks its token's scopes itself.
+  'external-api',
   'close-self-failure-notification',
   'control-close-live-session',
 ] as const;
@@ -96,8 +98,8 @@ export async function submitMcpMessageInput(
   return gateway.submitInput({ ...asRecord(request), source: 'mcp-message-send' });
 }
 
-/** The gateway source of an MCP tool delivery (McpToolService deliverySource). */
-const MCP_DELIVERY_SOURCES = new Set(['mcp-message-send', 'mcp-terminal-input', 'mcp-reply-to-leader']);
+/** The gateway source of an MCP tool delivery (McpToolService deliverySource) or an external API call. */
+const MCP_DELIVERY_SOURCES = new Set(['mcp-message-send', 'mcp-terminal-input', 'mcp-reply-to-leader', 'external-api']);
 
 // @req FR-MCP-002
 // FR-MCP-023: an MCP tool delivery keeps its own source; anything else counts as message.send.

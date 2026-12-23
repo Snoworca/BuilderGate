@@ -56,7 +56,7 @@ const snapshot = (leadKey: string | null, coordinators: string[] = [], workspace
   coordinators: coordinators.map((k) => item(k, 'coordinator')),
   serverTime: '2026-12-01T00:00:00.000Z',
 });
-const me = { sessionKey: 'k-me', workspaceId: 'w1', name: 'codex-api' };
+const me = { sessionKey: 'k-me', name: 'codex-api' };
 
 let roles = null as SessionRoles | null;
 const keep = (value: SessionRoles) => { roles = value; };
@@ -167,13 +167,14 @@ test('FR-MEM-025 AC-14: a 200 whose registry cannot be read is read again', asyn
   assert.equal(roles!.notice, null);
 });
 
-// @req FR-MEM-014 AC-5 FR-MEM-025 AC-6
-test('FR-MEM-014 AC-5 FR-MEM-025 AC-6: a coordinator moved to another workspace frees this one in the menu', async () => {
+// @req FR-MEM-014 AC-5 FR-MEM-025 AC-4
+test('FR-MEM-014 AC-5 FR-MEM-025 AC-4: a coordinator arriving in the workspace leaves the menu as it was', async () => {
   const away = (workspaceId: string) => ({ ...snapshot(null, ['k-other']), coordinators: [{ ...item('k-other', 'coordinator'), workspaceId }] });
-  await connected(away('w1'));
-  assert.deepEqual(roles!.menuFor(me).actions.map((e) => e.action), ['set-lead'], 'this workspace has a coordinator');
-  await act(async () => { emit('roles:changed', away('w2')); });
-  assert.deepEqual(roles!.menuFor(me).actions.map((e) => e.action), ['set-lead', 'set-coordinator']);
+  const offered = () => roles!.menuFor(me).actions.map((e) => e.action).join();
+  await connected(away('w2'));
+  assert.equal(offered(), 'set-lead,set-coordinator');
+  await act(async () => { emit('roles:changed', away('w1')); });
+  assert.equal(offered(), 'set-lead,set-coordinator');
 });
 
 // @req FR-MEM-025 AC-14 AC-18
@@ -202,30 +203,31 @@ test('FR-MEM-014 AC-5: a late answer does not undo a newer broadcast', async () 
 // @req FR-MEM-025 AC-13 AC-18
 test('FR-MEM-025 AC-13 AC-18: a lead taken first is named with its workspace, and the icon moves to it', async () => {
   await connected(snapshot(null));
-  nextAnswer = async () => ({ kind: 'taken', role: 'lead', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null } });
+  nextAnswer = async () => ({ kind: 'taken', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: null } });
   nextSnapshot = snapshot('k-main', [], 'web-front');
   await choose('set-lead');
   assert.equal(roles!.snapshot?.lead?.sessionKey, 'k-main', 'the registry is read again');
-  assert.deepEqual(roles!.notice?.notice, { kind: 'taken', role: 'lead', name: 'claude-main', workspace: 'web-front' });
+  assert.deepEqual(roles!.notice?.notice, { kind: 'taken', name: 'claude-main', workspace: 'web-front' });
   assert.equal(roles!.announcement, null, 'nothing to announce');
 });
 
 // @req FR-MEM-025 AC-13 AC-18
 test('FR-MEM-025 AC-13 AC-18: the workspace the refusal names is the one shown', async () => {
   await connected(snapshot(null));
-  nextAnswer = async () => ({ kind: 'taken', role: 'lead', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' } });
+  nextAnswer = async () => ({ kind: 'taken', holder: { sessionKey: 'k-main', alias: 'claude-main', workspaceName: 'web-front' } });
   nextSnapshot = snapshot('k-main', [], 'stale-name');
   await choose('set-lead');
-  assert.deepEqual(roles!.notice?.notice, { kind: 'taken', role: 'lead', name: 'claude-main', workspace: 'web-front' });
+  assert.deepEqual(roles!.notice?.notice, { kind: 'taken', name: 'claude-main', workspace: 'web-front' });
 });
 
-// @req FR-MEM-025 AC-13 AC-18
-test('FR-MEM-025 AC-13 AC-18: a coordinator taken first is named', async () => {
-  await connected(snapshot(null));
-  nextAnswer = async () => ({ kind: 'taken', role: 'coordinator', holder: { sessionKey: 'k-shell', alias: 'shell', workspaceName: null } });
-  nextSnapshot = snapshot(null, ['k-shell']);
+// @req FR-MEM-025 AC-6 AC-18
+test('FR-MEM-025 AC-6 AC-18: set as coordinator beside another one makes both coordinators, with no notice', async () => {
+  await connected(snapshot(null, ['k-shell']));
+  nextAnswer = async () => ({ kind: 'changed', snapshot: snapshot(null, ['k-shell', 'k-me']) });
   await choose('set-coordinator');
-  assert.deepEqual(roles!.notice?.notice, { kind: 'taken', role: 'coordinator', name: 'shell', workspace: null });
+  assert.equal(changes.join(), 'set-coordinator,k-me');
+  assert.equal(roles!.snapshot?.coordinators.map((one) => one.sessionKey).join(), 'k-shell,k-me');
+  assert.equal(`${roles!.notice} ${roles!.announcement?.action}`, 'null set-coordinator');
 });
 
 // @req FR-MEM-025 AC-18

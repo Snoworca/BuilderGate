@@ -4,6 +4,8 @@
 // @req FR-MEM-007 AC-5
 // @req FR-MEM-013 FR-MEM-014
 
+export const ROLES_CHANGED_EVENT = 'roles:changed';
+
 export type SessionRole = 'lead' | 'coordinator';
 
 export interface RoleItem {
@@ -21,7 +23,7 @@ export interface RoleItem {
 
 export interface RoleSnapshot {
   lead: RoleItem | null;
-  /** At most one per workspace. */
+  /** In the order they registered; a workspace may have several. */
   coordinators: RoleItem[];
   serverTime: string;
 }

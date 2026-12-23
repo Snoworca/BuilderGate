@@ -279,7 +279,8 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
         actorToken,
         configPath,
       });
-      const kickoffPrompt = asString(input.kickoffPrompt) ?? asString(profile.kickoffPrompt) ?? '';
+      // @req FR-SBOARD-009 AC-4
+      const kickoffPrompt = [asString(input.kickoffPrompt) ?? asString(profile.kickoffPrompt), asString(input.missionText)].filter(Boolean).join('\n\n');
       const launchContext = {
         workspaceId: input.workspaceId,
         profileId,

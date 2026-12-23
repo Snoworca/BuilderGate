@@ -1,0 +1,64 @@
+{
+  "resolved_findings": [
+    "FND-001",
+    "FND-002",
+    "FND-003"
+  ],
+  "resolution_evidence": {
+    "method": "Detached scratch worktree /tmp/claude-1000/s/622358901341/scratchpad/r2wt at HEAD with DecisionService.ts and DecisionList.tsx checked out from 7ecb440e; new tests run there (red) and in the lane worktree at HEAD (green).",
+    "FND-001": "Pre-fix: \"FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid\" fails with actual DECISION_INVALID, expected DECISION_NOT_PERMITTED. HEAD: mayAck now runs before ackNoteProblem (DecisionService.ts ack); test passes (server DecisionService.test.ts 76/76). MCP layer (McpDecisionTools.ts ack) does no schema validation of note before service.ack, so the order holds end to end.",
+    "FND-002": "Pre-fix: \"FR-DEC-022 AC-4 a note holding a next line (U+0085), vertical tab or form feed is refused\" fails (refused.ok actual true). HEAD regex /[\\n\\v\\f\\r\\u0085\\u2028\\u2029]/ covers all Unicode mandatory line breaks (LF, VT, FF, CR, NEL, LS, PS); test passes.",
+    "FND-003": "Pre-fix: \"FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes\" fails (alert text actual '', expected 'dismiss refused'). HEAD: the effect only touches the separate unappliedError state, shown only while the filter is on; decisionApplied.test.ts 9/9 pass."
+  },
+  "findings": [],
+  "dropped": [
+    {
+      "title": "a refused Close without deciding now stays on screen until the next dismiss, even after the feed shows the row closed",
+      "reason": "design choice that is exactly what FND-003 asked for and what the new test pins; no requirement text (FR-DEC-008 AC-5 / FR-DEC-022 AC-9) says when the dismiss error must clear, so not provable as a defect"
+    },
+    {
+      "title": "for a stranger asking to ack a pending request, NOT_PERMITTED now wins over STATE_CONFLICT",
+      "reason": "not introduced by this diff for the state check (the state check was already inside the conditional UPDATE after mayAck); AC-2 and AC-3 do not order the two refusals, and AC-3 says the stranger is refused with NOT_PERMITTED"
+    }
+  ],
+  "clean_code": [],
+  "coverage_rows": [
+    {
+      "file": "frontend/src/components/decision/DecisionList.tsx",
+      "hunks_total": 5,
+      "anchors": [
+        "  const [unappliedError, setUnappliedError] = useState<string | null>(null);",
+        "      setUnappliedError(null);",
+        "      if (current) setUnappliedError(failure instanceof Error ? failure.message : String(failure));",
+        "  const shownError = error ?? (unappliedOnly ? unappliedError : null);",
+        "      {shownError !== null && <p className=\"decision-list-error\" role=\"alert\">{shownError}</p>}"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/decisionApplied.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-DEC-022 AC-9 with the unapplied-only filter off, a refused Close without deciding keeps its error when the feed changes', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "test('FR-DEC-022 AC-3 a session with no right to ack is refused with DECISION_NOT_PERMITTED even when its note is invalid, and nothing changes', async () => {"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "  if (/[\\n\\v\\f\\r\\u0085\\u2028\\u2029]/.test(note)) return 'note must be one line';",
+        "    if (!mayAck(row, caller.sessionKey)) return { ok: false, code: 'DECISION_NOT_PERMITTED', id };"
+      ],
+      "findings": []
+    }
+  ]
+}

@@ -2060,6 +2060,7 @@ async function testSettingsServiceTwoFactorRuntimeNotCalledOnPersistFailure(): P
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
       memory: { enabled: true },
+      sessionBoard: { enabled: true },
       diagnostics: { inputLatencyLog: false },
     }, {}, { dryRun: true });
     assert.equal(dryRun.nextConfig.twoFactor?.issuer, 'PersistFail');
@@ -6370,6 +6371,9 @@ const expectedDefaultMcpScopes = [
   // SEC-DEC-001 AC-1: decision requests, session agents only (not the fixed key).
   'mcp:decisions.read',
   'mcp:decisions.write',
+  // SEC-SBOARD-001 AC-2: the session board, session agents only (not the fixed key).
+  'mcp:board.read',
+  'mcp:board.write',
 ];
 
 const requiredMcpDenialCodes = [
@@ -6871,6 +6875,11 @@ const requiredMcpToolNames = [
   'buildergate.session.close_self',
   'buildergate.message.reply_to_leader',
   'buildergate.session.update_status',
+  // SEC-SBOARD-001 AC-1
+  'buildergate.session.set_progress',
+  'buildergate.session.assign',
+  'buildergate.session.board',
+  'buildergate.session.inbox',
 ];
 
 const mcpTransportAndToolRedTests: Record<string, () => Promise<void>> = {
@@ -13996,6 +14005,7 @@ async function testConfigFileRepositoryInsertsMissingUseConpty(): Promise<void> 
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
       memory: { enabled: true },
+      sessionBoard: { enabled: true },
       diagnostics: { inputLatencyLog: false },
     }, {}, { dryRun: true, changedKeys: ['pty.useConpty'] });
 
@@ -14046,6 +14056,7 @@ async function testConfigFileRepositoryInsertsMissingPtySection(): Promise<void>
       resourceLimits: resourceLimitsSchema.parse(fixture.resourceLimits),
       stabilityModes: stabilityModesSchema.parse(fixture.stabilityModes),
       memory: { enabled: true },
+      sessionBoard: { enabled: true },
       diagnostics: { inputLatencyLog: false },
     }, {}, { dryRun: true, changedKeys: ['pty.shell'] });
 

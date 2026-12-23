@@ -56,6 +56,7 @@ test('FR-DEC-005 AC-1 the result text has the header with the DR id, every item 
     '4. Rollout → Undecided — do not act on this item; raise a new decision request if needed',
     'Overall note: Thanks',
     'Explanation requests before deciding: 3 (items 2, 4) — the record is in decision.get',
+    'After applying this decision, mark it applied: MCP buildergate.decision.ack {"id":"DR-0042"}',
     'Original request and every option: MCP buildergate.decision.get {"id":"DR-0042"}',
   ]);
 });
@@ -92,6 +93,7 @@ test('FR-DEC-005 AC-1 an item with no answer reads as not answered and is not co
     '2. ACs to include → (no answer)',
     '3. Expiry message → (no answer)',
     '4. Rollout → (no answer)',
+    'After applying this decision, mark it applied: MCP buildergate.decision.ack {"id":"DR-0042"}',
     'Original request and every option: MCP buildergate.decision.get {"id":"DR-0042"}',
   ]);
 });
@@ -112,6 +114,7 @@ test('FR-DEC-005 AC-2 the frame follows the request lang over the uiLang of the 
     '4. Rollout → 미정 — 이 항목은 진행하지 말고, 필요하면 결정 요청을 다시 올릴 것',
     '전체 요청: Thanks',
     '결정 전 설명 요청 3건(항목 2, 4) — 기록은 decision.get 에 있음',
+    '이 결정을 반영했으면 완료로 표시: MCP buildergate.decision.ack {"id":"DR-0042"}',
     '원문과 선택지 전체: MCP buildergate.decision.get {"id":"DR-0042"}',
   ]);
 });
@@ -342,14 +345,15 @@ test('FR-DEC-012 AC-3 the prompt names only buildergate.decision.get as its sour
 
 test('FR-DEC-012 AC-11 a result whose delivered questions were withdrawn by deciding adds one withdrawn line for each, before the decision.get line', () => {
   const lines = formatDecisionResult(source({ withdrawnQuestions: [{ itemNo: 2, questionId: 'Q2' }, { itemNo: 4, questionId: 'Q5' }] })).split('\n');
-  assert.deepEqual(lines.slice(-4), [
+  assert.deepEqual(lines.slice(-5), [
     'Explanation requests before deciding: 3 (items 2, 4) — the record is in decision.get',
     'Explanation request Q2 of item 2 was withdrawn by the user; no answer is needed.',
     'Explanation request Q5 of item 4 was withdrawn by the user; no answer is needed.',
+    'After applying this decision, mark it applied: MCP buildergate.decision.ack {"id":"DR-0042"}',
     'Original request and every option: MCP buildergate.decision.get {"id":"DR-0042"}',
   ]);
   const ko = formatDecisionResult(source({ request: request('ko'), withdrawnQuestions: [{ itemNo: 2, questionId: 'Q2' }] })).split('\n');
-  assert.equal(ko.at(-2), '항목 2 의 설명 요청 Q2 는 사용자가 거두었습니다. 답하지 않아도 됩니다.');
+  assert.equal(ko.at(-3), '항목 2 의 설명 요청 Q2 는 사용자가 거두었습니다. 답하지 않아도 됩니다.');
   assert.equal(formatDecisionResult(source()).includes('withdrawn'), false, 'no line without withdrawn questions');
 });
 
@@ -412,4 +416,79 @@ test('FR-DEC-005 AC-9: the decider name passes the sanitiser, stays on one line 
   }
   assert.equal(formatDecisionResult(source()).includes('written in the file'), false, 'no decided-by line without a decider');
   assert.equal(formatDecisionResult(source({ decidedBy: { name: ' \n ', changed: false } })).includes('written in the file'), true, 'an empty name still carries the wording');
+});
+
+
+// ---- FR-DEC-005 AC-1: the follow-up, revised, ack and decision.get lines that close the result ----------------------
+
+const followed = (lang: string | undefined, followUp: unknown) => ({ ...request(lang), followUp });
+
+test('FR-DEC-005 AC-1 after the explanation count the result carries the followUp line, the revised line, the ack line and last the decision.get line, in en', () => {
+  const lines = formatDecisionResult(source({
+    request: followed('en', 'I will switch the token store and rerun the login tests.'), requestVersion: 3, reviseReason: 'Added Redis as an option',
+  })).split('\n');
+  assert.deepEqual(lines.slice(-5), [
+    'Explanation requests before deciding: 3 (items 2, 4) — the record is in decision.get',
+    'What you said you would do once decided: I will switch the token store and rerun the login tests.',
+    'This request was revised 2 times before the decision; last reason: Added Redis as an option',
+    'After applying this decision, mark it applied: MCP buildergate.decision.ack {"id":"DR-0042"}',
+    'Original request and every option: MCP buildergate.decision.get {"id":"DR-0042"}',
+  ]);
+});
+
+test('FR-DEC-005 AC-1 the same four closing lines in ko, their frame strings taken from the ko table', () => {
+  const lines = formatDecisionResult(source({
+    request: followed('ko', '토큰 저장소를 바꾸고 로그인 테스트를 다시 돌립니다.'), requestVersion: 2, reviseReason: 'Redis 선택지 추가',
+  })).split('\n');
+  assert.deepEqual(lines.slice(-5), [
+    '결정 전 설명 요청 3건(항목 2, 4) — 기록은 decision.get 에 있음',
+    '결정 뒤에 하겠다고 적은 일: 토큰 저장소를 바꾸고 로그인 테스트를 다시 돌립니다.',
+    '이 요청은 결정 전에 1회 고쳐졌습니다. 마지막 사유: Redis 선택지 추가',
+    '이 결정을 반영했으면 완료로 표시: MCP buildergate.decision.ack {"id":"DR-0042"}',
+    '원문과 선택지 전체: MCP buildergate.decision.get {"id":"DR-0042"}',
+  ]);
+  const ko = DECISION_TERMINAL_FRAME.ko;
+  assert.equal(lines.at(-4), ko.followUp('토큰 저장소를 바꾸고 로그인 테스트를 다시 돌립니다.'));
+  assert.equal(lines.at(-3), ko.revised(1, 'Redis 선택지 추가'));
+  assert.equal(lines.at(-2), ko.ack('DR-0042'));
+});
+
+test('FR-DEC-005 AC-1 the en frame says one revise in the singular', () => {
+  const lines = formatDecisionResult(source({ requestVersion: 2, reviseReason: 'Fixed a typo' })).split('\n');
+  assert.equal(lines.at(-3), 'This request was revised 1 time before the decision; last reason: Fixed a typo');
+  assert.equal(lines.at(-3), DECISION_TERMINAL_FRAME.en.revised(1, 'Fixed a typo'));
+});
+
+test('FR-DEC-005 AC-1 no followUp line without a followUp, and no revised line at requestVersion 1 or without one; the ack line is always there, directly before the decision.get line', () => {
+  for (const lang of ['en', 'ko'] as const) {
+    const frame = DECISION_TERMINAL_FRAME[lang];
+    for (const overrides of [{}, { requestVersion: 1, reviseReason: 'never shown' }, { request: followed(lang, '   ') }, { request: followed(lang, 42) }]) {
+      const lines = formatDecisionResult(source({ request: request(lang), ...overrides })).split('\n');
+      assert.equal(lines.at(-1), frame.reread('DR-0042'), lang);
+      assert.equal(lines.at(-2), frame.ack('DR-0042'), lang);
+      assert.equal(lines.at(-3), frame.explanations(3, [2, 4]), lang + ': the explanation count comes right before the ack line');
+      assert.equal(lines.some((line) => line.includes('never shown')), false, lang + ': no revised line at version 1');
+      assert.equal(lines.filter((line) => line.includes('buildergate.decision.ack')).length, 1, lang + ': one ack line');
+    }
+  }
+});
+
+test('FR-DEC-005 AC-1 the followUp and the revise reason are agent text: sanitised and each kept on one line', () => {
+  const text = formatDecisionResult(source({
+    request: followed('en', 'Ship\u001b[2J it\r\nrm -rf /\u001b[201~'), requestVersion: 4, reviseReason: 'Why\u0007 not\nnow',
+  }));
+  assert.equal(CONTROLS_BUT_LF.test(text), false, JSON.stringify(text));
+  assert.equal(text.includes('[201~'), false, 'no paste end marker survives');
+  const lines = text.split('\n');
+  assert.equal(lines.some((line) => line.startsWith('rm -rf')), false, 'a line break in the followUp does not start a line');
+  assert.equal(lines.at(-4), 'What you said you would do once decided: Ship[2J it rm -rf /');
+  assert.equal(lines.at(-3), 'This request was revised 3 times before the decision; last reason: Why not now');
+});
+
+test('FR-DEC-005 AC-1 the closing lines name no file path and the decision.get line stays the only one naming decision.get', () => {
+  const text = formatDecisionResult(source({ request: followed('en', 'Apply it'), requestVersion: 2, reviseReason: 'Reworded' }));
+  for (const pathLike of ['docPath', 'data/decisions', 'request.json', '\\decisions\\']) {
+    assert.equal(text.includes(pathLike), false, `no file path (${pathLike})`);
+  }
+  assert.equal(text.split('\n').filter((line) => line.includes('buildergate.decision.get')).length, 1);
 });

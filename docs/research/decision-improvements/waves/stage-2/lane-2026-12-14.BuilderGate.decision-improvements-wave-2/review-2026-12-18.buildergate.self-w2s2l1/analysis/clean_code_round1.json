@@ -1,0 +1,22 @@
+{
+  "round": 1,
+  "fixed": [
+    "CC-003"
+  ],
+  "unchanged": [
+    {
+      "id": "CC-001",
+      "reason": "Not safe without changing tests: folding applied_at/applied_note into RECORD_COLUMNS/toDecisionRequestRecord makes getDecisionRequest (and insertDecisionRequest, which returns through it) SELECT columns that a pre-v5 schema lacks. The existing migration tests in decisionDatabase.test.ts ('a version 1 decisions.db is upgraded in place ... to version 5' and 'DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 5') call insertDecisionRequest/getDecisionRequest on v1/v2 databases before migration and would fail with 'no such column: applied_at'. Keeping the separate applied-mark reads (listDecisionAppliedMarks/getDecisionAppliedMark/NOT_APPLIED) is what lets the record read stay schema-version agnostic; no helper removed."
+    },
+    {
+      "id": "CC-004",
+      "reason": "Already resolved by the FND-003 fix: the unapplied-read effect in DecisionList.tsx (lines 184-200) only sets unappliedRows and the separate unappliedError state; it no longer touches the list-wide error used by dismiss. No change made."
+    }
+  ],
+  "unresolved": [],
+  "files_changed": [
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/DecisionService.ts"
+  ],
+  "tests": "server tsc --noEmit EXIT=0; decisionDatabase.test.ts 39/39 pass; DecisionService.test.ts 76/76 pass; McpDecisionTools.test.ts 100/100 pass; decisionRoutes.test.ts 22/22 pass; frontend tsc -b EXIT=0"
+}

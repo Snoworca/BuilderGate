@@ -342,6 +342,23 @@ test('FR-MCP-034 AC-5: pastes, terminal.input, leader replies and an empty promp
   assert.deepEqual(typed, ['mcp-message-send/paste', 'mcp-terminal-input/submit', 'mcp-reply-to-leader/submit', 'mcp-message-send/submit']);
 });
 
+test('IR-MCP-007 AC-1: an external API prompt waits for the main conversation like an agent message; its paste and keys do not', async () => {
+  const typed: string[] = [];
+  const exclusive = createSessionLocks();
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'hold' },
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined, exclusive }),
+    exclusive,
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: true, status: 'delivered' }; },
+  });
+  const held = await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: 'one' });
+  assert.equal(held.status, 'held');
+  await deliver({ source: 'external-api', deliveryMode: 'paste', sessionKey: 'K', prompt: 'two' });
+  await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: '', keys: [] });
+  assert.deepEqual(typed, ['two', '']);
+});
+
 test('FR-MCP-034 AC-4: draining re-reads the screen before each held message and stops when the view comes back', async () => {
   let screen = MAIN;
   const typed: string[] = [];
@@ -368,4 +385,41 @@ test('FR-MCP-034 AC-4: a session whose check throws does not stop the others', a
   await held.tick();
   assert.deepEqual(typed, ['good']);
   assert.equal(lines.length, 1);
+});
+
+test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 AC-8 the board says what is typed for a line kept back, and hears whether it was', async () => {
+  let screen = VIEW_INPUT;
+  let answer: Record<string, unknown> = { ok: true };
+  const typed: string[] = [];
+  const heard: string[] = [];
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen }), log: () => undefined });
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'hold' },
+    held,
+    exclusive: createSessionLocks(),
+    sessionIdOf: () => 's-1',
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return answer; },
+    heldLines: {
+      textNow: (_key, line) => (line === 'read' ? null : line.toUpperCase()),
+      done: (key, line, outcome) => { heard.push([key, line, outcome].join(' ')); },
+    },
+  });
+  for (const prompt of ['one', 'read', 'two']) await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt });
+  assert.equal(heard.length, 0);
+  screen = MAIN;
+  await held.tick();
+  assert.equal(typed.join(), 'ONE,TWO');
+  assert.equal(heard.join(), 'K one typed,K two typed');
+  answer = { ok: false };
+  screen = VIEW_INPUT;
+  await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: 'three' });
+  screen = MAIN;
+  await held.tick();
+  assert.equal(heard.at(-1), 'K three refused');
+  answer = { ok: false, textWritten: true };
+  screen = VIEW_INPUT;
+  await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: 'four' });
+  screen = MAIN;
+  await held.tick();
+  assert.equal(heard.at(-1), 'K four unentered', 'FR-SBOARD-008 AC-8');
 });

@@ -5,8 +5,10 @@ import { publishStoreAtomically } from '../../../utils/atomicStoreWrite.js';
 export interface TelegramSentMessage {
   /** Null when Telegram refused every form of the message, so it is not tried for ever. */
   messageId: number | null;
-  /** The body the message was made from; another hash means the id is another request now. */
+  /** The body and version the message shows, and when its request was registered. */
   docHash: string;
+  requestVersion: number;
+  createdAt: string;
   sentAt: string;
   /** The hash of the text last shown. */
   shown: string;

@@ -1,0 +1,822 @@
+{
+  "findings": [
+    {
+      "id": "FND-A01",
+      "axis": "P3",
+      "verdict": "drop",
+      "title": "POST /submit to an unknown id without requestVersion answers DECISION_ANSWER_INVALID before DECISION_NOT_FOUND",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-A/probe4.test.ts",
+        "output": "no version: DECISION_ANSWER_INVALID | with version: DECISION_NOT_FOUND\nℹ pass 1\nℹ fail 0",
+        "intent_output": "FR-DEC-023 AC-14 requires a submit without requestVersion to be refused with DECISION_ANSWER_INVALID; no AC fixes the order of the two checks for an unknown id, and the window always sends the version."
+      },
+      "drop_reason": "Refusal order only; the AC-14 refusal is specified, nothing is written, no user path sends a submit to an unknown id without a version.",
+      "location": {
+        "file": "server/src/services/decision/DecisionService.ts",
+        "line_range": "1286-1289, 1546-1553"
+      },
+      "description": "checkRequestVersion runs before the existence check, so an unknown id without a version gets 400 instead of 404.",
+      "suggested_fix": "None needed.",
+      "is_behavioral": true,
+      "tags": [
+        "ordering"
+      ]
+    },
+    {
+      "id": "FND-A02",
+      "axis": "P2",
+      "verdict": "drop",
+      "title": "revise × draft: an option removed by an earlier revise can be re-added by a later one",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-A/probe3.test.ts ; cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/final-review-A/probe1.test.ts",
+        "output": "revise false DECISION_INVALID operations[0].option (removing the option the draft holds after cancelDelivery is refused); submit with stored draft true; probe1: duplicate item key -> DECISION_INVALID items[2].key, duplicate option key -> DECISION_INVALID items[0].options[3].key; ℹ fail 0",
+        "intent_output": "AC-7 refuses removing a drafted option; draft saves validate against the current body; an import exported before a revise is refused by doc_hash (AC-4)."
+      },
+      "drop_reason": "No draft, staged import or exported file can hold the removed key when it comes back, so no choice silently changes meaning; the change list then shows the option as edited against the seen version, which is a display nuance, not a defect of an AC.",
+      "location": {
+        "file": "server/src/services/decision/decisionRequestValidation.ts",
+        "line_range": "applyOperation addOptions"
+      },
+      "description": "The re-add guard is per revise only.",
+      "suggested_fix": "None needed.",
+      "is_behavioral": false,
+      "tags": [
+        "cross-wave"
+      ]
+    },
+    {
+      "id": "FND-A03",
+      "axis": "P5",
+      "verdict": "drop",
+      "title": "decision_search_parts.id is a rowid without AUTOINCREMENT, so a deleted top id can be reused by another request",
+      "evidence": {
+        "command": "reading decisionDatabase.ts SCHEMA_V7_STEP and MemorySearch.ts SearchHost.post/DecisionCorpusSearch",
+        "output": "rewriteDecisionSearchParts inserts before it deletes in one transaction; removed(id) and changed(id) are posted in order; SearchHost.post drops messages until the corpus is inited and the worker reloads stale (NULL terms) parts from decisions.db.",
+        "intent_output": "No execution showed a stale hit returning another request."
+      },
+      "drop_reason": "Unproven worry; ordering of removed/changed is preserved and the worker rebuilds from the database.",
+      "location": {
+        "file": "server/src/services/decision/decisionDatabase.ts",
+        "line_range": "SCHEMA_V7_STEP"
+      },
+      "description": "Possible id reuse across requests.",
+      "suggested_fix": "None required.",
+      "is_behavioral": false,
+      "tags": [
+        "search"
+      ]
+    },
+    {
+      "id": "FND-A04",
+      "axis": "P6",
+      "verdict": "drop",
+      "title": "REST failureMessage for DECISION_NOT_PERMITTED names only the ack case",
+      "evidence": {
+        "command": "grep -n \"router\\.\" server/src/routes/decisionRoutes.ts",
+        "output": "No REST route calls ack or revise; DECISION_NOT_PERMITTED only comes from the MCP tools, which set their own messages for ack and revise.",
+        "intent_output": "FR-DEC-022 AC-3 mapping to 403 holds."
+      },
+      "drop_reason": "Message wording on a path no REST call reaches.",
+      "location": {
+        "file": "server/src/routes/decisionRoutes.ts",
+        "line_range": "53"
+      },
+      "description": "Wording only.",
+      "suggested_fix": "None.",
+      "is_behavioral": false,
+      "tags": [
+        "message"
+      ]
+    },
+    {
+      "id": "FND-A05",
+      "axis": "P8",
+      "verdict": "drop",
+      "title": "tsconfig.test.json typecheck reports TS6133 unused marks in decisionRevise.test.ts:188",
+      "evidence": {
+        "command": "cd /home/beom/work/git/BuilderGate/frontend && npx tsc -p tsconfig.test.json --noEmit 2>&1 | grep -i decision",
+        "output": "tests/unit/decisionRevise.test.ts(188,7): error TS6133: 'marks' is declared but its value is never read. (other errors in the output are in files outside this run's diff)",
+        "intent_output": "test:unit:decision 616/616 pass; tsconfig.app.json exit 0."
+      },
+      "drop_reason": "Unused variable in test code; style, no behaviour.",
+      "location": {
+        "file": "frontend/tests/unit/decisionRevise.test.ts",
+        "line_range": "188"
+      },
+      "description": "Unused local in a test.",
+      "suggested_fix": "Remove the variable.",
+      "is_behavioral": false,
+      "tags": [
+        "style"
+      ]
+    },
+    {
+      "id": "FND-A06",
+      "axis": "P7",
+      "verdict": "drop",
+      "title": "Every overall-note keystroke saves a draft, which rewrites the search parts and re-posts the note part to the index",
+      "evidence": {
+        "command": "reading DecisionWindow.tsx changeOverallNote and DecisionService constructor notifier wrapper",
+        "output": "saveOverallNote per change; saveDraft -> this.changed -> rewriteSearchParts -> searchIndex.changed(partId) only for the part whose hash changed.",
+        "intent_output": "Performance worry only."
+      },
+      "drop_reason": "Unmeasured performance worry; performance findings are not kept in this run.",
+      "location": {
+        "file": "frontend/src/components/decision/DecisionWindow.tsx",
+        "line_range": "611-622"
+      },
+      "description": "Possible extra analysis load.",
+      "suggested_fix": "None required.",
+      "is_behavioral": false,
+      "tags": [
+        "perf"
+      ]
+    }
+  ],
+  "coverage_rows": [
+    {
+      "file": "frontend/package.json",
+      "hunks_total": 1,
+      "anchors": [
+        "test:unit:decision"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionExplanationThread.tsx",
+      "hunks_total": 2,
+      "anchors": [
+        "// @req FR-DEC-023 AC-16",
+        "<span className=\"decision-explain-who\">{answer.answeredByAlias ?? t('decision.explain.agent')}</span>"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionItemCard.tsx",
+      "hunks_total": 18,
+      "anchors": [
+        "import type { ChangeEvent, CompositionEvent, Ref } from 'react';",
+        "import { useLimitedInput } from './useLimitedInput.ts';",
+        "limitInsertedCodePoints,",
+        "type DecisionBodyChange,",
+        "/** FR-DEC-023 AC-12: what the agent's revise changed in this item and its options. */",
+        "function OptionRow({ item, option, choice, readOnly, name, onChange }: {",
+        "change?: DecisionBodyChange;",
+        "<div className=\"decision-option\" data-option-key={option.key} data-chosen={chosen ? 'true' : undefined}>",
+        "{change !== undefined && <DecisionChangeMark change={change} />}",
+        "{change !== undefined && <DecisionChangeLines change={change} />}",
+        "// @req FR-DEC-003 AC-16",
+        "explain, explanations = NO_EXPLANATIONS, canExplain = false,",
+        "// @req FR-DEC-023 AC-12: a card the revise touched is tinted, with its marks beside the title and its before → after lines.",
+        "data-changed={changed}",
+        "{itemMarks}",
+        "<article className=\"decision-item\" data-decision-item={item.no} data-recommended-fill={filled ? 'true' : undefined} tabIndex={-1} ref={cardRef} aria-labelledby={questionId}>",
+        "{itemChanges.map((change) => <DecisionChangeLines key={change.kind} change={change} />)}",
+        "<OptionRow key={option.key} item={item} option={option} choice={choice} readOnly={readOnly} name={name} onChange={onChange} />"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionList.tsx",
+      "hunks_total": 11,
+      "anchors": [
+        "import { useEffect, useState, useSyncExternalStore } from 'react';",
+        "decisionAppliedTimeText,",
+        "type DecisionAppliedView,",
+        "// @req FR-DEC-022 AC-9",
+        "{entry.applied !== null && <DecisionAppliedMark mark={entry.applied} />}",
+        "// @req FR-DEC-022 AC-9: the rows GET /api/decisions?status=unapplied answered, read again whenever the feed changes.",
+        "const view = decisionListView(rows, {",
+        "const shownRows = rows.filter((row) => view.waitingDelivery.some((entry) => entry.id === row.id));",
+        "delivery={decisionRowDeliveryMark(rows.find((row) => row.id === entry.id) ?? { id: entry.id, title: entry.title, status: 'pending' })}",
+        "const empty = view.needsDecision.length + view.waitingDelivery.length + view.finished.length === 0;",
+        "<label className=\"decision-list-filter-label\">"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionSummary.tsx",
+      "hunks_total": 7,
+      "anchors": [
+        "import { useId } from 'react';",
+        "import type { DecisionChosenAnswer } from './decisionModel.ts';",
+        "/** FR-DEC-007 AC-29: the additional request for the whole decision; null when none was written. */",
+        "// @req FR-DEC-007 AC-29 AC-32",
+        "overallNote = null, onOverallNoteChange,",
+        "{!readOnly && onOverallNoteChange !== undefined",
+        "// @req FR-DEC-007 AC-29"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionWindow.css",
+      "hunks_total": 8,
+      "anchors": [
+        ".decision-overall-input,",
+        ".decision-item-note {",
+        "/* FR-DEC-007 AC-29 AC-32: the additional request ends the summary, directly above the fixed row with Decide. */",
+        "/* FR-DEC-022 AC-9: This workspace only and Not applied only side by side at the right. */",
+        "/* FR-DEC-022 AC-9: the applied chip of a decided row (mockup 2026-12-14 A): applied in the ok colours with its time and",
+        "border-left: 3px solid var(--accent);",
+        ".decision-explain-answer-head {",
+        "/* FR-DEC-023 AC-12 AC-13: an agent's revise. The changed card is tinted, a badge names the change, and an edit shows one"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/DecisionWindow.tsx",
+      "hunks_total": 27,
+      "anchors": [
+        "import { DecisionItemCard } from './DecisionItemCard.tsx';",
+        "pruneRemovedOptions,",
+        "type DecisionBodyChange,",
+        "type DecisionVersionEntry,",
+        "/** FR-DEC-007 AC-30 AC-31: the additional request being written, read from the server on opening, on Fill with this and when Decide again starts. */",
+        "const putOverallNote = useCallback((next: string) => {",
+        "// @req FR-DEC-007 AC-30: the note saved before shows again when the window opens.",
+        "}, [putChoices]);",
+        "if (result.ok) putChoices(choicesFromAnswers(readDecisionDocument(result.decision.request), result.decision.draft));",
+        "}, [id, takeAnswer, putChoices]);",
+        "/** Made on the first change: one draft request at a time for this window. */",
+        "clientRef.current.correctionPreview(id, { answers, uiLang: activeLanguage(), expectedRevision }).then((result) => {",
+        "// @req FR-DEC-003 AC-9",
+        "// An accepted draft echoes the pending state the screen already shows, so it neither replaces the",
+        "}, [id, putChoices, takeAnswer, readDelivery, readCorrectionPreview]);",
+        "// @req FR-DEC-023 AC-13 AC-14: the version on screen goes with the decision, and once taken its changes count as seen.",
+        "answers, uiLang: activeLanguage(), pressEnter: true, ...(expectedRevision === null ? {} : { expectedRevision }),",
+        "if (changesShown && shownVersion !== undefined) explainClient?.markRead(id, undefined, shownVersion).then(() => undefined, () => undefined);",
+        "}, [doc, id, takeAnswer, applyRecord, readDelivery, goToItem, paged]);",
+        "// @req FR-DEC-007 AC-31: the note opens from the decision being corrected.",
+        "}, [readCorrectionPreview]);",
+        "// @req FR-DEC-023 AC-12",
+        "overallNote={readOnly ? record.overallNote : overallNote}",
+        "<div className=\"decision-title\">{record.title || doc.title}</div>",
+        "{(doc.background !== null || backgroundFrame !== null) && (",
+        "changes={changesByItem.get(item.no)}",
+        "return paged ? <div key={item.no} className=\"decision-step\" hidden={currentStep !== index}>{itemCard}</div> : itemCard;"
+      ],
+      "findings": [
+        "FND-A06"
+      ]
+    },
+    {
+      "file": "frontend/src/components/decision/decisionListModel.ts",
+      "hunks_total": 6,
+      "anchors": [
+        "/** FR-DEC-022 AC-8: when the agent marked the decision applied, and its note; null while it has not. */",
+        "/** FR-DEC-022 AC-9: GET /api/decisions?status=unapplied, the decided requests of every session not marked applied; without it the list offers no unapplied filter. */",
+        "// @req FR-DEC-022 AC-9",
+        "/** FR-DEC-022 AC-9: set on a decided row only. */",
+        "applied: row.status === 'decided'",
+        "/** When a decision was marked applied, as a date and time in the given language. */"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/decisionModel.ts",
+      "hunks_total": 20,
+      "anchors": [
+        "/** FR-DEC-023: the version of the request body, 1 until the agent revises it; absent from a server without revise. */",
+        "/** The additional request for the whole decision; absent keeps the one the server has (FR-DEC-007 AC-30). */",
+        "get(id: string): Promise<DecisionCallResult>;",
+        "/** answeredThrough: the answeredAt of the latest answer shown; an answer stored after it stays unread. */",
+        "/** Resolves once this overall note has been sent with the next request, or that request failed. */",
+        "/** FR-DEC-023 AC-10: options the agent removed leave the answers waiting or kept from a failed request, until the item is answered again. */",
+        "// @req FR-DEC-007 AC-30",
+        "* has a newer answer by then; it is not retried until the next change or retry().",
+        "export function createDraftSaver(send: (answers: DecisionAnswerInput[]) => Promise<void | boolean>, onError?: (error: unknown) => void): DraftSaver {",
+        "let waitingNote: string | undefined;",
+        "/** FR-DEC-023 AC-10: per item, the option keys an answer kept for a later request must no longer name. */",
+        "if (inFlight || waiting.size === 0) return;",
+        "const note = waitingNote;",
+        "waitingNote = undefined;",
+        "send(answers)",
+        "if (!saved) for (const answer of answers) if (!waiting.has(answer.itemNo)) waiting.set(answer.itemNo, answer);",
+        "forgotten.delete(answer.itemNo);",
+        "saveOverallNote(note) {",
+        "// @req FR-DEC-023 AC-10",
+        "/** The choices without the options the document no longer has, and per item the keys taken away; other choices stay as they are. */"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/components/decision/useLimitedInput.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "import { useRef } from 'react';"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/services/api.ts",
+      "hunks_total": 4,
+      "anchors": [
+        "type DecisionExplanationBody = DecisionAskBody | { action: string; sessionKey?: string } | { answeredThrough: string };",
+        "markRead: (id, answeredThrough) => explanationCall('POST', id, '/explanations/read', answeredThrough === undefined ? undefined : { answeredThrough }),",
+        "get: (id) => decisionCall('GET', decisionPath(id)),",
+        "listUnapplied: () => listDecisionRows('?status=unapplied'),"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/src/services/apiErrorMessages.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "DECISION_NOT_PERMITTED: 'apiError.DECISION_NOT_PERMITTED',"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/decisionApiRevise.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-023 AC-13 AC-15: the decision adapter of the window sends the seen requestVersion through the read-mark call and"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/decisionApplied.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-022 AC-9: the applied mark on decided rows of the decision list and the unapplied-only filter, drawn under"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/decisionListApi.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-022 AC-9: the list window's unapplied-only filter reads GET /api/decisions?status=unapplied"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tests/unit/decisionRevise.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-023: the decision window shows what an agent revised in a pending request, lets the user mark it seen, keeps the"
+      ],
+      "findings": [
+        "FND-A05"
+      ]
+    },
+    {
+      "file": "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-007 AC-29..AC-32: the additional-request field at the end of the summary. It is the last element of the"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/tsconfig.test.json",
+      "hunks_total": 2,
+      "anchors": [
+        "decisionApiRevise",
+        "decisionSummaryOverallNote"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.test.ts",
+      "hunks_total": 19,
+      "anchors": [
+        "const submitted = await call('POST', '/api/decisions/DR-0001/submit', {});",
+        "assert.equal(direct.submit('DR-0001').ok, true);",
+        "const conflict = await call('POST', '/api/decisions/DR-0001/submit', {});",
+        "const submitted = await call('POST', '/api/decisions/DR-0001/submit', draft);",
+        "assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'en' })).status, 200);",
+        "assert.equal((await call('POST', '/api/decisions/DR-0001/submit', { uiLang: 'ko' })).status, 200);",
+        "const submitted = await call('POST', '/api/decisions/' + id + '/submit', { ...draft, pressEnter: false });",
+        "assert.equal(ready.service.submit('DR-0003', draft).ok, true);",
+        "['POST', '/api/decisions/DR-0001/submit', {}],",
+        "assert.equal(service.submit('DR-0001', draft).ok, true);",
+        "assert.equal(service.submit('DR-0001', correction).ok, true);",
+        "answered.add((await call('POST', '/api/decisions/DR-0002/submit', {})).json.error.code);",
+        "['/api/decisions/DR-0001/submit', { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'], note: 'n'.repeat(2001) }] }, 'DECISION_NOTE_TOO_LONG'],",
+        "['/api/decisions/DR-0001/submit', { answers: [{ itemNo: 2, selectedOptionKeys: ['cookie'] }] }, 'DECISION_ANSWER_INVALID'],",
+        "const refused = await call(method, p, answers(over));",
+        "assert.equal((await call('POST', '/api/decisions/DR-0001/submit', answers('abcde'))).status, 200);",
+        "const refused = await call('POST', p, { expectedRevision: 1, uiLang: 'en', ...answers(astral.repeat(6)) });",
+        "assert.equal(service.submit('DR-0002', draft).ok, true);",
+        "assert.equal((await call('POST', '/api/decisions/DR-0001/submit', draft)).status, 200);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/routes/decisionRoutes.ts",
+      "hunks_total": 6,
+      "anchors": [
+        "// @req FR-DEC-022 AC-3",
+        "case 'DECISION_NOT_PERMITTED': return `only the session that asked for decision request ${failure.id} or received its result may mark it applied`;",
+        "// @req FR-DEC-023 AC-14",
+        "expectedRevision: req.body?.expectedRevision,",
+        "router.get('/:id', using((decisions, req, res) => answer(res, decisions.get(req.params.id))));",
+        "router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id, req.body?.answeredThrough))));"
+      ],
+      "findings": [
+        "FND-A04"
+      ]
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.test.ts",
+      "hunks_total": 18,
+      "anchors": [
+        "/** The arguments that carry a part of the request body (IR-DEC-002 AC-10): items, options, background, operations on them. */",
+        "test('IR-DEC-002 AC-1 IR-DEC-004 AC-1: tools/list lists the five decision tools and, after phase 2, buildergate.decision.explain, each input schema closed with additionalProperties false', async () => {",
+        "'buildergate.decision.ack',",
+        "test('IR-DEC-002 AC-10: the tool list has no tool that waits for the answer, decides for the user or edits a request', async () => {",
+        "assert.equal(names.includes('buildergate.decision.update'), false, 'there is no decision.update');",
+        "'buildergate.decision.request': ['background', 'backgroundHtml', 'items', 'lang', 'references', 'replaces', 'title'],",
+        "'buildergate.decision.ack': ['id', 'note'],",
+        "// @req IR-DEC-002 AC-3",
+        "const submitted = service.submit(id, {",
+        "assert.equal(service.submit(decided).ok, true);",
+        "assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "const READ_TOOLS = ['buildergate.decision.get', 'buildergate.decision.list', GUIDE, 'buildergate.decision.export'];",
+        "if (name === 'buildergate.decision.get' || name === 'buildergate.decision.cancel' || name === 'buildergate.decision.export') return { id };",
+        "if (name === 'buildergate.decision.revise') return { id, reason: 'Clearer background', operations: [{ op: 'editBackground', background: 'Why we ask.' }] };",
+        "// FR-DEC-002 AC-9..AC-11: the guide teaches unapplied first, ack, decision.get over the delivered text, revise and search.",
+        "if (status === 'decided') assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "['buildergate.decision.ack', () => ({ id, note: 'Applied it' })],",
+        "// FR-DEC-022: buildergate.decision.ack marks a decided request applied; decision.list lists the caller's unapplied ones."
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/McpDecisionTools.ts",
+      "hunks_total": 23,
+      "anchors": [
+        "import { isWellFormedUnicode, type DecisionAnswerRecord } from './decision/decisionDatabase.js';",
+        "DECISION_ACK_NOTE_MAX_CHARS,",
+        "DECISION_REVISE_REASON_MAX_CHARS,",
+        "export type McpDecisionService = Pick<DecisionService, 'register' | 'get' | 'list' | 'cancel' | 'explanations' | 'explain' | 'exportHtml' | 'stageImportedResult'>;",
+        "// @req FR-DEC-022 AC-1",
+        "DECISION_ACK_TOOL,",
+        "followUp: {",
+        "// @req FR-DEC-023 AC-15",
+        "properties: { id: idProperty },",
+        "// @req FR-DEC-022 AC-1 AC-4",
+        "// @req FR-DEC-022 AC-1 AC-7",
+        "[DECISION_ACK_TOOL]: 'mcp:decisions.write',",
+        "return list(service, args);",
+        "case DECISION_ACK_TOOL:",
+        "// @req FR-DEC-024 AC-1",
+        "// @req FR-DEC-023 AC-2 AC-11 AC-15",
+        "const outcome = service.get(args.id);",
+        "// @req FR-DEC-022 AC-8",
+        "/** Summary rows, longest wait first, with no request body, answers or typed text. */",
+        "appliedAt: row.appliedAt,",
+        "// @req FR-DEC-022 AC-1 AC-2 AC-3 AC-4",
+        "// @req FR-DEC-023 AC-1",
+        "DECISION_REQUEST_TOOL, 'buildergate.decision.get', 'buildergate.decision.cancel', DECISION_EXPLAIN_TOOL, DECISION_EXPORT_TOOL, DECISION_IMPORT_TOOL,"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.test.ts",
+      "hunks_total": 53,
+      "anchors": [
+        "import { readFileSync } from 'node:fs';",
+        "Promise.resolve().then(() => h.service.submit(id)),",
+        "const result = h.service.submit(id);",
+        "assert.throws(() => h.service.submit(id, { answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] }), /disk full/);",
+        "assert.equal(h.service.submit(id).ok, true, 'the request can still be decided');",
+        "h.service.submit(decided);",
+        "assert.equal(h.service.submit(decided).ok, true);",
+        "['submit a cancelled request', cancelled, () => h.service.submit(cancelled)],",
+        "['submit a dismissed request', dismissed, () => h.service.submit(dismissed)],",
+        "const submitted = h.service.submit(id, { answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] });",
+        "assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "const again = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }, { itemNo: 3, selectedOptionKeys: [], text: 'ship it' }] });",
+        "h.service.submit(id);",
+        "h.service.submit('DR-0999'),",
+        "h.service.submit(id, { answers: [{ itemNo: 9, selectedOptionKeys: [] }] }),",
+        "['submit', () => h.service.submit(id, { answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] })],",
+        "['decided', (id) => h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] })],",
+        "assert.equal(h.service.submit(waiting, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "const result = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] });",
+        "assert.equal(h.service.submit(id, { uiLang: 'ko' }).ok, true);",
+        "assert.equal(h.service.submit(id, { uiLang: 'en' }).ok, true);",
+        "['submit', () => h.service.submit(id, { answers: [answer as never], overallNote: 'changed' })],",
+        "assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 4, selectedOptionKeys: ['no'] }] }).ok, true);",
+        "for (const [route, result] of [['draft', h.service.saveDraft(id, input)], ['submit', h.service.submit(id, input)]] as const) {",
+        "assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "const decided = h.service.submit(id, { answers: [",
+        "const corrected = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "Promise.resolve().then(() => h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] })),",
+        "const result = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "const onPending = h.service.submit(pending, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "const onWaiting = h.service.submit(waiting, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "const refused = h.service.submit(id, { expectedRevision: stale, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "const refused = h.service.submit(id, { expectedRevision: wrong, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "const plain = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] });",
+        "assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'No' }] }).ok, true);",
+        "const corrected = service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }, { itemNo: 3, selectedOptionKeys: [], text: 'Yes' }] });",
+        "assert.equal(h.service.submit(id, input).ok, true);",
+        "const merged = h.service.submit(id);",
+        "const blank = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'], otherText: '   ' }] });",
+        "const own = h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['linux'], otherText: 'BSD' }] });",
+        "const below = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['win'], otherText: null }] });",
+        "const later = h.service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: [], otherText: null, via: 'deferred' }] });",
+        "const none = h.service.submit(unanswered, { answers: [{ itemNo: 1, selectedOptionKeys: [] }] });",
+        "assert.equal(h.service.submit(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "assert.equal(service.submit(id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);",
+        "assert.equal(service.submit(id, { expectedRevision: 2, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "assert.equal(h.service.submit(a, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "assert.equal(service.submit(id, { expectedRevision: 2, answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] }).ok, true);",
+        "assert.equal(service.submit(id, { expectedRevision: 3, answers: [{ itemNo: 3, selectedOptionKeys: [], text: 'Yes' }] }).ok, true);",
+        "for (const [route, result] of [['draft', h.service.saveDraft(id, textAnswer(over))], ['submit', h.service.submit(id, textAnswer(over))]] as const) {",
+        "assert.equal(h.service.submit(id, { answers: [...textAnswer('abcde').answers, ...textAnswer('free', 2).answers] }).ok, true);",
+        "for (const [route, result] of [['correction', h.service.submit(id, input)], ['correction preview', h.service.correctionPreview(id, input)]] as const) {",
+        "// ---- FR-DEC-022: the applied mark of a decided request -------------------------------------------------------------"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionService.ts",
+      "hunks_total": 46,
+      "anchors": [
+        "import {",
+        "DECISION_APPLIED_CLEARED,",
+        "getDecisionAppliedMark,",
+        "getDecisionSearchParts,",
+        "getDecisionVersionState,",
+        "listDecisionAppliedMarks,",
+        "listDecisionSearchParts,",
+        "type DecisionAppliedMark,",
+        "DECISION_SEARCH_LIMIT_DEFAULT,",
+        "/** FR-DEC-024 AC-6 AC-7: the search index; without it search answers by substring. */",
+        "/** Submit only: the version of the request body the screen showed; a stale one is refused (FR-DEC-023 AC-14). */",
+        "// @req FR-DEC-022 AC-1 AC-4",
+        "export const DECISION_LIST_FILTERS = [...DECISION_STATUSES, 'all'] as const;",
+        "export interface DecisionListRow extends Omit<DecisionRequestRecord, 'deliveredText'> {",
+        "export interface DecisionRecord extends DecisionRequestRecord {",
+        "/** The version of the request body: 1 as registered, raised by every revise (FR-DEC-023 AC-2). */",
+        "// @req FR-DEC-023 AC-15",
+        "| { ok: false; code: 'DECISION_BATCH_NOT_FOUND'; id: string };",
+        "/** FR-DEC-024 AC-1: the input of buildergate.decision.search. */",
+        "type TransitionRule = { set?: string; setParams?: unknown[]; where?: string; closesWithoutDocument?: boolean };",
+        "// @req FR-DEC-022 AC-1 AC-2",
+        "type CheckedSearchInput = {",
+        "// @req FR-DEC-022 AC-4",
+        "// @req FR-DEC-024 AC-3: every change of a request rewrites its search parts before it is announced.",
+        "// @req FR-DEC-024 AC-3",
+        "get(id: string): DecisionOutcome {",
+        "list(filter: unknown = 'pending'): DecisionListing {",
+        "const decisions = listDecisionRequests(db, filter === 'all' ? undefined : filter as DecisionStatus)",
+        "...(applied.get(row.id) ?? NOT_APPLIED),",
+        "markExplanationsRead(id: string, answeredThrough?: unknown): DecisionExplanationsOutcome {",
+        "if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };",
+        "if (requestVersion !== undefined && !(isRequestVersion(requestVersion) && requestVersion <= versions.requestVersion)) {",
+        "// @req FR-DEC-023 AC-14",
+        "if (input.expectedRevision !== undefined) return this.correct(id, input);",
+        "where: 'request_version = ?', whereParams: [version.requestVersion],",
+        "private correct(id: string, input: DecisionDraftInput): DecisionOutcome {",
+        "delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED},",
+        "WHERE id = ? AND ${CORRECTABLE}`).run(...decideParams(at, input), received, id, expected).changes;",
+        "return formatDecisionResult({ id, request, ...revision, explanationItems: this.askedExplanationItemNos(id), withdrawnQuestions: this.withdrawnByDeciding(id) });",
+        "delivery_target_session_key = NULL, delivery_enter = NULL`,",
+        "* The requestVersion a submit carries: a missing one or a value that is not a whole number from 1 is",
+        "const document = rule.closesWithoutDocument ? this.documentOrUnavailable(id) : this.requireDocument(id, allowedFrom, from);",
+        ".run(to, ...(rule.setParams ?? []), id, ...from).changes;",
+        "// @req FR-DEC-024 AC-1 AC-2 AC-6",
+        "...getDecisionAppliedMark(db, row.id),",
+        "...this.versionView(row.id, read.request),"
+      ],
+      "findings": [
+        "FND-A01"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/DecisionServiceExplain.test.ts",
+      "hunks_total": 2,
+      "anchors": [
+        "decided: (h) => assert.equal(h.service.submit(h.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true),",
+        "const submitted = h.service.submit(id, { answers: ["
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionServiceImport.test.ts",
+      "hunks_total": 9,
+      "anchors": [
+        "assert.equal(h.service.submit(decided.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);",
+        "const decided = h.service.submit(decision.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux', 'win'] }, { itemNo: 3, selectedOptionKeys: [], text: 'ok' }] });",
+        "assert.equal(h.service.submit(same.id, {}).ok, true);",
+        "assert.equal(h.service.submit(same.id, { expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);",
+        "assert.equal(h.service.submit(edited.id, { overallNote: 'thanks, with one change' }).ok, true);",
+        "assert.equal(h.service.submit(manual.id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);",
+        "assert.equal(h.service.submit(decision.id, {}).ok, true);",
+        "['decided', (id) => { assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true); }],",
+        "const decided = h.service.submit(decision.id, {});"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionServiceResultLines.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-005 AC-1: the closing lines of the result text as DecisionService builds them from the stored request: the"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/DecisionServiceRevise.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-023: DecisionService.revise changes a pending request in place: one transaction rewrites the body and its hash,"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionBatchDelivery.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "assert.equal(service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionChangedBroadcast.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// IR-DEC-001 AC-5: the decision feature tells every screen through decisions:changed, with the id and the pending count,"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.test.ts",
+      "hunks_total": 12,
+      "anchors": [
+        "reviseDecisionBody, rewriteDecisionSearchParts,",
+        "assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 4, 'a new file runs version 1, then the steps of versions 2, 3 and 4');",
+        "test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a new decisions.db is at the current schema version 4, its requests carrying nullable superseded_by and delivered_revision', async () => {",
+        "assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 4);",
+        "test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a version 1 decisions.db is upgraded in place through versions 2 and 3 to version 4, keeping its requests and answers', async () => {",
+        "test('DR-DEC-001 AC-12: a new decisions.db is at schema version 4 with decision_imports and the nullable decider columns', async () => {",
+        "assert.equal(DECISION_SCHEMA_VERSION, 4);",
+        "test('DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 4 in place, keeping its rows and leaving decision_answers as it was', async () => {",
+        "test('DR-DEC-001 AC-12 FR-DEC-005 AC-7: a version 3 decisions.db is upgraded to version 4 in place, keeping the decider of a decided request', async () => {",
+        "test('DR-DEC-001 AC-12: a decisions.db of schema version 5 is still refused and left unchanged', async () => {",
+        "newer.exec('PRAGMA user_version = 5');",
+        "// FR-DEC-022: schema version 5 adds the applied mark of a decided request (DR-DEC-001 AC-14)."
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionDatabase.ts",
+      "hunks_total": 6,
+      "anchors": [
+        "export const DECISION_SCHEMA_VERSION = 4;",
+        "const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];",
+        "db.exec(SCHEMA_V4_STEP);",
+        "// @req FR-DEC-023 AC-2 AC-13",
+        "// @req FR-DEC-022 AC-7",
+        "/** One searchable part of a request: where it is (title, item 2, explanation answer Q1.1, ...) and its text. */"
+      ],
+      "findings": [
+        "FND-A03"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionDelivery.test.ts",
+      "hunks_total": 3,
+      "anchors": [
+        "const submitted = service.submit(id, { answers, ...input });",
+        "const refused = h2.service.submit(id, { answers, pressEnter: 'yes' });",
+        "assert.equal(service.submit(id, { answers }).ok, true);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.test.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "assert.equal(ready.service.submit(firstId, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);",
+        "assert.equal(ready.service.submit(secondId, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);",
+        "assert.equal(first.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);",
+        "assert.equal(ready.service.submit(first).ok, true);",
+        "assert.equal(ready.service.submit(fourth, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionFeature.ts",
+      "hunks_total": 8,
+      "anchors": [
+        "import { decisionDataPaths, openDecisionDatabase } from './decisionDatabase.js';",
+        "import type { DecisionSearchIndexFactory } from './decisionSearch.js';",
+        "/** FR-DEC-024 AC-5 AC-7: the search index over decisions.db; without it search answers by substring. */",
+        "const opened = await openDecisionDatabase(decisionDataPaths(deps.cwd).database);",
+        "const searchIndex = deps.searchIndex?.(file);",
+        "...(searchIndex ? { searchIndex } : {}),",
+        "// @req FR-MEM-019 AC-9",
+        "searchIndex?.close();"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionFeatureSearchBoot.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-MEM-019 AC-9: at start the decision feature hands its search index the count of decision_search_parts the worker"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionRequestValidation.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "/** IR-DEC-002 AC-3: what the agent will do once the decision arrives, counted in code points. */",
+        "const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces'];",
+        "// @req IR-DEC-002 AC-3",
+        "?? followUpRefusal(request.followUp)",
+        "// @req FR-DEC-023 AC-5 AC-7"
+      ],
+      "findings": [
+        "FND-A02"
+      ]
+    },
+    {
+      "file": "server/src/services/decision/decisionSearch.test.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// FR-DEC-024: searching decision requests and their explanation conversations by content. A real DecisionService on an"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionSearch.ts",
+      "hunks_total": 1,
+      "anchors": [
+        "// Searching decision requests by content (FR-DEC-024). The port to the search index is defined here, in the decision"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionTerminalText.test.ts",
+      "hunks_total": 5,
+      "anchors": [
+        "'After applying this decision, mark it applied: MCP buildergate.decision.ack {\"id\":\"DR-0042\"}',",
+        "'이 결정을 반영했으면 완료로 표시: MCP buildergate.decision.ack {\"id\":\"DR-0042\"}',",
+        "assert.deepEqual(lines.slice(-4), [",
+        "assert.equal(ko.at(-2), '항목 2 의 설명 요청 Q2 는 사용자가 거두었습니다. 답하지 않아도 됩니다.');",
+        "// ---- FR-DEC-005 AC-1: the follow-up, revised, ack and decision.get lines that close the result ----------------------"
+      ],
+      "findings": []
+    },
+    {
+      "file": "server/src/services/decision/decisionTerminalText.ts",
+      "hunks_total": 10,
+      "anchors": [
+        "/** FR-DEC-005 AC-1: the followUp the agent wrote with the request. */",
+        "followUp: (text) => `What you said you would do once decided: ${text}`,",
+        "followUp: (text) => `결정 뒤에 하겠다고 적은 일: ${text}`,",
+        "/** FR-DEC-005 AC-1 / FR-DEC-023: the version of the request body; above 1 the result says how often it was revised. */",
+        "// @req FR-DEC-005 AC-1 AC-3 AC-9",
+        "const oneLine = (text: string): string => sanitizeTerminalText(text).replace(/\\s*\\n\\s*/g, ' ').trim();",
+        "// @req FR-DEC-005 AC-1",
+        "* the overall note, the explanation count and, last, the decision.get line that leads back to the original.",
+        "const closing = closingLines(request, source, frame, id);",
+        "...closing,"
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.en.json",
+      "hunks_total": 4,
+      "anchors": [
+        "\"apiError.DECISION_NOT_PERMITTED\": \"Only the session that asked for this decision or received its result can mark it applied.\",",
+        "\"decision.list.unappliedOnly\": \"Not applied only\",",
+        "\"decision.revise.banner\": \"The agent changed this request (version {version}). Changed parts are marked below.\",",
+        "\"decision.summary.overallNote\": \"Additional request\","
+      ],
+      "findings": []
+    },
+    {
+      "file": "frontend/public/locales/messages.ko.json",
+      "hunks_total": 4,
+      "anchors": [
+        "\"apiError.DECISION_NOT_PERMITTED\": \"이 결정을 요청했거나 결과를 받은 세션만 반영 표시를 할 수 있습니다.\",",
+        "\"decision.list.unappliedOnly\": \"미반영만\",",
+        "\"decision.revise.banner\": \"에이전트가 요청을 고쳤습니다(버전 {version}). 바뀐 곳은 아래에 표시했습니다.\",",
+        "\"decision.summary.overallNote\": \"추가 요청사항\","
+      ],
+      "findings": []
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "by_verdict": {
+      "keep": 0,
+      "drop": 6,
+      "residual": 0
+    },
+    "executed_checks": {
+      "server_suites": "15 server test files in the denominator, each run alone: all pass (decisionRoutes 22, McpDecisionTools 114, DecisionService 76, Explain 32, Import 16, ResultLines 3, Revise 32, BatchDelivery 22, ChangedBroadcast 3, decisionDatabase 58, decisionDelivery 23, decisionFeature 8, SearchBoot 2, decisionSearch 27, TerminalText 37)",
+      "frontend": "npm run test:unit:decision 616/616 pass; i18nGuards 7/7; decisionApiRevise 2/2; decisionListApi 1/1; tsc -p tsconfig.app.json exit 0; server tsc --noEmit exit 0",
+      "cross_wave_probes": "probe1 (revise validation: duplicate keys refused, two recommended accepted as at registration), probe2 (revise removes option -> search no longer finds it; decided answers/overall note searchable; cancelDelivery; ack on pending refused; workspace/since/until filters), probe3 (submit -> cancelDelivery -> revise cannot remove the drafted option), probe4 (submit ordering): all matched the ACs"
+    }
+  }
+}

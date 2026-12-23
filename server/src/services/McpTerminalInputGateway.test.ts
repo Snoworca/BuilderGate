@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMcpToolService } from './McpToolService.js';
 import { getDefaultMcpSessionScopes } from './McpSecurityContract.js';
-import { createSessionInputGateway, submitMcpDeliveryInput } from './SessionInputGateway.js';
+import { createSessionInputGateway, SESSION_INPUT_GATEWAY_INGRESS_SOURCES, submitMcpDeliveryInput } from './SessionInputGateway.js';
 import { sendKeysInOrder, submitWithSeparateEnter } from './submitDelivery.js';
 import { encodeTerminalKey, type ParsedMcpKey } from './terminalKeys.js';
 
@@ -70,4 +70,17 @@ test('L1(c): keys without enter are delivered with the caller\'s own scopes', as
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(((deliveries[0]!.actor as Rec).scopes as string[]).includes('mcp:message.submit'), false);
   assert.deepEqual(writes.map((w) => w.data), ['\u001b[A', '\u0003']);
+});
+
+test('IR-MCP-007 AC-1: an external API prompt keeps its own gateway source', async () => {
+  const sources: unknown[] = [];
+  const gateway = createSessionInputGateway({
+    writeInput: (write) => { sources.push((write.metadata as Rec | undefined)?.source); return true; },
+    resolveTarget: () => ({ ok: true, binding: { sessionKey: 'k-work', currentSessionId: 's-work' } }),
+  });
+  const request = { target: { sessionKey: 'k-work' }, data: 'hi', actor: { type: 'external-api', scopes: [] }, delivery: { mode: 'submit', submit: true }, replayPolicy: 'reject' };
+  const result = await submitMcpDeliveryInput(gateway, request, 'external-api');
+  assert.equal(result.accepted, true);
+  assert.deepEqual(sources, ['external-api']);
+  assert.equal(SESSION_INPUT_GATEWAY_INGRESS_SOURCES.includes('external-api' as never), true);
 });

@@ -52,6 +52,11 @@ export function clampDialogRect(
   };
 }
 
+/** The `x` that puts a window of this width in the middle of the page, or of the separate window `view`. */
+export function centeredX(width: number, view: Pick<Window, 'innerWidth'> = window): number {
+  return Math.max(0, (view.innerWidth - width) / 2);
+}
+
 function getStorage(): Storage | null {
   try {
     return globalThis.localStorage ?? null;

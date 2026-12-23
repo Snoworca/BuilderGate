@@ -1,0 +1,95 @@
+{
+ "run_id": "2026-12-18.buildergate.self-w2s2l1",
+ "skill": "kiwi-review-fix-loop",
+ "mode": "self",
+ "mode_flags": [
+  "--auto",
+  "--mini"
+ ],
+ "phase": "8",
+ "guarantee_scope": "lane write set changes base 5fcc8763..HEAD for the scoped ACs",
+ "limits": {
+  "round_cap": 3,
+  "token_budget": null
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "tree_sha": "4609b9a747ad8980bb03c576d8ad59d1cb17de1a",
+   "head_sha": "7ecb440e54ce36ce9fe035d1e525914c83cfad31",
+   "scope": "full",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/decisionListModel.ts",
+    "frontend/src/services/apiErrorMessages.ts",
+    "frontend/tests/unit/decisionApplied.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+   ],
+   "tokens_used": 315713,
+   "residual_count": 0,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-001",
+     "tier": "block",
+     "family": "ack-validation-order",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-002",
+     "tier": "block",
+     "family": "ack-note-line-break",
+     "introduced_by_round": null
+    },
+    {
+     "id": "FND-003",
+     "tier": "block",
+     "family": "list-error-state",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "tree_sha": "2db30166ea0dba06d08933486670d2aff67377b0",
+   "head_sha": "3f6fc1c4dd3a5d41290641f55ae8daecd52c9d89",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/src/components/decision/DecisionList.tsx",
+    "frontend/tests/unit/decisionApplied.test.ts",
+    "server/src/services/decision/DecisionService.test.ts",
+    "server/src/services/decision/DecisionService.ts"
+   ],
+   "tokens_used": 119497,
+   "residual_count": 0,
+   "coverage_passed": true,
+   "findings": []
+  }
+ ],
+ "clean_code_round": 1,
+ "clean_code_dismissed": [
+  {
+   "id": "CC-002",
+   "reason": "conditional UPDATE plus re-read of the refusal reason is the project convention; FND-001 relies on the early check"
+  }
+ ],
+ "clean_code_skip": false,
+ "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-improvements/waves/regression-baseline.json",
+ "regression_cmd": null,
+ "regression_scope": "full",
+ "regression_pass": true,
+ "declared_limits": []
+}

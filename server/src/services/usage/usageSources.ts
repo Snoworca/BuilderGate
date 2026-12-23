@@ -8,7 +8,8 @@ import { agentRootsForCwd, defaultAgentRoots } from '../agentSession/agentRoots.
 import type { AgentRoots } from '../agentSession/agentSessionResolver.js';
 import { CLAUDE_RELAY_STATE_FILE, CLAUDE_USAGE_FILE, installClaudeRelay, readClaudeUsage, relayStatus, uninstallClaudeRelay, type ClaudeConfigRef } from './claudeUsageRelay.js';
 import { createCodexUsageReader, type CodexHomeRef } from './codexUsageReader.js';
-import type { ClaudeCollectionDirStatus } from './UsageLimitsService.js';
+import { installClaudeCompactHook, uninstallClaudeCompactHook } from '../sessionBoard/claudeCompactHook.js';
+import type { ClaudeCollectionDirStatus, ClaudeCompactHookDirStatus } from './UsageLimitsService.js';
 import type { UsageReading, UsageSource } from './usageModel.js';
 
 /** `\\wsl.localhost\<distro>\home\dev\.claude` → `/home/dev/.claude`; null for a Windows path. */
@@ -268,6 +269,27 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
       polls.set(file, pollFile(file, USAGE_POLL_MS, () => onUsageChange?.(), distro ? () => wslHeld(distro) : undefined));
     }
   };
+  /** Changes each Claude folder that exists; a failure is kept for its folder and the rest go on. */
+  const changeClaudeFolders = async <T extends object>(change: (ref: ClaudeConfigRef) => Promise<T>, failed: T) => {
+    const results: Array<{ configDir: string; source: UsageSource; error?: string } & T> = [];
+    for (const { configDir, source } of (await locations()).claude) {
+      if (!(await exists(configDir))) continue;
+      try {
+        results.push({ configDir, source, ...(await change({ configDir, source })) });
+      } catch (error) {
+        results.push({ configDir, source, ...failed, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return results;
+  };
+  /** How the Claude of this folder runs a script in it: the folder as Claude sees it and a node that is there. */
+  const scriptLaunch = async (ref: ClaudeConfigRef) => {
+    const commandPath = ref.source === 'wsl' ? uncToLinuxPath(ref.configDir) : ref.configDir.replace(/\\/g, '/');
+    if (!commandPath) throw new Error('the WSL path could not be mapped');
+    const nodeCommand = nodeCommandFrom(await originalCommand(ref.configDir));
+    if (!(await nodeExists(ref, nodeCommand))) throw new Error(`node was not found for this Claude (${nodeCommand}); its settings were left as they are`);
+    return { configDir: ref.configDir, commandPath, nodeCommand };
+  };
   return {
     watchUsage(onChange: () => void): () => void {
       onUsageChange = onChange;
@@ -298,25 +320,19 @@ export function createUsageSources(deps: UsageSourcesDeps = {}) {
       return holdWslReadings(heldWsl, fresh, wslRead);
     },
     async setClaudeCollection(on: boolean): Promise<ClaudeCollectionDirStatus[]> {
-      const results: ClaudeCollectionDirStatus[] = [];
-      for (const ref of (await locations()).claude) {
-        if (!(await exists(ref.configDir))) continue;
-        try {
-          if (on) {
-            const commandPath = ref.source === 'wsl' ? uncToLinuxPath(ref.configDir) : ref.configDir.replace(/\\/g, '/');
-            if (!commandPath) throw new Error('the WSL path could not be mapped');
-            const nodeCommand = nodeCommandFrom(await originalCommand(ref.configDir));
-            if (!(await nodeExists(ref, nodeCommand))) throw new Error(`node was not found for this Claude (${nodeCommand}); the statusline was left as it is`);
-            await installClaudeRelay({ configDir: ref.configDir, commandPath, nodeCommand });
-          } else {
-            await uninstallClaudeRelay(ref.configDir);
-          }
-          results.push({ configDir: ref.configDir, source: ref.source, ...(await relayStatus(ref.configDir)) });
-        } catch (error) {
-          results.push({ configDir: ref.configDir, source: ref.source, installed: false, drifted: false, error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-      return results;
+      return changeClaudeFolders(async (ref) => {
+        if (on) await installClaudeRelay(await scriptLaunch(ref));
+        else await uninstallClaudeRelay(ref.configDir);
+        return relayStatus(ref.configDir);
+      }, { installed: false, drifted: false });
+    },
+    // @req FR-SBOARD-013 AC-2 AC-3
+    async setClaudeCompactHook(on: boolean): Promise<ClaudeCompactHookDirStatus[]> {
+      return changeClaudeFolders(async (ref) => {
+        if (on) await installClaudeCompactHook(await scriptLaunch(ref));
+        else await uninstallClaudeCompactHook(ref.configDir);
+        return { installed: on };
+      }, { installed: false });
     },
     async claudeCollectionStatus(): Promise<ClaudeCollectionDirStatus[]> {
       const results: ClaudeCollectionDirStatus[] = [];

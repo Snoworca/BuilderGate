@@ -1,0 +1,496 @@
+{
+ "run_id": "2026-12-14.BuilderGate.decision-improvements",
+ "measured_at": {
+  "head": "2ebae192 (on 6d87ceaf base + run artifacts commit)",
+  "date": "2026-12-14"
+ },
+ "issues": [
+  {
+   "issue": "#416",
+   "summary": "Frontend-only. The server already accepts and stores overallNote: draft route passes it (server/src/routes/decisionRoutes.ts:65), DecisionService keeps-or-sets overall_note (server/src/services/decision/DecisionService.ts:382-387), validates <= DECISION_NOTE_MAX_CHARS 2000 (DecisionService.ts:128, 1702-1703), and the result text prints the 'Overall note:'/'전체 요청:' line (server/src/services/decision/decisionTerminalText.ts:74,110,283,296). No server, schema, MCP or REST change is needed.",
+   "files": [
+    {
+     "path": "frontend/src/components/decision/DecisionSummary.tsx",
+     "change": "edit",
+     "why": "Add the multi-line 'additional request' textarea at the end of the scrolling summary, after the preview section (decision-summary-preview at :91-98, section closes :116), not in DecisionDecideBar (:120-134) per PRD-31. Needs props value/onChange/readOnly; read-only display after deciding (PRD-8). DecisionSummaryProps at :12-31."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionWindow.tsx",
+     "change": "edit",
+     "why": "Hold overallNote state from record.overallNote, debounce-save it through saveDraft (today sends only {answers, uiLang} at :568), include it in submit (:658) and in correctionPreview (:537) so 'Decide again' can edit it (PRD-7) and the preview shows the line at once (PRD-6). Passes props to <DecisionSummary> at :1035."
+    },
+    {
+     "path": "frontend/src/components/decision/decisionModel.ts",
+     "change": "edit",
+     "why": "DecisionDraftBody (:125-135) has no overallNote; add optional overallNote: string | null. DecisionRecord.overallNote already exists (:42)."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionWindow.css",
+     "change": "edit",
+     "why": "Styles for new decision-* class names; frontend/tests/unit/decisionStyleCoverage.test.ts fails on any decision-* class without a rule (:1-30). Light theme contrast NFR-DEC-001 applies."
+    },
+    {
+     "path": "frontend/public/locales/messages.en.json",
+     "change": "edit",
+     "why": "New keys e.g. decision.summary.overallNote.{label,placeholder,counter} next to decision.summary.* (:384-430)."
+    },
+    {
+     "path": "frontend/public/locales/messages.ko.json",
+     "change": "edit",
+     "why": "Same keys in Korean (i18nGuards key sync)."
+    },
+    {
+     "path": "frontend/tests/unit/decisionSummaryOverallNote.test.ts",
+     "change": "new",
+     "why": "Test-first: textarea renders above Decide in summary end, 2,000-char limit, saved in draft body, read-only after decide, editable in correction. Must be added to the render-test script if it mounts React (CLAUDE.md: terminal-view-behavior style list)."
+    },
+    {
+     "path": "frontend/tests/unit/decisionSummaryPreview.test.ts",
+     "change": "edit",
+     "why": "Existing preview test; extend for the overall-note line passing through the server preview."
+    },
+    {
+     "path": "docs/spec/55.decision-request.srs.md",
+     "change": "edit",
+     "why": "Add ACs to FR-DEC-007 (:1220) and FR-DEC-003 (:745) before implementation (issue text)."
+    }
+   ]
+  },
+  {
+   "issue": "#413",
+   "summary": "Server + MCP + list UI. Needs a decisions.db schema step (v5): DECISION_SCHEMA_VERSION is 4 (server/src/services/decision/decisionDatabase.ts:10) with step chain in prepareSchema (:196-216). ack/unapplied/followUp/skill + list badge.",
+   "files": [
+    {
+     "path": "server/src/services/decision/decisionDatabase.ts",
+     "change": "edit",
+     "why": "Schema step adding applied_at, applied_note, applied_by_session_key, applied_revision to decision_requests (table :41-69); bump DECISION_SCHEMA_VERSION (:10); add to RECORD_COLUMNS (:336), DecisionRequestRecord (:239) and toDecisionRequestRecord (:355-383); listDecisionRequests (:348-353) needs an 'unapplied' query (status='decided' AND applied_at IS NULL)."
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.ts",
+     "change": "edit",
+     "why": "New ack(id, {note}, requester) allowing only requester_session_key or delivery_target_session_key (PRD-26); clear applied_* in correct() UPDATE (:1122-1150) so Decide again reverts to unapplied (PRD-10); add 'unapplied' to DECISION_LIST_FILTERS (:147, currently statuses+'all') and handle it in list() (:582-606); expose applied fields in DecisionListRow (:151) and record(); followUp read from request_json into DecisionResultSource."
+    },
+    {
+     "path": "server/src/services/decision/decisionRequestValidation.ts",
+     "change": "edit",
+     "why": "REQUEST_FIELDS (:33) refuses unknown fields; add followUp (short text, size limit in DECISION_REQUEST_LIMITS :10). Stored verbatim in request_json (checkDecisionRequest :690-697)."
+    },
+    {
+     "path": "server/src/services/decision/decisionTerminalText.ts",
+     "change": "edit",
+     "why": "Print the followUp line in formatDecisionResult (:267-299) with en/ko frames (:60-115); DecisionResultSource (:137) gains followUp."
+    },
+    {
+     "path": "server/src/services/McpDecisionTools.ts",
+     "change": "edit",
+     "why": "New tool buildergate.decision.ack: name list (:65-74), schema (:128), description (:203), REQUIRED_SCOPE mcp:decisions.write (:240), dispatch (:292), AUDITED_BY_ID (:568), McpDecisionService Pick (:36) gains 'ack'. list schema enum comes from DECISION_LIST_FILTERS (:154) so 'unapplied' flows in; list() rows (:396-416) add applied fields. request schema (:130-140) adds followUp; get() (:350-373) returns followUp and applied state. McpToolService.ts spreads these arrays (McpToolService.ts:303,483,3306) so it does not need editing."
+    },
+    {
+     "path": "server/src/mcp-skills/decision-request/SKILL.md",
+     "change": "edit",
+     "why": "PRD-13: after compaction list status=unapplied first; ack after applying; re-read with decision.get. Edit '## After you send it' (:116-124); must stay English, front matter name/description only, heading set pinned by McpDecisionTools.test.ts:1409-1435."
+    },
+    {
+     "path": "frontend/src/components/decision/decisionModel.ts",
+     "change": "edit",
+     "why": "DecisionListRow (:99-112) gains appliedAt/appliedNote; DecisionRecord gains applied fields."
+    },
+    {
+     "path": "frontend/src/components/decision/decisionListModel.ts",
+     "change": "edit",
+     "why": "entryOf (:74) / DecisionListEntry (:39) carry applied state for decided rows (PRD-27)."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionList.tsx",
+     "change": "edit",
+     "why": "Applied/unapplied chip next to existing chips (:112-113) in the finished/waiting groups (:261-276)."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionWindow.css",
+     "change": "edit",
+     "why": "Chip class styles (decisionStyleCoverage guard)."
+    },
+    {
+     "path": "frontend/public/locales/messages.en.json",
+     "change": "edit",
+     "why": "decision.list.row.applied / unapplied keys."
+    },
+    {
+     "path": "frontend/public/locales/messages.ko.json",
+     "change": "edit",
+     "why": "Same keys (ko)."
+    },
+    {
+     "path": "docs/design/2026-12-14.decision-applied-list.html",
+     "change": "new",
+     "why": "PRD-27/PRD-32: UX mock for the list badge before UI code (name indicative)."
+    },
+    {
+     "path": "server/src/services/decision/decisionDatabase.test.ts",
+     "change": "edit",
+     "why": "v4->v5 migration, new columns NULL on old rows, newer-schema refusal (:198)."
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.test.ts",
+     "change": "edit",
+     "why": "ack permission, unapplied filter, reset on correction."
+    },
+    {
+     "path": "server/src/services/decision/decisionTerminalText.test.ts",
+     "change": "edit",
+     "why": "followUp line in en/ko."
+    },
+    {
+     "path": "server/src/services/McpDecisionTools.test.ts",
+     "change": "edit",
+     "why": "Pinned tool name list (:169-178) and schema property keys (:201-209) must add ack and followUp; skill text assertions."
+    },
+    {
+     "path": "frontend/tests/unit/decisionListModel.test.ts",
+     "change": "edit",
+     "why": "Applied/unapplied entry mapping."
+    },
+    {
+     "path": "docs/spec/55.decision-request.srs.md",
+     "change": "edit",
+     "why": "DR-DEC-001 (:65), IR-DEC-002 (:349), IR-DEC-003 (:454), FR-DEC-005 (:1023), FR-DEC-013 (:1956), FR-DEC-008 (:1368), FR-DEC-002 (:605); likely a new IR for ack."
+    }
+   ]
+  },
+  {
+   "issue": "#415",
+   "summary": "Largest. decision.search (BM25 over decisions incl. explanation answers, reusing #300 analyzer) and decision.revise (pending only, requester only, keep draft, revision log, change marks, result-text line). request_json is the verbatim body and the only source of item/option text (decisionDatabase.ts:33-38), with form_types and doc_hash derived from it (:44-57; duplicate detection at DecisionService.ts:543-546; import staleness at DecisionService.ts:903), so revise must rewrite request_json, form_types and doc_hash together and keep item numbers stable (decision_answers keyed by item_no, :71-84).",
+   "files": [
+    {
+     "path": "server/src/services/decision/decisionDatabase.ts",
+     "change": "edit",
+     "why": "Schema step: new table decision_request_revisions(request_id, rev, at, reason, source_question_id, source_seq, before_json, after_json) and a search-terms table (or columns) for the decision corpus; add to SCHEMA_TABLES (:148). Must share the v5 step with #413 or take v6."
+    },
+    {
+     "path": "server/src/services/decision/DecisionService.ts",
+     "change": "edit",
+     "why": "revise(id, patch, requester): pending only, requester only, rewrite request_json/form_types/doc_hash, clear only draft answers whose selected option disappeared, refuse removing a chosen option (PRD-28), notifier.changed (:65-67); record() (:1585) returns revisions; result text source gets revision count/summary; search(query, filters) with substring fallback."
+    },
+    {
+     "path": "server/src/services/decision/decisionRequestValidation.ts",
+     "change": "edit",
+     "why": "Validate a revise patch with the same item/option rules and limits as checkDecisionRequest (:690) and ITEM_FIELDS (:36)."
+    },
+    {
+     "path": "server/src/services/decision/decisionTerminalText.ts",
+     "change": "edit",
+     "why": "PRD-25 line 'request revised n times (...)' in formatDecisionResult (:267-299), en/ko frames."
+    },
+    {
+     "path": "server/src/services/decision/decisionSearch.ts",
+     "change": "new",
+     "why": "Decision corpus: flatten title/background/items/options/answers/notes/explanation questions+answers into parts with locators (item n, answer seq) and run BM25 via the shared analyzer; substring fallback before the index is ready (PRD-15/17)."
+    },
+    {
+     "path": "server/src/services/decision/decisionFeature.ts",
+     "change": "edit",
+     "why": "Wire the search port into DecisionService at startDecisionFeature (:53-84); keeps server/src/index.ts (sealed hash) untouched since index.ts only calls startDecisionFeature (index.ts:1860)."
+    },
+    {
+     "path": "server/src/services/memory/search/searchProtocol.ts",
+     "change": "edit",
+     "why": "If one worker serves both corpora: add a corpus tag to ToSearchWorker init/changed/removed/search (:19-23)."
+    },
+    {
+     "path": "server/src/services/memory/search/searchWorkerCore.ts",
+     "change": "edit",
+     "why": "Hold one Bm25Index+SearchStore per corpus instead of one (:22-26, init :55-91, search :94-97)."
+    },
+    {
+     "path": "server/src/services/memory/search/searchWorkerEntry.ts",
+     "change": "edit",
+     "why": "openStore picks memory or decision store by corpus (:52-62). The worker is bundled by server/tools/memory-search-assets.mjs (:24,156)."
+    },
+    {
+     "path": "server/src/services/memory/search/searchStore.ts",
+     "change": "edit",
+     "why": "createSqliteSearchStore is hard-wired to memory_items (:56-85); add a decisions.db store implementing the same SearchStore interface (:28-38), or a sibling file."
+    },
+    {
+     "path": "server/src/services/memory/memoryFeature.ts",
+     "change": "edit",
+     "why": "builtSearchAssets (:87-106) and the MemorySearch instance (:115-125) would be shared so Kiwi loads once; only if the shared-worker option is chosen."
+    },
+    {
+     "path": "server/src/services/McpDecisionTools.ts",
+     "change": "edit",
+     "why": "New tools buildergate.decision.search (scope mcp:decisions.read) and buildergate.decision.revise (mcp:decisions.write): names (:65), schemas (:128), descriptions (:203), scopes (:240), dispatch (:292), audit (:568), McpDecisionService Pick (:36). get() (:350) returns revision history."
+    },
+    {
+     "path": "server/src/mcp-skills/decision-request/SKILL.md",
+     "change": "edit",
+     "why": "PRD-18 'search before asking a similar decision again' and how to revise instead of replaces (Request shape :34, After you send it :116). English only."
+    },
+    {
+     "path": "frontend/src/components/decision/decisionModel.ts",
+     "change": "edit",
+     "why": "DecisionRecord gains revisions; helper deriving changed items/options and before->after for marks; draft merge when the request changes under an open window."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionItemCard.tsx",
+     "change": "edit",
+     "why": "'Changed by agent' marks and before->after on items and OptionRow (:62-100) (PRD-23)."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionWindow.tsx",
+     "change": "edit",
+     "why": "Reread on decisions:changed already exists (decisionWindowStore.ts:345-351); keep local choices across a revised request and drop only choices of removed options."
+    },
+    {
+     "path": "frontend/src/components/decision/DecisionWindow.css",
+     "change": "edit",
+     "why": "Mark/diff class styles (decisionStyleCoverage guard)."
+    },
+    {
+     "path": "frontend/public/locales/messages.en.json",
+     "change": "edit",
+     "why": "decision.item.revised.* keys."
+    },
+    {
+     "path": "frontend/public/locales/messages.ko.json",
+     "change": "edit",
+     "why": "Same keys (ko)."
+    },
+    {
+     "path": "docs/design/2026-12-14.decision-revise-marks.html",
+     "change": "new",
+     "why": "PRD-32 UX mock for change marks before UI code (name indicative)."
+    },
+    {
+     "path": "server/src/services/decision/DecisionServiceRevise.test.ts",
+     "change": "new",
+     "why": "revise rules: pending/requester only, chosen-option removal refused, draft kept, revision log, doc_hash/form_types updated."
+    },
+    {
+     "path": "server/src/services/decision/decisionSearch.test.ts",
+     "change": "new",
+     "why": "Hits in explanation answers with locator, filters (status, requester, workspace, period), substring fallback."
+    },
+    {
+     "path": "server/src/services/decision/decisionDatabase.test.ts",
+     "change": "edit",
+     "why": "Revision/search tables migration."
+    },
+    {
+     "path": "server/src/services/decision/decisionTerminalText.test.ts",
+     "change": "edit",
+     "why": "Revision line in result text."
+    },
+    {
+     "path": "server/src/services/McpDecisionTools.test.ts",
+     "change": "edit",
+     "why": "Pinned tool names (:169-178) and schema keys (:201-209)."
+    },
+    {
+     "path": "server/src/services/memory/search/searchWorkerCore.test.ts",
+     "change": "edit",
+     "why": "Only if the worker protocol becomes corpus-tagged; memory behaviour must stay identical."
+    },
+    {
+     "path": "frontend/tests/unit/decisionModel.test.ts",
+     "change": "edit",
+     "why": "Revision diff helper and draft merge."
+    },
+    {
+     "path": "docs/spec/55.decision-request.srs.md",
+     "change": "edit",
+     "why": "DR-DEC-001, FR-DEC-005, FR-DEC-012 (:1775), IR-DEC-003, IR-DEC-004 (:1881), FR-DEC-013; new IRs for search and revise."
+    }
+   ]
+  }
+ ],
+ "shared_files": [
+  {
+   "path": "server/src/services/decision/decisionDatabase.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "Both need a schema step after v4. One must own v5; the other takes v6, or both land in one coordinated step. Serialize."
+  },
+  {
+   "path": "server/src/services/decision/DecisionService.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "1870 lines; ack/unapplied/correct() reset vs revise/search/record(). Serialize."
+  },
+  {
+   "path": "server/src/services/McpDecisionTools.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "Same name/schema/description/scope/dispatch/audit tables gain ack (#413) and search+revise (#415); get() changes from both."
+  },
+  {
+   "path": "server/src/services/McpDecisionTools.test.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "Pinned tool-name and schema-key lists (:169-209) collide."
+  },
+  {
+   "path": "server/src/services/decision/decisionRequestValidation.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "followUp field vs revise patch validation."
+  },
+  {
+   "path": "server/src/services/decision/decisionTerminalText.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "followUp line and revision line both go into formatDecisionResult; settle the line order once."
+  },
+  {
+   "path": "server/src/services/decision/decisionTerminalText.test.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "Same."
+  },
+  {
+   "path": "server/src/services/decision/decisionDatabase.test.ts",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "Migration tests."
+  },
+  {
+   "path": "server/src/mcp-skills/decision-request/SKILL.md",
+   "issues": [
+    "#413",
+    "#415"
+   ],
+   "note": "One section ('After you send it'); English-only guard."
+  },
+  {
+   "path": "frontend/src/components/decision/decisionModel.ts",
+   "issues": [
+    "#416",
+    "#413",
+    "#415"
+   ],
+   "note": "DecisionDraftBody (#416), list row applied (#413), revisions (#415)."
+  },
+  {
+   "path": "frontend/src/components/decision/DecisionWindow.tsx",
+   "issues": [
+    "#416",
+    "#415"
+   ],
+   "note": "1735 lines; draft save/submit path (#416) and revised-request merge (#415)."
+  },
+  {
+   "path": "frontend/src/components/decision/DecisionWindow.css",
+   "issues": [
+    "#416",
+    "#413",
+    "#415"
+   ],
+   "note": "Append-only additions; low conflict risk but same file."
+  },
+  {
+   "path": "frontend/public/locales/messages.en.json",
+   "issues": [
+    "#416",
+    "#413",
+    "#415"
+   ],
+   "note": "Flat sorted-ish key file; merge conflicts likely if parallel."
+  },
+  {
+   "path": "frontend/public/locales/messages.ko.json",
+   "issues": [
+    "#416",
+    "#413",
+    "#415"
+   ],
+   "note": "Same."
+  },
+  {
+   "path": "docs/spec/55.decision-request.srs.md",
+   "issues": [
+    "#416",
+    "#413",
+    "#415"
+   ],
+   "note": "SRS write must be done once before waves (orchestrator SRS-once step)."
+  }
+ ],
+ "sealed_or_manifest_hits": [
+  {
+   "path": "server/src/services/McpToolService.ts",
+   "guard": "Full-file sha256 pinned in docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json:48 (matches HEAD 4532dc4a...); checked by npm run check:consumer-manifest inside test:release-pipeline (package.json:48,53). Avoidable: decision tools are spread from MCP_DECISION_TOOL_* (McpToolService.ts:303,483,3306) and decisionRequesterOf (:1809-1826) needs no change. Any edit forces a quiet-window reseal (tools/wave3/terminal-resource-consumer-manifest-reseal.ts)."
+  },
+  {
+   "path": "server/src/index.ts",
+   "guard": "Same manifest, full-file hash at :45 (matches HEAD ed2bb108...). Avoidable: wire decision search inside decisionFeature.ts, not index.ts (index.ts:1860, 2363)."
+  },
+  {
+   "path": "server/src/services/McpServerInstructionsLength.test.ts",
+   "guard": "Instructions <= 4,096 chars and exactly one sentence naming buildergate.decision.request (:40-55). Not hit if new tools are described only in tool descriptions and SKILL.md; the instructions string lives in McpToolService.ts:230 (sealed) anyway."
+  },
+  {
+   "path": "frontend/tests/unit/i18nGuards.test.ts",
+   "guard": "Same keys in messages.en/ko.json, no dead keys, no Korean literals in src, no load-time t(). Run for #416/#413/#415 UI."
+  },
+  {
+   "path": "frontend/tests/unit/decisionStyleCoverage.test.ts",
+   "guard": "Every decision-* class used in components must have a CSS rule in DecisionWindow.css (:12-30)."
+  },
+  {
+   "path": "server/src/services/McpDecisionTools.test.ts",
+   "guard": "FR-DEC-002 AC-1 SKILL.md guard: English only, front matter name+description, pinned heading set (:1409-1435); pinned tool names/schema keys (:169-209)."
+  },
+  {
+   "path": "server/src/services/TerminalResourcePolicy.test.ts",
+   "guard": "Repository-wide AST scan for resourceLimits.* reads; not hit unless new code reads resourceLimits."
+  }
+ ],
+ "external_paths": [],
+ "external_paths_note": "None. The decision request skill is in the repository (server/src/mcp-skills/decision-request/SKILL.md, read by server/src/services/decision/decisionSkill.ts:10,25 and copied to dist by server/package.json build); no decision skill exists under ~/.claude/skills or ~/.codex/skills. At runtime the schema step migrates server/data/decisions.db of whichever server starts (gitignored); the production daemon's decisions.db (C:\\Work\\agent-tools\\builder-gate__\\server\\data) is migrated only when a release is deployed, not by this run.",
+ "memory_search_analyzer": {
+  "location": [
+   "server/src/services/memory/search/searchAnalyzer.ts: createKiwiAnalyzer (:125-146, Kiwi tags KEPT_TAG :48, light stems :51), basicAnalyzer (:150-164, particle stripping), splitIdentifiers (:103), toQueryTerms (:167); ids KIWI_ANALYZER_ID 'kiwi-0.25.0/2' and BASIC_ANALYZER_ID 'basic/2' (:26-27)",
+   "server/src/services/memory/search/bm25Index.ts: Bm25Index put/remove/search(terms, scopeKeys, limit) (:35-128), numeric ids, per-scope stats",
+   "server/src/services/memory/search/searchWorkerCore.ts: worker logic, one index + one SearchStore (:22-137)",
+   "server/src/services/memory/search/searchWorkerEntry.ts: Kiwi WASM load and sqlite store open (:21-67)",
+   "server/src/services/memory/search/searchStore.ts: SearchStore interface (:28-38) with a memory_items-only sqlite implementation (:56-85)",
+   "server/src/services/memory/search/MemorySearch.ts: main-thread lifecycle, idle stop, bm25-vs-substring decision (:91+)",
+   "server/src/services/memory/memoryFeature.ts: builtSearchAssets and Kiwi model gate (:87-106), instance (:115-125)"
+  ],
+  "reuse": "searchAnalyzer.ts and bm25Index.ts are pure and corpus-agnostic; Kiwi itself loads only inside the worker (searchWorkerEntry.ts:21-49). Options: (A) recommended, one shared worker: tag ToSearchWorker messages with a corpus, keep one Bm25Index + SearchStore per corpus in searchWorkerCore, add a decisions.db SearchStore that flattens request parts into numeric ids (e.g. a decision_search_parts table with rowid, request_id, locator, content, content_hash, workspace_id as scopeKey, search_terms, search_analyzer), so Kiwi WASM and model load once (memory is tight). (B) a second worker built from the same entry with another store: simplest code, but a second Kiwi instance in memory and a second bundled entry in server/tools/memory-search-assets.mjs and tools/build-daemon-exe.js:177-178. (C) main-thread basicAnalyzer + Bm25Index only: no Kiwi, breaks PRD-15. Substring fallback before ready mirrors MemorySearch 'substring' outcome (MemorySearch.ts:63)."
+ },
+ "totals": {
+  "files": 36,
+  "files_note": "Unique paths across the three issues: 30 edits and 6 new (4 code/test, 2 design mocks), SRS included. The 4 memory-search files count only under option A.",
+  "modules": [
+   "server/src/services/decision (DecisionService, decisionDatabase, decisionRequestValidation, decisionTerminalText, decisionFeature, new decisionSearch)",
+   "server/src/services/McpDecisionTools.ts (MCP decision tools)",
+   "server/src/mcp-skills/decision-request (SKILL.md)",
+   "server/src/services/memory/search (#300 analyzer, worker, store)",
+   "frontend/src/components/decision (DecisionSummary, DecisionWindow, DecisionItemCard, DecisionList, decisionModel, decisionListModel, CSS)",
+   "frontend/public/locales (i18n catalogs)",
+   "docs/spec/55.decision-request.srs.md, docs/design"
+  ]
+ },
+ "not_needed": [
+  "server/src/routes/decisionRoutes.ts: draft route already passes overallNote (:65); GET / passes req.query.status to list() (:171-175) so 'unapplied' works; GET /:id returns the whole record (:177).",
+  "frontend/src/services/api.ts: saveDraft/submit/list forward bodies and rows generically (:1271-1341).",
+  "server/src/types/ws-protocol.ts: decisions:changed is a plain broadcast (decisionFeature.ts:10,61-64), not a typed WS message."
+ ]
+}

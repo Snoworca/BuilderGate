@@ -1,0 +1,1219 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>할 일: 진행 중 표시와 제목 링크 시안 (FR-TODO-010, FR-TODO-011)</title>
+<style>
+/* tokens.css, IconButton.css, TodoPanel.css, ContextMenu.css 에서 그대로 가져온 값과 규칙 */
+:root{--error-text:#f87171;
+--accent-text:#6cb6ff;
+--todo-row-selected:#2f3b52;
+--todo-row-hover:#2a2a2a;
+--focus-ring:0 0 0 2px var(--accent);
+--accent:#0078d4;
+--fg-muted:#a0a0a0;
+--danger-text:#ec8f8f;
+--bg-hover:rgba(255, 255, 255, 0.055);
+--r-sm:6px;
+--fs-md:14px;
+--fg:#dcdcdc;
+--sp-3:12px;
+--sp-2:8px;
+--ctl-touch:44px;
+--sp-1:4px;
+--fs-sm:13px;
+--line-strong:#4a4a4a;
+--fw-semibold:600;
+--fg-strong:#f5f5f5;
+--line:#3a3a3a;
+--shadow-dialog:0 24px 64px rgba(0, 0, 0, 0.55);
+--r-lg:10px;
+--bg-chrome:#2b2b2b;
+--scrim-dialog:rgba(0, 0, 0, 0.42);
+--sp-4:16px;
+--fs-xs:12px;
+--fs-lg:16px;
+--danger-tint:rgba(224, 92, 92, 0.14);
+--shadow-popover:0 10px 28px rgba(0, 0, 0, 0.5);
+--r-md:8px;
+--bg-raised:#2f2f2f;
+--todo-clear:#f08a8a;
+--fg-dim:#777777;
+--todo-scroll-thumb:#4a5468;
+--todo-detail-edit-fg:#e4e9f2;
+--todo-detail-bg:#232731;
+--todo-accent:#6f95e6;
+--todo-note-hidden:#8fb4ff;
+--todo-meta:#7a8aa8;
+--todo-detail-hide-hover:#c8d4ee;
+--todo-detail-hover:#283040;
+--todo-detail-fg:#b8c0cf;
+--todo-detail-line:#3b4a66;
+--todo-input-fg:#eeeeee;
+--bg-well:#141414;
+--todo-input-line:#555555;
+--todo-done-on:#7fd17f;
+--todo-action:#999999;
+--todo-heading-done:#8a9a8a;
+--todo-check-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%239fbbe0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+--todo-check-on-line:#3a5675;
+--todo-check-on-bg:#2c4058;
+--bg-sunken:#1e1e1e;
+--todo-status-ring:#3d6fa0;
+--accent-fg:#ffffff;
+--ok:#4cc38a;
+--todo-status-hover:#2f2f2f;
+--fw-regular:400;
+--fs-2xs:11px;
+--icon-sm:16px;
+--todo-tree-line:#5b6578;
+--todo-author-session-bg:#3a3326;
+--todo-author-session-fg:#c7b07a;
+--todo-author-bg:#2a3242;
+--todo-author-fg:#9aa7c0;
+--todo-heading:#f0f2f5;
+--todo-drop-bg:#263452;
+--todo-empty:#888888;
+--todo-icon:#bbbbbb;
+--todo-done-on-line:#4a7a4a;
+--todo-chip-fg:#aaaaaa;
+--todo-chip-line:#444444;
+--todo-resize-hover:rgba(120, 160, 255, 0.35);
+--todo-fg:#dddddd;
+--bg-panel:#1f1f1f;
+--ctl-md:32px;
+--danger-fill:#c94a4a;
+--font-mono:'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+--terminal-bg:#1e1e1e;
+--font-sans:'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;}
+:root[data-theme="light"]{--error-text:#b3261e;
+--accent-text:#0a5ea8;
+--todo-row-selected:#dbe8f7;
+--todo-row-hover:#ededed;
+--fg-muted:#5c5c5c;
+--danger-text:#b3261e;
+--bg-hover:rgba(0, 0, 0, 0.05);
+--fg:#1f1f1f;
+--line-strong:#bfbfbf;
+--fg-strong:#000000;
+--line:#d6d6d6;
+--shadow-dialog:0 16px 48px rgba(0, 0, 0, 0.2);
+--bg-chrome:#ebebeb;
+--scrim-dialog:rgba(0, 0, 0, 0.28);
+--danger-tint:rgba(201, 54, 54, 0.1);
+--shadow-popover:0 8px 24px rgba(0, 0, 0, 0.16);
+--bg-raised:#f1f1f1;
+--todo-clear:#b3261e;
+--fg-dim:#6e6e6e;
+--todo-scroll-thumb:#b4bccb;
+--todo-detail-edit-fg:#1a2233;
+--todo-detail-bg:#eef2f8;
+--todo-accent:#2f6fd0;
+--todo-note-hidden:#2f6fd0;
+--todo-meta:#56657f;
+--todo-detail-hide-hover:#1f3a6e;
+--todo-detail-hover:#e5ebf5;
+--todo-detail-fg:#3a4354;
+--todo-detail-line:#a8b8d8;
+--todo-input-fg:#111111;
+--bg-well:#ffffff;
+--todo-input-line:#c2c2c2;
+--todo-done-on:#1a7f37;
+--todo-action:#6b6b6b;
+--todo-heading-done:#627062;
+--todo-check-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+--todo-check-on-line:#2f6fd0;
+--todo-check-on-bg:#2f6fd0;
+--bg-sunken:#ffffff;
+--todo-status-ring:#5a8bc2;
+--ok:#18742f;
+--todo-status-hover:#e0e0e0;
+--todo-tree-line:#9ea6b5;
+--todo-author-session-bg:#f3ead3;
+--todo-author-session-fg:#6b5410;
+--todo-author-bg:#e4e9f2;
+--todo-author-fg:#44506a;
+--todo-heading:#111111;
+--todo-drop-bg:#e3edfb;
+--todo-empty:#6b6b6b;
+--todo-icon:#5c5c5c;
+--todo-done-on-line:#8cc79c;
+--todo-chip-fg:#5c5c5c;
+--todo-chip-line:#cfcfcf;
+--todo-resize-hover:rgba(0, 120, 212, 0.3);
+--todo-fg:#1f1f1f;
+--bg-panel:#f7f7f7;
+--terminal-bg:#f5f5f5;}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  line-height: 0;
+}
+.icon-button-md {
+  width: var(--ctl-md);
+  height: var(--ctl-md);
+  color: var(--fg-muted);
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
+.icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.icon-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.todo-panel {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  background-color: var(--bg-panel);
+  border-left: 1px solid var(--line);
+  color: var(--todo-fg);
+  --todo-font-size: 13px;
+  font-size: var(--todo-font-size);
+  overflow: hidden;
+}
+.todo-panel--mobile {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: auto;
+  border-left: none;
+}
+.todo-panel__resize {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.todo-panel__resize:hover {
+  background-color: var(--todo-resize-hover);
+}
+.todo-panel__header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.todo-panel__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 8px 0 2px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.todo-panel__title {
+  flex: 1;
+  font-weight: 600;
+}
+.todo-panel__done-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--todo-chip-line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--todo-chip-fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+.todo-panel__done-toggle {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.todo-panel__done-labels {
+  display: inline-grid;
+}
+.todo-panel__done-label {
+  grid-area: 1 / 1;
+}
+.todo-panel__done-label[data-active='false'] {
+  visibility: hidden;
+}
+.todo-panel__done-toggle.is-on {
+  color: var(--todo-done-on);
+  border-color: var(--todo-done-on-line);
+}
+.todo-panel__icon {
+  color: var(--todo-icon);
+}
+.todo-panel__error {
+  padding: 4px 10px;
+  color: var(--error-text);
+  font-size: 12px;
+}
+.todo-panel__list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.todo-panel__empty {
+  padding: 16px 12px;
+  color: var(--todo-empty);
+}
+.todo-row {
+  --row-line: calc(var(--todo-font-size) * 1.5);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.todo-row > .todo-row__id,
+.todo-row > .todo-row__progress {
+  line-height: var(--row-line);
+}
+.todo-row > .todo-row__note,
+.todo-row > .todo-row__author,
+.todo-row > .todo-row__done-toggle {
+  align-self: flex-start;
+  margin-top: calc((var(--row-line) - 16px) / 2);
+}
+.todo-row > .todo-row__done-toggle {
+  margin-top: calc((var(--row-line) - 24px) / 2);
+}
+.todo-row:hover {
+  background-color: var(--todo-row-hover);
+}
+.todo-row.is-selected {
+  background-color: var(--todo-row-selected);
+}
+.todo-row.is-drop-before {
+  box-shadow: inset 0 2px 0 var(--todo-accent);
+}
+.todo-row.is-drop-after {
+  box-shadow: inset 0 -2px 0 var(--todo-accent);
+}
+.todo-row.is-drop-inside {
+  background-color: var(--todo-drop-bg);
+  box-shadow: inset 0 0 0 1px var(--todo-accent);
+}
+.todo-row__action:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.todo-row--d1 {
+  --row-line: calc((var(--todo-font-size) + 4px) * 1.4);
+  min-height: 34px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.todo-row--d1 .todo-row__title {
+  font-size: calc(var(--todo-font-size) + 4px);
+  color: var(--todo-heading);
+}
+.todo-row__author {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--todo-author-fg);
+  background-color: var(--todo-author-bg);
+}
+.todo-row__author--session {
+  color: var(--todo-author-session-fg);
+  background-color: var(--todo-author-session-bg);
+}
+.todo-row--d2 {
+  padding-left: 32px;
+}
+.todo-row--d3 {
+  padding-left: 54px;
+}
+.todo-tree-lines {
+  pointer-events: none;
+  overflow: visible;
+}
+.todo-tree-lines path {
+  fill: none;
+  stroke: var(--todo-tree-line);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.todo-fold,
+.todo-fold-space {
+  flex: 0 0 auto;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: calc((var(--row-line) - var(--icon-sm)) / 2);
+}
+.todo-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background-color: var(--bg-sunken);
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.todo-row:hover > .todo-fold,
+.todo-row.is-selected > .todo-fold,
+.todo-row.is-drop-inside > .todo-fold {
+  background-color: inherit;
+}
+.todo-fold:hover {
+  color: var(--fg-strong);
+}
+.todo-fold:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.todo-row__folded {
+  flex: 0 0 auto;
+  line-height: var(--row-line);
+  color: var(--fg-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+.todo-status {
+  flex: 0 0 auto;
+  margin-top: calc((var(--row-line) - 20px) / 2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.todo-status svg {
+  width: 20px;
+  height: 20px;
+}
+.todo-status:hover {
+  background-color: var(--todo-status-hover);
+}
+.todo-status:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.todo-status__disc {
+  fill: var(--ok);
+}
+.todo-status__check {
+  fill: none;
+  stroke: var(--accent-fg);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.todo-status__ring {
+  fill: none;
+  stroke: var(--todo-status-ring);
+  stroke-width: 2;
+}
+.todo-status__fill {
+  fill: var(--accent);
+}
+.todo-row__progress {
+  flex: 0 0 auto;
+  color: var(--todo-meta);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.todo-check {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  margin-top: calc((var(--row-line) - 15px) / 2);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--bg-sunken) center / 11px 11px no-repeat;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.todo-check:hover {
+  border-color: var(--fg-muted);
+}
+.todo-check:checked {
+  background-color: var(--todo-check-on-bg);
+  border-color: var(--todo-check-on-line);
+  background-image: var(--todo-check-mark);
+}
+.todo-check:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.todo-row.is-done .todo-row__title {
+  color: var(--fg-dim);
+  text-decoration: line-through;
+}
+.todo-row--d1.is-done .todo-row__title {
+  color: var(--todo-heading-done);
+  text-decoration: none;
+}
+.todo-row__id {
+  flex: 0 0 auto;
+  color: var(--todo-meta);
+  font-family: ui-monospace, monospace;
+  font-size: calc(var(--todo-font-size) - 2px);
+  font-weight: 400;
+}
+.todo-row__title {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: var(--row-line);
+}
+.todo-row {
+  position: relative;
+}
+.todo-row__actions {
+  position: absolute;
+  top: calc(4px + var(--row-line) / 2);
+  right: 8px;
+  transform: translateY(-50%);
+  display: none;
+  gap: 2px;
+  padding: 0 2px 0 8px;
+  border-radius: 4px;
+  background-color: inherit;
+}
+.todo-row--d1 .todo-row__actions {
+  right: 30px;
+}
+.todo-row:hover .todo-row__actions,
+.todo-row.is-selected .todo-row__actions {
+  display: inline-flex;
+  background-color: var(--todo-row-hover);
+  box-shadow: -10px 0 8px -4px var(--todo-row-hover);
+}
+.todo-row.is-selected .todo-row__actions {
+  background-color: var(--todo-row-selected);
+  box-shadow: -10px 0 8px -4px var(--todo-row-selected);
+}
+.todo-panel--mobile .todo-row__actions {
+  position: static;
+  transform: none;
+  display: inline-flex;
+  background: none;
+  box-shadow: none;
+}
+.todo-row__action,
+.todo-row__done-toggle {
+  color: var(--todo-action);
+}
+.todo-row__done-toggle.is-on {
+  color: var(--todo-done-on);
+}
+.todo-row__input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border: 1px solid var(--todo-input-line);
+  border-radius: 4px;
+  background-color: var(--bg-well);
+  color: var(--todo-input-fg);
+  font: inherit;
+  font-weight: 400;
+}
+.todo-detail,
+.todo-detail-edit {
+  margin-right: 8px;
+  margin-bottom: 4px;
+}
+.todo-detail--d1 { margin-left: 58px; }
+.todo-detail--d2 { margin-left: 76px; }
+.todo-detail--d3 { margin-left: 98px; }
+.todo-detail {
+  position: relative;
+  padding: 6px 10px;
+  border-left: 2px solid var(--todo-detail-line);
+  border-radius: 0 4px 4px 0;
+  background-color: var(--todo-detail-bg);
+  color: var(--todo-detail-fg);
+  font-size: calc(var(--todo-font-size) - 1px);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.todo-detail:hover {
+  background-color: var(--todo-detail-hover);
+}
+.todo-detail__hide {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background-color: var(--todo-detail-hover);
+  color: var(--todo-meta);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  visibility: hidden;
+}
+.todo-detail:hover .todo-detail__hide {
+  visibility: visible;
+}
+.todo-detail__hide:hover {
+  color: var(--todo-detail-hide-hover);
+}
+.todo-row__note {
+  flex: 0 0 auto;
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--todo-meta);
+}
+.todo-row__note.is-hidden {
+  color: var(--todo-note-hidden);
+  cursor: pointer;
+}
+.todo-row__title-input {
+  font-weight: inherit;
+}
+.todo-detail-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.todo-detail-edit textarea {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px 10px;
+  border: none;
+  border-left: 2px solid var(--todo-accent);
+  border-radius: 0 4px 4px 0;
+  background-color: var(--todo-detail-bg);
+  color: var(--todo-detail-edit-fg);
+  font: inherit;
+  font-weight: 400;
+  font-size: calc(var(--todo-font-size) - 1px);
+  line-height: 1.55;
+  resize: none;
+  overflow-y: auto;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--todo-scroll-thumb) transparent;
+}
+.todo-detail-edit textarea::-webkit-scrollbar {
+  width: 3px;
+}
+.todo-detail-edit textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+.todo-detail-edit textarea::-webkit-scrollbar-thumb {
+  background-color: var(--todo-scroll-thumb);
+  border-radius: 2px;
+}
+.todo-detail-edit__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.todo-detail-edit__hint {
+  flex: 1;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+.todo-detail-edit__clear {
+  border: none;
+  background: none;
+  color: var(--todo-clear);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.context-menu {
+  position: fixed;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  padding: var(--sp-1);
+  box-shadow: var(--shadow-popover);
+  z-index: 10000;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.context-submenu {
+  z-index: 10001;
+}
+.context-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  background: transparent;
+  border: none;
+  color: var(--fg);
+  font-size: var(--fs-md);
+  cursor: pointer;
+  border-radius: var(--r-sm);
+  transition: background 0.15s;
+  text-align: left;
+  position: relative;
+  user-select: none;
+}
+.context-menu-item:hover:not(.disabled) {
+  background: var(--bg-hover);
+}
+.context-menu-item:focus-visible,
+.context-menu-dialog-item:focus-visible,
+.context-menu-dialog-back:focus-visible,
+.context-menu-dialog-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.context-menu-item.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.context-menu-item.destructive {
+  color: var(--danger-text);
+}
+.context-menu-item.destructive:hover:not(.disabled) {
+  background: var(--danger-tint);
+}
+.context-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-lg);
+  width: 16px;
+  line-height: 1;
+  text-align: center;
+  flex-shrink: 0;
+  color: var(--fg-muted);
+}
+.context-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-menu-label--stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: normal;
+  text-align: left;
+}
+.context-menu-label-main {
+  overflow-wrap: anywhere;
+}
+.context-menu-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+}
+.context-menu-shortcut {
+  font-size: var(--fs-xs);
+  color: var(--fg-muted);
+  margin-left: auto;
+  padding-left: var(--sp-4);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.context-menu-arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+  margin-left: var(--sp-2);
+  flex-shrink: 0;
+}
+.context-menu-separator {
+  height: 1px;
+  background: var(--line);
+  margin: var(--sp-1) var(--sp-2);
+}
+.context-menu-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: var(--scrim-dialog);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--sp-3);
+}
+.context-menu-dialog {
+  width: min(100%, 420px);
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-chrome);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+  overflow: hidden;
+}
+.context-menu-dialog-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+.context-menu-dialog-title {
+  color: var(--fg-strong);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.context-menu-dialog-back,
+.context-menu-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--fg);
+  border-radius: var(--r-sm);
+  min-height: var(--ctl-touch);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.context-menu-dialog-back:hover,
+.context-menu-dialog-close:hover {
+  background: var(--bg-hover);
+}
+.context-menu-dialog-back:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.context-menu-dialog-close {
+  width: var(--ctl-touch);
+  padding: 0;
+  line-height: 0;
+}
+.context-menu-dialog-list {
+  padding: var(--sp-1);
+  overflow-y: auto;
+}
+.context-menu-dialog-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--ctl-touch);
+  padding: var(--sp-2) var(--sp-3);
+  background: transparent;
+  border: none;
+  color: var(--fg);
+  font-size: var(--fs-md);
+  cursor: pointer;
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+.context-menu-dialog-item:active:not(.disabled),
+.context-menu-dialog-item:hover:not(.disabled) {
+  background: var(--bg-hover);
+}
+.context-menu-dialog-item.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.context-menu-dialog-item.destructive {
+  color: var(--danger-text);
+}
+
+/* ===== 이번 기능에서 더할 모양 ===== */
+/* 체크박스: 미완료(빈 상자) · 진행 중(파란 테두리와 표시) · 완료(지금의 V) */
+.todo-check{padding:0;display:inline-flex;align-items:center;justify-content:center;position:relative;color:var(--accent-text)}
+.todo-check.is-doing{border-color:var(--accent-text);background-color:color-mix(in srgb,var(--accent) 16%,var(--bg-sunken))}
+.todo-check.is-done{background-color:var(--todo-check-on-bg);border-color:var(--todo-check-on-line);background-image:var(--todo-check-mark)}
+.todo-check svg{display:block;width:12px;height:12px;flex:none}
+.todo-mark{fill:currentColor}.todo-mark.is-line{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+/* 대분류: 테두리는 끝난 비율, 가운데는 상태 */
+.todo-status{color:var(--accent-text)}
+.todo-status__rim{fill:none;stroke:var(--line-strong);stroke-width:3}
+.todo-status__share{fill:none;stroke:var(--ok);stroke-width:3}
+.todo-row__under{display:inline-flex;align-items:center;gap:3px;margin-left:6px;color:var(--accent-text);font-size:11px;font-weight:600;line-height:16px;white-space:nowrap;vertical-align:0}
+.todo-row__under .todo-check{width:13px;height:13px;margin:0;border-radius:3px;cursor:inherit}
+.todo-row__under .todo-check svg{width:10px;height:10px}
+.todo-row__hidden{display:inline-block;margin-left:6px;color:var(--fg-muted);font-size:11px;font-weight:400;white-space:nowrap}
+/* 제목 링크 */
+.todo-link{color:var(--accent-text);text-decoration:underline;text-underline-offset:2px;cursor:pointer;border-radius:2px}
+.todo-link:hover{text-decoration-thickness:2px}
+.todo-link:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.todo-row.is-done .todo-link{color:inherit}
+/* 줄 끝: 작성자 라벨과 「더 보기」가 같은 폭을 나눠 쓴다. 제목은 여기까지 오지 않는다. */
+.todo-row__end{flex:0 1 auto;display:flex;justify-content:flex-end;align-self:flex-start;min-width:34px;max-width:40%;margin-top:calc((var(--row-line) - 16px)/2)}
+.todo-row__end .todo-row__author{max-width:100%}
+/* 버튼이 나온 동안 라벨을 통째로 숨겨 반쯤 잘린 글자가 남지 않게 한다. */
+.todo-panel:not(.todo-panel--mobile,.is-old) .todo-row:is(:hover,.is-selected,.has-menu,:has(:focus-visible)) .todo-row__end{visibility:hidden}
+/* 숨길 때도 display 는 그대로 둔다. none 이면 Tab 으로 옮기는 순간 포커스를 받지 못한다. */
+.todo-panel:not(.todo-panel--mobile,.is-old) .todo-row__actions{display:inline-flex;opacity:0;pointer-events:none}
+.todo-panel:not(.todo-panel--mobile,.is-old) .todo-row:is(:hover,.is-selected,.has-menu,:has(:focus-visible)) .todo-row__actions{opacity:1;pointer-events:auto}
+.todo-row:has(:focus-visible) .todo-row__actions,.todo-row.has-menu .todo-row__actions{background-color:var(--todo-row-hover);box-shadow:-10px 0 8px -4px var(--todo-row-hover)}
+.todo-row:has(:focus-visible),.todo-row.has-menu{background-color:var(--todo-row-hover)}
+.todo-row.is-selected,.todo-row.is-selected .todo-row__actions{background-color:var(--todo-row-selected)}
+.todo-row.is-selected .todo-row__actions{box-shadow:-10px 0 8px -4px var(--todo-row-selected)}
+.todo-panel--mobile:not(.is-old) .todo-row{padding-top:8px;padding-bottom:8px}
+.todo-panel--mobile:not(.is-old) .todo-row__end{min-width:0}
+.todo-panel--mobile:not(.is-old) .todo-row .todo-row__actions{display:inline-flex;align-self:flex-start;gap:0;padding:0;margin:calc((var(--row-line) - 36px)/2) -6px calc((var(--row-line) - 36px)/2) 0;background:none;box-shadow:none}
+.todo-panel--mobile:not(.is-old) .todo-row__action{width:36px;height:36px}
+.todo-panel--mobile .todo-check[data-a]::after,.todo-panel--mobile .todo-status[data-a]::after{content:'';position:absolute;inset:-11px -6px}
+.todo-panel--mobile .todo-status{position:relative}
+.context-menu-group{padding:6px 12px 2px;color:var(--fg-muted);font-size:11px}
+.context-menu-icon .todo-check{margin:0}
+/* 제목 고치기: 긴 원문이 보이게 줄을 넘긴다. */
+textarea.todo-row__title-input{display:block;height:auto;max-height:180px;resize:none;overflow-y:auto;line-height:1.45;font-size:var(--todo-font-size);overflow-wrap:anywhere}
+.todo-panel--mobile textarea.todo-row__title-input{font-size:16px}
+.todo-row__title-input[aria-invalid=true]{border-color:var(--error-text)}
+.todo-title-error{margin:0 8px 6px;color:var(--error-text);font-size:12px}
+
+/* ===== 시안 페이지 ===== */
+:root{--pg-bg:#161616;--pg-head:#121212;color-scheme:dark}
+:root[data-theme="light"]{--pg-bg:#e9e9e9;--pg-head:#f7f7f7;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--pg-bg);color:var(--fg);font-family:var(--font-sans),'Malgun Gothic',sans-serif;font-size:13px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+svg.gi{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pg-top{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 24px;background:var(--pg-head);border-bottom:1px solid var(--line)}
+.pg-top h1{margin:0;font-size:16px;color:var(--fg-strong)}
+.pg-top nav{display:flex;flex-wrap:wrap;gap:2px 14px;margin-right:auto;font-size:12px}
+.pg-top a{color:var(--accent-text);text-decoration:none}
+.pg-wrap{max-width:1260px;margin:0 auto;padding:4px 24px 80px}
+.pg-wrap h2{margin:38px 0 6px;font-size:18px;color:var(--fg-strong);scroll-margin-top:64px}
+.pg-lead{max-width:820px;margin:0;color:var(--fg-muted);font-size:14px}
+.pg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:14px 0;color:var(--fg-muted);font-size:12px}
+.pg-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg-sunken)}
+.pg-seg button{min-height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--fg-muted);font-size:12px;cursor:pointer}
+.pg-seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.pg-seg button:focus-visible{outline:2px solid var(--accent-text);outline-offset:1px}
+.pg-stage{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.pg-dev{min-width:0;max-width:100%}
+.pg-dev>p{margin:0 0 8px;color:var(--fg-muted);font-size:12px}.pg-dev>p b{color:var(--fg-strong)}
+.pg-scroll{max-width:100%;overflow-x:auto;border-radius:10px}
+.pg-frame{position:relative;display:flex;overflow:hidden;height:700px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-panel)}
+.pg-frame.is-pc{width:760px}
+.pg-frame.is-ph{width:390px;max-width:100%;border-radius:22px}
+.pg-frame.is-mini{height:auto;width:360px;max-width:100%}
+.pg-frame.is-mini.is-ph{width:390px}
+.pg-term{flex:1;min-width:0;overflow:hidden;padding:12px 14px;background:var(--terminal-bg);font-family:var(--font-mono);font-size:12px;line-height:1.7;white-space:pre-wrap}
+.pg-frame .todo-panel{width:var(--pg-w,360px);height:100%}
+.pg-frame.is-ph .todo-panel,.pg-frame.is-mini .todo-panel{position:relative;inset:auto;z-index:auto;width:100%;border-left:0}
+.pg-frame .context-menu,.pg-frame .context-menu-dialog-backdrop{position:absolute;z-index:20}
+.pg-frame .context-menu{max-height:none}
+.pg-frame .context-menu-dialog{max-height:calc(100% - 8px)}
+.pg-count{margin-left:6px;color:var(--fg-muted);font-weight:400}
+.pg-toast{position:absolute;z-index:30;left:12px;right:12px;bottom:12px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg-raised);box-shadow:var(--shadow-popover);color:var(--fg)}
+.pg-toast b{display:block;color:var(--fg-strong)}.pg-toast code{font-family:var(--font-mono);font-size:12px;overflow-wrap:anywhere}
+.pg-ask{position:absolute;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:var(--scrim-dialog)}
+.pg-ask>div{width:340px;max-width:calc(100% - 24px);padding:20px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-chrome);box-shadow:var(--shadow-dialog)}
+.pg-ask h3{margin:0 0 10px;font-size:16px;color:var(--fg-strong)}.pg-ask p{margin:0 0 16px;font-size:14px}
+.pg-ask div div{display:flex;justify-content:flex-end;gap:8px}
+.pg-b{height:32px;padding:0 14px;border:1px solid var(--line-strong);border-radius:6px;background:none;cursor:pointer}
+.pg-b.is-s{height:28px;padding:0 12px;font-size:12px}
+.pg-b.is-p{border-color:transparent;background:var(--accent);color:#fff}
+.pg-b.is-d{border-color:transparent;background:var(--danger-fill);color:#fff}
+.pg-b:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.pg-res{margin:8px 0 0!important}.pg-res b{color:var(--fg-strong)}
+.pg-note{max-width:820px;margin:14px 0 0;padding-left:18px;color:var(--fg-muted);font-size:12px}.pg-note li{margin:3px 0}
+.pg-keys{width:100%;max-width:820px;border-collapse:collapse}
+.pg-keys th{padding:6px 12px 6px 0;color:var(--fg-muted);font-size:12px;font-weight:400;text-align:left}
+.pg-keys td{padding:10px 12px 10px 0;border-top:1px solid var(--line);vertical-align:middle}
+.pg-keys .todo-check,.pg-cand .todo-check{margin:0;vertical-align:middle;cursor:default}
+.pg-keys .todo-status,.pg-cand .todo-status{margin:0;vertical-align:middle;cursor:default}
+.pg-cands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+.pg-cand{min-width:0;padding:16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--bg-panel)}
+.pg-cand.is-on{border-color:var(--accent-text)}
+.pg-cand h3{display:flex;align-items:center;gap:8px;min-height:28px;margin:0 0 4px;font-size:15px;color:var(--fg-strong)}
+.pg-cand h3 em{font-size:12px;font-style:normal;color:var(--accent-text)}
+.pg-cand h3 button{margin-left:auto}
+.pg-cand>p{margin:0;color:var(--fg-muted);font-size:12px}
+.pg-big{display:flex;gap:20px;padding:18px 0 6px}.pg-big>span{display:block;text-align:center;font-size:12px;color:var(--fg-muted)}
+.pg-big i{display:block;height:64px}.pg-big i>*{zoom:4}
+.pg-rows{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin:10px 0 12px;padding:10px 0;border-block:1px solid var(--line)}
+.pg-rows div{display:flex;align-items:center;gap:8px;height:26px;white-space:nowrap;overflow:hidden}
+.pg-dash::before{content:'';width:8px;height:2px;border-radius:1px;background:#fff}
+.pg-dash{background-color:var(--todo-check-on-bg)!important;border-color:var(--todo-check-on-line)!important}
+.is-colorless .pg-cands,.is-colorless #s1 .pg-stage{filter:grayscale(1)}
+@media (max-width:900px){.pg-cands{grid-template-columns:minmax(0,1fr)}}
+.pg-gray{filter:grayscale(1)}
+@media (max-width:760px){.pg-top{position:static;padding:10px 12px}.pg-wrap{padding:4px 12px 64px}.pg-dev:has(.is-ph){order:-1}.pg-keys td,.pg-keys th{padding-right:8px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="pg-top"><h1>할 일: 체크박스의 진행 중 상태와 제목 링크</h1><nav><a href="#s1">할 일 패널</a><a href="#s2">모양 후보</a><a href="#s3">상태 표</a><a href="#s4">줄 버튼 비교</a></nav><div class="pg-seg" role="group" aria-label="진행 중 모양"><button type="button" data-seg="cand:play" aria-pressed="true">삼각형</button><button type="button" data-seg="cand:half" aria-pressed="false">반 채움</button><button type="button" data-seg="cand:arc" aria-pressed="false">열린 고리</button></div><div class="pg-seg" role="group" aria-label="색"><button type="button" data-seg="color:on" aria-pressed="true">색 있음</button><button type="button" data-seg="color:off" aria-pressed="false">색 없음</button></div><div class="pg-seg" role="group" aria-label="테마"><button type="button" data-seg="theme:dark" aria-pressed="true">어두운 테마</button><button type="button" data-seg="theme:light" aria-pressed="false">밝은 테마</button></div></header>
+<main class="pg-wrap">
+<section id="s1"><h2>1. 할 일 패널</h2>
+<p class="pg-lead">체크박스를 누르거나 Space 를 누르면 미완료, 진행 중, 완료 순서로 바뀝니다. 대분류의 원도 같습니다. 줄에 마우스를 올리면 「더 보기」가 나옵니다.</p>
+<div class="pg-bar"><span>바로 보기</span><div class="pg-seg" role="group" aria-label="바로 보기"><button type="button" data-seg="view:start" aria-pressed="true">처음 상태</button><button type="button" data-seg="view:menu" aria-pressed="false">줄 메뉴</button><button type="button" data-seg="view:link" aria-pressed="false">링크 메뉴</button><button type="button" data-seg="view:edit" aria-pressed="false">제목 고치기</button><button type="button" data-seg="view:long" aria-pressed="false">500자 넘음</button><button type="button" data-seg="view:del" aria-pressed="false">삭제 확인</button></div><span>패널 폭</span><div class="pg-seg" role="group" aria-label="패널 폭"><button type="button" data-seg="width:320" aria-pressed="false">320</button><button type="button" data-seg="width:360" aria-pressed="true">360 (기본)</button><button type="button" data-seg="width:420" aria-pressed="false">420</button></div></div>
+<div class="pg-stage"><div class="pg-dev"><p><b>데스크톱</b> 오른쪽 클릭으로도 메뉴가 열립니다</p><div class="pg-scroll"><div class="pg-frame is-pc" id="pc"></div></div></div><div class="pg-dev"><p><b>휴대폰</b> 390px, 버튼이 늘 보입니다</p><div class="pg-frame is-ph" id="ph"></div></div></div>
+<ul class="pg-note"><li>메뉴의 「상태」에서는 세 상태 가운데 하나를 바로 고릅니다.</li><li>접힌 줄은 숨은 항목 수 옆에 진행 중인 수를 같은 모양으로 보입니다.</li><li>링크를 누르면 실제로는 새 탭에서 열립니다. 여기서는 주소만 알려 줍니다.</li><li>링크 위에서 연 메뉴에만 「링크 열기」와 「링크 주소 복사」가 있습니다.</li><li>줄을 끌어 옮기는 동작은 이 화면에 넣지 않았습니다.</li></ul>
+</section>
+<section id="s2"><h2>2. 진행 중 모양 후보</h2>
+<p class="pg-lead">위의 그림은 네 배, 아래 목록은 실제 크기(15px)입니다. 목록에서 진행 중인 줄 네 개를 찾아보세요.</p>
+<div class="pg-cands" id="cands"></div>
+<ul class="pg-note"><li>다른 프로그램에서 줄표(<span class="todo-check pg-dash" style="margin:0 2px;vertical-align:middle;cursor:default"></span>)는 「하위 항목 일부만 선택」이라는 뜻입니다. 세 후보 모두 줄표를 쓰지 않습니다.</li><li>세 후보 모두 움직이지 않습니다.</li></ul>
+</section>
+<section id="s3"><h2>3. 상태 표</h2>
+<p class="pg-lead">대분류의 원은 테두리에 끝난 하위 항목의 비율을, 가운데에 상태를 보입니다. 비율이 얼마든 가운데가 비어 있으면 미완료입니다.</p>
+<table class="pg-keys"><thead><tr><th>상태</th><th>보통</th><th>색을 뺀 모습</th></tr></thead><tbody id="keys"></tbody></table>
+<p class="pg-lead" style="margin-top:28px">대분류의 원과 끝난 비율</p>
+<table class="pg-keys"><thead><tr><th>상태</th><th>0%</th><th>25%</th><th>50%</th><th>80%</th></tr></thead><tbody id="shares"></tbody></table>
+</section>
+<section id="s4"><h2>4. 줄 버튼 비교</h2>
+<p class="pg-lead">같은 줄을 골라 버튼이 나온 모습입니다. 지금은 데스크톱에서 버튼이 제목 끝의 링크를 덮고, 휴대폰에서는 제목이 아주 좁아집니다. 바꾼 뒤에는 데스크톱에서 작성자 라벨이 있던 곳에 버튼이 나옵니다.</p>
+<div class="pg-stage" style="margin-top:16px"><div class="pg-dev"><p><b>지금</b> 데스크톱 360px, 버튼 6개</p><div class="pg-frame is-mini" id="old-pc" inert></div><p class="pg-res"></p></div><div class="pg-dev"><p><b>바꾼 뒤</b> 데스크톱 360px, 버튼 1개</p><div class="pg-frame is-mini" id="new-pc" inert></div><p class="pg-res"></p></div></div>
+<div class="pg-stage" style="margin-top:24px"><div class="pg-dev"><p><b>지금</b> 휴대폰 390px, 버튼 6개</p><div class="pg-frame is-mini is-ph" id="old-ph" inert></div><p class="pg-res"></p></div><div class="pg-dev"><p><b>바꾼 뒤</b> 휴대폰 390px, 버튼 1개</p><div class="pg-frame is-mini is-ph" id="new-ph" inert></div><p class="pg-res"></p></div></div>
+<ul class="pg-note"><li>나머지 동작(상세 설명, 추가, 순서 바꾸기, 삭제)은 「더 보기」 메뉴에 있습니다.</li><li>휴대폰 버튼은 누르기 쉽게 22px에서 36px로 키우고, 줄 높이도 조금 늘렸습니다.</li></ul>
+</section>
+</main>
+<script>
+const G={"add-sibling":["M4 6h16","M4 12h8","M17 14v6","M14 17h6"],"add-child":["M4 6h16","M8 6v8h4","M17 11v6","M14 14h6"],"arrow-up":["M12 19V5","M6 11l6-6 6 6"],"arrow-down":["M12 5v14","M6 13l6 6 6-6"],"more":["M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0","M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"],"text-larger":["M3 19l5-13 5 13","M5 14h6","M18 6v6","M15 9h6"],"text-smaller":["M3 19l5-13 5 13","M5 14h6","M15 9h6"],"copy":["M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z","M5 15V6a2 2 0 0 1 2-2h8"],"external":["M14 4h6v6","M20 4l-9 9","M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"],"document":["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z","M14 2v6h6","M9 13h6","M9 17h4"],"plus":["M12 5v14","M5 12h14"],"close":["M6 6l12 12","M18 6L6 18"],"edit":["M4 20h4L19 9l-4-4L4 16z","M13 7l4 4"],"trash":["M4 7h16","M10 11v6","M14 11v6","M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12","M9 7V4h6v3"],"check-circle":["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0","M8 12l3 3 5-6"],"chevron-left":["M15 6l-6 6l6 6"],"chevron-down":["M6 9l6 6 6-6"],"chevron-right":["M9 6l6 6-6 6"],"check":["M5 12l5 5 9-10"]};
+const ic=(n,s=16,c='')=>'<svg class="gi '+c+'" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" aria-hidden="true">'+G[n].map(d=>'<path d="'+d+'"/>').join('')+'</svg>';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* 진행 중 모양 후보. 12x12 안에 그린다 */
+const MARK={play:'<path class="todo-mark" d="M2.9 1.9a.7.7 0 0 1 1.06-.6l6 4.1a.7.7 0 0 1 0 1.2l-6 4.1a.7.7 0 0 1-1.06-.6z"/>',half:'<path class="todo-mark" d="M2 0H6V12H2A2 2 0 0 1 0 10V2A2 2 0 0 1 2 0z"/>',arc:'<path class="todo-mark is-line" d="M6 2A4 4 0 1 1 2 6"/>'};
+let CAND='play';
+const NAME={open:'미완료',doing:'진행 중',done:'완료'},NEXT={open:'doing',doing:'done',done:'open'};
+const stateOf=x=>x.done?'done':x.doing?'doing':'open';
+const setState=(x,s)=>{x.done=s==='done';x.doing=s==='doing'};
+const inBox=(s,c)=>s==='doing'?'<svg viewBox="0 0 12 12" aria-hidden="true">'+MARK[c]+'</svg>':'';
+const box=(s,c=CAND)=>'<span class="todo-check is-'+s+'" aria-hidden="true">'+inBox(s,c)+'</span>';
+const inCircle=(s,r,c=CAND)=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(s==='done'?'<circle class="todo-status__disc" cx="12" cy="12" r="11"/><path class="todo-status__check" d="M7 12.5l3.2 3.2L17 9"/>':'<circle class="todo-status__rim" cx="12" cy="12" r="10"/>'+(r?'<circle class="todo-status__share" cx="12" cy="12" r="10" pathLength="100" stroke-dasharray="'+r*100+' 100" transform="rotate(-90 12 12)"/>':'')+(s==='doing'?'<g transform="'+(c==='half'?'translate(7.5 7.5) scale(.75)':c==='play'?'translate(6.2 6)':'translate(6 6)')+'">'+(c==='half'?'<rect x=".6" y=".6" width="10.8" height="10.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>':'')+MARK[c]+'</g>':''))+'</svg>';
+const circle=(s,r,c)=>'<span class="todo-status" aria-hidden="true">'+inCircle(s,r,c)+'</span>';
+const MAX=500,GH='https://github.com/Snoworca/BuilderGate/';
+const I=(id,parentId,title,o={})=>({id,parentId,title,detail:'',done:false,doing:false,by:'사용자',kind:'user',...o});
+const S=n=>({by:n,kind:'session'});
+const DATA=()=>[
+ I(201,null,'세션 보드',{doing:true}),
+ I(202,201,'[#470]('+GH+'issues/470) 켜고 끄는 설정 넣기',{doing:true,...S('lead-main'),detail:'화면만 숨기지 않고 기록도 멈춘다.\n설정 카드는 「에이전트 기억」 옆에 둔다.'}),
+ I(203,202,'설정 카드 그리기',{done:true,...S('frontend')}),
+ I(204,202,'꺼졌을 때 탭 메뉴에서 두 항목 빼기',{doing:true,...S('frontend')}),
+ I(205,201,'모든 기억 지우기 단추 [#471]('+GH+'issues/471)',S('lead-main')),
+ I(210,null,'할 일 목록'),
+ I(211,210,'줄 버튼 하나로 줄이기',S('api-server')),
+ I(212,211,'버튼 폭 재기',{done:true}),
+ I(213,211,'「더 보기」 메뉴 잇기',{doing:true,...S('api-server')}),
+ I(214,211,'키보드로 버튼에 닿기'),
+ I(216,210,'[조사 문서]('+GH+'blob/main/docs/research/2026-12-22.todo-progress-and-title-links.md)와 [이슈 목록]('+GH+'issues)'),
+ I(220,null,'0.12.0 릴리즈 [노트]('+GH+'releases)',{done:true}),
+];
+/* 제목의 [글자](http·https 주소)만 링크로 나눈다 */
+function parts(t){const re=/\[([^\[\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g,out=[];let i=0,m;
+ while((m=re.exec(t))){let ok=t[m.index-1]!=='!';try{const u=new URL(m[2]);ok=ok&&!u.username&&!u.password}catch{ok=false}
+  if(!ok)continue;if(m.index>i)out.push({t:t.slice(i,m.index)});out.push({t:m[1],u:m[2]});i=re.lastIndex}
+ if(i<t.length)out.push({t:t.slice(i)});return out}
+const plain=t=>parts(t).map(p=>p.t).join('');
+const titleHTML=t=>parts(t).map(p=>p.u?'<a class="todo-link" href="'+esc(p.u)+'" target="_blank" rel="noopener noreferrer" draggable="false" title="'+esc(p.u)+'">'+esc(p.t)+'</a>':esc(p.t)).join('');
+const kids=(st,id)=>st.items.filter(x=>x.parentId===id);
+const under=(st,id)=>kids(st,id).flatMap(k=>[k,...under(st,k.id)]);
+const depthOf=(st,x)=>x.parentId===null?1:1+depthOf(st,st.items.find(y=>y.id===x.parentId));
+const topOf=(st,x)=>x.parentId===null?x:topOf(st,st.items.find(y=>y.id===x.parentId));
+const showsDone=(st,id)=>st.cat[id]??!st.hideDone;
+function rowsOf(st){const out=[];const walk=(p,d,top)=>{for(const x of kids(st,p)){const c=top??x.id;if(x.done&&!showsDone(st,c))continue;out.push([x,d]);if(!st.fold.has(x.id))walk(x.id,d+1,c)}};walk(null,1);return out}
+function pie(r){const a=Math.min(.999,Math.max(.12,r))*2*Math.PI;return 'M12 12V5A7 7 0 '+(a>Math.PI?1:0)+' 1 '+(12+7*Math.sin(a)).toFixed(2)+' '+(12-7*Math.cos(a)).toFixed(2)+'z'}
+const act=(a,n,icon,o='')=>'<button type="button" class="icon-button todo-row__action" data-a="'+a+'" title="'+n+'" aria-label="'+n+'" '+o+'>'+ic(icon,14)+'</button>';
+
+function rowHTML(st,x,d){
+ const all=under(st,x.id),has=all.length>0,folded=st.fold.has(x.id)&&has,dn=all.filter(k=>k.done).length,busy=all.filter(k=>k.doing).length,s=stateOf(x),ratio=all.length?dn/all.length:0,mark='data-a="state" data-mark aria-label="상태: '+NAME[s]+'" title="'+NAME[s]+' (누르면 '+NAME[NEXT[s]]+')"',ed=st.edit?.id===x.id;
+ const author='<span class="todo-row__author todo-row__author--'+x.kind+'" title="'+esc(x.by)+'">'+esc(x.by)+'</span>';
+ const old='<span class="todo-row__actions">'+act('detail','상세 설명 추가','document')+act('up','위로 올리기','arrow-up')+act('down','아래로 내리기','arrow-down')+act('sib','같은 단계에 추가','add-sibling')+(d<3?act('child','하위 항목 추가','add-child'):'')+act('del','삭제','trash')+'</span>';
+ const now='<span class="todo-row__actions">'+act('more','더 보기','more','aria-haspopup="menu" aria-expanded="'+(st.menu?.id===x.id)+'"')+'</span>';
+ let h='<div class="todo-row todo-row--d'+d+(st.sel===x.id?' is-selected':'')+(x.done?' is-done':'')+(st.menu?.id===x.id?' has-menu':'')+'" role="treeitem" aria-level="'+d+'" aria-selected="'+(st.sel===x.id)+'" data-id="'+x.id+'">'
+ +(has?'<button type="button" class="todo-fold" data-a="fold" aria-expanded="'+!folded+'" aria-label="'+(folded?'펼치기':'접기')+'" title="'+(folded?'펼치기':'접기')+'">'+ic(folded?'chevron-right':'chevron-down',14)+'</button>':'<span class="todo-fold-space" aria-hidden="true"></span>')
+ +(d===1?'<button type="button" class="todo-status" '+mark+'>'+(st.old?'<svg viewBox="0 0 24 24"><circle class="todo-status__ring" cx="12" cy="12" r="10"/><path class="todo-status__fill" d="'+pie(ratio)+'"/></svg>':inCircle(s,ratio))+'</button>':'<button type="button" class="todo-check is-'+s+'" '+mark+'>'+inBox(s,CAND)+'</button>')
+ +'<span class="todo-row__id">#'+x.id+'</span>';
+ if(ed)h+='<textarea class="todo-row__input todo-row__title-input" rows="1" data-title aria-label="제목 고치기" aria-describedby="'+st.fid+'-err">'+esc(st.edit.v)+'</textarea>';
+ else h+='<span class="todo-row__title" title="'+esc(plain(x.title))+'">'+titleHTML(x.title)+(folded?'<span class="todo-row__hidden" title="숨은 항목 '+all.length+'개">+'+all.length+'</span>'+(busy?'<span class="todo-row__under" role="img" aria-label="숨은 항목 가운데 진행 중 '+busy+'개" title="숨은 항목 가운데 진행 중 '+busy+'개">'+box('doing')+busy+'</span>':''):'')+'</span>';
+ if(!ed){
+  if(x.detail)h+='<button type="button" class="todo-row__note'+(st.hid.has(x.id)?' is-hidden':'')+'" data-a="note" title="'+(st.hid.has(x.id)?'상세 설명 보이기':'상세')+'" aria-label="'+(st.hid.has(x.id)?'상세 설명 보이기':'상세')+'">'+ic('document',12)+'</button>';
+  if(d===1&&all.length)h+='<span class="todo-row__progress">'+dn+'/'+all.length+'</span>';
+  h+=st.old?author+old:'<span class="todo-row__end">'+author+'</span>'+now;
+  if(d===1){const on=showsDone(st,x.id),l='이 대분류의 완료된 것 '+(on?'숨기기':'보기');h+='<button type="button" class="icon-button todo-row__done-toggle'+(on?' is-on':'')+'" data-a="cat" aria-pressed="'+on+'" title="'+l+'" aria-label="'+l+'">'+ic('check-circle',14)+'</button>'}
+ }
+ h+='</div>';
+ if(ed)h+='<div class="todo-title-error" id="'+st.fid+'-err" role="alert">'+over(st.edit.v)+'</div>';
+ if(st.det===x.id)h+='<div class="todo-detail-edit todo-detail--d'+d+'" data-id="'+x.id+'"><textarea data-detail rows="3" aria-label="상세 설명" placeholder="상세 설명을 입력하세요">'+esc(x.detail)+'</textarea><div class="todo-detail-edit__bar"><span class="todo-detail-edit__hint">Ctrl+Enter 저장 · Esc 취소</span><button type="button" class="pg-b is-s" data-a="detno">취소</button><button type="button" class="pg-b is-s is-p" data-a="detok">저장</button></div></div>';
+ else if(x.detail&&!st.hid.has(x.id))h+='<div class="todo-detail todo-detail--d'+d+'" data-id="'+x.id+'" data-a="detail" title="상세 설명 고치기">'+esc(x.detail)+'<button type="button" class="todo-detail__hide" data-a="hide">숨기기</button></div>';
+ if(st.add?.at===x.id)h+=newRow(st.add.d);
+ return h}
+const newRow=d=>'<div class="todo-row todo-row--d'+d+' todo-row--new"><span class="todo-fold-space"></span><input class="todo-row__input" data-new placeholder="제목 입력 후 Enter" aria-label="'+(d===1?'대분류 추가':'하위 항목 추가')+'"></div>';
+const over=v=>{const n=v.trim().length;return n>MAX?'제목은 주소를 포함해 '+MAX+'자까지 쓸 수 있습니다. 지금 '+n+'자입니다.':''};
+/* 메뉴 */
+function sibs(st,x){const s=kids(st,x.parentId),i=s.indexOf(x);return[s[i-1],s[i+1]]}
+function menuItems(st){const x=st.items.find(y=>y.id===st.menu.id),d=depthOf(st,x),[a,b]=sibs(st,x),L=[];
+ if(st.menu.url)L.push(['링크 열기','external','open'],['링크 주소 복사','copy','copy'],0);
+ L.push('상태',...['open','doing','done'].map(s=>[NAME[s],s,'to-'+s,false,s===stateOf(x)]),0);
+ L.push([x.detail?'상세 설명 고치기':'상세 설명 추가','document','detail'],['제목 고치기','edit','edit'],0,[d===1?'대분류 추가':'같은 단계에 추가','add-sibling','sib']);
+ if(d<3)L.push(['하위 항목 추가','add-child','child']);
+ L.push(0,['위로 올리기','arrow-up','up',!a],['아래로 내리기','arrow-down','down',!b],0,['삭제','trash','del']);return L}
+function menuHTML(st){if(!st.menu)return '';const c=st.ph?'context-menu-dialog-item':'context-menu-item';
+ const L=menuItems(st).map(m=>typeof m==='string'?'<div class="context-menu-group" role="presentation">'+m+'</div>':m?'<button type="button" class="'+c+(m[3]?' disabled':'')+(m[2]==='del'?' destructive':'')+'" role="'+(m[4]===undefined?'menuitem':'menuitemradio')+'" '+(m[4]===undefined?'':'aria-checked="'+m[4]+'"')+' data-m="'+m[2]+'" aria-disabled="'+!!m[3]+'"><span class="context-menu-icon">'+(m[4]===undefined?ic(m[1]):depthOf(st,st.items.find(y=>y.id===st.menu.id))===1?circle(m[1],0):box(m[1]))+'</span><span class="context-menu-label">'+m[0]+'</span>'+(m[4]?'<span class="context-menu-arrow">'+ic('check')+'</span>':'')+'</button>':'<div class="context-menu-separator" role="separator"></div>').join('');
+ return st.ph?'<div class="context-menu-dialog-backdrop" data-shut><div class="context-menu-dialog" role="menu" aria-label="메뉴"><div class="context-menu-dialog-header"><button type="button" class="context-menu-dialog-back" disabled>뒤로가기</button><div class="context-menu-dialog-title">메뉴</div><button type="button" class="context-menu-dialog-close" data-shut aria-label="닫기">'+ic('close',18)+'</button></div><div class="context-menu-dialog-list">'+L+'</div></div></div>':'<div class="context-menu" role="menu" style="left:'+st.menu.x+'px;top:'+st.menu.y+'px">'+L+'</div>'}
+const F={};
+function head(st){const b=(a,n,i)=>'<button type="button" class="icon-button todo-panel__icon" data-a="'+a+'" title="'+n+'" aria-label="'+n+'">'+ic(i)+'</button>',on=!st.hideDone;
+ return '<header class="todo-panel__header">'+(st.ph?'<button type="button" class="todo-panel__back" tabindex="-1">'+ic('chevron-left',18)+'뒤로</button>':'')+'<span class="todo-panel__title">할 일<span class="pg-count">'+st.items.filter(x=>!x.done).length+'</span></span><button type="button" class="todo-panel__done-toggle'+(on?' is-on':'')+'" data-a="hideall" aria-pressed="'+on+'" aria-label="완료된 것 '+(on?'숨기기':'보기')+'">'+ic('check-circle',14)+(on?'완료 숨김':'완료 보기')+'</button>'+b('small','글자 작게','text-smaller')+b('large','글자 크게','text-larger')+b('newcat','대분류 추가','plus')+(st.ph?'':b('x','닫기','close'))+'</header>'}
+const TERM='● 줄 버튼을 하나로 줄였습니다.\n\n  할 일 패널 테스트  31개 통과\n\n● buildergate.todo.update\n  { id: 204, inProgress: true }\n\n> _';
+function draw(id){const st=F[id],el=$(id),sc=el.querySelector('.todo-panel__list')?.scrollTop||0;st.fid=id;
+ const del=st.del&&st.items.find(x=>x.id===st.del),n=del?under(st,del.id).length:0;
+ el.innerHTML=(st.ph||st.mini?'':'<div class="pg-term">'+TERM+'</div>')+'<aside class="todo-panel'+(st.ph?' todo-panel--mobile':'')+(st.old?' is-old':'')+'" aria-label="할 일" style="--todo-font-size:'+st.font+'px">'+(st.mini?'':head(st))+'<div class="todo-panel__list" role="tree"><svg class="todo-tree-lines" style="position:absolute;left:0;top:0" width="1" height="1" aria-hidden="true"><path/></svg>'+rowsOf(st).map(([x,d])=>rowHTML(st,x,d)).join('')+(st.add&&st.add.at===null?newRow(1):'')+'</div></aside>'+menuHTML(st)
+ +(del?'<div class="pg-ask"><div role="alertdialog" aria-modal="true" aria-label="할 일 삭제"><h3>할 일 삭제</h3><p>#'+del.id+' 「'+esc(plain(del.title))+'」 항목'+(n?'과 그 아래 항목 '+n+'개를':'을')+' 지울까요?</p><div><button type="button" class="pg-b" data-a="delno">취소</button><button type="button" class="pg-b is-d" data-a="delok">삭제</button></div></div></div>':'')
+ +(st.toast?'<div class="pg-toast" role="status"><b>'+st.toast[0]+'</b><code>'+esc(st.toast[1])+'</code></div>':'');
+ el.querySelector('.todo-panel__list').scrollTop=sc;
+ const t=el.querySelector('[data-title]');if(t)grow(t);
+ const m=el.querySelector('.context-menu');if(m){m.style.left=Math.max(8,Math.min(st.menu.x,el.clientWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(8,Math.min(st.menu.y,el.clientHeight-m.offsetHeight-8))+'px'}
+ lines(id)}
+function grow(t){t.style.height='auto';t.style.height=t.scrollHeight+2+'px';t.toggleAttribute('aria-invalid',false);if(over(t.value))t.setAttribute('aria-invalid','true')}
+function lines(id){const st=F[id],L=$(id).querySelector('.todo-panel__list'),o=L.getBoundingClientRect(),A={},crisp=v=>Math.floor(v)+.5;
+ for(const r of L.querySelectorAll('[data-id]')){const m=r.querySelector('[data-mark]');if(!m)continue;const b=m.getBoundingClientRect();A[r.dataset.id]={l:b.left-o.left,r:b.right-o.left,t:b.top-o.top+L.scrollTop,b:b.bottom-o.top+L.scrollTop}}
+ let p='';for(const k in A){const c=kids(st,+k).map(x=>A[x.id]).filter(Boolean);if(!c.length)continue;const a=A[k],x=crisp((a.l+a.r)/2),mid=q=>crisp((q.t+q.b)/2);p+='M'+x+' '+Math.round(a.b+2)+'V'+mid(c.at(-1));for(const q of c)p+='M'+x+' '+mid(q)+'H'+Math.round(q.l-3)}
+ L.querySelector('.todo-tree-lines path').setAttribute('d',p)}
+const fresh=(ph,o={})=>({ph,items:DATA(),fold:new Set([211]),hid:new Set(),cat:{},hideDone:false,font:13,sel:null,...o});
+const focus=(id,s)=>$(id).querySelector(s)?.focus({preventScroll:true});
+const timers={};
+function toast(id,a,u){F[id].toast=[a,u];draw(id);clearTimeout(timers[id]);timers[id]=setTimeout(()=>{F[id].toast=null;$(id).querySelector('.pg-toast')?.remove()},6000)}
+function openMenu(id,rid,x,y,url){const st=F[id];st.menu={id:rid,x,y,url};st.sel=null;draw(id);focus(id,'[data-m]')}
+function run(id,a,rid,btn){const st=F[id],x=st.items.find(y=>y.id===rid),url=st.menu?.url;st.menu=null;
+ const back=()=>{draw(id);focus(id,'[data-id="'+rid+'"] [data-a="'+a+'"]')};
+ switch(a){
+  case'state':setState(x,NEXT[stateOf(x)]);return back();
+  case'to-open':case'to-doing':case'to-done':setState(x,a.slice(3));draw(id);return focus(id,'[data-id="'+rid+'"] [data-a="more"]');
+  case'fold':st.fold.has(rid)?st.fold.delete(rid):st.fold.add(rid);return back();
+  case'more':{const f=$(id).getBoundingClientRect(),b=btn.getBoundingClientRect();return openMenu(id,rid,b.right-f.left-200,b.bottom-f.top+4)}
+  case'note':st.hid.delete(rid);break;
+  case'hide':st.hid.add(rid);break;
+  case'cat':st.cat[rid]=!showsDone(st,rid);return back();
+  case'hideall':st.hideDone=!st.hideDone;st.cat={};break;
+  case'small':st.font=Math.max(11,st.font-1);break;
+  case'large':st.font=Math.min(20,st.font+1);break;
+  case'detail':st.edit=null;st.det=rid;draw(id);return focus(id,'[data-detail]');
+  case'detno':st.det=null;break;
+  case'detok':x.detail=$(id).querySelector('[data-detail]').value.trim();st.hid.delete(rid);st.det=null;break;
+  case'edit':st.det=null;st.edit={id:rid,v:x.title};draw(id);focus(id,'[data-title]');return;
+  case'sib':st.add={at:rid,p:x.parentId,d:depthOf(st,x)};draw(id);return focus(id,'[data-new]');
+  case'child':st.fold.delete(rid);st.add={at:rid,p:rid,d:depthOf(st,x)+1};draw(id);return focus(id,'[data-new]');
+  case'newcat':st.add={at:null,p:null,d:1};draw(id);return focus(id,'[data-new]');
+  case'up':case'down':{const o=sibs(st,x)[a==='up'?0:1];if(o){const i=st.items.indexOf(x),j=st.items.indexOf(o);st.items[i]=o;st.items[j]=x}break}
+  case'del':st.del=rid;draw(id);return focus(id,'[data-a="delno"]');
+  case'delno':st.del=null;break;
+  case'delok':{const g=new Set([st.del,...under(st,st.items.find(y=>y.id===st.del).id).map(k=>k.id)]);st.items=st.items.filter(y=>!g.has(y.id));st.del=null;break}
+  case'open':return toast(id,'새 탭에서 여는 주소',url);
+  case'copy':return toast(id,'복사하는 주소',url);
+  case'x':return;
+ }draw(id)}
+function endTitle(id,save){const st=F[id];if(!st.edit)return;const v=st.edit.v.trim();
+ if(save&&over(v)){focus(id,'[data-title]');return}
+ const x=st.items.find(y=>y.id===st.edit.id);st.edit=null;if(save&&v)x.title=v;draw(id)}
+const idOf=e=>{const f=e.target.closest?.('.pg-frame');return f&&!f.inert?f.id:null};
+document.addEventListener('click',e=>{
+ const g=e.target.closest('[data-seg]');if(g){const[n,v]=g.dataset.seg.split(':');press(n,v);SEG[n](v);return}
+ const id=idOf(e);if(!id)return;const st=F[id],rid=+e.target.closest('[data-id]')?.dataset.id||null;
+ const a=e.target.closest('a');if(a){e.preventDefault();toast(id,'새 탭에서 여는 주소',a.getAttribute('href'));return}
+ const m=e.target.closest('[data-m]');if(m){if(m.getAttribute('aria-disabled')!=='true')run(id,m.dataset.m,st.menu.id);return}
+ if(st.menu&&(!e.target.closest('.context-menu-dialog')||e.target.closest('button[data-shut]'))){const k=st.menu.id;st.menu=null;draw(id);focus(id,'[data-id="'+k+'"] [data-a="more"]');return}
+ const b=e.target.closest('[data-a]');if(b){run(id,b.dataset.a,rid,b);return}
+ if(e.target.closest('textarea,input'))return;
+ if(rid&&!st.edit&&st.det===undefined||rid&&!st.edit&&!st.det){st.sel=rid;for(const r of $(id).querySelectorAll('.todo-row'))r.classList.toggle('is-selected',+r.dataset.id===rid)}});
+document.addEventListener('dblclick',e=>{const id=idOf(e),r=e.target.closest?.('.todo-row[data-id]');if(id&&r&&!e.target.closest('button,input,textarea,a'))run(id,'edit',+r.dataset.id)});
+document.addEventListener('contextmenu',e=>{const id=idOf(e),r=e.target.closest?.('[data-id]');if(!id||!r||e.target.closest('textarea,input'))return;e.preventDefault();const f=$(id).getBoundingClientRect();openMenu(id,+r.dataset.id,e.clientX-f.left,e.clientY-f.top,e.target.closest('a')?.getAttribute('href'))});
+document.addEventListener('input',e=>{const id=idOf(e);if(id&&e.target.matches('[data-title]')){F[id].edit.v=e.target.value.replace(/\n/g,' ');grow(e.target);$(id+'-err').textContent=over(e.target.value);lines(id)}});
+document.addEventListener('focusout',e=>{const id=idOf(e);if(id&&e.target.matches('[data-title]')&&e.relatedTarget!==null)setTimeout(()=>{const s=F[id];if(s.edit&&!over(s.edit.v))endTitle(id,true)},0)});
+document.addEventListener('keydown',e=>{const id=idOf(e);if(!id||e.isComposing)return;const st=F[id],t=e.target;
+ if(t.matches('[data-title]')){if(e.key==='Enter'){e.preventDefault();endTitle(id,true)}if(e.key==='Escape')endTitle(id,false);return}
+ if(t.matches('[data-new]')){if(e.key==='Escape'){st.add=null;draw(id)}if(e.key==='Enter'&&t.value.trim()&&!over(t.value)){const n=Math.max(...st.items.map(x=>x.id))+1,x=I(n,st.add.p,t.value.trim()),i=st.items.findIndex(y=>y.id===st.add.at);st.add.p===st.add.at||i<0?st.items.push(x):st.items.splice(i+1,0,x);st.add=null;draw(id)}return}
+ if(t.matches('[data-detail]')){if(e.key==='Escape')run(id,'detno');if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))run(id,'detok',st.det);return}
+ if(e.key==='Escape'){if(st.menu){const k=st.menu.id;st.menu=null;draw(id);focus(id,'[data-id="'+k+'"] [data-a="more"]')}else if(st.del)run(id,'delno')}
+ if(st.menu&&/^Arrow(Up|Down)$/.test(e.key)){e.preventDefault();const L=[...$(id).querySelectorAll('[data-m]')],i=L.indexOf(document.activeElement);L[(i+(e.key==='ArrowDown'?1:-1)+L.length)%L.length].focus()}});
+const press=(n,v)=>document.querySelectorAll('[data-seg^="'+n+':"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.seg===n+':'+v));
+const LONG='주소가 긴 제목 '+Array.from({length:8},(_,i)=>'[댓글 '+(i+1)+']('+GH+'issues/471#issuecomment-30000000'+i+')').join(' ');
+const SEG={
+ cand(v){CAND=v;for(const k in F)draw(k);samples();measure()},
+ color(v){document.body.classList.toggle('is-colorless',v==='off')},
+ theme(v){document.documentElement.dataset.theme=v;for(const k in F)lines(k)},
+ width(v){$('pc').style.setProperty('--pg-w',v+'px');draw('pc')},
+ view(v){for(const id of ['pc','ph']){const st=F[id]=fresh(id==='ph');
+  if(v==='edit')st.edit={id:205,v:st.items.find(x=>x.id===205).title};
+  if(v==='long')st.edit={id:205,v:LONG};
+  if(v==='del')st.del=205;
+  draw(id);
+  if(v==='menu'||v==='link'){const f=$(id).getBoundingClientRect(),r=$(id).querySelector(v==='menu'?'[data-id="204"]':'[data-id="205"] a').getBoundingClientRect();st.menu={id:v==='menu'?204:205,x:(v==='menu'?r.right-208:r.left+8)-f.left,y:(v==='menu'?r.top+28:r.bottom)-f.top,url:v==='link'?GH+'issues/471':undefined};draw(id)}}}};
+/* 2. 비교: 같은 줄을 고른 상태 */
+const T2=[I(301,null,'할 일 목록'),I(123,301,'할 일 제목을 고친다 [#471]('+GH+'issues/471)',S('api-server')),I(124,301,'다음에 할 일',{})];
+for(const k of ['old-pc','new-pc','old-ph','new-ph']){F[k]=fresh(k.endsWith('ph'),{items:T2.map(x=>({...x})),fold:new Set(),sel:123,mini:true,old:k.startsWith('old')});}
+function measure(){for(const k of ['old-pc','new-pc','old-ph','new-ph']){const r=$(k).querySelector('[data-id="123"]'),t=r.querySelector('.todo-row__title').getBoundingClientRect(),a=r.querySelector('.todo-row__actions').getBoundingClientRect(),hit=[...r.querySelector('a').getClientRects()].some(l=>l.right>a.left+1&&l.left<a.right&&l.bottom>a.top&&l.top<a.bottom);
+ $(k).parentElement.querySelector('.pg-res').innerHTML='제목 폭 <b>'+Math.round(t.width)+'px</b>, 제목 끝 링크 <b>'+(hit?'버튼에 가림':'누를 수 있음')+'</b>'}}
+/* 2. 후보, 3. 상태 표 */
+const CANDS=[['play','삼각형','「돌아가는 중」이라는 뜻이 바로 읽히고, 가운데가 꽉 차 멀리서도 보입니다. 대분류의 원에서도 비율과 섞이지 않습니다.'],['half','반 채움','칠한 넓이가 커서 가장 눈에 띕니다. 하지만 「절반 끝남」이나 「일부만 선택」으로 읽힐 수 있습니다.'],['arc','열린 고리','「처리 중」으로 읽힙니다. 하지만 작은 크기에서 선이 가늘고, 대분류의 원에서 비율 테두리와 겹쳐 보입니다.']];
+const LIST=['open','done','open','doing','open','open','done','doing','done','open','open','doing','done','open','doing','open'];
+function samples(){
+ $('cands').innerHTML=CANDS.map(([c,t,d])=>'<div class="pg-cand'+(c===CAND?' is-on':'')+'"><h3>'+t+(c==='play'?'<em>추천</em>':'')+'<button type="button" class="pg-b is-s" data-seg="cand:'+c+'" aria-pressed="'+(c===CAND)+'">'+(c===CAND?'패널에 쓰는 중':'패널에 쓰기')+'</button></h3><div class="pg-big">'+['open','doing','done'].map(s=>'<span><i>'+box(s,c)+'</i>'+NAME[s]+'</span>').join('')+'</div><div class="pg-rows">'+LIST.map((s,i)=>'<div>'+box(s,c)+'항목 '+(i+1)+'</div>').join('')+'</div><div class="pg-big" style="padding:0 0 10px">'+[['open',.25],['doing',.25],['done',1]].map(([s,r])=>'<span><i style="height:80px">'+circle(s,r,c)+'</i></span>').join('')+'</div><p>'+d+'</p></div>').join('');
+ const row=(a,b)=>'<tr><td>'+a+'</td><td>'+b+'</td><td class="pg-gray">'+b+'</td></tr>',gap='<span style="display:inline-block;width:14px"></span>';
+ $('keys').innerHTML=['open','doing','done'].map(s=>row(NAME[s],box(s)+gap+circle(s,s==='done'?1:.25))).join('')+row('접힌 줄 아래에 진행 중 1개','<span class="todo-row__hidden" style="margin:0">+3</span><span class="todo-row__under">'+box('doing')+'1</span>');
+ $('shares').innerHTML=['open','doing'].map(s=>'<tr><td>'+NAME[s]+'</td>'+[0,.25,.5,.8].map(r=>'<td>'+circle(s,r)+'</td>').join('')+'</tr>').join('')+'<tr><td>완료</td><td colspan="4">'+circle('done',1)+'</td></tr>'}
+samples();
+SEG.view('start');for(const k in F)draw(k);measure();
+addEventListener('resize',()=>{for(const k in F)lines(k);measure()});
+</script>
+</body>
+</html>

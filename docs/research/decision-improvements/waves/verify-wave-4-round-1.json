@@ -1,0 +1,204 @@
+{
+ "wave": "wave-4",
+ "round": 1,
+ "verdict": "fail",
+ "acs": [
+  {
+   "id": "FR-DEC-024 AC-1",
+   "verdict": "not-met",
+   "evidence": "server/src/services/decision/decisionSearch.ts:241 decisionSearchExcerpt falls back to the start of the part when the match is not at a word start; red: /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionSearchProbe.test.ts (excerpt test). Limit/default/filters-before-limit/schema parts pass (same file, second test; McpDecisionTools.ts:264)"
+  },
+  {
+   "id": "FR-DEC-024 AC-2",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:1875 search accepts(); probe /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionSearchProbe.test.ts second test green; decisionSearch.test.ts 21/21"
+  },
+  {
+   "id": "FR-DEC-024 AC-3",
+   "verdict": "met",
+   "evidence": "DecisionService.ts:681 notifier wrapper rewrites parts on every change; decisionSearch.test.ts AC-3 cases green"
+  },
+  {
+   "id": "FR-DEC-024 AC-4",
+   "verdict": "met",
+   "evidence": "searchStore.ts:49 SEARCH_TABLES decision_search_parts; searchWorkerCore one analyzer per worker; searchWorkerCorpora.test.ts 2/2, searchCorpusPlacement.test.ts 1/1"
+  },
+  {
+   "id": "FR-DEC-024 AC-5",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts:137 SearchHost (idle stop, failure count, restart once); searchHost.test.ts 10/10, searchHostCorpusFailure.test.ts 9/9, sharedSearchWorkerLife.test.ts 6/6"
+  },
+  {
+   "id": "FR-DEC-024 AC-6",
+   "verdict": "not-met",
+   "evidence": "MemorySearch.ts:228 and :680 treat an unverified Kiwi model on disk as absent and nobody verifies it for decision search; red: /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionKiwiPresentProbe.test.ts"
+  },
+  {
+   "id": "FR-DEC-024 AC-7",
+   "verdict": "met",
+   "evidence": "decisionSearch.ts DecisionSearchIndex port; grep of server/src/services/decision/*.ts (non-test) finds no import of memory/ code"
+  },
+  {
+   "id": "DR-DEC-001 AC-16",
+   "verdict": "met",
+   "evidence": "decisionDatabase.ts:183 SCHEMA_V7_STEP, :278 guarded by version < 7; decisionDatabase.test.ts 58/58"
+  },
+  {
+   "id": "IR-DEC-002 AC-1",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:264 search schema additionalProperties false; McpDecisionTools.test.ts 114/114"
+  },
+  {
+   "id": "SEC-DEC-001 AC-10",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:341 search under mcp:decisions.read, ack/revise under write; same callMcpDecisionTool requester/scope/peer-relay path; McpDecisionTools.test.ts green"
+  },
+  {
+   "id": "SEC-DEC-001 AC-11",
+   "verdict": "met",
+   "evidence": "McpDecisionTools.ts:732 AUDITED_BY_ID (search not listed, targetBinding id only); McpToolService withAudit records reason code only"
+  },
+  {
+   "id": "FR-MEM-019 AC-8",
+   "verdict": "met",
+   "evidence": "searchStore.ts:49 per-corpus tables, writes only search_terms/search_analyzer; searchCorpusPlacement.test.ts green"
+  },
+  {
+   "id": "FR-MEM-019 AC-9",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts SearchHost.armIdle 10 min across both corpora; decisionFeature.ts:79 boot only when stale; decisionFeatureSearchBoot.test.ts 2/2, sharedSearchWorkerLife.test.ts 6/6"
+  },
+  {
+   "id": "FR-MEM-020 AC-7",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts:561 setEnabled resets host failures and boots (same as the base re-enable behaviour, as the AC says); memorySearchWorkerFailure.test.ts 4/4"
+  },
+  {
+   "id": "FR-MEM-021 AC-2",
+   "verdict": "met",
+   "evidence": "memorySearchStateMeaning.test.ts 4/4"
+  },
+  {
+   "id": "FR-MEM-023 AC-4",
+   "verdict": "met",
+   "evidence": "MemorySearch.ts SearchHost.detach memory only; memoryDisabledSharedSearch.test.ts 7/7"
+  },
+  {
+   "id": "FR-DEC-002 AC-9",
+   "verdict": "met",
+   "evidence": "server/src/mcp-skills/decision-request/SKILL.md:118-124; McpDecisionTools.test.ts green"
+  },
+  {
+   "id": "FR-DEC-002 AC-10",
+   "verdict": "met",
+   "evidence": "SKILL.md:127, :236"
+  },
+  {
+   "id": "FR-DEC-002 AC-11",
+   "verdict": "met",
+   "evidence": "SKILL.md:26"
+  },
+  {
+   "id": "FR-DEC-005 AC-1",
+   "verdict": "met",
+   "evidence": "decisionTerminalText.ts:283 closingLines (followUp, revised, ack before decision.get); DecisionService.ts:1394 revisedOf; decisionTerminalText.test.ts 37/37, DecisionServiceResultLines.test.ts 3/3"
+  },
+  {
+   "id": "IR-DEC-001 AC-5",
+   "verdict": "met",
+   "evidence": "decisionChangedBroadcast.test.ts 3/3"
+  }
+ ],
+ "prd_items": [
+  {
+   "id": "PRD-2",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-12",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-13",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-14",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-15",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-16",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-17",
+   "verdict": "not-met"
+  },
+  {
+   "id": "PRD-18",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-19",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-23",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-25",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-27",
+   "verdict": "met"
+  },
+  {
+   "id": "PRD-42",
+   "verdict": "not-met"
+  },
+  {
+   "id": "PRD-30",
+   "verdict": "met"
+  }
+ ],
+ "findings": [
+  {
+   "disposition": "keep",
+   "summary": "FR-DEC-024 AC-1 / PRD-17: the excerpt does not show the match when the query occurs inside a word. A Korean compound such as 로컬캐시를 matched by the query 캐시 (substring mode; index mode uses the same excerpt) gives an excerpt taken from the start of a long part, so the 160 code points never contain the match. locateQuery only looks at word starts (decisionSearch.ts:201-213), and a Hangul run is one word.",
+   "red_test": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionSearchProbe.test.ts",
+   "output": "excerpt code points=160 excerpt=이 문단은 배경 설명을 길게 늘어놓기 위한 문장입니다. ... 이 문단은\n✖ FR-DEC-024 AC-1: the excerpt of a substring match inside a Korean compound word contains the match\n  AssertionError [ERR_ASSERTION]: the excerpt shows the place the query matched\n  false !== true\n  at decisionSearchProbe.test.ts:47:10\nℹ tests 2 ℹ pass 1 ℹ fail 1",
+   "reason": "Red test proves AC-1 \"an excerpt ... around the match\" fails for a realistic Korean query."
+  },
+  {
+   "disposition": "keep",
+   "summary": "FR-DEC-024 AC-6 / PRD-42: when memory is off, a Kiwi model already in the data folder (fetched by an earlier run, the release layout per OPS-MEM-001 AC-2) is never verified. KiwiModelGate.available() stays false until request() runs, and only the memory client calls request(). So SearchHost.request answers model-missing (MemorySearch.ts:228), DecisionCorpusSearch.boot returns early (MemorySearch.ts:680), and decision search answers substring forever although the model is present. The AC allows substring only \"until the decision index is ready or while the Kiwi model is absent\".",
+   "red_test": "cd /home/beom/work/git/BuilderGate/server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test /tmp/claude-1000/s/622358901341/scratchpad/verify-w4/decisionKiwiPresentProbe.test.ts",
+   "output": "modelAvailable=false phase=missing hostRunning=false workersStarted=0 fetches=0\n✖ FR-DEC-024 AC-6: decision search uses the index when the Kiwi model is present in the data folder and memory is off\n  AssertionError [ERR_ASSERTION]: the model is on disk, so the decision index starts\n  false !== true\n  at decisionKiwiPresentProbe.test.ts:37:12\nℹ tests 1 ℹ pass 0 ℹ fail 1",
+   "reason": "Red test with a valid model file (pinned SHA-256) in <data>/kiwi-model/v<version>: no download starts, as required, but the decision index never starts either."
+  },
+  {
+   "disposition": "drop",
+   "summary": "FR-MEM-020 AC-7 / FR-DEC-024 AC-5: re-enabling memory starts the host only through boot() when stale items exist, not unconditionally.",
+   "red_test": "",
+   "output": "",
+   "reason": "FR-MEM-020 AC-7 states the behaviour equals the current re-enable behaviour; base 57d4d4e3 setEnabled(true) also only called boot(). This is an interpretation, not a provable defect."
+  },
+  {
+   "disposition": "drop",
+   "summary": "PERF-MEM perf tests (MemoryServicePerf.test.ts, memorySearchPerf.test.ts) fail on this machine.",
+   "red_test": "cd server && timeout 300 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test --test-concurrency=1 src/services/memory/search/memorySearchPerf.test.ts (base archive vs HEAD, alternated)",
+   "output": "base: pass 1/fail 4, pass 3/fail 2, pass 2/fail 3; head: pass 1/fail 4, pass 4/fail 1, pass 2/fail 3; ready-with-stored-terms base 3.29/4.58 s vs head 5.27/2.38/4.01 s; MemoryServicePerf p95 base 81.72 ms vs head 69.43 ms (fails at both).",
+   "reason": "Base fails the same tests on this loaded machine and the numbers overlap. No regression attributable to the diff."
+  }
+ ],
+ "regression": {
+  "command": "cd server && timeout 600 env NODE_OPTIONS=--max-old-space-size=4096 npx tsx --test src/services/decision/*.test.ts src/services/memory/*.test.ts src/services/memory/search/*.test.ts (644 tests: 639 pass, 5 fail, all 5 timing-only PERF-MEM tests that also fail at base); server tsc --noEmit exit 0; the 20 test files the diff added or changed each pass alone",
+  "exit_code": 1
+ }
+}

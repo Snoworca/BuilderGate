@@ -1,0 +1,90 @@
+{
+ "run_id": "2026-12-18.buildergate.self-w3s3l1",
+ "skill": "kiwi-review-fix-loop",
+ "schema_version": "1.0.0",
+ "started_at": "2026-12-18T09:25:00Z",
+ "mode": "self",
+ "mode_flags": [
+  "--auto",
+  "--mini"
+ ],
+ "phase": "8",
+ "finding_queue": [],
+ "fix_iter": 1,
+ "recheck_iter": 1,
+ "clean_code_round": 1,
+ "clean_code_dismissed": [
+  "CC-02",
+  "CC-03",
+  "CC-04",
+  "CC-05",
+  "CC-06",
+  "CC-07"
+ ],
+ "clean_code_skip": false,
+ "guarantee_scope": "lane wave-3 commits 91dfa7be..HEAD for FR-DEC-023 AC-1..16, DR-DEC-001 AC-4/15, IR-DEC-002 AC-10, IR-DEC-003 AC-1 within the lane write set; api.ts, DecisionExplanationThread.tsx and existing submit tests are outside",
+ "declared_limits": [],
+ "limits": {
+  "round_cap": 3,
+  "token_budget": null
+ },
+ "rounds": [
+  {
+   "round": 1,
+   "tree_sha": "82f39dad36d002c39fee857af3b2e90481a7b99a",
+   "head_sha": "7ff70956e07e5eb28df465b91cafac3750135dea",
+   "scope": "full",
+   "scope_widen_reason": "first round",
+   "files": [
+    "frontend/public/locales/messages.en.json",
+    "frontend/public/locales/messages.ko.json",
+    "frontend/src/components/decision/DecisionItemCard.tsx",
+    "frontend/src/components/decision/DecisionWindow.css",
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/src/components/decision/decisionModel.ts",
+    "frontend/tests/unit/decisionRevise.test.ts",
+    "frontend/tsconfig.test.json",
+    "server/src/routes/decisionRoutes.ts",
+    "server/src/services/McpDecisionTools.test.ts",
+    "server/src/services/McpDecisionTools.ts",
+    "server/src/services/decision/DecisionService.ts",
+    "server/src/services/decision/DecisionServiceRevise.test.ts",
+    "server/src/services/decision/decisionDatabase.test.ts",
+    "server/src/services/decision/decisionDatabase.ts",
+    "server/src/services/decision/decisionRequestValidation.ts"
+   ],
+   "tokens_used": 212989,
+   "residual_count": 1,
+   "coverage_passed": true,
+   "findings": [
+    {
+     "id": "FND-101",
+     "tier": "block",
+     "family": "stale-window-state",
+     "introduced_by_round": null
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "tree_sha": "adc902a490cef4b5123b08371d0d709e14d6726c",
+   "head_sha": "7ff70956e07e5eb28df465b91cafac3750135dea",
+   "scope": "since-prev",
+   "scope_widen_reason": null,
+   "files": [
+    "frontend/src/components/decision/DecisionWindow.tsx",
+    "frontend/tests/unit/decisionRevise.test.ts"
+   ],
+   "tokens_used": 116938,
+   "residual_count": 1,
+   "coverage_passed": true,
+   "findings": []
+  }
+ ],
+ "regression_baseline": "/home/beom/work/git/BuilderGate/docs/research/decision-improvements/waves/regression-baseline.json",
+ "regression_cmd": null,
+ "regression_scope": "full",
+ "regression_pass": true,
+ "pr_responded": false,
+ "failed": false
+}

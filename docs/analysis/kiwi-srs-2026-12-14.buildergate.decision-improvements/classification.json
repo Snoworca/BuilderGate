@@ -1,0 +1,193 @@
+{
+ "target": "decision-request",
+ "classification": "update",
+ "secondary": [
+  "new-feature"
+ ],
+ "rationale": "Extends the decision-request scope: #416 is an update of FR-DEC-007; #413 and #415 add new capabilities (ack, revise, search) that also amend existing DEC requirements (tool lists, schema, result text, no-edit-tool clause). PRD-42 additionally edits memory requirements FR-MEM-019/020/021/023 in target agent-memory (scope MEM) in place; that cross-scope edit is covered by the approved PRD (PRD-42, user answer U-3) and stays in its own target.",
+ "evidence_paths": [
+  "server/src/services/decision/DecisionService.ts",
+  "server/src/services/McpDecisionTools.ts",
+  "server/src/services/memory/search/",
+  "frontend/src/components/decision/"
+ ],
+ "affected_existing_reqs": [
+  {
+   "id": "FR-DEC-007",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-003",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-003",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-007",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-013",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-007",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-007",
+   "relation": "extends"
+  },
+  {
+   "id": "DR-DEC-001",
+   "relation": "extends"
+  },
+  {
+   "id": "SEC-DEC-001",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-002",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-013",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-003",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-002",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-005",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-003",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-002",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-008",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-003",
+   "relation": "extends"
+  },
+  {
+   "id": "SEC-DEC-001",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-002",
+   "relation": "supersedes-ac"
+  },
+  {
+   "id": "FR-DEC-003",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-013",
+   "relation": "extends"
+  },
+  {
+   "id": "DR-DEC-001",
+   "relation": "supersedes-ac"
+  },
+  {
+   "id": "IR-DEC-004",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-005",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-001",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-012",
+   "relation": "extends"
+  },
+  {
+   "id": "IR-DEC-001",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-013",
+   "relation": "extends"
+  },
+  {
+   "id": "DR-DEC-001",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-MEM-017",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-MEM-020",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-002",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-MEM-023",
+   "relation": "supersedes-ac"
+  },
+  {
+   "id": "FR-MEM-019",
+   "relation": "supersedes-ac"
+  },
+  {
+   "id": "FR-MEM-021",
+   "relation": "supersedes-ac"
+  },
+  {
+   "id": "FR-MEM-020",
+   "relation": "extends"
+  },
+  {
+   "id": "PERF-MEM-002",
+   "relation": "extends"
+  },
+  {
+   "id": "OPS-MEM-001",
+   "relation": "extends"
+  },
+  {
+   "id": "FR-DEC-001",
+   "relation": "extends"
+  }
+ ],
+ "proposed_scope": "DEC (existing); MEM (existing, edits only)",
+ "proposed_prefix": "DEC",
+ "confidence": "high",
+ "scope_boundary_impact": null,
+ "external_module_impact": null,
+ "cross_target_edits": [
+  {
+   "target": "agent-memory",
+   "reqs": [
+    "FR-MEM-019",
+    "FR-MEM-020",
+    "FR-MEM-021",
+    "FR-MEM-023"
+   ],
+   "basis": "PRD-42 approved"
+  }
+ ]
+}

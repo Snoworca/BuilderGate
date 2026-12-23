@@ -51,6 +51,14 @@ test('FR-UIDS-023 AC-1: the drawer lists a tools group and a session/app group, 
   assert.ok(loop?.badge && loop.badge.includes('2'));
 });
 
+test('FR-MEM-030 AC-1: the phone drawer offers the memory window under its Tools name', () => {
+  const calls: string[] = [];
+  const [tools] = buildMobileDrawerMenuGroups({ closeDrawer: () => calls.push('close'), onOpenMemoryViewer: () => calls.push('memory') });
+  assert.equal(tools.entries[0].label, koCatalog['memoryViewer.title']);
+  tools.entries[0].onSelect();
+  assert.equal(calls.join(), 'close,memory');
+});
+
 test('FR-UIDS-023 AC-1: tapping an entry closes the drawer and opens the desktop counterpart', () => {
   const calls: string[] = [];
   const groups = buildMobileDrawerMenuGroups(fullInput(calls));
@@ -63,6 +71,14 @@ test('FR-UIDS-023 AC-1: tapping an entry closes the drawer and opens the desktop
     entry.onSelect();
     assert.deepEqual(calls, ['close', expected[entry.id]], entry.id);
   }
+});
+
+test('FR-SBOARD-003 AC-4: the drawer opens the session board and carries the number of waiting sessions', () => {
+  const calls: string[] = [];
+  const entry = (waiting: number) => buildMobileDrawerMenuGroups({ closeDrawer: () => calls.push('close'), onOpenSessionBoard: () => calls.push('board'), sessionBoardCount: waiting })[0].entries[0];
+  assert.deepEqual([entry(2).id, entry(2).badge, entry(0).badge], ['sessionBoard', '2', undefined]);
+  entry(2).onSelect();
+  assert.deepEqual(calls, ['close', 'board']);
 });
 
 test('FR-UIDS-023 AC-1: entries without a handler are left out, and save follows the desktop disabled rule', () => {
@@ -152,4 +168,9 @@ test('FR-DEC-009 AC-4 FR-UIDS-023 AC-8: the drawer shows a Decision requests ite
   assert.equal(quiet[0].entries[0].badge, undefined, 'no pending request, no badge');
   const app = read('App.tsx');
   assert.match(app, /<MobileDrawerMenu[\s\S]*?onOpenDecisionList=\{openDecisionListFromFeed\}[\s\S]*?decisionPendingCount=\{decisionHeader\.pending\}/);
+});
+
+test('FR-SBOARD-024 AC-7 App gives the drawer no session board entry while the board is switched off', () => {
+  assert.equal(read('App.tsx').includes('onOpenSessionBoard={sessionBoardDisabled ? undefined : openSessionBoard}'), true);
+  assert.equal(buildMobileDrawerMenuGroups({ closeDrawer: () => {}, onOpenSessionBoard: undefined, sessionBoardCount: 2 }).length, 0);
 });

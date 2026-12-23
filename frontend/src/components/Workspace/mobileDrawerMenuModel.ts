@@ -30,6 +30,12 @@ export interface DrawerMenuInput {
   onOpenDecisionList?: () => void;
   /** Pending decision requests, the badge of that entry. */
   decisionPendingCount?: number;
+  /** @req FR-MEM-030 AC-1 */
+  onOpenMemoryViewer?: () => void;
+  /** @req FR-SBOARD-003 AC-4 */
+  onOpenSessionBoard?: () => void;
+  /** Sessions that need the user's hand, the badge of that entry. */
+  sessionBoardCount?: number;
   onOpenLoopManager?: () => void;
   loopEnabledCount?: number;
   onSessionSave?: () => void;
@@ -71,6 +77,16 @@ export function buildMobileDrawerMenuGroups(input: DrawerMenuInput): DrawerMenuG
     label: t('header.tools.decisions'),
     icon: 'check-circle',
     badge: decisionCount > 0 ? String(decisionCount) : undefined,
+  });
+  // @req FR-MEM-030 AC-1
+  add('tools', input.onOpenMemoryViewer, { id: 'memory', label: t('memoryViewer.title'), icon: 'bookmark' });
+  // @req FR-SBOARD-003 AC-4
+  const waitingCount = input.sessionBoardCount ?? 0;
+  add('tools', input.onOpenSessionBoard, {
+    id: 'sessionBoard',
+    label: t('sessionBoard.title'),
+    icon: 'columns',
+    badge: waitingCount > 0 ? String(waitingCount) : undefined,
   });
   add('tools', input.onOpenLoopManager, {
     id: 'loop',

@@ -80,6 +80,7 @@ const LAZY_WINDOWS = [
   'src/components/Git/GitWindow.tsx',
   'src/components/decision/DecisionWindow.tsx',
   'src/components/Messenger/MessengerWindow.tsx',
+  'src/components/MemoryViewer/MemoryViewerWindow.tsx',
   'src/components/Settings/SettingsPage.tsx',
   'src/components/McpControlManager/McpControlDialog.tsx',
   'src/components/Loop/LoopDialog.tsx',

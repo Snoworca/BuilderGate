@@ -42,8 +42,8 @@ export function createTodoRoutes(service: TodoService): Router {
     const id = idOf(req, res);
     if (id === null) return;
     try {
-      const { title, detail, done } = req.body ?? {};
-      res.json({ todo: await service.update(id, { title, detail, done }) });
+      const { title, detail, done, inProgress } = req.body ?? {};
+      res.json({ todo: await service.update(id, { title, detail, done, inProgress }) });
     } catch (error) {
       handleError(res, error);
     }

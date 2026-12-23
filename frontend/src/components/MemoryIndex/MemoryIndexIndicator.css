@@ -6,6 +6,7 @@
 /* Fades in over 0.16 s and out over 0.2 s; the tooltip inside fades with it. */
 .memory-index-body {
   display: inline-flex;
+  margin-right: 6px;
   animation: memory-index-in 0.16s ease-out;
   transition: opacity 0.2s ease;
 }
@@ -17,6 +18,18 @@
   to { opacity: 1; }
 }
 
+.memory-index-open {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.memory-index-open:hover { background: var(--bg-hover); }
+.memory-index-open:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
 .memory-index-pill {
   display: inline-flex;
   align-items: center;
@@ -24,13 +37,11 @@
   height: 28px;
   box-sizing: border-box;
   padding: 0 11px 0 9px;
-  margin-right: 6px;
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   color: var(--fg-muted);
   font-size: var(--fs-xs);
   white-space: nowrap;
-  cursor: default;
   user-select: none;
 }
 
@@ -49,12 +60,12 @@
  * tooltip and the accessible name. */
 @media (width < 1200px) {
   .memory-index-label, .memory-index-percent { display: none; }
+  .memory-index-body { margin-right: 0; }
 
   .memory-index-pill {
     width: 32px;
     height: 32px;
     padding: 0;
-    margin-right: 0;
     justify-content: center;
     border-color: transparent;
   }

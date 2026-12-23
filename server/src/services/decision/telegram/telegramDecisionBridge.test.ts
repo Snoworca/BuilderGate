@@ -317,7 +317,7 @@ test('FR-DEC-024 AC-5: an answer, a cancel and a replacement in BuilderGate clos
   const h = await harness(t);
   const [first, second, third] = [await h.register(), await h.register({ title: 'Second' }), await h.register({ title: 'Third' })];
   const alerts = h.telegram.of('sendMessage').length + h.telegram.of('sendRichMessage').length;
-  h.service.submit(first, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
+  h.service.submit(first, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
   h.service.cancel(second);
   await h.settle();
   assert.match(h.telegram.messages.get(h.sentId(0)) ?? '', /\(a\) Now[\s\S]*Answered in BuilderGate/);
@@ -377,6 +377,40 @@ test('FR-DEC-022 AC-4 FR-DEC-024 AC-7: a message Telegram refuses goes out in it
   const tries = h.telegram.of('sendRichMessage').length;
   await h.advance(MINUTE);
   assert.equal(h.telegram.of('sendRichMessage').length, tries, 'a request Telegram never takes is not sent for ever');
+});
+
+// @req FR-DEC-024
+test('FR-DEC-024 AC-5 AC-11: a request its agent revised keeps its one message, and Submit there sends the new version', async (t) => {
+  const h = await harness(t);
+  const items = [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }] }];
+  const id = await h.register({ items });
+  const message = h.sentId();
+  assert.equal(h.service.revise(id, { reason: 'A is gone', operations: [{ op: 'removeOption', item: 1, option: 'a' }] }, { sessionKey: 'A' }).ok, true);
+  await h.settle();
+  assert.equal(h.telegram.of('sendRichMessage').length, 1, 'edited, not sent again');
+  assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /\(a\)/);
+  await h.press(`${id}:p1:1`, message);
+  assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['c']);
+  await h.press(`${id}:s:0`, message);
+  assert.equal(h.status(id), 'decided');
+});
+
+// @req FR-DEC-024
+test('FR-DEC-024 AC-12: a button of a message that still shows the earlier version changes nothing and says the request changed', async (t) => {
+  const h = await harness(t);
+  const items = [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }] }];
+  const id = await h.register({ items });
+  const message = h.sentId();
+  for (let failed = 0; failed < 3; failed += 1) h.telegram.fail('editMessageText', { ok: false, status: 0, error: 'timed out' });
+  h.service.revise(id, { reason: 'A is gone', operations: [{ op: 'removeOption', item: 1, option: 'a' }] }, { sessionKey: 'A' });
+  await h.settle();
+  assert.match(h.telegram.messages.get(message) ?? '', /\(a\)/, 'the edit did not arrive');
+  await h.press(`${id}:p1:1`, message);
+  assert.equal(h.draft(id, 1), undefined, '(b) was pressed; the button number means (c) now');
+  assert.match(h.telegram.of('answerCallbackQuery').at(-1)?.body.text ?? '', /changed/);
+  assert.doesNotMatch(h.telegram.messages.get(message) ?? '', /\(a\)/, 'brought up to date by the press');
+  await h.press(`${id}:p0:1`, message);
+  assert.deepEqual(h.draft(id, 1)?.selectedOptionKeys, ['b']);
 });
 
 test('FR-DEC-024 AC-8: a stored message of a request that is another one now is dropped', async (t) => {
@@ -515,7 +549,7 @@ test('FR-DEC-022 AC-7: a decision made again in BuilderGate says so, not where t
   await h.press(`${id}:p0:1`, h.sentId());
   await h.press(`${id}:s:0`, h.sentId());
   assert.match(h.telegram.messages.get(h.sentId()) ?? '', /Answered in Telegram/);
-  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }], expectedRevision: 1 }).ok, true);
+  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }], expectedRevision: 1, requestVersion: 1 }).ok, true);
   await h.settle();
   assert.match(h.telegram.messages.get(h.sentId()) ?? '', /\(b\) B[\s\S]*Answered in BuilderGate/);
 });
@@ -621,14 +655,14 @@ test('FR-DEC-024 AC-10: a copy that was not found is deleted at its first button
 const pins = (h: Awaited<ReturnType<typeof harness>>) => h.telegram.calls.filter(({ method }) => /pinChatMessage/i.test(method)).map((call) => [call.method, call.body.message_id]);
 const listOf = (h: Awaited<ReturnType<typeof harness>>) => [...h.telegram.messages].filter(([, text]) => /:g:0"|No request/.test(text));
 
-test('FR-DEC-025 AC-1: a waiting request is pinned once and unpinned when it closes, also after a restart', async (t) => {
+test('FR-DEC-028 AC-1: a waiting request is pinned once and unpinned when it closes, also after a restart', async (t) => {
   const h = await harness(t);
   const [first, second] = [await h.register(), await h.register({ title: 'Second' })];
   const [one, two] = [h.sentId(0), h.sentId(1)];
   await h.press(`${first}:p0:1`, one);
   await h.advance(MINUTE);
   assert.deepEqual(pins(h), [['pinChatMessage', one], ['pinChatMessage', two]]);
-  h.service.submit(second, { answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
+  h.service.submit(second, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] });
   await h.settle();
   assert.deepEqual(pins(h).slice(2), [['unpinChatMessage', two]]);
   await h.restart();
@@ -637,7 +671,7 @@ test('FR-DEC-025 AC-1: a waiting request is pinned once and unpinned when it clo
   assert.deepEqual(pins(h).slice(3), [['unpinChatMessage', one]]);
 });
 
-test('FR-DEC-025 AC-2: the pin notice of a request message is deleted, the one of another message stays', async (t) => {
+test('FR-DEC-028 AC-2: the pin notice of a request message is deleted, the one of another message stays', async (t) => {
   const h = await harness(t);
   await h.register();
   h.telegram.pinned(900, h.sentId());
@@ -646,7 +680,7 @@ test('FR-DEC-025 AC-2: the pin notice of a request message is deleted, the one o
   assert.deepEqual(h.telegram.of('deleteMessage').map((call) => call.body.message_id), [900]);
 });
 
-test('FR-DEC-025 AC-3: a pin without an answer is tried again, a refused one is not', async (t) => {
+test('FR-DEC-028 AC-3: a pin without an answer is tried again, a refused one is not', async (t) => {
   const h = await harness(t);
   h.telegram.fail('pinChatMessage', { ok: false, status: 0, error: 'timed out' });
   await h.register();
@@ -665,7 +699,7 @@ test('FR-DEC-025 AC-3: a pin without an answer is tried again, a refused one is 
   assert.equal(h.telegram.of('unpinChatMessage').length, 2);
 });
 
-test('FR-DEC-025 AC-4: /pending is in the menu and lists what waits, longest wait first', async (t) => {
+test('FR-DEC-028 AC-4: /pending is in the menu and lists what waits, longest wait first', async (t) => {
   const h = await harness(t);
   assert.deepEqual(h.telegram.of('setMyCommands').at(-1)?.body.commands.map(({ command }: { command: string }) => command), ['pending']);
   const nothing = await h.say('/pending');
@@ -683,7 +717,7 @@ test('FR-DEC-025 AC-4: /pending is in the menu and lists what waits, longest wai
   assert.equal(h.telegram.of('sendRichMessage').filter(({ body: sent }) => /:g:0"|No request/.test(sent.rich_message.markdown)).length, 2, 'a stranger gets no list');
 });
 
-test('FR-DEC-025 AC-4: a long list names how many more wait', async (t) => {
+test('FR-DEC-028 AC-4: a long list names how many more wait', async (t) => {
   const h = await harness(t, { enabled: false });
   for (let no = 0; no < 32; no += 1) await h.register({ title: `Request ${no}` });
   await h.bridge.updateSettings({ enabled: true, botToken: TOKEN, chatId: CHAT, lang: 'en' });
@@ -693,7 +727,7 @@ test('FR-DEC-025 AC-4: a long list names how many more wait', async (t) => {
   assert.match(list, /2 more/);
 });
 
-test('FR-DEC-025 AC-5: a number leads to the message, and sends a request that is not in the chat', async (t) => {
+test('FR-DEC-028 AC-5: a number leads to the message, and sends a request that is not in the chat', async (t) => {
   const h = await harness(t, { enabled: false });
   const early = await h.register({ title: 'Before' });
   await h.advance(MINUTE);
@@ -719,7 +753,7 @@ test('FR-DEC-025 AC-5: a number leads to the message, and sends a request that i
   assert.deepEqual(h.draft(late, 1)?.selectedOptionKeys, ['a']);
 });
 
-test('FR-DEC-025 AC-6: the list follows what is answered and sent, and an old list is not used', async (t) => {
+test('FR-DEC-028 AC-6: the list follows what is answered and sent, and an old list is not used', async (t) => {
   const h = await harness(t);
   const [first, second] = [await h.register(), await h.register({ title: 'Second' })];
   await h.say('/pending');
@@ -737,7 +771,7 @@ test('FR-DEC-025 AC-6: the list follows what is answered and sent, and an old li
   assert.equal(h.telegram.of('sendMessage').length, 0);
 });
 
-test('FR-DEC-025 AC-7: /pending with an open prompt is no answer', async (t) => {
+test('FR-DEC-028 AC-7: /pending with an open prompt is no answer', async (t) => {
   const h = await harness(t);
   const id = await h.register();
   await h.press(`${id}:w:1`, h.sentId());
@@ -750,7 +784,7 @@ test('FR-DEC-025 AC-7: /pending with an open prompt is no answer', async (t) => 
 
 const many = { ok: false as const, status: 502, error: 'Bad Gateway' };
 
-test('FR-DEC-025 AC-1 AC-3: a pin whose answer was lost is still undone when the request closes first', async (t) => {
+test('FR-DEC-028 AC-1 AC-3: a pin whose answer was lost is still undone when the request closes first', async (t) => {
   const h = await harness(t);
   h.telegram.fail('pinChatMessage', { ok: false, status: 0, error: 'timed out' });
   const id = await h.register();
@@ -762,7 +796,7 @@ test('FR-DEC-025 AC-1 AC-3: a pin whose answer was lost is still undone when the
   assert.equal(h.telegram.of('unpinChatMessage').length, 1);
 });
 
-test('FR-DEC-025 AC-1: another chat leaves no pin behind in the old one', async (t) => {
+test('FR-DEC-028 AC-1: another chat leaves no pin behind in the old one', async (t) => {
   const h = await harness(t);
   await h.register();
   const message = h.sentId();
@@ -771,7 +805,7 @@ test('FR-DEC-025 AC-1: another chat leaves no pin behind in the old one', async 
   assert.deepEqual(h.telegram.of('unpinChatMessage').map((call) => [call.body.chat_id, call.body.message_id]), [[CHAT, message]]);
 });
 
-test('FR-DEC-025 AC-6: a list whose edit failed is brought up to date at the next check', async (t) => {
+test('FR-DEC-028 AC-6: a list whose edit failed is brought up to date at the next check', async (t) => {
   const h = await harness(t);
   const id = await h.register();
   await h.say('/pending');
@@ -791,7 +825,7 @@ test('FR-DEC-025 AC-6: a list whose edit failed is brought up to date at the nex
   assert.match(listOf(h)[0][1], /No request/);
 });
 
-test('FR-DEC-025 AC-6: a request that closes while the list is being sent leaves the list', async (t) => {
+test('FR-DEC-028 AC-6: a request that closes while the list is being sent leaves the list', async (t) => {
   const h = await harness(t);
   const id = await h.register();
   h.telegram.fail('sendRichMessage', { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 50 });
@@ -802,7 +836,7 @@ test('FR-DEC-025 AC-6: a request that closes while the list is being sent leaves
   assert.match(listOf(h)[0][1], /No request/);
 });
 
-test('FR-DEC-025 AC-4 AC-6: a list is sent again after an error, and a copy whose answer was lost works and is not left', async (t) => {
+test('FR-DEC-028 AC-4 AC-6: a list is sent again after an error, and a copy whose answer was lost works and is not left', async (t) => {
   const h = await harness(t);
   const id = await h.register();
   h.telegram.fail('sendRichMessage', many);

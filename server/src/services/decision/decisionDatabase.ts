@@ -7,7 +7,8 @@ import { inTransaction, loadSqlite, type SqliteDatabase } from '../../utils/node
 import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
-export const DECISION_SCHEMA_VERSION = 4;
+// @req FR-DEC-025 AC-1
+export const DECISION_SCHEMA_VERSION = 7;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -145,7 +146,64 @@ const SCHEMA_V4_STEP = `
 ALTER TABLE decision_requests ADD COLUMN decided_by_agent TEXT;
 `;
 
-const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports'];
+// @req FR-DEC-025 AC-1
+// Version 5 adds the applied mark of a decided request: when and by which session the agent said it applied the decision,
+// its optional one-line note and the answer revision it applied. All four stay NULL until then; there is no new status.
+const SCHEMA_V5_STEP = `
+ALTER TABLE decision_requests ADD COLUMN applied_at TEXT;
+ALTER TABLE decision_requests ADD COLUMN applied_note TEXT;
+ALTER TABLE decision_requests ADD COLUMN applied_by_session_key TEXT;
+ALTER TABLE decision_requests ADD COLUMN applied_revision INTEGER;
+`;
+
+// @req FR-DEC-026 AC-1 AC-2 AC-13 AC-15
+/** The bodies a revise replaced, with its reason; the version an agent revised to and the one the user has seen. */
+const SCHEMA_V6_STEP = `
+CREATE TABLE decision_request_versions (
+  request_id  TEXT NOT NULL,
+  version     INTEGER NOT NULL CHECK (version >= 2),
+  body_before TEXT NOT NULL,
+  body_after  TEXT NOT NULL,
+  reason      TEXT NOT NULL,
+  question_id TEXT,
+  answer_seq  INTEGER,
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (request_id, version)
+);
+ALTER TABLE decision_requests ADD COLUMN request_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE decision_requests ADD COLUMN seen_request_version INTEGER NOT NULL DEFAULT 1;
+`;
+
+// @req FR-DEC-027 AC-3 AC-4
+// @req DR-DEC-001 AC-16
+/**
+ * The searchable parts of every request, one row per locator: the search worker reads content and writes search_terms
+ * and search_analyzer, the rest is rewritten by the service. workspace_id is null for a request with no workspace.
+ */
+const SCHEMA_V7_STEP = `
+CREATE TABLE decision_search_parts (
+  id              INTEGER PRIMARY KEY,
+  request_id      TEXT NOT NULL,
+  locator         TEXT NOT NULL,
+  content         TEXT NOT NULL,
+  content_hash    TEXT NOT NULL,
+  workspace_id    TEXT,
+  updated_at      TEXT NOT NULL,
+  search_terms    TEXT,
+  search_analyzer TEXT
+);
+CREATE INDEX decision_search_parts_by_request ON decision_search_parts (request_id, locator);
+`;
+
+// @req FR-DEC-025 AC-7
+/** WHERE condition of a decided request the agent has not marked applied. */
+const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
+
+// @req FR-DEC-025 AC-5
+/** Set by the update that changes the answers or takes the decision back, so the request is unapplied again. */
+export const DECISION_APPLIED_CLEARED = 'applied_at = NULL, applied_note = NULL, applied_by_session_key = NULL, applied_revision = NULL';
+
+const SCHEMA_TABLES = ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers', 'decision_imports', 'decision_request_versions', 'decision_search_parts'];
 
 const unavailable = (reason: string): DecisionDatabaseOpenResult => ({ ok: false, code: DECISION_STORE_UNAVAILABLE, reason });
 
@@ -210,7 +268,14 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       // @req DR-DEC-001 AC-12
       if (version < 3) db.exec(SCHEMA_V3_STEP);
       // @req FR-DEC-005 AC-7 AC-8
-      db.exec(SCHEMA_V4_STEP);
+      // @req DR-DEC-001 AC-14
+      if (version < 4) db.exec(SCHEMA_V4_STEP);
+      // @req FR-DEC-025 AC-1
+      if (version < 5) db.exec(SCHEMA_V5_STEP);
+      // @req FR-DEC-026 AC-1 AC-2
+      if (version < 6) db.exec(SCHEMA_V6_STEP);
+      // @req DR-DEC-001 AC-16
+      if (version < 7) db.exec(SCHEMA_V7_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }
@@ -325,6 +390,79 @@ export function insertDecisionRequest(db: SqliteDatabase, request: NewDecisionRe
   return getDecisionRequest(db, id) as DecisionRequestRecord;
 }
 
+// @req FR-DEC-026 AC-2 AC-13
+/** The version of a request's body and the version the user has seen; undefined when there is no such request. */
+export function getDecisionVersionState(db: SqliteDatabase, id: string): { requestVersion: number; seenRequestVersion: number } | undefined {
+  const row = db.prepare('SELECT request_version, seen_request_version FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? { requestVersion: Number(row.request_version), seenRequestVersion: Number(row.seen_request_version) } : undefined;
+}
+
+// @req FR-DEC-026 AC-11 AC-15
+/** One stored revise of a request body. */
+export interface DecisionVersionRow {
+  version: number;
+  bodyBefore: string;
+  reason: string;
+  questionId: string | null;
+  answerSeq: number | null;
+  createdAt: string;
+}
+
+// @req FR-DEC-026 AC-11 AC-15
+/** The stored revises of a request, oldest first. */
+export function listDecisionVersions(db: SqliteDatabase, id: string): DecisionVersionRow[] {
+  return (db.prepare(`SELECT version, body_before, reason, question_id, answer_seq, created_at FROM decision_request_versions
+    WHERE request_id = ? ORDER BY version`).all(id) as Row[]).map((row) => ({
+    version: Number(row.version),
+    bodyBefore: String(row.body_before),
+    reason: String(row.reason),
+    questionId: textOrNull(row.question_id),
+    answerSeq: row.answer_seq === null || row.answer_seq === undefined ? null : Number(row.answer_seq),
+    createdAt: String(row.created_at),
+  }));
+}
+
+// @req FR-DEC-026 AC-1
+/** What a revise writes: the new body, the version it was made from and why. */
+export interface DecisionBodyRevision {
+  body: string;
+  fromVersion: number;
+  reason: string;
+  questionId: string | null;
+  answerSeq: number | null;
+  createdAt: string;
+}
+
+// @req FR-DEC-026 AC-1 AC-3
+// @req DR-DEC-001 AC-4
+/**
+ * Rewrites the body, its title, form types and hash and raises request_version in one transaction with the version row,
+ * only while the request is pending at fromVersion with its body stored and nothing staged waits; false when that no longer holds.
+ */
+export function reviseDecisionBody(db: SqliteDatabase, id: string, revision: DecisionBodyRevision): boolean {
+  if (!isWellFormedUnicode(revision.body)) throw new Error('the request body is not well-formed Unicode');
+  const { title, formTypes } = summarizeBody(revision.body);
+  return inTransaction(db, () => {
+    const before = getDecisionRequestJson(db, id);
+    if (typeof before !== 'string') return false;
+    const changed = db.prepare(`UPDATE decision_requests SET request_json = ?, title = ?, form_types = ?, doc_hash = ?, request_version = request_version + 1
+      WHERE id = ? AND status = 'pending' AND request_version = ?
+        AND NOT EXISTS (SELECT 1 FROM decision_imports WHERE decision_imports.request_id = decision_requests.id)`)
+      .run(revision.body, title, JSON.stringify(formTypes), decisionBodyHash(revision.body), id, revision.fromVersion).changes;
+    if (Number(changed) !== 1) return false;
+    db.prepare(`INSERT INTO decision_request_versions (request_id, version, body_before, body_after, reason, question_id, answer_seq, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, revision.fromVersion + 1, before, revision.body, revision.reason, revision.questionId, revision.answerSeq, revision.createdAt);
+    return true;
+  });
+}
+
+// @req FR-DEC-026 AC-13
+/** Raises the version the user has seen to at most the current one; never lowers it. True when it changed. */
+export function markDecisionVersionSeen(db: SqliteDatabase, id: string, version: number): boolean {
+  return Number(db.prepare(`UPDATE decision_requests SET seen_request_version = ?
+    WHERE id = ? AND seen_request_version < ? AND request_version >= ?`).run(version, id, version, version).changes) > 0;
+}
+
 // @req DR-DEC-001 AC-4 AC-7
 /** The stored body of a request as uploaded; null when it is lost, undefined when there is no such request. */
 export function getDecisionRequestJson(db: SqliteDatabase, id: string): string | null | undefined {
@@ -350,6 +488,42 @@ export function listDecisionRequests(db: SqliteDatabase, status?: DecisionStatus
     ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests ORDER BY created_at, id`).all()
     : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE status = ? ORDER BY created_at, id`).all(status);
   return (rows as Row[]).map(toDecisionRequestRecord);
+}
+
+// @req FR-DEC-025 AC-7
+/**
+ * The decided requests without an applied mark, oldest first, without their bodies; with a session key, only those it
+ * asked for or received.
+ */
+export function listUnappliedDecisionRequests(db: SqliteDatabase, sessionKey?: string): DecisionRequestRecord[] {
+  const rows = sessionKey === undefined
+    ? db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests WHERE ${UNAPPLIED} ORDER BY created_at, id`).all()
+    : db.prepare(`SELECT ${RECORD_COLUMNS} FROM decision_requests
+        WHERE ${UNAPPLIED} AND (requester_session_key = ? OR delivery_target_session_key = ?) ORDER BY created_at, id`).all(sessionKey, sessionKey);
+  return (rows as Row[]).map(toDecisionRequestRecord);
+}
+
+/** When the agent said it applied a decided request and its note; both null while it has not. */
+export interface DecisionAppliedMark {
+  appliedAt: string | null;
+  appliedNote: string | null;
+}
+
+export const NOT_APPLIED: DecisionAppliedMark = Object.freeze({ appliedAt: null, appliedNote: null });
+
+const appliedMarkOf = (row: Row): DecisionAppliedMark => ({ appliedAt: textOrNull(row.applied_at), appliedNote: textOrNull(row.applied_note) });
+
+// @req FR-DEC-025 AC-8
+export function getDecisionAppliedMark(db: SqliteDatabase, id: string): DecisionAppliedMark {
+  const row = db.prepare('SELECT applied_at, applied_note FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row ? appliedMarkOf(row) : NOT_APPLIED;
+}
+
+// @req FR-DEC-025 AC-8
+/** The applied mark of every request that has one, by id; a request missing from the map is not applied. */
+export function listDecisionAppliedMarks(db: SqliteDatabase): Map<string, DecisionAppliedMark> {
+  const rows = db.prepare('SELECT id, applied_at, applied_note FROM decision_requests WHERE applied_at IS NOT NULL').all() as Row[];
+  return new Map(rows.map((row) => [String(row.id), appliedMarkOf(row)]));
 }
 
 function toDecisionRequestRecord(row: Row): DecisionRequestRecord {
@@ -463,3 +637,108 @@ export function listDecisionAnswers(db: SqliteDatabase, requestId: string, revis
     updatedAt: String(row.updated_at),
   }));
 }
+
+/** One searchable part of a request: where it is (title, item 2, explanation answer Q1.1, ...) and its text. */
+export interface DecisionSearchPartInput {
+  locator: string;
+  content: string;
+}
+
+export interface DecisionSearchPartRow {
+  id: number;
+  requestId: string;
+  locator: string;
+  content: string;
+  workspaceId: string | null;
+}
+
+const toSearchPart = (row: Row): DecisionSearchPartRow => ({
+  id: Number(row.id), requestId: String(row.request_id), locator: String(row.locator), content: String(row.content), workspaceId: textOrNull(row.workspace_id),
+});
+
+// @req FR-DEC-027 AC-3
+/**
+ * Brings the parts of one request to the given list in one transaction: a part whose text or workspace changed is
+ * rewritten with its terms cleared, so the worker analyzes it again; a part no longer in the list is deleted.
+ * Answers the ids to hand to the index.
+ */
+export function rewriteDecisionSearchParts(
+  db: SqliteDatabase, requestId: string, workspaceId: string | null, parts: readonly DecisionSearchPartInput[], at: string,
+): { changed: number[]; removed: number[] } {
+  return inTransaction(db, () => {
+    const existing = new Map((db.prepare('SELECT id, locator, content_hash, workspace_id FROM decision_search_parts WHERE request_id = ?')
+      .all(requestId) as Row[]).map((row) => [String(row.locator), row]));
+    const changed: number[] = [];
+    for (const part of parts) {
+      const hash = decisionBodyHash(part.content);
+      const row = existing.get(part.locator);
+      existing.delete(part.locator);
+      if (row && row.content_hash === hash && textOrNull(row.workspace_id) === workspaceId) continue;
+      if (row) {
+        db.prepare(`UPDATE decision_search_parts SET content = ?, content_hash = ?, workspace_id = ?, updated_at = ?, search_terms = NULL,
+          search_analyzer = NULL WHERE id = ?`).run(part.content, hash, workspaceId, at, Number(row.id));
+        changed.push(Number(row.id));
+        continue;
+      }
+      changed.push(Number(db.prepare(`INSERT INTO decision_search_parts (request_id, locator, content, content_hash, workspace_id, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)`).run(requestId, part.locator, part.content, hash, workspaceId, at).lastInsertRowid));
+    }
+    const removed = [...existing.values()].map((row) => Number(row.id));
+    for (const id of removed) db.prepare('DELETE FROM decision_search_parts WHERE id = ?').run(id);
+    return { changed, removed };
+  });
+}
+
+// @req FR-DEC-027 AC-2
+/** The scope keys of the stored parts: each workspace id, and '' for the requests with no workspace. */
+export function listDecisionSearchScopeKeys(db: SqliteDatabase): string[] {
+  return (db.prepare("SELECT DISTINCT COALESCE(workspace_id, '') AS scope_key FROM decision_search_parts ORDER BY scope_key").all() as Row[])
+    .map((row) => String(row.scope_key));
+}
+
+// @req FR-DEC-027 AC-3
+// @req DR-DEC-001 AC-16
+/** The requests that have no search part yet, as those stored before the version 7 upgrade. */
+export function listDecisionRequestIdsWithoutSearchParts(db: SqliteDatabase): string[] {
+  return (db.prepare('SELECT id FROM decision_requests WHERE id NOT IN (SELECT request_id FROM decision_search_parts) ORDER BY id').all() as Row[])
+    .map((row) => String(row.id));
+}
+
+// @req FR-MEM-019 AC-9
+/** The parts the given analyzer has not analyzed (NULL terms included), counted at boot. */
+export function countStaleDecisionSearchParts(db: SqliteDatabase, analyzerId: string): number {
+  return Number((db.prepare('SELECT count(*) AS n FROM decision_search_parts WHERE search_analyzer IS NOT ? OR search_terms IS NULL').get(analyzerId) as Row).n);
+}
+
+export function countDecisionSearchParts(db: SqliteDatabase): number {
+  return Number((db.prepare('SELECT count(*) AS n FROM decision_search_parts').get() as Row).n);
+}
+
+/** The parts with the given ids, in no particular order; ids of deleted parts are left out. */
+export function getDecisionSearchParts(db: SqliteDatabase, ids: readonly number[]): DecisionSearchPartRow[] {
+  const rows: DecisionSearchPartRow[] = [];
+  for (let start = 0; start < ids.length; start += 500) {
+    const chunk = ids.slice(start, start + 500);
+    rows.push(...(db.prepare(`SELECT id, request_id, locator, content, workspace_id FROM decision_search_parts WHERE id IN (${chunk.map(() => '?').join(', ')})`)
+      .all(...chunk) as Row[]).map(toSearchPart));
+  }
+  return rows;
+}
+
+/** Every part, or the parts of one workspace: the substring search reads them. */
+export function listDecisionSearchParts(db: SqliteDatabase, workspaceId?: string): DecisionSearchPartRow[] {
+  const rows = workspaceId === undefined
+    ? db.prepare('SELECT id, request_id, locator, content, workspace_id FROM decision_search_parts ORDER BY id').all()
+    : db.prepare('SELECT id, request_id, locator, content, workspace_id FROM decision_search_parts WHERE workspace_id = ? ORDER BY id').all(workspaceId);
+  return (rows as Row[]).map(toSearchPart);
+}
+
+/** The explanation questions and the agent answers of a request, for its search parts. */
+export function listDecisionExplanationTexts(db: SqliteDatabase, requestId: string): { questions: Array<{ id: string; question: string }>; answers: Array<{ questionId: string; seq: number; body: string }> } {
+  const questions = (db.prepare('SELECT id, question FROM decision_explanations WHERE request_id = ? ORDER BY id').all(requestId) as Row[])
+    .map((row) => ({ id: String(row.id), question: String(row.question) }));
+  const answers = (db.prepare('SELECT question_id, seq, body FROM decision_explanation_answers WHERE request_id = ? ORDER BY question_id, seq').all(requestId) as Row[])
+    .map((row) => ({ questionId: String(row.question_id), seq: Number(row.seq), body: String(row.body) }));
+  return { questions, answers };
+}
+

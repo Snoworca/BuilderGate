@@ -17,6 +17,8 @@ export const DECISION_REQUEST_LIMITS = {
   mermaidBlocks: 10,
   /** IR-DEC-002 AC-15: the HTML background, counted in UTF-8 bytes and not as a markdown field. */
   backgroundHtmlBytes: 131_072,
+  /** IR-DEC-002 AC-3: what the agent will do once the decision arrives, counted in code points. */
+  followUpCharacters: 500,
 } as const;
 
 export { DECISION_ITEM_TYPES };
@@ -30,7 +32,7 @@ export type DecisionRequestCheck =
 
 type Rec = Record<string, unknown>;
 
-const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces'];
+const REQUEST_FIELDS = ['title', 'lang', 'background', 'backgroundHtml', 'references', 'items', 'replaces', 'followUp'];
 /** The fields of a reference, in a request and in an explanation answer alike. */
 export const DECISION_REFERENCE_FIELDS = ['key', 'title', 'body', 'source'] as const;
 const ITEM_FIELDS = ['key', 'type', 'title', 'question', 'detail', 'min', 'max', 'placeholder', 'maxLength', 'allowOther', 'options'];
@@ -719,6 +721,17 @@ function backgroundHtmlRefusal(html: unknown): Refusal | undefined {
     : undefined;
 }
 
+// @req IR-DEC-002 AC-3
+/** The follow-up is one plain string, at most followUpCharacters code points. */
+function followUpRefusal(followUp: unknown): Refusal | undefined {
+  if (followUp === undefined) return undefined;
+  if (!isText(followUp)) return invalid('followUp', 'followUp must be text');
+  const { followUpCharacters } = DECISION_REQUEST_LIMITS;
+  return isLongerThan(followUp, followUpCharacters)
+    ? tooLarge('followUp', followUpCharacters, `followUp is longer than ${followUpCharacters} characters`)
+    : undefined;
+}
+
 /** The size refusal of a whole request or answer, by the bytes of its JSON text. */
 function oversize(json: string, whole: CheckedWhole): DecisionRequestTooLarge | undefined {
   const { totalBytes } = DECISION_REQUEST_LIMITS;
@@ -744,6 +757,7 @@ class RequestWalk {
       ?? this.optionalText(request, 'lang', '')
       ?? this.markdownAndReferences(request, 'background')
       ?? backgroundHtmlRefusal(request.backgroundHtml)
+      ?? followUpRefusal(request.followUp)
       ?? this.items(request.items)
       ?? (request.replaces === undefined || isFilledText(request.replaces) ? undefined : invalid('replaces', 'replaces must be the id of an earlier request, like DR-0040'));
   }
@@ -880,3 +894,173 @@ class RequestWalk {
 }
 
 const join = (path: string, field: string): string => (path === '' ? field : `${path}.${field}`);
+
+
+// @req FR-DEC-026 AC-5 AC-7
+/** A refusal naming the JSON path of what is wrong, as checkDecisionRequest names one. */
+export const decisionInvalidAt = (path: string, reason: string): DecisionRequestInvalid => invalid(path, reason);
+
+// @req FR-DEC-026 AC-5
+/** The revise operations, each with the only arguments it takes. */
+const REVISE_OPERATION_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  addOptions: ['op', 'item', 'options'],
+  editOption: ['op', 'item', 'option', 'set'],
+  removeOption: ['op', 'item', 'option'],
+  addItems: ['op', 'items'],
+  editItem: ['op', 'item', 'set'],
+  editBackground: ['op', 'background'],
+};
+const OPTION_EDIT_FIELDS = ['label', 'description', 'pros', 'cons', 'recommended', 'recommendReason'];
+const ITEM_EDIT_FIELDS = ['question', 'detail'];
+
+// @req FR-DEC-026 AC-1 AC-7
+/** A revised request, with the options the revise took away and the path of the operation that removed each. */
+export type DecisionRevised =
+  | { ok: true; request: Rec; removed: Array<{ itemNo: number; optionKey: string; path: string }> }
+  | DecisionRequestInvalid;
+
+// @req FR-DEC-026 AC-5 AC-6 AC-7
+/**
+ * Applies the revise operations to a copy of the request: options and items are added at the end only, an option is
+ * named by its key and an item by its number from 1, and only the offered fields can be set (null removes one). Keys,
+ * order, types, min and max cannot change. An item the revise leaves below the minimum of options is refused naming the
+ * last option the revise removed from it, whatever the order of the operations; everything else about the merged request
+ * is for checkDecisionRequest.
+ */
+export function applyDecisionRevise(request: unknown, operations: unknown): DecisionRevised {
+  if (!Array.isArray(operations) || operations.length === 0) return invalid('operations', 'operations must be a list of at least one revise operation');
+  const revised = JSON.parse(JSON.stringify(isRecord(request) ? request : {})) as Rec;
+  const items = Array.isArray(revised.items) ? revised.items as Rec[] : [];
+  revised.items = items;
+  const removed: Array<{ itemNo: number; optionKey: string; path: string }> = [];
+  for (const [index, operation] of operations.entries()) {
+    const at = 'operations[' + index + ']';
+    if (!isRecord(operation)) return invalid(at, 'a revise operation must be an object');
+    const fields = REVISE_OPERATION_FIELDS[String(operation.op)];
+    if (typeof operation.op !== 'string' || fields === undefined) {
+      return invalid(join(at, 'op'), 'op must be one of ' + Object.keys(REVISE_OPERATION_FIELDS).join(', '));
+    }
+    const extra = Object.keys(operation).find((key) => !fields.includes(key));
+    if (extra !== undefined) return invalid(join(at, extra), extra + ' is not an argument of ' + operation.op);
+    const refused = applyOperation(revised, items, operation, at, removed);
+    if (refused) return refused;
+  }
+  const short = [...removed].reverse().find((entry) => optionsOf(items[entry.itemNo - 1]).length < DECISION_REQUEST_LIMITS.minOptions);
+  if (short !== undefined) {
+    return invalid(short.path, 'removing option ' + short.optionKey + ' leaves item ' + String(short.itemNo) + ' with fewer than ' + DECISION_REQUEST_LIMITS.minOptions + ' options');
+  }
+  return { ok: true, request: revised, removed };
+}
+
+const optionsOf = (item: Rec | undefined): Rec[] => (item !== undefined && Array.isArray(item.options) ? item.options as Rec[] : []);
+
+function applyOperation(revised: Rec, items: Rec[], operation: Rec, at: string, removed: Array<{ itemNo: number; optionKey: string; path: string }>): DecisionRequestInvalid | undefined {
+  if (operation.op === 'editBackground') {
+    if (operation.background !== null && !isText(operation.background)) return invalid(join(at, 'background'), 'background must be text, or null to remove it');
+    if (operation.background === null) delete revised.background;
+    else revised.background = operation.background;
+    return undefined;
+  }
+  if (operation.op === 'addItems') {
+    if (!Array.isArray(operation.items) || operation.items.length === 0) return invalid(join(at, 'items'), 'items must be a list of at least one item');
+    items.push(...(operation.items as Rec[]));
+    return undefined;
+  }
+  const itemNo = operation.item;
+  const item = Number.isInteger(itemNo) ? items[(itemNo as number) - 1] : undefined;
+  if (!isRecord(item)) return invalid(join(at, 'item'), 'item must be the number of an item of the request, from 1');
+  if (operation.op === 'editItem') return setFields(item, operation.set, ITEM_EDIT_FIELDS, join(at, 'set'));
+  if (!Array.isArray(item.options) || item.type === 'text') return invalid(join(at, 'item'), 'item ' + String(itemNo) + ' has no options');
+  const options = item.options as Rec[];
+  if (operation.op === 'addOptions') {
+    if (!Array.isArray(operation.options) || operation.options.length === 0) return invalid(join(at, 'options'), 'options must be a list of at least one option');
+    // @req FR-DEC-026 AC-6 AC-7: a key this revise removed stays removed, so no draft choice can point at a new option.
+    const back = operation.options.findIndex((option) => isRecord(option) && removed.some((entry) => entry.itemNo === itemNo && entry.optionKey === option.key));
+    if (back >= 0) {
+      return invalid(join(at, `options[${back}].key`), `option ${String((operation.options[back] as Rec).key)} was removed by this revise and cannot be added back`);
+    }
+    options.push(...(operation.options as Rec[]));
+    return undefined;
+  }
+  const position = options.findIndex((option) => isRecord(option) && option.key === operation.option);
+  if (position < 0) return invalid(join(at, 'option'), 'option must be the key of an option of item ' + String(itemNo));
+  if (operation.op === 'editOption') return setFields(options[position], operation.set, OPTION_EDIT_FIELDS, join(at, 'set'));
+  options.splice(position, 1);
+  removed.push({ itemNo: itemNo as number, optionKey: String(operation.option), path: join(at, 'option') });
+  return undefined;
+}
+
+function setFields(target: Rec, set: unknown, allowed: readonly string[], at: string): DecisionRequestInvalid | undefined {
+  if (!isRecord(set) || Object.keys(set).length === 0) return invalid(at, 'set must name at least one of ' + allowed.join(', '));
+  const extra = Object.keys(set).find((key) => !allowed.includes(key));
+  if (extra !== undefined) return invalid(join(at, extra), extra + ' cannot be changed by a revise; only ' + allowed.join(', ') + ' can');
+  for (const [field, value] of Object.entries(set)) {
+    if (value === null) delete target[field];
+    else target[field] = value;
+  }
+  return undefined;
+}
+
+// @req FR-DEC-026 AC-11
+/** One change between two versions of a request; an edit carries only the fields that differ, absent ones as null. */
+export interface DecisionBodyChange {
+  target: 'background' | 'item' | 'option';
+  kind: 'added' | 'edited' | 'removed';
+  itemNo?: number;
+  optionKey?: string;
+  before: Rec | null;
+  after: Rec | null;
+}
+
+const differingFields = (before: Rec, after: Rec, fields: readonly string[]): { before: Rec; after: Rec } | undefined => {
+  const changed = fields.filter((field) => JSON.stringify(before[field] ?? null) !== JSON.stringify(after[field] ?? null));
+  if (changed.length === 0) return undefined;
+  return {
+    before: Object.fromEntries(changed.map((field) => [field, before[field] ?? null])),
+    after: Object.fromEntries(changed.map((field) => [field, after[field] ?? null])),
+  };
+};
+
+// @req FR-DEC-026 AC-11
+/**
+ * What changed from one version of a request to another: the background, then item by item (paired by position, a
+ * revise only appends) its question and detail and its options (paired by key: edited and removed in the earlier
+ * order, then added), then the added items.
+ */
+export function decisionChanges(earlier: unknown, later: unknown): DecisionBodyChange[] {
+  const before = isRecord(earlier) ? earlier : {};
+  const after = isRecord(later) ? later : {};
+  const changes: DecisionBodyChange[] = [];
+  const background = differingFields(before, after, ['background']);
+  if (background) changes.push({ target: 'background', kind: 'edited', ...background });
+  const beforeItems = Array.isArray(before.items) ? before.items.filter(isRecord) : [];
+  const afterItems = Array.isArray(after.items) ? after.items.filter(isRecord) : [];
+  for (const [index, item] of afterItems.entries()) {
+    const itemNo = index + 1;
+    const earlierItem = beforeItems[index];
+    if (earlierItem === undefined) {
+      changes.push({ target: 'item', kind: 'added', itemNo, before: null, after: item });
+      continue;
+    }
+    const edited = differingFields(earlierItem, item, ITEM_EDIT_FIELDS);
+    if (edited) changes.push({ target: 'item', kind: 'edited', itemNo, ...edited });
+    const earlierOptions = optionsOf(earlierItem).filter(isRecord);
+    const options = optionsOf(item).filter(isRecord);
+    for (const option of earlierOptions) {
+      const optionKey = String(option.key);
+      const now = options.find((candidate) => candidate.key === option.key);
+      if (now === undefined) {
+        changes.push({ target: 'option', kind: 'removed', itemNo, optionKey, before: option, after: null });
+        continue;
+      }
+      const editedOption = differingFields(option, now, OPTION_EDIT_FIELDS);
+      if (editedOption) changes.push({ target: 'option', kind: 'edited', itemNo, optionKey, ...editedOption });
+    }
+    for (const option of options) {
+      if (!earlierOptions.some((candidate) => candidate.key === option.key)) {
+        changes.push({ target: 'option', kind: 'added', itemNo, optionKey: String(option.key), before: null, after: option });
+      }
+    }
+  }
+  return changes;
+}

@@ -74,7 +74,7 @@ export const MCP_MEMORY_TOOL_SCHEMAS: Record<McpMemoryToolName, Rec> = {
     properties: {
       sessionKey,
       role: { type: 'string', enum: ['coordinator'], description: 'coordinator (the default). The lead is set only from the browser.' },
-      replace: { type: 'boolean', description: 'Replace the coordinator the workspace already has, at once (default false).' },
+      replace: { type: 'boolean', description: 'End the role of every other coordinator of that workspace, at once (default false: they all stay).' },
       reason: { type: 'string', maxLength: 500, description: 'Why; not recorded in the audit log.' },
     },
     required: ['sessionKey'],
@@ -106,10 +106,9 @@ export const MCP_MEMORY_TOOL_DESCRIPTIONS: Record<McpMemoryToolName, string> = {
   'buildergate.memory.patch': 'Change part of one memory: old_text must occur exactly once (give id to pick the memory). '
     + 'The rest of the memory stays, so another session\'s text is not overwritten.',
   'buildergate.memory.forget': 'Delete one memory by id. Requires confirm: true. Answers the deleted text.',
-  'buildergate.roles.register': 'Register a session (yourself or another open tab) as the coordinator of the workspace that holds it '
-    + '(one per workspace). When the workspace already has one you get ROLE_TAKEN with the current coordinator; replace: true '
-    + 'replaces it at once. The lead is set and released only by the user, from the session context menu in the browser.',
-  'buildergate.roles.list': 'Show the lead and the coordinators, one per workspace (by sessionKey, with the current terminal session id for reference).',
+  'buildergate.roles.register': 'Register a session (yourself or another open tab) as a coordinator of the workspace that holds it, '
+    + 'beside the ones it already has. replace: true makes it the only coordinator there and answers the others in replaced. The lead is set and released only by the user, from the session context menu in the browser.',
+  'buildergate.roles.list': 'Show the lead and the coordinators, of which a workspace may have several (by sessionKey, with the current terminal session id for reference).',
   'buildergate.roles.unregister': 'Remove a coordinator. Requires confirm: true. The lead cannot be removed over MCP.',
 };
 

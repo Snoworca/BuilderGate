@@ -10,10 +10,11 @@ import { createRoleRecipientFinder } from './roles/roleRecipient.js';
 
 type Rec = Record<string, any>;
 
-// L, C1 and S in ws-1 "One"; C2 in ws-2 "Two"; X in ws-3 "Dup"; Y in ws-4 "Dup".
+// L, C1, C3 and S in ws-1 "One"; C2 in ws-2 "Two"; X in ws-3 "Dup"; Y in ws-4 "Dup".
 const SESSIONS = [
   { sessionKey: 'L', sessionId: 's-l', alias: 'lead-agent', workspaceId: 'ws-1', bindingLifecycle: 'live' },
   { sessionKey: 'C1', sessionId: 's-c1', alias: 'coord-one', workspaceId: 'ws-1', bindingLifecycle: 'live' },
+  { sessionKey: 'C3', sessionId: 's-c3', alias: 'coord-three', workspaceId: 'ws-1', bindingLifecycle: 'live' },
   { sessionKey: 'S', sessionId: 's-s', alias: 'sender', workspaceId: 'ws-1', bindingLifecycle: 'live' },
   { sessionKey: 'C2', sessionId: 's-c2', alias: 'coord-two', workspaceId: 'ws-2', bindingLifecycle: 'live' },
   { sessionKey: 'X', sessionId: 's-x', alias: 'x', workspaceId: 'ws-3', bindingLifecycle: 'live' },
@@ -28,7 +29,9 @@ async function withSend(body: (h: {
   roles: RoleRegistry;
   listTools: () => Rec[];
   instructions: () => string;
-}) => Promise<void>, options: { registry?: boolean; peerLinks?: Rec } = {}) {
+  /** The recipients whose message the session board was asked to store. */
+  stored: string[];
+}) => Promise<void>, options: { registry?: boolean; peerLinks?: Rec; supervisorOf?: (sessionKey: string) => string | null } = {}) {
   const opened = await openMemoryDatabase(':memory:');
   const db = (opened as { db: SqliteDatabase }).db;
   const tabOf = (key: string): RoleTab | undefined => {
@@ -38,16 +41,19 @@ async function withSend(body: (h: {
   };
   const roles = new RoleRegistry({ db, now: () => new Date(), tabOf, publish: () => undefined });
   const delivered: Rec[] = [];
+  const stored: string[] = [];
   const service = createMcpToolService({
     listSessions: () => SESSIONS,
     deliverMessage: (delivery: Rec) => { delivered.push(delivery); return { ok: true, status: 'delivered' }; },
+    sessionBoard: () => ({ takeMessage: ({ recipient }: Rec) => { stored.push(recipient); return undefined; } }) as never,
     ...(options.peerLinks ? { peerLinks: options.peerLinks as never } : {}),
-    ...(options.registry === false ? {} : { findRoleRecipient: createRoleRecipientFinder({ roles, tabOf, workspaces: () => WORKSPACES }) }),
+    ...(options.registry === false ? {} : { findRoleRecipient: createRoleRecipientFinder({ roles, tabOf, workspaces: () => WORKSPACES, supervisorOf: options.supervisorOf ?? (() => null) }) }),
   }) as { callTool: (r: unknown) => Promise<Rec>; listTools: () => Rec; getInstructions: () => string };
   try {
     await body({
       send: (args, actor = { type: 'mcp', sessionKey: 'S', scopes: PASTE_ONLY }) => service.callTool({ name: 'buildergate.message.send', arguments: args, actor }),
       delivered,
+      stored,
       roles,
       listTools: () => service.listTools().tools as Rec[],
       instructions: () => service.getInstructions(),
@@ -147,6 +153,44 @@ test('FR-MCP-031 AC-9: the schema and the instructions name to and workspace', a
     assert.match(schema.properties.workspace.description, /coordinator/);
     assert.match(instructions(), /to: "lead"/);
   });
+});
+
+test('FR-MCP-031 AC-9: the schema and the instructions say what happens when a workspace has several coordinators', async () => {
+  await withSend(async ({ listTools, instructions }) => {
+    const { to, workspace } = listTools().find((tool) => tool.name === 'buildergate.message.send')!.inputSchema.properties;
+    assert.match(to.description, /a coordinator of your workspace/);
+    assert.match(to.description, /several.*AMBIGUOUS_TARGET.*candidates/);
+    assert.doesNotMatch(`${to.description} ${workspace.description} ${instructions()}`, /the coordinator of your workspace|your workspace's coordinator|whose coordinator/);
+  });
+});
+
+test('FR-MCP-031 AC-10: among several coordinators only the one that supervises the sender receives the message', async () => {
+  await withSend(async ({ send, delivered, roles }) => {
+    roles.register('L', { sessionKey: 'C1' });
+    roles.register('L', { sessionKey: 'C3' });
+    const answer = await send({ to: 'coordinator', prompt: 'done' });
+    assert.equal(`${answer.ok} ${answer.recipient?.sessionKey} ${answer.recipient?.alias}`, 'true C3 coord-three');
+    assert.equal(delivered.map((entry) => entry.sessionKey).join(), 'C3');
+  }, { supervisorOf: (sessionKey) => (sessionKey === 'S' ? 'C3' : null) });
+});
+
+test('FR-MCP-031 AC-11: several coordinators and none the supervisor: nothing is typed or stored, and the candidates come back in registration order', async () => {
+  // C2 supervises the sender, but coordinates another workspace.
+  await withSend(async ({ send, delivered, stored, roles }) => {
+    roles.register('L', { sessionKey: 'C3' });
+    roles.register('L', { sessionKey: 'C1' });
+    roles.register('L', { sessionKey: 'C2' });
+    for (const workspace of [undefined, 'One']) {
+      const answer = await send({ to: 'coordinator', prompt: 'done', ...(workspace ? { workspace } : {}) });
+      assert.equal(`${answer.ok} ${answer.code} ${answer.role}`, 'false AMBIGUOUS_TARGET coordinator');
+      assert.equal(JSON.stringify(answer.workspace), JSON.stringify({ id: 'ws-1', name: 'One' }));
+      assert.equal(JSON.stringify(answer.candidates), JSON.stringify([{ sessionKey: 'C3', alias: 'coord-three' }, { sessionKey: 'C1', alias: 'coord-one' }]));
+      assert.match(answer.next, /alias or sessionKey/);
+    }
+    assert.equal(`${delivered.length} ${stored.length}`, '0 0');
+    assert.equal((await send({ sessionKey: 'C1', prompt: 'done' })).ok, true);
+    assert.equal(stored.join(), 'C1', 'the same message to a named coordinator is offered to the board');
+  }, { supervisorOf: () => 'C2' });
 });
 
 test('CON-MEM-001 AC-6: without the role registry, to answers MEMORY_STORE_UNAVAILABLE', async () => {

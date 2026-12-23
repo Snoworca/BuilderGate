@@ -211,6 +211,7 @@ function createEditableValues(): EditableSettingsValues {
       snapshotRetention: 10,
     },
     memory: { enabled: true },
+    sessionBoard: { enabled: true },
     diagnostics: { inputLatencyLog: false },
     fileManager: {
       maxFileSize: 10_485_760,
@@ -435,4 +436,16 @@ test('OBS-BGSTAB-012 AC-8: diagnostics.inputLatencyLog goes into the patch only 
   const older = createEditableValues();
   delete older.diagnostics;
   assert.equal(buildSettingsPatch(older, structuredClone(older), noSecrets(), createCapabilities()).diagnostics, undefined);
+});
+
+test('FR-SBOARD-024 AC-9: sessionBoard.enabled goes into the patch only when it changed, and an older server gets none', () => {
+  const initial = createEditableValues();
+  const draft = structuredClone(initial);
+  const patchOf = (before: typeof initial, after: typeof initial) => JSON.stringify(buildSettingsPatch(before, after, noSecrets(), createCapabilities()).sessionBoard);
+  assert.equal(patchOf(initial, draft), undefined);
+  draft.sessionBoard!.enabled = false;
+  assert.equal(patchOf(initial, draft), '{"enabled":false}');
+  const older = createEditableValues();
+  delete older.sessionBoard;
+  assert.equal(patchOf(older, structuredClone(older)), undefined);
 });

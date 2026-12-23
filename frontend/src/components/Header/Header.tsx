@@ -74,6 +74,10 @@ interface HeaderProps {
   todoButton?: ReactNode;
   /** The decision requests button, beside the messenger; left out in the mobile layout. @req FR-DEC-009 AC-1 AC-2 */
   decisionButton?: ReactNode;
+  /** The session board button, beside the messenger; left out in the mobile layout. @req FR-SBOARD-003 AC-4 */
+  sessionBoardButton?: ReactNode;
+  /** Tools › Agent memory. @req FR-MEM-030 AC-1 */
+  onOpenMemoryViewer?: () => void;
   /** Tools › Decision requests. @req FR-DEC-009 AC-3 */
   onOpenDecisionList?: () => void;
   /** The memory index indicator, first in the right-hand group; left out in the mobile layout. @req FR-MEM-022 AC-7 */
@@ -145,7 +149,9 @@ export function Header({
   messengerButton,
   todoButton,
   decisionButton,
+  sessionBoardButton,
   onOpenDecisionList,
+  onOpenMemoryViewer,
   memoryIndexIndicator,
   workspaceSwitcherItems,
   onRedrawScreen,
@@ -184,13 +190,18 @@ export function Header({
       label: t('header.tools.decisions'),
       onClick: () => onOpenDecisionList?.(),
     }] : []),
+    // @req FR-MEM-030 AC-1
+    ...(onOpenMemoryViewer ? [{
+      label: t('memoryViewer.title'),
+      onClick: () => onOpenMemoryViewer?.(),
+    }] : []),
     // FR-LOOP-006 AC-1: below a separator, with the number of loops that are on.
     ...(onOpenLoopManager ? [{ separator: true as const }, {
       label: t('header.tools.loop'),
       shortcut: loopEnabledCount > 0 ? tn('header.tools.loop.enabledCount', loopEnabledCount) : undefined,
       onClick: () => onOpenLoopManager?.(),
     }] : []),
-  ], [onOpenCommandPresetManager, onOpenMcpControlManager, onOpenAgentCommandManager, onOpenTerminalShortcutManager, onOpenDecisionList, onOpenLoopManager, loopEnabledCount]);
+  ], [onOpenCommandPresetManager, onOpenMcpControlManager, onOpenAgentCommandManager, onOpenTerminalShortcutManager, onOpenDecisionList, onOpenMemoryViewer, onOpenLoopManager, loopEnabledCount]);
 
   return (
     <header className="header">
@@ -295,6 +306,8 @@ export function Header({
           {messengerButton}
           {/* @req FR-DEC-009 AC-1 AC-2: a phone header has no room for it; the drawer carries it. */}
           {!isMobile && decisionButton}
+          {/* @req FR-SBOARD-003 AC-4 */}
+          {!isMobile && sessionBoardButton}
           {onToggleViewMode && !isMobile && (
             // The drawing and the name say where the press goes, not where the
             // view is now.
@@ -319,7 +332,7 @@ export function Header({
               }}
             />
           )}
-          {(onOpenCommandPresetManager || onOpenTerminalShortcutManager || onOpenAgentCommandManager || onOpenMcpControlManager) && !isMobile && (
+          {(onOpenCommandPresetManager || onOpenTerminalShortcutManager || onOpenAgentCommandManager || onOpenMcpControlManager || onOpenMemoryViewer) && !isMobile && (
             <IconButton
               icon="toolbox"
               label={t('header.tools')}

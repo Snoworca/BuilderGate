@@ -1,0 +1,22 @@
+{
+ "run": "2026-12-18.buildergate.decision-request.v02",
+ "policy": "default per caller (high → evolving, medium → keep, low → draft, blocked → deprecated); project policy medium → evolving not applied",
+ "plan": [
+  {
+   "req_id": "FR-DEC-024",
+   "current_stability": "draft",
+   "proposed_stability": "draft",
+   "matched_rule": "medium → keep",
+   "requires_user_confirm": false,
+   "reason": "Feasibility=medium (score 71). Blockers: none. Run: 2026-12-18.buildergate.decision-request.v02",
+   "dryrun_guard_verdict": "not-called (no change planned)"
+  }
+ ],
+ "summary": {
+  "total_mutations": 0,
+  "auto_apply": 0,
+  "user_confirm_required": 0,
+  "no_op": 1,
+  "guard_blocked": 0
+ }
+}

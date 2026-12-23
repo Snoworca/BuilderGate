@@ -1,0 +1,94 @@
+{
+ "run": "2026-12-18.buildergate.decision-request.v02",
+ "previous_run": "2026-12-14.buildergate.decision-request.v01 (FR-DEC-024 72 medium)",
+ "judgements": [
+  {
+   "req_id": "FR-DEC-024",
+   "feasibility": "medium",
+   "score": 71,
+   "current_stability": "draft",
+   "current_status": "planned",
+   "has_verification": false,
+   "axes": {
+    "implementability": {
+     "score": 18,
+     "rationale": "The memory search code is unchanged since the v01 run (files dated 2026-11-30 and 2026-12-10), so the shared-host refactor is still all ahead: the protocol has no corpus id, the worker core holds one index and opens one store from one init message, the store SQL is hard-wired to memory_items, MemorySearch owns start, idle stop, failure count and the memory toggle in one class, and the Kiwi model gate is built per memory.db folder only after memory.db opens. Two new gaps: Bm25Index.search needs the list of scope keys and keeps statistics per scope, so a search without a workspace filter must enumerate every workspace key (plus the key for a request with no workspace); and the index carries only scopeKey and updatedAt, so status, requester, since and until must be filtered after a part-limited search. Every piece is buildable; none is invented. Lowered 19 → 18 after review (eval_iter1 F-003): the two new gaps are extra design work v01 did not count.",
+     "evidence": [
+      "server/src/services/memory/search/searchProtocol.ts:19-23",
+      "server/src/services/memory/search/searchWorkerCore.ts:24-25",
+      "server/src/services/memory/search/searchWorkerCore.ts:65",
+      "server/src/services/memory/search/searchStore.ts:53-85",
+      "server/src/services/memory/search/MemorySearch.ts:91-102",
+      "server/src/services/memory/search/MemorySearch.ts:210-219",
+      "server/src/services/memory/memoryFeature.ts:88-95",
+      "server/src/services/memory/memoryFeature.ts:108-109",
+      "server/src/services/memory/search/bm25Index.ts:85-118",
+      "server/src/services/memory/search/bm25Index.ts:9-16",
+      "server/src/index.ts:1850-1858"
+     ]
+    },
+    "evidence_strength": {
+     "score": 15,
+     "rationale": "The design fixes the shape (D-041..D-051) and the integration plan names wave 4 (I-001, I-006). There is still no host prototype, no measurement of worker memory with two corpora, and the design does not say how a part-level BM25 result becomes a request-level answer under the filters and limit of AC-1/AC-2. Lowered 16 → 15 after review (eval_iter1 F-003): the part-to-request shaping is a design hole, not only a missing prototype.",
+     "evidence": [
+      "docs/research/decision-improvements/design/00.design.md:66-76",
+      "docs/research/decision-improvements/design/00.design.md:85",
+      "docs/research/decision-improvements/design/00.design.md:90"
+     ]
+    },
+    "dependency_health": {
+     "score": 11,
+     "rationale": "Better than v01: FR-DEC-022 is implemented with AC-1..AC-9 checked, and the v5 step guard landed (DR-DEC-001 AC-14 checked). FR-DEC-023 and DR-DEC-001 AC-15 are built in the wave-3 lane (DECISION_SCHEMA_VERSION = 6 there) but not merged, so the v7 step and the revise rewrite still wait for that merge. The memory requirements FR-MEM-019 AC-8/AC-9, FR-MEM-020 AC-7, FR-MEM-021 AC-2 and FR-MEM-023 AC-4 are already worded for the shared host and stay open until this requirement lands, so they must close in the same wave.",
+     "evidence": [
+      "docs/spec/55.decision-request.srs.md:120-122",
+      "server/src/services/decision/decisionDatabase.ts:11",
+      "server/src/services/decision/decisionDatabase.ts:233",
+      ".claude/worktrees/lane-2026-12-14.BuilderGate.decision-improvements-wave-3/server/src/services/decision/decisionDatabase.ts:11",
+      "docs/spec/54.agent-memory.srs.md:2086",
+      "docs/spec/54.agent-memory.srs.md:2430",
+      "docs/spec/54.agent-memory.srs.md:2007-2008",
+      "docs/spec/54.agent-memory.srs.md:2223"
+     ]
+    },
+    "ac_verifiability": {
+     "score": 12,
+     "rationale": "AC-2, AC-3, AC-6 and AC-7 are directly testable (AC-7 is an import scan). AC-5 is still one compound criterion (one Kiwi load, idle stop, one restart, two-failure stop, per-corpus detach, re-enable reset) and needs separately named tests. AC-1 counts requests while the index returns parts with a limit; how many parts are read before filtering is not stated, so a test can pass with fewer than limit results even when more requests match. Also unstated (eval_iter1 F-002): the length and form of the final-answer summary and of the excerpt in AC-1, and whether since and until in AC-2 include their bounds.",
+     "evidence": [
+      "docs/spec/55.decision-request.srs.md:3551-3557",
+      "server/src/services/memory/search/bm25Index.ts:118",
+      "server/src/services/memory/search/MemorySearch.test.ts"
+     ]
+    },
+    "scope_fit": {
+     "score": 7,
+     "rationale": "It reaches into the verified memory module and into the sealed server/src/index.ts (consumer manifest pin). The decision domain stays decoupled through the DecisionSearchIndex port (AC-7).",
+     "evidence": [
+      "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/terminal-resource-consumer-manifest.current.json:45",
+      "docs/research/decision-improvements/design/00.design.md:76"
+     ]
+    },
+    "product_fit": {
+     "score": 8,
+     "rationale": "Agents can find an earlier decision before asking again (D-050), and Kiwi loads once for both corpora. Useful, not core to deciding.",
+     "evidence": [
+      "docs/research/decision-improvements/design/00.design.md:75",
+      "docs/spec/55.decision-request.srs.md:3533"
+     ]
+    }
+   },
+   "blockers": [],
+   "conditions": [
+    "Start wave 4 only after the wave-3 lane (FR-DEC-023, DR-DEC-001 AC-15, schema v6) is merged into the integration branch; the v7 step must sit on v6 under the per-step version guard.",
+    "Refactor MemorySearch into one process-level host and per-corpus clients with the memory search tests (MemorySearch, MemorySearchKiwiModel, searchWorkerCore, searchWorkerHost, memorySearchKiwi) green before and after; setEnabled(false) must detach only the memory corpus.",
+    "Close FR-MEM-019 AC-8/AC-9, FR-MEM-020 AC-7, FR-MEM-021 AC-2 and FR-MEM-023 AC-4 in the same wave; they already describe the shared host.",
+    "Move the Kiwi model gate to the host, built from the server data folder, not from an opened memory.db; the decision client may call available() but never request() (AC-6).",
+    "Decide before coding how a part-level BM25 search becomes at most limit requests under status, requester, workspace, since and until (over-fetch or filter inside the worker), and how a search without a workspace filter covers every workspace scope and the no-workspace key.",
+    "Change server/src/index.ts in one place and reseal the consumer manifest last, then run npm run check:consumer-manifest (D-051, I-006).",
+    "Split AC-5 into separately named tests.",
+    "Fix in the SRS before coding (kiwi-srs, not this skill): the length and form of the answer summary and excerpt (AC-1), whether since and until are inclusive (AC-2), and add FR-MEM-019 and FR-MEM-021 to the Trace Links."
+   ],
+   "external_module_impact": null,
+   "original_score": 73
+  }
+ ]
+}

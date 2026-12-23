@@ -35,6 +35,8 @@ export interface ContextMenuActionItem {
   onClick?: () => void;
   disabled?: boolean;
   destructive?: boolean;
+  /** Given for one choice of several: whether it is the present one. A check at the end marks it. @req FR-SBOARD-014 AC-6 */
+  checked?: boolean;
   shortcut?: string;
   /** A tooltip, e.g. why a disabled entry cannot be used. */
   title?: string;
@@ -49,6 +51,8 @@ export interface ContextMenuActionItem {
 
 export interface ContextMenuSeparatorItem {
   separator: true;
+  /** Names the entries that follow; drawn in place of the line. @req FR-TODO-010 AC-4 */
+  heading?: string;
 }
 
 export type ContextMenuItem = ContextMenuActionItem | ContextMenuSeparatorItem;
@@ -66,6 +70,14 @@ function MenuItemIcon({ icon }: { icon: string }) {
   return (
     <span className="context-menu-icon">
       {isIconName(icon) ? <Icon name={icon} size={16} /> : icon}
+    </span>
+  );
+}
+
+function CheckedMark() {
+  return (
+    <span className="context-menu-arrow">
+      <Icon name="check" size={16} />
     </span>
   );
 }
@@ -390,7 +402,8 @@ function MenuItemRow({ item, onClose, onNavigateBack }: MenuItemRowProps) {
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onKeyDown={handleKeyDown}
-      role="menuitem"
+      role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+      aria-checked={item.checked}
       title={item.title}
       aria-disabled={item.disabled}
       aria-haspopup={hasChildren ? 'menu' : undefined}
@@ -399,6 +412,7 @@ function MenuItemRow({ item, onClose, onNavigateBack }: MenuItemRowProps) {
     >
       {item.icon && <MenuItemIcon icon={item.icon} />}
       <MenuItemLabel label={item.label} description={item.description} />
+      {item.checked && <CheckedMark />}
       {item.shortcut && <span className="context-menu-shortcut">{item.shortcut}</span>}
       {hasChildren && <SubmenuArrow />}
 
@@ -416,6 +430,11 @@ function MenuItemRow({ item, onClose, onNavigateBack }: MenuItemRowProps) {
   );
 }
 
+function MenuSeparator({ heading }: { heading?: string }) {
+  if (heading === undefined) return <div className="context-menu-separator" role="separator" />;
+  return <div className="context-menu-group" role="presentation">{heading}</div>;
+}
+
 // ---------------------------------------------------------------------------
 // Menu item list (handles separators)
 // ---------------------------------------------------------------------------
@@ -431,7 +450,7 @@ function MenuItemList({ items, onClose, onNavigateBack }: MenuItemListProps) {
     <>
       {items.map((item, index) => {
         if (item.separator) {
-          return <div key={index} className="context-menu-separator" role="separator" />;
+          return <MenuSeparator key={index} heading={item.heading} />;
         }
         return <MenuItemRow key={index} item={item} onClose={onClose} onNavigateBack={onNavigateBack} />;
       })}
@@ -741,7 +760,7 @@ function MobileContextMenuDialog({
         <div className="context-menu-dialog-list">
           {currentPage.items.map((item, index) => {
             if (item.separator) {
-              return <div key={index} className="context-menu-separator" role="separator" />;
+              return <MenuSeparator key={index} heading={item.heading} />;
             }
 
             const hasChildren = item.children && item.children.length > 0;
@@ -760,9 +779,11 @@ function MobileContextMenuDialog({
                 disabled={item.disabled}
                 title={item.title}
                 aria-haspopup={hasChildren ? 'menu' : undefined}
+                aria-pressed={item.checked}
               >
                 {item.icon && <MenuItemIcon icon={item.icon} />}
                 <MenuItemLabel label={item.label} description={item.description} />
+                {item.checked && <CheckedMark />}
                 {item.shortcut && <span className="context-menu-shortcut">{item.shortcut}</span>}
                 {hasChildren && <SubmenuArrow />}
               </button>

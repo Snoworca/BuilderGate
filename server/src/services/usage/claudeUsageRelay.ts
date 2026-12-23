@@ -234,7 +234,7 @@ function processStartedAt(pid) {
       // Field 22 of /proc/<pid>/stat is the start in clock ticks after boot (USER_HZ, 100 on Linux).
       const stat = readFileSync('/proc/' + pid + '/stat', 'utf8');
       const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
-      const boot = Number((/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8')) || [])[1]);
+      const boot = Number((/^btime (\\d+)$/m.exec(readFileSync('/proc/stat', 'utf8')) || [])[1]);
       return finiteOrNull(boot * 1000 + ticks * 10);
     }
     return finiteOrNull(Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], quiet).trim()));

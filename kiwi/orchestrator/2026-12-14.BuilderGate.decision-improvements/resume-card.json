@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "2026-12-14.BuilderGate.decision-improvements",
+  "run_contract": "docs/research/decision-improvements/00.run-contract.md@sha256:6f5ad08d4f64dd25099fa1fc3e561c6128a5821e6b753a54902a20d89b7dee2e",
+  "frozen": {
+    "engine": "kiwi-orchestrator",
+    "work_root": "docs/research/decision-improvements/",
+    "journal": "kiwi/waves.jsonl",
+    "run_root": {
+      "git_toplevel": "/home/beom/work/git/BuilderGate",
+      "mcp_workspace_root": "/home/beom/work/git/BuilderGate"
+    },
+    "isolation_profile": "worktree-serial",
+    "proof_strength": "strong",
+    "base_branch": "main",
+    "integration_branch": "kiwi/orch/2026-12-14.BuilderGate.decision-improvements/integration",
+    "integration_base_sha": "6d87ceaf909d0a5be66c0d6fc33c5a0401c9c67f",
+    "route": {
+      "rung": "R-ORCH",
+      "lock": "docs/research/decision-improvements/routing/route.lock.json@sha256:4c9268df3b47d0511ab0f3c2f38a8127cf90b93ca09fa0338e2a7e56020ac111",
+      "probe_digest": "sha256:e6f8e6a57028345cdd6e6622bd10a8bcffb459dfef2d85105632274df41fb92b"
+    }
+  },
+  "done": [],
+  "open": [],
+  "blocked_on": null,
+  "position": {
+    "wave": 0,
+    "stage": 0,
+    "phase": "phase-1"
+  },
+  "next_action": {
+    "verb": "intake-issue",
+    "args": {
+      "issues": [
+        416,
+        413,
+        415
+      ]
+    },
+    "preconditions": []
+  },
+  "invariant_digest": "sha256:d3324bec364960d8fa8415a5ffe11fb70f4583ee1361f5f3cc4cc90f63f87151",
+  "written_at": "2026-12-14T07:11:54.850Z"
+}
