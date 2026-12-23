@@ -20,6 +20,8 @@ export type LogItem =
 
 const isAgent = (message: RoomMessage) => message.from.kind === 'agent' && message.system === undefined;
 
+// @req FR-MSG-043 AC-3
+/** A run opens when any of its messages is in `expanded`, so messages joining it at either end do not fold it again. */
 export function foldAgentRuns(messages: RoomMessage[], expanded: ReadonlySet<string>): LogItem[] {
   const out: LogItem[] = [];
   let index = 0;
@@ -33,7 +35,7 @@ export function foldAgentRuns(messages: RoomMessage[], expanded: ReadonlySet<str
     while (end < messages.length && isAgent(messages[end])) end += 1;
     const run = messages.slice(index, end);
     const key = run[0].clientMsgId;
-    if (run.length >= FOLD_MIN_RUN && !expanded.has(key)) {
+    if (run.length >= FOLD_MIN_RUN && !run.some((message) => expanded.has(message.clientMsgId))) {
       const folded = run.slice(0, run.length - FOLD_KEEP_OPEN);
       out.push({ kind: 'fold', key, count: folded.length, firstAt: folded[0].at, lastAt: folded[folded.length - 1].at });
       for (const message of run.slice(folded.length)) out.push({ kind: 'message', message });

@@ -6,6 +6,7 @@ import { useWebSocketActions, useWebSocketState } from '../../contexts/WebSocket
 import { messengerApi } from '../../services/api.ts';
 import { mergeRoomMessages } from './messengerModel.ts';
 import { mergeChangedRoom } from './messengerWindowModel.ts';
+import { EMPTY_ROOM_LOG, firstHeldSeq, withLatest, withOlder } from './roomLog.ts';
 import type { MessengerState, RoomDetail, RoomMessage } from './messengerTypes.ts';
 
 export const MESSENGER_CHANGED_EVENT = 'messenger:changed';
@@ -90,9 +91,8 @@ const PAGE = 50;
 
 /** One room's log and members, refetched when a broadcast names it (or names nothing). */
 export function useRoomDetail(roomId: string | null, change: MessengerChange): UseRoomDetailResult {
-  const [detail, setDetail] = useState<RoomDetail | null>(null);
-  const [older, setOlder] = useState<RoomMessage[]>([]);
-  const [hasOlder, setHasOlder] = useState(false);
+  const [log, setLog] = useState(EMPTY_ROOM_LOG);
+  const { detail, older, hasOlder } = log;
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
 
@@ -102,18 +102,15 @@ export function useRoomDetail(roomId: string | null, change: MessengerChange): U
     try {
       const next = await messengerApi.room(roomId);
       if (request !== requestRef.current) return;
-      setDetail(next);
+      setLog((current) => withLatest(current, next, PAGE));
       setError(null);
-      setHasOlder((current) => current || next.messages.length >= PAGE);
     } catch (reason) {
       if (request === requestRef.current) setError(errorText(reason));
     }
   }, [roomId]);
 
   useEffect(() => {
-    setDetail(null);
-    setOlder([]);
-    setHasOlder(false);
+    setLog(EMPTY_ROOM_LOG);
     setError(null);
     void reload();
   }, [reload]);
@@ -133,17 +130,16 @@ export function useRoomDetail(roomId: string | null, change: MessengerChange): U
   roomRef.current = roomId;
   const loadOlder = useCallback(async () => {
     if (roomId === null) return;
-    const first = messages.find((message) => message.seq !== null)?.seq;
-    if (first === undefined || first === null) return;
+    const first = firstHeldSeq(log);
+    if (first === null) return;
     try {
       const page = await messengerApi.room(roomId, first);
       if (roomRef.current !== roomId) return;
-      setOlder((current) => [...page.messages, ...current]);
-      setHasOlder(page.messages.length >= PAGE);
+      setLog((current) => withOlder(current, first, page.messages, PAGE));
     } catch (reason) {
       if (roomRef.current === roomId) setError(errorText(reason));
     }
-  }, [roomId, messages]);
+  }, [roomId, log]);
 
   return { detail, error, messages, reload, loadOlder, hasOlder };
 }
