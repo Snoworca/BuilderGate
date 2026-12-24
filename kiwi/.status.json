@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-24T06:46:23.519Z",
+  "generatedAt": "2026-12-24T08:42:39.100Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "b3e0b1d5a1927174bd9b45ea7f10d14718db4e0184ede1dc54fee66dee435626",
+    "value": "429e0656184907975284b5faefd272df69412dda0c24249998937c94ec5c082f",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -32,9 +32,9 @@
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
-        "sha256": "a90ba17cdb3b00e62282ee22d11f62cf4f71acb863a50dd0ceaeac0e42bce333",
-        "size": 314518,
-        "mtimeMs": 1798094781395.964
+        "sha256": "c1f3a19a2656fbebaa2d93857dd82759a8cc21fe757dd9baa8a6a4efa0136201",
+        "size": 319196,
+        "mtimeMs": 1798101758837.9636
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -92,9 +92,9 @@
       },
       {
         "path": "docs/spec/50.messenger.srs.md",
-        "sha256": "0605429741f2253cc312249169e3397e61799296631d401ddecb1eaea9bdc2e8",
-        "size": 332442,
-        "mtimeMs": 1798094775920.364
+        "sha256": "f9ea178cb96eeb3c08341bef5debb1e11949838660fa9e3a3b08d5105209f229",
+        "size": 332652,
+        "mtimeMs": 1798096502173.6875
       },
       {
         "path": "docs/spec/51.session-composer.srs.md",
@@ -134,15 +134,15 @@
       },
       {
         "path": "docs/spec/57.session-board.srs.md",
-        "sha256": "aa9f0875b55c7bd1c1a9157012509e597d1cab3d815726264b8579fad1b24c4e",
-        "size": 177500,
-        "mtimeMs": 1798094777921.964
+        "sha256": "e223e387c3755e81121f6d7fcfb851cfd95f37454214b0379399105c786aad41",
+        "size": 178156,
+        "mtimeMs": 1798096511838.0295
       },
       {
         "path": "docs/spec/58.telegram-session.srs.md",
-        "sha256": "33ee9bb617a71c883424d78c5e67aea1a5c80282a457ce226590ecb85559b83f",
-        "size": 53185,
-        "mtimeMs": 1798086084148.84
+        "sha256": "c17ca6b79b3b9ed4ce0bb370b4c7e669dfc1d9e3be064127d689602b03ef5478",
+        "size": 53395,
+        "mtimeMs": 1798096503095.2874
       },
       {
         "path": "docs/spec/90.appendix.md",
