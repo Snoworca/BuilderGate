@@ -333,6 +333,9 @@ export function createWebhookInvocationService(deps: WebhookInvocationDeps = {})
         assignmentId: assignment.assignmentId,
         auditId,
         openedSessionKey: openResult.sessionKey,
+        // @req FR-MCP-003 AC-6
+        // The prompt is accepted, but typed only when the agent takes it.
+        ...(opened ? { status: openResult.kickoffPending === true ? 'pending' : 'delivered' } : {}),
         ...(!opened ? pickProviderFailureFields(openResult, 'openAgentAuditId') : {}),
       };
     }

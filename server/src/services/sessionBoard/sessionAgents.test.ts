@@ -114,8 +114,9 @@ test('FR-MCP-002 AC-11: while open_agent starts an agent a message waits until i
       ['it failed', { 0: { front: shell, paste: true } }, ['starting', 10_000]],
       ['something before it ran, then it failed', { 0: { front: program }, 3000: { front: shell, paste: true } }, ['starting', 10_000]],
       ['its command opened an editor', { 0: { front: { ...program, editor: true }, paste: true } }, ['starting', 10_000]],
-      ['a slow start', { 0: { front: shell, paste: true }, 250: { front: program, paste: false }, 3000: { front: claude }, 4000: { paste: true } }, [false, 4000]],
-      ['it takes no pastes', { 0: { front: claude } }, [false, 10_000]],
+      ['a slow start', { 0: { front: shell, paste: true }, 250: { front: program, paste: false }, 3000: { front: claude }, 4000: { paste: true } }, [false, 4250]],
+      ['it takes no pastes yet', { 0: { front: claude } }, ['starting', 10_000]],
+      ['the prompt of the shell still had them on as it came', { 0: { front: claude, paste: true }, 250: { paste: false } }, ['starting', 10_000]],
       ['it came and ended', { 0: { front: claude }, 1000: { front: shell, paste: true } }, ['away', 1000]],
       ['something before it still runs', { 0: { front: program } }, ['starting', 10_000]],
       ['a program that takes pastes is there', { 0: { front: program }, 3000: { paste: true } }, [false, 3250]],
@@ -135,6 +136,74 @@ test('FR-MCP-002 AC-11: while open_agent starts an agent a message waits until i
   }
 });
 
+test('FR-MCP-002 AC-11: an agent just opened that takes no pastes gets a message once it was in front for twenty seconds', async () => {
+  const { h, agents } = bench();
+  h.now += 3 * 60_000;
+  h.typing = { is: 'program', agent: 'mine' };
+  const openedAt = h.now;
+  const tab = { ...TAB, agentKind: 'mine', agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() };
+  const send = async () => [await agents.isAway(tab, h.now, async (ms) => { h.now += ms; }), h.now - openedAt];
+  assert.deepEqual([await send(), await send(), await send()], [['starting', 10_000], [false, 20_000], [false, 20_000]]);
+});
+
+test('FR-MCP-002 AC-11: while the first prompt of an agent waits, a message waits behind it and is then refused, whatever is in front', async () => {
+  const { h, agents } = bench();
+  h.now += 3 * 60_000;
+  h.typing = { is: 'program', agent: 'claude' };
+  h.paste = true;
+  const sentAt = h.now;
+  let pendingUntil = Infinity;
+  const send = async () => {
+    h.now = sentAt;
+    return [await agents.isAway(TAB, sentAt, async (ms) => { h.now += ms; }, () => h.now - sentAt < pendingUntil), h.now - sentAt];
+  };
+  assert.deepEqual(await send(), ['starting', 10_000]);
+  pendingUntil = 4000;
+  assert.deepEqual(await send(), [false, 4000]);
+});
+
+test('FR-MCP-003 AC-6: the first prompt goes in when the agent takes pastes, or was in front for twenty seconds, and never while a shell, an editor or a pager is known in front', async () => {
+  const shell: SessionFront = { is: 'shell', agent: null };
+  const program: SessionFront = { is: 'program', agent: null };
+  const claude: SessionFront = { is: 'program', agent: 'claude' };
+  const looking: SessionFront = { is: 'looking', agent: null };
+  type Step = { front?: SessionFront | null; paste?: boolean; foreground?: 'claude' | null; reported?: boolean; live?: boolean };
+  for (const [what, steps, answer] of [
+    ['a slow start', { 0: { front: program }, 3000: { front: claude }, 9000: { paste: true } }, ['ready', 9250]],
+    ['the screen shows it, the look goes on', { 0: { front: looking }, 1000: { foreground: 'claude', paste: true } }, ['ready', 1250]],
+    ['the screen shows it since a look saw the shell', { 0: { front: shell, paste: true }, 500: { front: looking }, 1000: { foreground: 'claude' } }, ['ready', 1250]],
+    ['a left-over name', { 0: { front: shell, paste: true, foreground: 'claude' }, 500: { front: looking } }, ['absent', 120_000]],
+    ['it takes no pastes', { 0: { front: program }, 3000: { front: claude } }, ['ready', 23_000]],
+    ['it takes none and came late', { 0: { front: program }, 110_000: { front: claude } }, ['ready', 130_000]],
+    ['it failed', { 0: { front: shell, paste: true } }, ['absent', 120_000]],
+    ['an editor', { 0: { front: { ...program, editor: true }, paste: true } }, ['absent', 120_000]],
+    ['no agent', { 0: { front: program } }, ['absent', 120_000]],
+    ['a program that takes pastes', { 0: { front: program }, 1000: { paste: true } }, ['ready', 1250]],
+    ['nothing can be told', { 0: { front: looking } }, ['ready', 120_000]],
+    ['no way to look', { 0: { front: null } }, ['ready', 120_000]],
+    ['it reports ready', { 0: { front: program }, 5000: { reported: true } }, ['ready', 5000]],
+    ['it reported ready, but a shell is in front', { 0: { front: shell, reported: true }, 5000: { front: claude } }, ['ready', 5000]],
+    ['the tab is closed', { 0: { front: program }, 5000: { live: false } }, ['closed', 5000]],
+  ] as Array<[string, Record<number, Step>, unknown]>) {
+    const { h, agents } = bench();
+    h.now += 3 * 60_000;
+    const tab = { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() };
+    let slept = 0;
+    let reported = false;
+    const step = () => {
+      const now = steps[slept];
+      if (now?.front !== undefined) h.typing = now.front ?? undefined;
+      if (now?.paste !== undefined) h.paste = now.paste;
+      if (now?.foreground !== undefined) h.foreground = now.foreground;
+      if (now?.live !== undefined) h.live = now.live;
+      reported ||= now?.reported === true;
+    };
+    step();
+    const is = await agents.untilKickoff(() => tab, () => reported, async (ms) => { slept += ms; h.now += ms; step(); });
+    assert.deepEqual([is, slept], answer, what);
+  }
+});
+
 test('FR-MCP-002 AC-11: a shell that a look found is not taken for the agent that the detection still names, while the next look runs', async () => {
   const { h, agents } = bench();
   h.now += 3 * 60_000;
@@ -142,8 +211,7 @@ test('FR-MCP-002 AC-11: a shell that a look found is not taken for the agent tha
   const sentAt = h.now;
   const send = (tab: AgentTab) => agents.isAway(tab, sentAt, async (ms) => { h.now += ms; h.typing = { is: 'looking', agent: null }; });
   const opened = { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() };
-  // The detection's name counts as seen, so the answer does not say that it is starting.
-  assert.deepEqual([await send(opened), await send(TAB)], ['away', 'away'], 'also for the message behind it');
+  assert.deepEqual([await send(opened), await send(TAB)], ['starting', 'away'], 'also for the message behind it');
 });
 
 test('FR-MCP-002 AC-11: a program that nobody knows gets a message only when it has bracketed paste on, and is looked at again for ten seconds', async () => {
@@ -187,13 +255,21 @@ test('FR-MCP-002 AC-11: a program that nobody knows gets a message only when it 
 });
 
 /** Messages sent at once to one tab of a Windows server whose process list takes readMs; a virtual clock runs. */
-async function sendOnWindows({ name, endsAt = Infinity, paste, readMs, count, readSince = null, restored = false }:
-  { name: string | null; endsAt?: number; paste: boolean; readMs: number; count: number; readSince?: number | null; restored?: boolean }) {
+async function sendOnWindows({ name, startsAt = -Infinity, endsAt = Infinity, paste, pasteAt = -Infinity, readMs, count, readSince = null, restored = false, opened = false, leftOver = false, sentAfter = 0, kickoff = false }: {
+  name: string | null; startsAt?: number; endsAt?: number; paste: boolean; pasteAt?: number; readMs: number; count: number; readSince?: number | null; restored?: boolean;
+  /** open_agent opened the tab. */
+  opened?: boolean;
+  /** The detection names an agent, also where none is. */
+  leftOver?: boolean;
+  sentAfter?: number;
+  /** Instead of messages, the first prompt of the agent. */
+  kickoff?: boolean;
+}) {
   let now = 1_000_000;
   const start = now;
   const timers: Array<{ at: number; run: () => void }> = [];
   const wait = (ms: number) => new Promise<void>((resolve) => { timers.push({ at: now + ms, run: resolve }); });
-  const inFront = () => (name !== null && now - start < endsAt ? [{ pid: 11, ppid: 10, name, commandLine: name }] : []);
+  const inFront = () => (name !== null && now - start >= startsAt && now - start < endsAt ? [{ pid: 11, ppid: 10, name, commandLine: name }] : []);
   const reader = new SessionFrontReader({
     platform: 'win32', now: () => now, wait,
     listProcesses: async () => { const rows = [{ pid: 10, ppid: 1, name: 'powershell.exe', commandLine: '' }, ...inFront()]; await wait(readMs); return rows; },
@@ -202,8 +278,8 @@ async function sendOnWindows({ name, endsAt = Infinity, paste, readMs, count, re
     front: reader, platform: 'win32', now: () => now,
     sessions: {
       hasSession: () => true, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => 'powershell.exe',
-      getAgentRuntimeInfo: () => ({ foregroundAppId: restored ? 'claude' : null, runningCommand: null, ptyPid: 10 }),
-      getBracketedPasteMode: () => (inFront().length > 0 ? paste : true),
+      getAgentRuntimeInfo: () => ({ foregroundAppId: restored || leftOver ? 'claude' : null, runningCommand: null, ptyPid: 10 }),
+      getBracketedPasteMode: () => (inFront().length > 0 ? paste && now - start >= pasteAt : true),
     },
   });
   agents.restored();
@@ -211,12 +287,21 @@ async function sendOnWindows({ name, endsAt = Infinity, paste, readMs, count, re
   const sentAt = now;
   const shift = sentAt - start;
   endsAt += shift;
+  startsAt += shift;
+  pasteAt += shift;
+  const tab: AgentTab = { sessionId: 's', ...(opened ? { agentKind: 'claude', agentStatus: 'starting', lastSeenAt: new Date(sentAt).toISOString() } : {}) };
   if (readSince !== null) { now -= readSince; void reader.listProcesses(); now = sentAt; }
   const answers: string[] = [];
   let before: Promise<unknown> = Promise.resolve();
   for (let index = 0; index < count; index += 1) {
     before = before.then(async () => {
-      const away = await agents.isAway({ sessionId: 's' }, sentAt, wait);
+      if (index === 0 && sentAfter > 0) await wait(sentAfter);
+      if (kickoff) {
+        const is = await agents.untilKickoff(() => tab, () => false, wait);
+        answers.push(is === 'ready' && (inFront().length === 0 || now - start < pasteAt) ? 'too early' : is);
+        return;
+      }
+      const away = await agents.isAway(tab, sentAt + sentAfter, wait);
       if (!away) reader.typed('s');
       answers.push(away || 'typed');
     });
@@ -241,6 +326,34 @@ test('FR-MCP-002 AC-11: on Windows a slow process list neither keeps messages fr
       assert.deepEqual(await sendOnWindows({ name: null, paste: true, readMs, count, readSince: 400 }), Array(count).fill('away'), `a read was under way, ${readMs}, ${count}`);
       assert.deepEqual(await sendOnWindows({ name: null, paste: true, readMs, count, restored: true }), Array(count).fill('returning'), `the restore named an agent, ${readMs}, ${count}`);
     }
+  }
+});
+
+test('FR-MCP-002 AC-11: on Windows a look that began after the message ends and decides in a tab just opened, whatever name the detection still shows', async () => {
+  for (const readMs of [500, 3000, 5300, 6500, 7800]) {
+    for (const count of [1, 3, 5]) {
+      const send = (more: Partial<Parameters<typeof sendOnWindows>[0]>) => sendOnWindows({ name: null, paste: true, readMs, count, opened: true, ...more });
+      const label = `${readMs}, ${count}`;
+      for (const leftOver of [true, false]) {
+        assert.deepEqual(await send({ leftOver }), Array(count).fill('starting'), `a shell, ${leftOver}, ${label}`);
+        assert.deepEqual(await send({ leftOver, readSince: 400 }), Array(count).fill('starting'), `a shell, a read was under way, ${leftOver}, ${label}`);
+        assert.deepEqual(await send({ leftOver, name: 'claude.exe' }), Array(count).fill('typed'), `the agent, ${leftOver}, ${label}`);
+      }
+      // Slow to start: every answer is one or the other, and a message sent later arrives.
+      const slow = { name: 'claude.exe', startsAt: 4000, pasteAt: 7000 };
+      for (const answer of await send(slow)) assert.ok(['starting', 'typed'].includes(answer), `${answer}, ${label}`);
+      assert.deepEqual(await send({ ...slow, sentAfter: 12_000 }), Array(count).fill('typed'), `sent again, ${label}`);
+    }
+  }
+});
+
+test('FR-MCP-003 AC-6: on Windows the first prompt goes in only when the agent is there and takes pastes, however long the process list takes', async () => {
+  for (const readMs of [500, 3000, 5300, 6500, 7800]) {
+    const open = (more: Partial<Parameters<typeof sendOnWindows>[0]>) => sendOnWindows({ name: null, paste: true, readMs, count: 1, opened: true, kickoff: true, ...more });
+    assert.deepEqual(await open({}), ['absent'], `a shell, ${readMs}`);
+    assert.deepEqual(await open({ name: 'sleep.exe', endsAt: 3000, paste: false }), ['absent'], `it failed, ${readMs}`);
+    assert.deepEqual(await open({ name: 'claude.exe', startsAt: 4000, pasteAt: 7000 }), ['ready'], `a slow start, ${readMs}`);
+    assert.deepEqual(await open({ name: 'claude.exe', startsAt: 1000, paste: false }), ['ready'], `no pastes, ${readMs}`);
   }
 });
 
@@ -376,6 +489,6 @@ test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: room
   assert.match(index, /agentIsThere: \(sessionKey\) => sessionAgentForTyping\(sessionKey\) === 'here',/);
   assert.match(index, /return tab \? sessionAgents\.forTyping\(tab\) : 'none';\n    \},\n    takesPaste:/, 'loops');
   assert.match(index, /autoRestore\(\);\n    sessionAgents\.restored\(\);/);
-  assert.match(index, /agentIsAway: async \(sessionKey, askedAt\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab, askedAt\);/, 'messages between agents');
+  assert.match(index, /agentIsAway: async \(sessionKey, askedAt\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab, askedAt, undefined, \(\) => mcpKickoffIsPending\(sessionKey\)\);/, 'messages between agents');
   assert.equal(index.split('sessionFront.typed(').length, 5, 'pastes, MCP deliveries, loops and what a person enters');
 });

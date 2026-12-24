@@ -124,3 +124,18 @@ test('FR-MCP-014 AC-2: the stored config drops an old header name without a warn
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+// @req FR-MCP-003 AC-6
+test('FR-MCP-003 AC-6: a webhook that opens an agent says whether its prompt still waits for it', async () => {
+  for (const [opened, status] of [[{ ok: true, sessionKey: 'K', kickoffPending: true }, 'pending'], [{ ok: true, sessionKey: 'K', kickoffPending: false }, 'delivered'], [{ ok: false, code: 'AGENT_COMMAND_DELIVERY_FAILED' }, undefined]] as const) {
+    const service = createWebhookInvocationService({
+      now: () => '2026-07-09T05:00:00.000Z',
+      webhookRecord: { keyId: 'wh_1', fullKey: 'webhook-full-key', profileId: 'codex-env', mode: 'open-or-send', scopes: ['mcp:webhook.invoke'], expiresAt: '2026-07-10T00:00:00.000Z' },
+      defaultProfile: { id: 'codex-env', enabled: true },
+      openAgent: () => opened,
+      checkRateLimit: () => ({ ok: true }),
+    }) as Record<string, unknown>;
+    const answer = await (service.invokeWebhook as Call)(invoke({ authorization: 'Bearer webhook-full-key' }));
+    assert.deepEqual([answer.ok, answer.status], [opened.ok, status], JSON.stringify(answer));
+  }
+});

@@ -3438,7 +3438,7 @@ function toolDescription(name: string): string {
     [MCP_TERMINAL_INPUT_TOOL]: 'Control a session: type one shell command line and press Enter (command), or press keys only '
       + '(keys: arrows, esc, tab, shift+tab, enter, ctrl+c, ...). Nothing else is added. To write to another agent use buildergate.message.send.',
     'buildergate.session.set_alias': 'Set a user alias for a session.',
-    'buildergate.session.open_agent': 'Launch a follower agent session from an agent profile.'
+    'buildergate.session.open_agent': 'Launch a follower agent session from an agent profile. It answers at once; kickoffPending means that the first prompt is typed when the agent takes it, and messages wait behind it.'
       + MCP_BOARD_REMARKS.openAgent,
     'buildergate.session.close': 'Close another session. Requires confirmation fields.',
     'buildergate.session.close_self': 'Close this follower session.',

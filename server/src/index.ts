@@ -752,6 +752,10 @@ function startMcpHeldTicker(): void {
   mcpHeldTicker.unref?.();
 }
 
+// @req FR-MCP-002 AC-11
+/** Set with the service that opens the agents. */
+let mcpKickoffIsPending: (sessionKey: string) => boolean = () => false;
+
 const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   gate: mcpMainConversationGate,
   held: mcpHeldMessages,
@@ -760,7 +764,7 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   // @req FR-MCP-002 AC-11
   agentIsAway: async (sessionKey, askedAt) => {
     const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
-    return tab !== undefined && sessionAgents.isAway(tab, askedAt);
+    return tab !== undefined && sessionAgents.isAway(tab, askedAt, undefined, () => mcpKickoffIsPending(sessionKey));
   },
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
   // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6
@@ -2527,6 +2531,8 @@ async function startServer(): Promise<void> {
         },
       },
       inputGateway: createMcpAgentInputGateway(),
+      // @req FR-MCP-003 AC-6
+      agents: sessionAgents.kickoffPort((sessionKey) => workspaceService.getState().tabs.find((tab) => tab.sessionKey === sessionKey)),
       tokenStore: agentTokenStore,
       claimCodeStore: {
         create: createMcpClaimCode,
@@ -2554,6 +2560,7 @@ async function startServer(): Promise<void> {
       audit: (event) => console.info('[MCP Agent Audit]', JSON.stringify(event)),
       recordCleanupEvidence: (event) => console.info('[MCP Agent Cleanup]', JSON.stringify(event)),
     });
+    mcpKickoffIsPending = mcpAgentLifecycleService.isKickoffPending as typeof mcpKickoffIsPending;
     // FR-MCP-028: sampled only while buildergate.system.stats is being asked for.
     const systemStatsSampler = createSystemStatsSampler(createOsSystemStatsDeps(() => {
       const sessions = workspaceService.listMcpSessions(undefined, true);

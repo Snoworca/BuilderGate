@@ -13,6 +13,14 @@ type RuntimeInfo = Pick<NonNullable<ReturnType<SessionManager['getAgentRuntimeIn
 /** No agent takes a message; returning: one may still come back after a restart; starting: open_agent started one, which was not seen yet. */
 export type AgentAway = 'away' | 'returning' | 'starting';
 
+/** ready: type the first prompt now. absent: no agent came. closed: the session is gone. */
+export type KickoffMoment = 'ready' | 'absent' | 'closed';
+
+/** What the last look for a text found. detected: the agent that the screen named then. takes: it took the text. */
+interface LastLook { at: number; taker: 'agent' | 'other' | 'away'; takes: boolean; detected: string | null }
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
+
 export interface SessionAgentsDeps {
   front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'typed' | 'isLookNew' | 'commandLine'>;
   sessions: Pick<SessionManager, 'hasSession' | 'getCwdFilePath' | 'getSessionLaunchCommand' | 'getBracketedPasteMode'> & {
@@ -28,6 +36,10 @@ const AGENT_RETURN_MS = 2 * 60_000;
 /** How long after it came a message between agents may wait for a look; on Windows one takes some seconds. */
 const LOOK_LIMIT_MS = 10_000;
 const LOOK_AGAIN_MS = 250;
+/** How long an agent that open_agent starts is waited for with its first prompt. */
+const KICKOFF_LIMIT_MS = 2 * 60_000;
+/** An agent that has not turned bracketed paste on after so long in front does not use it. */
+const NO_PASTE_AFTER_MS = 20_000;
 const WSL = /(?:^|[\\/])wsl(?:\.exe)?$/i;
 
 // @req FR-MSG-004 AC-1
@@ -46,8 +58,10 @@ export function onUserEnter<Rest extends unknown[], Result extends { ok: boolean
 export class SessionAgents {
   /** The sessions in which an agent was seen. */
   private readonly seenIn = new Set<string>();
-  /** What the last look for a message found where it knew no agent: messages wait for each other, and time may be up before the next look ends. */
-  private readonly noAgentIn = new Map<string, { at: number; taker: 'other' | 'away'; mayBeAgent: boolean }>();
+  /** Since when an agent is in front of a terminal, as a look told and not only the screen; null when it was once. */
+  private readonly inFrontSince = new Map<string, number | null>();
+  /** Kept between messages: they wait for each other, and time may be up before the next look ends. */
+  private readonly lastLooks = new Map<string, LastLook>();
   private returnsUntil: number | null = null;
   private readonly platform: NodeJS.Platform;
   private readonly now: () => number;
@@ -90,7 +104,12 @@ export class SessionAgents {
       soon: this.mayReturn() || isAgentStarting({ ...known, ...history, front: { is: 'program', agent: null } }, this.now()),
     };
     const seen = { ...known, front: typing ? front.readForTyping(terminal) : front.read(terminal) };
-    if (isAgentSession(seen)) this.seenIn.add(sessionId);
+    if (isAgentSession(seen)) {
+      this.seenIn.add(sessionId);
+      if (seen.front?.is !== 'looking') this.inFrontSince.set(sessionId, this.inFrontSince.get(sessionId) ?? this.now());
+    } else if (typing && (seen.front?.is === 'shell' || seen.front?.is === 'program') && this.inFrontSince.has(sessionId)) {
+      this.inFrontSince.set(sessionId, null);
+    }
     return { ...seen, ...history };
   }
 
@@ -113,46 +132,110 @@ export class SessionAgents {
   }
 
   // @req FR-MCP-002 AC-11
-  /** Whether a shell, an editor or a program that takes no pastes would get a message for the agent of the tab. False when that cannot be told in time. An agent that open_agent starts is waited for. */
-  async isAway(tab: AgentTab, askedAt: number, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<false | AgentAway> {
+  // @req FR-MCP-003 AC-6
+  /**
+   * Looks again and again for what would take one text. by: a message, or the first prompt of an agent, for which the name
+   * on the screen is enough while a look runs; for a message to a tab just opened it may be a left-over.
+   */
+  private looksFor(by: 'message' | 'kickoff', firstId: string, askedAt: number) {
     const { front, sessions } = this.deps;
-    front.askAnew(tab.currentSessionId ?? tab.sessionId);
-    // A shell has bracketed paste on too, at its prompt: it must be on before and after the look that finds an unknown program.
-    let tookPaste = sessions.getBracketedPasteMode(tab.currentSessionId ?? tab.sessionId);
-    for (let looked = false; ; looked = true) {
-      const sessionId = tab.currentSessionId ?? tab.sessionId;
-      if (!this.isAlive(tab, sessionId)) return false;
+    front.askAnew(firstId);
+    // A shell has bracketed paste on too, at its prompt: it must be on before and after the look that finds an unknown program,
+    // and still a moment after an agent came.
+    let tookPaste = sessions.getBracketedPasteMode(firstId);
+    let agentHadPaste = false;
+    let looked = false;
+    return (tab: AgentTab, sessionId: string) => {
       const seen = this.signals(tab, sessionId, true);
       const takesPaste = sessions.getBracketedPasteMode(sessionId);
-      const found = this.noAgentIn.get(sessionId);
-      const last = found !== undefined && found.at >= askedAt ? found : null;
-      // Where a look found a shell, the agent on the screen is a left-over.
-      const taker = messageTaker(seen, !this.mayReturn() && last?.taker !== 'away');
       const opened = this.wasJustOpened(seen);
-      const opening = opened && !seen.agentWasSeen;
-      const away = opening ? 'starting' : this.mayReturn() ? 'returning' : 'away';
+      const isLooking = seen.front?.is === 'looking';
+      const kept = this.lastLooks.get(sessionId);
+      let last = kept !== undefined && kept.at >= askedAt ? kept : null;
+      // Where a look found a shell, the agent that was on the screen then is a left-over.
+      const isLeftOver = last?.taker === 'away' && last.detected === seen.foregroundAppId;
+      const taker = messageTaker(seen, !this.mayReturn() && !isLeftOver && !(by === 'message' && opened && isLooking));
+      const isLongInFront = this.now() - (this.inFrontSince.get(sessionId) ?? Infinity) >= NO_PASTE_AFTER_MS;
+      const takes = taker === 'agent' ? isLongInFront || (agentHadPaste && takesPaste)
+        : taker === 'other' && looked && tookPaste && takesPaste && front.isLookNew(sessionId);
+      const isTold = taker !== null && !(taker === 'agent' && isLooking);
+      if (isTold) {
+        last = { at: this.now(), taker, takes, detected: seen.foregroundAppId };
+        this.lastLooks.set(sessionId, last);
+      }
+      // One more look tells more, unless that was it.
+      const isFinal = looked || !takesPaste;
+      return {
+        taker, takes, takesPaste, opened, isLooking, isLongInFront, last, isFinal,
+        next: () => {
+          looked = true;
+          agentHadPaste = taker === 'agent' && takesPaste;
+          if (!isTold || agentHadPaste) return; // a look that runs is allowed to end, and one that found the agent is new enough
+          tookPaste = takesPaste;
+          front.typed(sessionId); // only a look that begins now tells
+        },
+      };
+    };
+  }
+
+  // @req FR-MCP-002 AC-11
+  /**
+   * Whether a shell, an editor or a program that takes no pastes would get a message for the agent of the tab. False when that
+   * cannot be told in time. An agent that open_agent starts is waited for, and its first prompt goes in before the message.
+   */
+  async isAway(tab: AgentTab, askedAt: number, sleep = pause, isKickoffPending = (): boolean => false): Promise<false | AgentAway> {
+    const look = this.looksFor('message', tab.currentSessionId ?? tab.sessionId, askedAt);
+    for (;; await sleep(LOOK_AGAIN_MS)) {
+      const sessionId = tab.currentSessionId ?? tab.sessionId;
+      if (!this.isAlive(tab, sessionId)) return false;
       const inTime = this.now() - askedAt < LOOK_LIMIT_MS;
-      if (taker === 'agent') {
-        this.noAgentIn.delete(sessionId);
-        // Until it takes pastes its first prompt may stand unsent in its input, and the message would be sent with it.
-        if (!opened || takesPaste || !inTime) return false;
-      } else if (taker !== null) {
-        const mayBeAgent = taker === 'other' && looked && tookPaste && takesPaste && front.isLookNew(sessionId);
-        this.noAgentIn.set(sessionId, { at: this.now(), taker, mayBeAgent });
-        if (mayBeAgent) return false;
-        if (taker === 'away' && !(opening && inTime)) return away;
-        if (!inTime && (looked || !takesPaste)) return away;
-      } else if (seen.front?.is !== 'looking') {
-        return false;
-      } else if (!inTime) {
-        return last !== null && !(last.mayBeAgent && takesPaste) && away;
+      if (isKickoffPending()) {
+        if (!inTime) return 'starting';
+        continue;
       }
-      if (taker !== null) {
-        tookPaste = takesPaste;
-        front.typed(sessionId); // only a look that begins now tells
+      const { taker, takes, takesPaste, opened, isLooking, isLongInFront, last, isFinal, next } = look(tab, sessionId);
+      const opening = opened && !this.inFrontSince.has(sessionId);
+      const away = opening ? 'starting' : this.mayReturn() ? 'returning' : 'away';
+      if (takes || (taker === 'agent' && !opened)) return false;
+      if (taker === 'away' && !(opening && inTime)) return away;
+      if (taker === null && !isLooking) return false;
+      if (!inTime && taker !== null && isFinal) return taker === 'agent' ? 'starting' : away;
+      if (!inTime && taker === null) {
+        if (last === null) return false;
+        if (last.taker === 'agent') return opened && !takesPaste && !isLongInFront && 'starting';
+        return !(last.takes && takesPaste) && away;
       }
-      await sleep(LOOK_AGAIN_MS);
+      next();
     }
+  }
+
+  // @req FR-MCP-003 AC-6
+  /** Waits for the moment to type the first prompt of an agent that open_agent started. */
+  async untilKickoff(tabNow: () => AgentTab | undefined, isReportedReady: () => boolean, sleep = pause): Promise<KickoffMoment> {
+    const from = this.now();
+    let look: ReturnType<SessionAgents['looksFor']> | null = null;
+    for (;; await sleep(LOOK_AGAIN_MS)) {
+      const tab = tabNow();
+      const sessionId = tab?.currentSessionId ?? tab?.sessionId;
+      if (!tab || !sessionId || !this.isAlive(tab, sessionId)) return 'closed';
+      look ??= this.looksFor('kickoff', sessionId, from);
+      const { taker, takes, isLongInFront, last, next } = look(tab, sessionId);
+      if (takes || (isReportedReady() && taker !== 'away')) return 'ready';
+      const isComing = last?.taker === 'agent' && !isLongInFront;
+      if (this.now() - from >= KICKOFF_LIMIT_MS && !isComing) return last === null || last.taker === 'agent' ? 'ready' : 'absent';
+      next();
+    }
+  }
+
+  /** What open_agent needs of this, for its tabs by session key. */
+  kickoffPort(tabOf: (sessionKey: string) => AgentTab | undefined) {
+    return {
+      untilKickoff: (sessionKey: string, isReportedReady: () => boolean) => this.untilKickoff(() => tabOf(sessionKey), isReportedReady),
+      isOpen: (sessionKey: string): boolean => {
+        const tab = tabOf(sessionKey);
+        return tab !== undefined && this.isAlive(tab, tab.currentSessionId ?? tab.sessionId);
+      },
+    };
   }
 
   /** open_agent opened the tab a moment ago. An agent that was starting when the server stopped comes back in another way, if at all. */
