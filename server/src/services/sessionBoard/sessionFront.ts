@@ -257,12 +257,18 @@ export class SessionFrontReader {
     return restMs > 0 && newest?.is === 'program' ? newest : LOOKING;
   }
 
+  // @req FR-MCP-002 AC-11
+  /** The next question about the terminal is a new request, which is read for at once. */
+  askAnew(id: string): void {
+    this.requests.delete(id);
+  }
+
   // @req FR-MSG-004 AC-9
   // @req FR-MSG-004 AC-1
   /** A text was typed into the terminal. It may have ended the agent, and the next one is a new request. */
   typed(id: string): void {
     this.typedAfter.set(id, { list: this.list.started, wsl: this.wsl.started });
-    this.requests.delete(id);
+    this.askAnew(id);
   }
 
   /** What the last lists say, however new they are. */

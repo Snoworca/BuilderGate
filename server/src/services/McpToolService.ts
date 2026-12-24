@@ -94,6 +94,7 @@ import {
   type McpMemoryControl,
 } from './McpMemoryTools.js';
 import { inputOutcomeOf } from './McpGatewayDeliveryResult.js';
+import { AGENT_AWAY_CODE } from './mainConversationDelivery.js';
 import { leadProtected } from './roles/RoleRegistry.js';
 import type { FindRoleRecipient } from './roles/roleRecipient.js';
 import {
@@ -1479,6 +1480,10 @@ const MESSAGE_HELD = 'Held, not entered yet: the receiving Claude Code shows a s
   + 'The message is entered in the main conversation as soon as that is shown again; do not send it again. '
   + MESSAGE_REPLY_WAIT;
 
+// @req FR-MCP-002 AC-11
+const NO_AGENT_NEXT = 'The message was not delivered and nothing was typed. No agent takes input in that terminal now: start one there, or write to another session. '
+  + 'If the agent has an editor or a pager open, send the message again after that is closed. For a shell command use buildergate.terminal.input.';
+
 // @req FR-MCP-011 AC-9
 function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
   return deliveryMode === 'submit'
@@ -1869,6 +1874,7 @@ async function deliverMcpMessage(
       ok: false,
       code: asString(deliveryResult.code) ?? 'DELIVERY_FAILED',
       ...pickDeliveryFailureFields(deliveryResult),
+      ...(deliveryResult.code === AGENT_AWAY_CODE ? { next: NO_AGENT_NEXT } : {}),
       assignmentId: storedAssignment.assignmentId,
       auditId,
       status,

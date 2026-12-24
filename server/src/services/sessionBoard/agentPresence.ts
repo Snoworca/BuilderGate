@@ -78,3 +78,10 @@ export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.
   if (isAgentLookedFor(seen)) return 'looking';
   return mayReturn || isAgentStarting(seen, now) || isAgentUnsure(seen) ? 'awaited' : 'none';
 }
+
+// @req FR-MCP-002 AC-11
+/** Whether it is known that something else than an agent takes what is typed; behind ssh or tmux nobody can tell. */
+export function isAgentAway(seen: AgentHistory, mayReturn = false, now = Date.now()): boolean {
+  if (seen.front?.editor) return true;
+  return (seen.front?.is === 'shell' || seen.front?.is === 'program') && agentPresence(seen, mayReturn, now) === 'none';
+}

@@ -11,17 +11,19 @@ function bench({ restored = true } = {}) {
   const h = {
     now: Date.parse('2026-12-24T01:00:00.000Z'), live: true, shell: 'powershell.exe',
     typing: { is: 'shell', agent: null } as SessionFront | undefined, shown: undefined as SessionFront | undefined,
+    anew: [] as string[], foreground: null as 'claude' | null,
     asked: [] as Array<{ how: 'typing' | 'showing'; at: TerminalRef }>,
   };
   const agents = new SessionAgents({
     front: {
       readForTyping: (at) => { h.asked.push({ how: 'typing', at }); return h.typing; },
       read: (at) => { h.asked.push({ how: 'showing', at }); return h.shown; },
+      askAnew: (id) => { h.anew.push(id); },
       commandLine: (_id, line) => line,
     },
     sessions: {
       hasSession: () => h.live, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => h.shell,
-      getAgentRuntimeInfo: () => ({ foregroundAppId: null, runningCommand: null, ptyPid: 7 }),
+      getAgentRuntimeInfo: () => ({ foregroundAppId: h.foreground, runningCommand: null, ptyPid: 7 }),
     },
     platform: 'win32', now: () => h.now,
   });
@@ -58,6 +60,46 @@ test('FR-MSG-004 AC-6: until two minutes after the tabs were restored an agent m
   assert.deepEqual(h.asked.map(({ at }) => at.soon), [true], 'no look into an ended shell');
 });
 
+test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only when that is known; what cannot be told lets it through', async () => {
+  const { h, agents } = bench();
+  h.now += 3 * 60_000;
+  const slept: number[] = [];
+  let onSleep = () => {};
+  const isAway = (tab: AgentTab = TAB) => agents.isAway(tab, async (ms) => { slept.push(ms); onSleep(); });
+  const other = { ...TAB, agentKind: undefined };
+  assert.equal(await isAway(), true, 'the shell is in front');
+  for (const [front, tab, away] of [
+    [{ is: 'shell', agent: null }, { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() }, false],
+    [{ is: 'program', agent: null }, other, true],
+    [{ is: 'program', agent: null, editor: true }, TAB, true],
+    [{ is: 'program', agent: null }, TAB, false],
+    [{ is: 'program', agent: 'claude' }, TAB, false],
+    [{ is: 'relay', agent: null }, other, false],
+    [undefined, other, false],
+  ] as const) {
+    h.typing = front;
+    assert.equal(await isAway(tab), away, JSON.stringify([front, tab.agentKind]));
+  }
+  h.typing = { is: 'looking', agent: null };
+  h.foreground = 'claude';
+  assert.deepEqual([await isAway(), slept.length], [false, 0], 'an agent on the screen needs no look');
+  h.foreground = null;
+  onSleep = () => { if (slept.length === 3) h.typing = { is: 'shell', agent: null }; };
+  h.anew.length = 0;
+  assert.deepEqual([await isAway(), slept.length, h.anew.length], [true, 3, 1]);
+  h.typing = { is: 'looking', agent: null };
+  slept.length = 0;
+  onSleep = () => {};
+  assert.equal(await isAway(), false, 'the look did not end');
+  assert.equal(slept.reduce((sum, ms) => sum + ms, 0), 10_000);
+  h.live = false;
+  assert.equal(await isAway(), false, 'the gateway says that the session has ended');
+  h.live = true;
+  h.typing = { is: 'shell', agent: null };
+  agents.restored();
+  assert.equal(await isAway(), false, 'its agent may still come back');
+});
+
 test('FR-LOOP-008 AC-7: an agent that is just starting is shown so, until it was seen once', () => {
   const { h, agents } = bench();
   h.now += 3 * 60_000;
@@ -86,5 +128,6 @@ test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: room
   assert.match(index, /agentIsThere: \(sessionKey\) => sessionAgentForTyping\(sessionKey\) === 'here',/);
   assert.match(index, /return tab \? sessionAgents\.forTyping\(tab\) : 'none';\n    \},\n    takesPaste:/, 'loops');
   assert.match(index, /autoRestore\(\);\n    sessionAgents\.restored\(\);/);
+  assert.match(index, /agentIsAway: async \(sessionKey\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab\);/, 'messages between agents');
   assert.equal(index.split('sessionFront.typed(').length, 5, 'pastes, MCP deliveries, loops and what a person enters');
 });

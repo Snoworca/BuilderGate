@@ -15,12 +15,12 @@ const SESSIONS = [
 ];
 const SESSION_SCOPES = ['mcp:message.paste', 'mcp:message.submit', 'mcp:sessions.list'];
 
-function setup(aliases: Aliases = { claude: [], codex: [] }) {
+function setup(aliases: Aliases = { claude: [], codex: [] }, answer: Rec = { ok: true, status: 'delivered' }) {
   const delivered: Rec[] = [];
   let current = aliases;
   const service = createMcpToolService({
     listSessions: () => SESSIONS,
-    deliverMessage: (delivery: Rec) => { delivered.push(delivery); return { ok: true, status: 'delivered' }; },
+    deliverMessage: (delivery: Rec) => { delivered.push(delivery); return answer; },
     getAgentAliases: () => current,
   }) as { callTool: (r: unknown) => Promise<Rec>; listTools: () => Rec; getInstructions: () => string };
   const send = (actor: Rec, name: string, args: Rec) => service.callTool({ name, arguments: args, actor });
@@ -126,6 +126,21 @@ test('FR-MCP-011 AC-3: message.send is always tagged; includeSender false and ke
     '[from: worker 1 · sessionKey k-work · sessionId s-work] finished',
     'finished',
   ], 'the refused calls sent nothing');
+});
+
+test('FR-MCP-002 AC-11: the sender hears that no agent took the message, and what to do instead', async () => {
+  const { send } = setup(undefined, { ok: false, accepted: false, status: 'failed', code: 'AGENT_NOT_FOREGROUND', message: 'Not delivered.' });
+  for (const result of [
+    await send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x', deliveryMode: 'submit' }),
+    await send(sessionActor('k-work'), 'buildergate.message.reply_to_leader', { prompt: 'x' }),
+    await send({ type: 'mcp-peer', peer: 'azure', scopes: SESSION_SCOPES }, 'buildergate.message.send', { target: 'k-work', prompt: 'x', peerSender: { alias: 'a', sessionKey: 'far' } }),
+  ]) {
+    assert.deepEqual([result.ok, result.code, result.message, result.status], [false, 'AGENT_NOT_FOREGROUND', 'Not delivered.', 'failed']);
+    assert.match(String(result.next), /buildergate\.terminal\.input/);
+    assert.match(String(result.next), /not delivered/);
+  }
+  const busy = setup(undefined, { ok: false, accepted: false, code: 'TARGET_NOT_LIVE' });
+  assert.equal((await busy.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' })).next, undefined);
 });
 
 test('FR-MCP-011 AC-4: a prompt cannot forge a sender tag', async () => {

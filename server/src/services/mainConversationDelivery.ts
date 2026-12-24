@@ -156,6 +156,9 @@ export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
 /** The sources whose submitted text is meant for the main conversation. */
 const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
+/** The sources whose text is for an agent only. */
+const AGENT_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'mcp-reply-to-leader']);
+export const AGENT_AWAY_CODE = 'AGENT_NOT_FOREGROUND';
 
 /** What the session board says about a line that was kept back; a line it does not know stays as it is. */
 export interface HeldLines {
@@ -170,6 +173,8 @@ export interface SubagentAwareDeliveryDeps {
   exclusive: SessionExclusive;
   /** The live session id behind a sessionKey, or '' when there is none. */
   sessionIdOf: (sessionKey: string) => string;
+  /** @req FR-MCP-002 AC-11: whether it is known that a shell or another program is in front, not an agent. */
+  agentIsAway?: (sessionKey: string) => Promise<boolean>;
   deliverNow: (delivery: Rec) => Promise<Rec>;
   heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
@@ -180,13 +185,21 @@ export interface SubagentAwareDeliveryDeps {
  * behind a held message, or when the gate holds, it is held too. Every other delivery goes straight through.
  */
 export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (delivery: Rec) => Promise<Rec> {
+  // @req FR-MCP-002 AC-11
+  const refusal = async (delivery: Rec, sessionKey: string): Promise<Rec | null> =>
+    (AGENT_SOURCES.has(delivery.source) && (await deps.agentIsAway?.(sessionKey))
+      ? { ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, message: 'Not delivered: no agent takes input in that terminal now; a shell or another program, such as an editor, is in front.' }
+      : null);
   return async (delivery) => {
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
     if (!GATED_SOURCES.has(delivery.source) || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
-      return deps.deliverNow(delivery);
+      return (await refusal(delivery, sessionKey)) ?? deps.deliverNow(delivery);
     }
     return deps.exclusive(sessionKey, async () => {
+      // Before the keys of the gate: the screen of an ended agent can still show a subagent view.
+      const refused = await refusal(delivery, sessionKey);
+      if (refused) return refused;
       const sessionId = deps.sessionIdOf(sessionKey);
       if (sessionId === '') return deps.deliverNow(delivery);
       if (!deps.held.isHolding(sessionKey) && (await deps.gate.prepare(sessionId)) === 'ready') return deps.deliverNow(delivery);

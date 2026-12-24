@@ -354,6 +354,32 @@ test('FR-MCP-034 AC-5: pastes, terminal.input, leader replies and an empty promp
   assert.deepEqual(typed, ['mcp-message-send/paste', 'mcp-terminal-input/submit', 'mcp-reply-to-leader/submit', 'mcp-message-send/submit']);
 });
 
+test('FR-MCP-002 AC-11: a message to an agent that is not in front is refused before any key, submitted or pasted; other deliveries are not asked about', async () => {
+  const typed: string[] = [];
+  const asked: string[] = [];
+  let away = true;
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined });
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => { if (away) throw new Error('no key may be pressed'); return 'ready'; } },
+    held, exclusive: createSessionLocks(), sessionIdOf: () => 's-1',
+    agentIsAway: async (sessionKey) => { asked.push(sessionKey); return away; },
+    deliverNow: async (delivery) => { typed.push(`${delivery.source}/${delivery.deliveryMode}`); return { ok: true }; },
+  });
+  const agentMessages = ['mcp-message-send', 'mcp-reply-to-leader'].flatMap((source) => ['submit', 'paste'].map((deliveryMode) => ({ source, deliveryMode, sessionKey: 'K', prompt: 'x' })));
+  for (const message of agentMessages) {
+    const { message: text, ...answer } = await deliver(message);
+    assert.deepEqual(answer, { ok: false, accepted: false, status: 'failed', code: 'AGENT_NOT_FOREGROUND' });
+    assert.match(String(text), /not delivered/i);
+  }
+  assert.deepEqual([typed, held.size(), asked.length], [[], 0, 4]);
+  for (const source of ['mcp-terminal-input', undefined]) await deliver({ source, deliveryMode: 'submit', sessionKey: 'K', prompt: 'ls' });
+  away = false;
+  await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: 'x' });
+  assert.equal(asked.length, 4);
+  for (const message of agentMessages) await deliver(message);
+  assert.equal(typed.length, 7);
+});
+
 test('IR-MCP-007 AC-1: an external API prompt waits for the main conversation like an agent message; its paste and keys do not', async () => {
   const typed: string[] = [];
   const exclusive = createSessionLocks();

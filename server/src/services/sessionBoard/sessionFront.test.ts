@@ -208,6 +208,19 @@ test('FR-TGS-002 AC-3: whether a process in WSL writes to a terminal is read wit
   assert.equal(rows[0].commandLine, 'less');
 });
 
+test('FR-MCP-002 AC-11: a question that is asked once is read at once, also right after another one', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe')];
+  h.reader.readForTyping(at);
+  await h.comes(4000);
+  assert.equal(h.reader.readForTyping(at)?.is, 'shell');
+  h.now += 5000;
+  h.reader.askAnew('a');
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  assert.deepEqual([h.asked.list, h.waits.length], [2, 0]);
+});
+
 test('FR-TGS-002 AC-3: the terminal id is let through to WSL once, beside what is let through already', () => {
   const env: Record<string, string | undefined> = { WSLENV: 'WT_SESSION:X/p' };
   forwardTerminalIdToWsl(env);

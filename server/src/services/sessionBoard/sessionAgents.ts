@@ -3,7 +3,7 @@
 import { statSync } from 'node:fs';
 import type { WorkspaceTab } from '../../types/workspace.types.js';
 import type { SessionManager } from '../SessionManager.js';
-import { agentPresence, isAgentSession, isAgentStarting, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
+import { agentPresence, isAgentAway, isAgentLookedFor, isAgentSession, isAgentStarting, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
 import type { SessionFrontReader } from './sessionFront.js';
 
 export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'lifecycleState' | 'agentKind' | 'agentStatus' | 'agentProgram' | 'awaitingInput' | 'lastSeenAt'>;
@@ -11,7 +11,7 @@ export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'li
 type RuntimeInfo = Pick<NonNullable<ReturnType<SessionManager['getAgentRuntimeInfo']>>, 'foregroundAppId' | 'runningCommand' | 'ptyPid'>;
 
 export interface SessionAgentsDeps {
-  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'commandLine'>;
+  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'commandLine'>;
   sessions: Pick<SessionManager, 'hasSession' | 'getCwdFilePath' | 'getSessionLaunchCommand'> & {
     getSession: (sessionId: string) => { status: string } | null;
     getAgentRuntimeInfo: (sessionId: string) => RuntimeInfo | null;
@@ -22,6 +22,9 @@ export interface SessionAgentsDeps {
 
 /** How long after the tabs were restored their agents may still be coming back. */
 const AGENT_RETURN_MS = 2 * 60_000;
+/** How long a message between agents waits for a look; on Windows one takes some seconds. */
+const LOOK_LIMIT_MS = 10_000;
+const LOOK_AGAIN_MS = 250;
 const WSL = /(?:^|[\\/])wsl(?:\.exe)?$/i;
 
 // @req FR-MSG-004 AC-1
@@ -102,6 +105,19 @@ export class SessionAgents {
     const sessionId = tab.currentSessionId ?? tab.sessionId;
     const seen: AgentHistory = this.isAlive(tab, sessionId) ? this.signals(tab, sessionId, true) : { foregroundAppId: null, front: { is: 'shell', agent: null } };
     return agentPresence(seen, this.mayReturn(), this.now());
+  }
+
+  // @req FR-MCP-002 AC-11
+  /** Whether a shell or another program would get a message for the agent of the tab. False when that cannot be told in time. */
+  async isAway(tab: AgentTab, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<boolean> {
+    this.deps.front.askAnew(tab.currentSessionId ?? tab.sessionId);
+    for (let waited = 0; ; waited += LOOK_AGAIN_MS) {
+      const sessionId = tab.currentSessionId ?? tab.sessionId;
+      if (!this.isAlive(tab, sessionId)) return false;
+      const seen = this.signals(tab, sessionId, true);
+      if (!isAgentLookedFor(seen) || waited >= LOOK_LIMIT_MS) return isAgentAway(seen, this.mayReturn(), this.now());
+      await sleep(LOOK_AGAIN_MS);
+    }
   }
 
   isAlive(tab: AgentTab, sessionId: string): boolean {
