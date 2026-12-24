@@ -1,6 +1,7 @@
 // A desk over an in-memory sessions.db with hand-moved tabs, roles, terminals and ticks, for the tests of this folder.
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
+import type { AgentPresence } from './agentPresence.js';
 import type { AgentDesk, AgentDeskPorts, OpenTab } from './agentDesk.js';
 import { openSessionBoardDatabase } from './sessionBoardDatabase.js';
 import { GatewayLines } from './reportRouting.js';
@@ -14,6 +15,7 @@ export const QUIET_PORTS: AgentDeskPorts = {
   workspaces: () => [],
   roles: { leadSessionKey: () => null, coordinatorsOf: () => [] },
   holdReasons: () => [],
+  agentForTyping: () => 'here',
   deliver: async () => 'typed',
 };
 
@@ -27,6 +29,8 @@ export interface TestDesk {
   busy: Set<string>;
   /** The sessions that show a choice prompt, where a typed line would answer it. */
   prompting: Set<string>;
+  /** What a look for the agent of a session says; 'here' when it is not given. */
+  presence: Map<string, AgentPresence>;
   waiting: Array<Pick<WaitingSession, 'sessionKey' | 'state' | 'reason' | 'limit'>>;
   terminal: { answer: InputOutcome; paused?: Promise<void> };
   /** Every text the terminal was asked to type, also those it refused or kept. */
@@ -52,6 +56,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
   const roles: TestDesk['roles'] = { lead: null, coordinators: [] };
   const busy = new Set<string>();
   const prompting = new Set<string>();
+  const presence: TestDesk['presence'] = new Map();
   const waiting: TestDesk['waiting'] = [];
   const terminal: TestDesk['terminal'] = { answer: 'typed' };
   const typed: TestDesk['typed'] = [];
@@ -69,6 +74,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
         coordinatorsOf: (workspaceId) => roles.coordinators.filter((key) => tabs.some((tab) => tab.sessionKey === key && tab.workspaceId === workspaceId)),
       },
       holdReasons: (key) => [...(busy.has(key) ? ['SESSION_BUSY'] : []), ...(prompting.has(key) ? ['AWAITING_INPUT'] : [])],
+      agentForTyping: (key) => presence.get(key) ?? 'here',
       deliver: async (to, text, submit) => {
         asked.push(text);
         if (terminal.paused) await terminal.paused;
@@ -79,7 +85,7 @@ export async function withTestDesk(run: (bench: TestDesk) => Promise<void> | voi
   });
   try {
     await run({
-      desk, agents: desk.agents, db, tabs, roles, busy, prompting, waiting, terminal, typed, asked, gatewayLines, clock,
+      desk, agents: desk.agents, db, tabs, roles, busy, prompting, presence, waiting, terminal, typed, asked, gatewayLines, clock,
       tick: async (ms) => { ticks.get(ms)!(); await new Promise((resolve) => setImmediate(resolve)); },
       reports: () => db.prepare('SELECT * FROM session_reports ORDER BY id').all() as Row[],
       row: (sql, ...params) => db.prepare(sql).get(...params) as Row | undefined,

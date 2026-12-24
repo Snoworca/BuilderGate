@@ -22,14 +22,14 @@ const runtime: LoopRuntimePort = {
   sleep: async () => undefined,
   directoryExists: async () => true,
   inspectTab: (tabId) => (liveTabs.has(tabId) ? userTab(tabId) : null),
-  agentForTyping: () => 'plainShell',
+  agentForTyping: () => 'none',
   listTabs: () => [...liveTabs].map(userTab),
 };
 
 // FR-LOOP-008: the user's tabs an existing-session loop may point at.
 const liveTabs = new Set<string>();
 function userTab(tabId: string) {
-  return { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: `tab ${tabId}`, cwd: '/work', shell: 'bash', sessionId: `s-${tabId}`, agent: null };
+  return { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: `tab ${tabId}`, cwd: '/work', shell: 'bash', sessionId: `s-${tabId}`, agent: null, shellCommand: null };
 }
 
 const body = {
@@ -85,7 +85,7 @@ test('FR-LOOP-001 AC-5: create, list, update, run now, read the history, delete'
     assert.equal(run.status, 202);
     assert.equal(run.json.run.result, 'running');
     let runs = await req('GET', `/api/loops/${id}/runs`);
-    for (let i = 0; i < 100 && runs.json.runs[0]?.result !== 'success'; i += 1) {
+    for (let i = 0; i < 2000 && runs.json.runs[0]?.result !== 'success'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5));
       runs = await req('GET', `/api/loops/${id}/runs`);
     }
@@ -144,7 +144,7 @@ test('FR-LOOP-008 AC-9: each run in the history says whether its tab is still op
       const id = (await req('POST', '/api/loops', { ...rest, target: { kind: 'session', tabId: 'mine' } })).json.loop.id;
       await req('POST', `/api/loops/${id}/run`);
       let runs = await req('GET', `/api/loops/${id}/runs`);
-      for (let i = 0; i < 100 && runs.json.runs[0]?.result === 'running'; i += 1) {
+      for (let i = 0; i < 2000 && runs.json.runs[0]?.result === 'running'; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 5));
         runs = await req('GET', `/api/loops/${id}/runs`);
       }

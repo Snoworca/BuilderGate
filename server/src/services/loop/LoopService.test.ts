@@ -15,6 +15,8 @@ interface FakeTab {
   agent?: { kind: string; status: string } | null;
   /** FR-LOOP-008 AC-5: what a fresh look says; by default what `agent` shows. */
   presence?: ReturnType<LoopRuntimePort['agentForTyping']>;
+  /** The command line its shell is in. */
+  shellCommand?: string;
 }
 
 function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failShell?: boolean; refuseClose?: Set<string> } = {}) {
@@ -61,7 +63,7 @@ function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failSh
     directoryExists: async (cwd) => !(options.missingDirs ?? []).includes(cwd),
     agentForTyping: (tabId) => {
       const tab = tabs.find((current) => current.id === tabId);
-      return tab?.presence ?? (tab?.agent ? 'here' : 'plainShell');
+      return tab?.presence ?? (tab?.agent ? 'here' : 'none');
     },
     inspectTab: (tabId) => {
       const tab = tabs.find((current) => current.id === tabId);
@@ -79,6 +81,7 @@ function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failSh
       shell: tab.shell,
       sessionId: tab.stopped ? null : tab.sessionId,
       agent: tab.agent ?? null,
+      shellCommand: tab.shellCommand ?? null,
     };
   }
   return {
@@ -443,7 +446,7 @@ test('FR-LOOP-006 AC-5: a step the session refuses is recorded with its own reas
 // FR-LOOP-008: loops that send into a tab the user opened.
 
 const userTab = (overrides: Partial<FakeTab> = {}): FakeTab => ({
-  id: 'mine', workspaceId: 'user', sessionId: 'u1', name: 'api-server', shell: 'powershell', cwd: 'C:\\work\\api', ...overrides,
+  id: 'mine', workspaceId: 'user', sessionId: 'u1', name: 'api-server', shell: 'powershell', cwd: 'C:\\work\\api', agent: { kind: 'claude', status: 'idle' }, ...overrides,
 });
 
 const sessionLoop = (overrides: Record<string, unknown> = {}, target: Record<string, unknown> = {}) => {
@@ -596,7 +599,7 @@ test('FR-LOOP-008 AC-6: two loops on the same tab send one run after the other',
 
 test('FR-LOOP-008 AC-7: sessions lists the tabs a loop can send to, without @schedule tabs; targetMissing follows the tab', async () => {
   const rt = fakeRuntime();
-  rt.tabs.push(userTab({ agent: { kind: 'claude', status: 'busy' } }), userTab({ id: 'old', name: '오래된 셸', stopped: true }));
+  rt.tabs.push(userTab({ agent: { kind: 'claude', status: 'busy' } }), userTab({ id: 'old', name: '오래된 셸', stopped: true, agent: null }));
   await withService(rt, async (service) => {
     const maker = await service.create(loop());
     await service.runNow(maker.id);
@@ -647,6 +650,87 @@ test('FR-LOOP-008 AC-3 / FR-LOOP-004 AC-4: a run into the user\'s tab never coun
     await service.runNow(created.id);
     await service.runNow(created.id);
     assert.ok(rt.tabs.some((tab) => tab.id === 'mine'), 'the user tab is still open');
+  });
+});
+
+const shellLoop = (text: string, overrides = {}) => sessionLoop({ steps: [{ kind: 'command', text }], ...overrides });
+
+test('FR-LOOP-008 AC-5: shell commands made at a shell go on going into it, though each run leaves the trace of an agent', async () => {
+  for (const text of ["claude -p 'summary'", 'npm test']) {
+    const rt = fakeRuntime();
+    rt.tabs.push(userTab({ agent: null }));
+    await withService(rt, async (service) => {
+      const created = await service.create(shellLoop(text));
+      for (let run = 0; run < 3; run += 1) {
+        assert.equal((await service.runNow(created.id)).result, 'success');
+        rt.tabs[0].presence = 'none';
+      }
+      assert.deepEqual(rt.log, [`u1 ${text}`, `u1 ${text}`, `u1 ${text}`]);
+    });
+  }
+});
+
+test('FR-LOOP-008 AC-5: commands made while an agent was in the tab are meant for it, also after a restart and a change of the schedule', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab());
+  await withService(rt, async (service) => {
+    const created = await service.create(shellLoop('go on'));
+    rt.tabs[0].agent = null;
+    await service.update(created.id, shellLoop('go on', { name: 'renamed' }));
+    await service.initialize();
+    const run = await service.runNow(created.id);
+    assert.deepEqual([run.result, run.reason], ['skipped', 'agentMissing']);
+    assert.deepEqual(rt.log, []);
+    await service.update(created.id, shellLoop('npm test'));
+    assert.equal((await service.runNow(created.id)).result, 'success', 'new text, made at the shell');
+  });
+});
+
+test('FR-LOOP-008 AC-5: the agent that the loop\'s own command started does not make it a loop for an agent', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab({ agent: null }));
+  await withService(rt, async (service) => {
+    const created = await service.create(shellLoop("claude -p 'one'"));
+    Object.assign(rt.tabs[0], { agent: { kind: 'claude', status: 'idle' }, shellCommand: "claude -p 'one'" });
+    await service.update(created.id, shellLoop("claude -p 'two'"));
+    Object.assign(rt.tabs[0], { agent: null, shellCommand: undefined });
+    assert.equal((await service.runNow(created.id)).result, 'success');
+  });
+});
+
+test('FR-LOOP-008 AC-5: a prompt is always for an agent, as is what follows it; a command before it may start that agent', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab({ agent: null }));
+  const submit = rt.port.submit;
+  let starts = true;
+  rt.port.submit = (sessionId, text) => {
+    if (text === 'claude' && starts) rt.tabs[0].presence = 'here';
+    return submit(sessionId, text);
+  };
+  await withService(rt, async (service) => {
+    const created = await service.create(sessionLoop({ steps: [{ kind: 'command', text: 'claude' }, { kind: 'prompt', text: 'rm it' }, { kind: 'command', text: '/exit' }] }));
+    assert.equal((await service.runNow(created.id)).stepsSent, 3);
+    rt.tabs[0].presence = 'none';
+    starts = false;
+    rt.log.length = 0;
+    const run = await service.runNow(created.id);
+    assert.deepEqual([run.result, run.reason, run.stepsSent], ['aborted', 'agentMissing', 1]);
+    assert.deepEqual(rt.log, ['u1 claude']);
+  });
+});
+
+test('FR-LOOP-008 AC-5: a stored loop that does not say whom its commands are for sends them as before, but a prompt only to an agent', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab());
+  await withService(rt, async (service) => {
+    const commands = await service.create(shellLoop('npm test'));
+    const prompts = await service.create(sessionLoop());
+    const { loops } = (service as unknown as { file: { loops: Array<{ forAgent?: boolean }> } }).file;
+    for (const stored of loops) delete stored.forAgent;
+    rt.tabs[0].agent = null;
+    assert.equal((await service.runNow(commands.id)).result, 'success');
+    assert.equal((await service.runNow(prompts.id)).reason, 'agentMissing');
+    assert.deepEqual(rt.log, ['u1 npm test']);
   });
 });
 
@@ -702,7 +786,9 @@ test('FR-LOOP-008 AC-5: a run waits while the agent is looked for, and is skippe
     const run = await service.runNow(created.id);
     assert.deepEqual([run.result, run.reason], ['skipped', 'agentUnknown']);
     assert.equal(rt.log.some((line) => line.startsWith('u1')), false);
-    assert.equal(rt.log.reduce((sum, line) => sum + Number(line.replace('sleep ', '')), 0), 15_000);
+    assert.equal(rt.log.reduce((sum, line) => sum + Number(line.replace('sleep ', '')), 0), 60_000);
+    rt.tabs[0].presence = 'looking';
+    assert.equal((await service.runNow(created.id)).reason, 'agentUnknown', 'a look that does not end is no agent');
   });
 });
 

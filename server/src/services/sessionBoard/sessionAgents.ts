@@ -1,0 +1,97 @@
+// FR-SBOARD-001 AC-1 AC-2, FR-TGS-002 AC-3, FR-MSG-004 AC-1, FR-LOOP-008 AC-5: the one place that tells for a tab whether an
+// agent is in it, from its record, its shell and what is in front of its terminal: for showing it and for typing into it.
+import { statSync } from 'node:fs';
+import type { WorkspaceTab } from '../../types/workspace.types.js';
+import type { SessionManager } from '../SessionManager.js';
+import { agentPresence, isAgentSession, isAgentStarting, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
+import type { SessionFrontReader } from './sessionFront.js';
+
+export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'lifecycleState' | 'agentKind' | 'agentStatus' | 'agentProgram' | 'awaitingInput' | 'lastSeenAt'>;
+
+type RuntimeInfo = Pick<NonNullable<ReturnType<SessionManager['getAgentRuntimeInfo']>>, 'foregroundAppId' | 'runningCommand' | 'ptyPid'>;
+
+export interface SessionAgentsDeps {
+  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'commandLine'>;
+  sessions: Pick<SessionManager, 'hasSession' | 'getCwdFilePath' | 'getSessionLaunchCommand'> & {
+    getSession: (sessionId: string) => { status: string } | null;
+    getAgentRuntimeInfo: (sessionId: string) => RuntimeInfo | null;
+  };
+  platform?: NodeJS.Platform;
+  now?: () => number;
+}
+
+/** How long after the tabs were restored their agents may still be coming back. */
+const AGENT_RETURN_MS = 2 * 60_000;
+const WSL = /(?:^|[\\/])wsl(?:\.exe)?$/i;
+
+export class SessionAgents {
+  /** The sessions in which an agent was seen. */
+  private readonly seenIn = new Set<string>();
+  private returnsUntil: number | null = null;
+  private readonly platform: NodeJS.Platform;
+  private readonly now: () => number;
+
+  constructor(private readonly deps: SessionAgentsDeps) {
+    this.platform = deps.platform ?? process.platform;
+    this.now = deps.now ?? Date.now;
+  }
+
+  // @req FR-TGS-002 AC-7
+  /** The tabs were restored after a start; before that every agent may still come back. */
+  restored(): void {
+    this.returnsUntil = this.now() + AGENT_RETURN_MS;
+  }
+
+  readonly mayReturn = (): boolean => this.returnsUntil === null || this.now() < this.returnsUntil;
+
+  /** The command line a session's shell is in. Every prompt of a shell rewrites its cwd file. */
+  commandLine(sessionId: string, lastTyped: string | null = this.deps.sessions.getAgentRuntimeInfo(sessionId)?.runningCommand ?? null): string | null {
+    const cwdFile = this.deps.sessions.getCwdFilePath(sessionId);
+    return this.deps.front.commandLine(sessionId, lastTyped, (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0);
+  }
+
+  /** What tells whether an agent is in a session. typing: looked at afresh, instead of what is known. */
+  signals(tab: AgentTab, sessionId: string, typing = false): AgentHistory {
+    const { front, sessions } = this.deps;
+    const runtime = sessions.getAgentRuntimeInfo(sessionId);
+    const known: AgentSignals = {
+      foregroundAppId: runtime?.foregroundAppId ?? null,
+      runningCommand: this.commandLine(sessionId, runtime?.runningCommand ?? null),
+      awaitingInput: tab.awaitingInput,
+      agentKind: tab.agentKind,
+      agentStatus: tab.agentStatus,
+    };
+    const history = { lastSeenAt: tab.lastSeenAt, agentWasSeen: this.seenIn.has(sessionId) };
+    const terminal = {
+      pid: runtime?.ptyPid ?? null, id: sessionId,
+      inWsl: this.platform === 'win32' && WSL.test(sessions.getSessionLaunchCommand(sessionId) ?? ''),
+      programs: [tab.agentProgram, tab.agentKind].filter((program) => program !== undefined),
+      soon: this.mayReturn() || isAgentStarting({ ...known, ...history, front: { is: 'program', agent: null } }, this.now()),
+    };
+    const seen = { ...known, front: typing ? front.readForTyping(terminal) : front.read(terminal) };
+    if (isAgentSession(seen)) this.seenIn.add(sessionId);
+    return { ...seen, ...history };
+  }
+
+  // @req FR-MSG-004 AC-1 FR-LOOP-008 AC-7
+  /** The agent a list shows for a tab, from what is known: it starts no look, so it does not tell whether to type. */
+  shown(tab: AgentTab): { kind: string; status: string } | null {
+    const sessionId = tab.currentSessionId ?? tab.sessionId;
+    if (!this.isAlive(tab, sessionId)) return null;
+    const seen = this.signals(tab, sessionId);
+    return presentAgent(seen, this.deps.sessions.getSession(sessionId)?.status)
+      ?? (tab.agentKind && isAgentStarting(seen, this.now()) ? { kind: tab.agentKind, status: 'starting' } : null);
+  }
+
+  // @req FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-5
+  /** Whether an agent is in the tab now. May start a look; the reader's onLooked follows it. */
+  forTyping(tab: AgentTab): AgentPresence {
+    const sessionId = tab.currentSessionId ?? tab.sessionId;
+    const seen: AgentHistory = this.isAlive(tab, sessionId) ? this.signals(tab, sessionId, true) : { foregroundAppId: null, front: { is: 'shell', agent: null } };
+    return agentPresence(seen, this.mayReturn(), this.now());
+  }
+
+  isAlive(tab: AgentTab, sessionId: string): boolean {
+    return tab.lifecycleState !== 'stopped' && this.deps.sessions.hasSession(sessionId);
+  }
+}

@@ -94,6 +94,8 @@ export type SessionExclusive = ReturnType<typeof createSessionLocks>;
 export interface HeldMessagesDeps {
   /** Whether the session still exists, and its screen. */
   probe: (sessionKey: string) => Promise<{ alive: boolean; screen: string | null }>;
+  /** @req FR-MCP-034 AC-4: whether an agent is in the session now: the screen of an ended one can still show its conversation. */
+  agentIsThere?: (sessionKey: string) => boolean;
   log: (line: string) => void;
   exclusive?: SessionExclusive;
 }
@@ -113,7 +115,7 @@ export function createHeldMessages(deps: HeldMessagesDeps) {
         queues.delete(sessionKey);
         return;
       }
-      if (readClaudeSubagentView(screen).view !== 'main') return;
+      if (readClaudeSubagentView(screen).view !== 'main' || deps.agentIsThere?.(sessionKey) === false) return;
       const deliver = queue[0];
       try {
         await deliver();

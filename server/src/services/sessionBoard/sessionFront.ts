@@ -23,7 +23,11 @@ const SHOWN_LIST_MS = 45_000;
 /** Nothing else reads WSL regularly, so showing a tab with WSL behind it does. */
 const SHOWN_WSL_EVERY_MS = 20_000;
 const GROUP_MAX = 100;
-const PAUSE_PER_READ = 3;
+const REST_PER_READ = 3;
+/** Where another program is in front, that seldom changes soon. */
+const OTHER_PROGRAM_REST_MS = 60_000;
+/** What was not asked for so long is a new request. */
+const REQUEST_ENDS_MS = 60_000;
 
 const nameOf = ({ name }: ProcessInfo): string => exeName(name.replace(/^-/, ''));
 /** Only a program that runs others counts by its arguments: an editor may have a file of that name open. */
@@ -85,7 +89,8 @@ function frontInDistribution(rows: readonly TerminalProcess[], { id, programs = 
 class SharedRead<T> {
   private last: { at: number; tookMs: number; value: T | null } | null = null;
   private running: Promise<T> | null = null;
-  private wanted = false;
+  /** When a read is due that somebody waits for. */
+  private dueAt: number | null = null;
 
   constructor(private readonly deps: { name: string; read: () => Promise<T>; now: () => number; wait: (ms: number) => Promise<void>; onLooked: () => void }) {}
 
@@ -104,7 +109,12 @@ class SharedRead<T> {
   }
 
   readonly read = (): Promise<T> => {
-    this.running ??= this.readNow().finally(() => { this.running = null; });
+    this.running ??= this.readNow().finally(() => {
+      this.running = null;
+      if (this.dueAt === null) return;
+      this.dueAt = null;
+      this.deps.onLooked();
+    });
     return this.running;
   };
 
@@ -121,21 +131,26 @@ class SharedRead<T> {
     }
   }
 
-  /** onLooked follows. A text held for long asks again and again, so a slow read is followed by a pause. */
-  async want(): Promise<void> {
-    if (this.wanted) return;
-    this.wanted = true;
+  // @req FR-MSG-004 AC-9
+  /**
+   * onLooked follows the next read, whoever asked for it. A text held for long asks again and again, so its reads rest for
+   * some times the length of the last one; restMs null: read at once.
+   */
+  want(restMs: number | null): void {
     const { last } = this;
-    const pauseMs = last === null ? 0 : last.at + last.tookMs * PAUSE_PER_READ - this.deps.now();
-    if (pauseMs > 0 && !this.running) await this.deps.wait(pauseMs);
-    await this.readOrWarn();
-    this.wanted = false;
-    this.deps.onLooked();
+    const due = last === null || restMs === null ? this.deps.now() : last.at + Math.max(last.tookMs * REST_PER_READ, restMs);
+    if (this.running || due <= this.deps.now()) {
+      this.dueAt = due;
+      if (!this.running) void this.readOrWarn();
+    } else if (this.dueAt === null || due < this.dueAt) {
+      this.dueAt = due;
+      void this.deps.wait(due - this.deps.now()).then(() => { if (this.dueAt === due) void this.readOrWarn(); });
+    }
   }
 
   /** Reads again when that was not done for this long. */
   keepWithin(ageMs: number): void {
-    if (!this.running && !this.wanted && (this.last === null || this.deps.now() - this.last.at >= ageMs)) void this.readOrWarn();
+    if (!this.running && (this.last === null || this.deps.now() - this.last.at >= ageMs)) void this.readOrWarn();
   }
 
   private readonly readOrWarn = (): Promise<unknown> =>
@@ -151,6 +166,8 @@ export interface TerminalRef {
   inWsl: boolean;
   /** An agent of another name than our four kinds is known by one of these. */
   programs?: readonly string[];
+  /** An agent may be in front in a moment, so another program there does not make the looks rarer. */
+  soon?: boolean;
 }
 
 export interface SessionFrontReaderDeps {
@@ -171,12 +188,16 @@ export class SessionFrontReader {
   private readonly list: SharedRead<ProcessInfo[]>;
   private readonly wsl: SharedRead<TerminalProcess[][]>;
   private readonly commandLines = new Map<string, { line: string; prompt: number }>();
+  /** The terminals into which a text is to be typed, with what the last look said. */
+  private readonly requests = new Map<string, { askedAt: number; answered: boolean; front?: SessionFront }>();
+  private readonly now: () => number;
   /** Reads the process list, and keeps it for the questions here. */
   readonly listProcesses: () => Promise<ProcessInfo[]>;
 
   constructor({ listProcesses, readWslProcesses = async () => [], onLooked = () => {}, platform = process.platform, now = Date.now,
     wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref(); }) }: SessionFrontReaderDeps) {
     this.platform = platform;
+    this.now = now;
     this.list = new SharedRead({ name: 'the process list', read: listProcesses, now, wait, onLooked });
     this.wsl = new SharedRead({ name: 'WSL', read: readWslProcesses, now, wait, onLooked });
     this.listProcesses = this.list.read;
@@ -196,23 +217,39 @@ export class SessionFrontReader {
   }
 
   // @req FR-TGS-002 AC-3
+  // @req FR-MSG-004 AC-6 AC-9
   /** As it is now, for typing: 'looking' until it was read again. */
   readForTyping(terminal: TerminalRef): SessionFront | undefined {
     if (this.platform !== 'win32') return this.read(terminal);
+    const now = this.now();
+    const before = this.requests.get(terminal.id);
+    const request = before && now - before.askedAt < REQUEST_ENDS_MS ? before : { askedAt: now, answered: false };
+    request.askedAt = now;
+    this.requests.set(terminal.id, request);
+    const seen = this.frontForTyping(terminal);
+    if ('front' in seen) return Object.assign(request, { answered: true, front: seen.front }).front;
+    const otherProgram = !terminal.soon && request.front?.agent === null && request.front.is !== 'shell';
+    seen.lookAt.want(!request.answered ? null : otherProgram ? OTHER_PROGRAM_REST_MS : 0);
+    return otherProgram && request.front?.is === 'program' ? request.front : LOOKING;
+  }
+
+  // @req FR-MSG-004 AC-9
+  /** A text was typed into the terminal, so the next one is a new request. */
+  typed(id: string): void {
+    this.requests.delete(id);
+  }
+
+  /** What is in front, or what must be read to tell it. */
+  private frontForTyping(terminal: TerminalRef): { front: SessionFront | undefined } | { lookAt: SharedRead<unknown> } {
     const inWsl = this.frontInWsl(terminal, TYPING_LIST_MS);
-    if (terminal.inWsl) return this.wsl.isNew() ? inWsl : this.look(this.wsl);
+    if (terminal.inWsl) return this.wsl.isNew() ? { front: inWsl } : { lookAt: this.wsl };
     // An agent in Windows may have started a server with wsl, so WSL is asked only when the list shows none.
     const listed = this.frontInList(terminal, SHOWN_LIST_MS);
     const behindWsl = listed?.throughWsl === true && listed.front.agent === null;
-    if (!this.list.isNew() && !(behindWsl && this.wsl.isNew() && this.list.wasNewFor(this.wsl))) return this.look(this.list);
-    if (!behindWsl) return listed?.front;
-    if (!this.wsl.isNew()) return this.look(this.wsl);
-    return inWsl ?? (this.wsl.value(TYPING_LIST_MS) ? listed.front : undefined);
-  }
-
-  private look(source: SharedRead<unknown>): SessionFront {
-    void source.want();
-    return LOOKING;
+    if (!this.list.isNew() && !(behindWsl && this.wsl.isNew() && this.list.wasNewFor(this.wsl))) return { lookAt: this.list };
+    if (!behindWsl) return { front: listed?.front };
+    if (!this.wsl.isNew()) return { lookAt: this.wsl };
+    return { front: inWsl ?? (this.wsl.value(TYPING_LIST_MS) ? listed.front : undefined) };
   }
 
   /**

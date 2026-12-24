@@ -222,6 +222,79 @@ test('FR-TGS-002 AC-3: on Windows the process list tells it, and a text waits fo
   assert.equal(h.reader.read(at), undefined, 'an agent may have started since');
 });
 
+test('FR-MSG-004 AC-9: what is asked for the first time, or after a text was typed, is read at once, also while another one rests', async () => {
+  const h = windows();
+  const at = (id: string) => ({ pid: 10, id, inWsl: false });
+  h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'claude.exe')];
+  const look = async (id: string) => { assert.equal(h.reader.readForTyping(at(id))?.is, 'looking'); };
+  await look('held');
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at('held'))?.agent, 'claude');
+  h.now += 4000;
+  await look('held');
+  assert.deepEqual([h.asked.list, h.waits], [1, [14_000]]);
+  await look('new');
+  assert.equal(h.asked.list, 2, 'not held up by the rest');
+  await h.comes(6000);
+  assert.equal(h.looked, 2);
+  assert.equal(h.reader.readForTyping(at('new'))?.agent, 'claude');
+  h.reader.typed('new');
+  h.now += 4000;
+  await look('new');
+  assert.equal(h.asked.list, 3, 'the next text is a request of its own');
+  await h.comes(6000);
+  h.endWait();
+  await flush();
+  assert.equal(h.asked.list, 3, 'the rest that a read has ended starts none');
+});
+
+test('FR-MSG-004 AC-9: the read of the search for editors ends the wait of a text that rests', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe')];
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  h.reader.readForTyping(at);
+  h.now += 4000;
+  h.reader.readForTyping(at);
+  assert.equal(h.asked.list, 1);
+  void h.reader.listProcesses();
+  await h.comes(6000);
+  assert.deepEqual([h.looked, h.reader.readForTyping(at)?.is], [2, 'shell']);
+  void h.reader.listProcesses();
+  await h.comes(6000);
+  assert.equal(h.looked, 2, 'nobody waits');
+});
+
+test('FR-MSG-004 AC-6: where another program is in front, the list is read again only every minute, unless an agent may come soon', async () => {
+  for (const soon of [false, true]) {
+    const h = windows();
+    const at = { pid: 10, id: 'a', inWsl: false, soon };
+    h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'vim.exe')];
+    h.reader.readForTyping(at);
+    await h.comes(6000);
+    assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null });
+    h.now += 4000;
+    assert.deepEqual(h.reader.readForTyping(at), soon ? { is: 'looking', agent: null } : { is: 'program', agent: null });
+    assert.deepEqual([h.asked.list, h.waits], [1, [soon ? 14_000 : 56_000]]);
+    h.endWait();
+    await flush();
+    await h.comes(6000);
+    assert.deepEqual([h.asked.list, h.looked], [2, 2]);
+  }
+});
+
+test('FR-MSG-004 AC-1: the tree of one process list is built once, however many tabs ask', async () => {
+  const h = windows();
+  let passes = 0;
+  h.list = Array.from({ length: 200 }, (_, index) => row(index + 10, 1, 'powershell.exe'));
+  h.list[Symbol.iterator] = function (this: ProcessInfo[]) { passes += 1; return this.values(); };
+  void h.reader.listProcesses();
+  await h.comes();
+  for (let tab = 0; tab < 99; tab += 1) h.reader.read({ pid: tab + 10, id: String(tab), inWsl: false });
+  assert.equal(passes, 1);
+});
+
 test('FR-TGS-002 AC-3: one read serves all who ask, also the search for editors, and a slow one is followed by a pause', async () => {
   const h = windows();
   const at = { pid: 10, id: 'a', inWsl: false };
@@ -231,6 +304,7 @@ test('FR-TGS-002 AC-3: one read serves all who ask, also the search for editors,
   assert.equal(h.asked.list, 1);
   await h.comes(6000);
   assert.deepEqual([(await editors).length, h.looked], [1, 1]);
+  assert.equal(h.reader.readForTyping(at)?.is, 'shell');
   h.now += 4000;
   for (let ask = 0; ask < 5; ask += 1) assert.equal(h.reader.readForTyping(at)?.is, 'looking');
   assert.deepEqual([h.asked.list, h.waits], [1, [14_000]], 'three times as long as it took');

@@ -2477,7 +2477,7 @@
   "loop.reason.sessionMissing": "The session was gone, so the loop was turned off.",
   "loop.reason.sessionStopped": "The session was not running (shell ended).",
   "loop.reason.agentBusy": "The agent was working.",
-  "loop.reason.agentMissing": "The agent had ended and only its shell was left.",
+  "loop.reason.agentMissing": "There was no agent in the session, so text meant for one was not typed. Use a command step for the shell.",
   "loop.reason.agentUnknown": "It could not be confirmed that the agent was running.",
   "loop.field.target": "Send to",
   "loop.target.new": "New session",

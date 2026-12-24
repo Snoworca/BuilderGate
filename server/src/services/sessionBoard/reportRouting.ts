@@ -1,6 +1,7 @@
 // FR-SBOARD-006, FR-SBOARD-008: types a report into its recipient whole, as a notice, or later and together with others.
 import type { HeldLines } from '../mainConversationDelivery.js';
 import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
+import type { AgentPresence } from './agentPresence.js';
 import type { LeadInputMetrics } from './leadInputMetrics.js';
 import { SEVERAL_SENDERS } from './leadInputMetrics.js';
 import type { ProgressState } from './sessionMetaStore.js';
@@ -11,6 +12,7 @@ const NOTICE_EXCERPT = 80;
 const BATCH_IDS = 10;
 // The longest wait for an Enter is 10 s: a line that ends just after the board is turned off and the whole text behind it both fit.
 const HAND_OUT_LIMIT_MS = 30_000;
+const AGENT_LOOK_MS = 500;
 const BATCH_STATES: readonly ProgressState[] = ['blocked', 'done', 'review', 'in_progress'];
 
 /** One report on its way into a terminal. */
@@ -34,6 +36,8 @@ export interface ReportQueueDeps {
   isOpen: (sessionKey: string) => boolean;
   /** Why nothing may be typed into the session now. */
   holdReasons: (sessionKey: string) => readonly string[];
+  /** Whether an agent is in the session now. */
+  agentForTyping: (sessionKey: string) => AgentPresence;
   deliver: (sessionKey: string, text: string, submit: boolean) => Promise<InputOutcome>;
 }
 
@@ -201,12 +205,25 @@ export class ReportQueue {
     };
   }
 
+  // @req FR-SBOARD-024 AC-6
+  /** A busy agent takes the text too, but a shell would run it: without an agent the report stays unread in the inbox. */
   private async typeWhole(items: readonly ReportInput[]): Promise<void> {
     const begun = items.map((item) => ({ item, end: this.begin(item.recipient, [item]) }));
+    const until = Date.now() + HAND_OUT_LIMIT_MS;
     for (const { item, end } of begun) {
-      if (await this.deps.deliver(item.recipient, item.raw, item.submit) === 'typed') this.recordWhole([item]);
+      if (!(await this.agentIsThere(item.recipient, until))) console.warn(`[SessionBoard] no agent to type to, so still unread: ${reportName(item.id)}`);
+      else if (await this.deps.deliver(item.recipient, item.raw, item.submit) === 'typed') this.recordWhole([item]);
       end();
     }
+  }
+
+  private async agentIsThere(sessionKey: string, until: number): Promise<boolean> {
+    let presence = this.deps.agentForTyping(sessionKey);
+    while ((presence === 'awaited' || presence === 'looking') && Date.now() < until) {
+      await new Promise((resolve) => { setTimeout(resolve, AGENT_LOOK_MS); });
+      presence = this.deps.agentForTyping(sessionKey);
+    }
+    return presence === 'here';
   }
 
   private recordWhole(items: readonly ReportInput[]): void {

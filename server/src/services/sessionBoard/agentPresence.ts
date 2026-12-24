@@ -46,7 +46,7 @@ export function presentAgent(seen: AgentSignals, activity: string | undefined): 
 }
 
 /** What else is known of the tab. */
-type AgentHistory = AgentSignals & { lastSeenAt?: string; agentWasSeen?: boolean };
+export type AgentHistory = AgentSignals & { lastSeenAt?: string; agentWasSeen?: boolean };
 
 /** How long an agent opened over MCP may take until it is seen. */
 const AGENT_START_MS = 2 * 60_000;
@@ -67,17 +67,14 @@ export function isAgentStarting(seen: AgentHistory, now = Date.now()): boolean {
 /** An agent was registered and the shell is not known to be in front, but nothing shows that the agent is. */
 export const isAgentUnsure = (seen: AgentSignals): boolean => isRegistered(seen) && seen.front?.is !== 'shell' && seen.front?.is !== 'looking' && !isAgentSession(seen);
 
-/** A text may be typed only when it is 'here'; 'awaited' may be there in a moment, or cannot be told. */
-export type AgentPresence = 'here' | 'awaited' | 'none';
+/** A text may be typed only when it is 'here'. looking: asked of the operating system now. awaited: may be there in a moment, or cannot be told. */
+export type AgentPresence = 'here' | 'looking' | 'awaited' | 'none';
 
 // @req FR-MSG-004 AC-1 AC-6
 // @req FR-LOOP-008 AC-5
 /** mayReturn: a restart may still bring the agent back. */
-export function agentPresence(seen: AgentHistory, mayReturn = false): AgentPresence {
+export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.now()): AgentPresence {
   if (isAgentSession(seen)) return 'here';
-  return mayReturn || isAgentLookedFor(seen) || isAgentStarting(seen) || isAgentUnsure(seen) ? 'awaited' : 'none';
+  if (isAgentLookedFor(seen)) return 'looking';
+  return mayReturn || isAgentStarting(seen, now) || isAgentUnsure(seen) ? 'awaited' : 'none';
 }
-
-// @req FR-LOOP-008 AC-5
-/** No agent was registered or seen in it, so what is typed is meant for its shell. */
-export const isPlainShell = (seen: AgentHistory): boolean => !isRegistered(seen) && !seen.agentWasSeen && !seen.foregroundAppId;

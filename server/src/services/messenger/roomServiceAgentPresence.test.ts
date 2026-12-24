@@ -77,6 +77,29 @@ test('FR-MSG-004 AC-6 AC-9: an agent that is awaited longer is reported as not r
   assert.equal(pasted(alice, 'a1'), '');
 });
 
+test('FR-MSG-004 AC-9: the time an agent is awaited counts from the end of the look, however long that takes', async () => {
+  const { net, alice, roomId } = await soloRoom();
+  alice.presence.set('a1', 'looking');
+  await alice.svc.postFromUi(roomId, '느린 목록');
+  await settle();
+  net.clock += 16_000;
+  await alice.svc.tick();
+  await settle();
+  alice.presence.set('a1', 'awaited');
+  alice.svc.retryWaiting();
+  await settle();
+  assert.deepEqual(await receipts(alice, roomId), { targets: 1, delivered: 0, pasted: 0 });
+  net.clock += 5_000;
+  alice.presence.set('a1', 'looking');
+  await alice.svc.tick();
+  await net.idle();
+  assert.deepEqual(((await receipts(alice, roomId)) as Rec).skippedReasons, { AGENT_NOT_READY: 1 });
+  alice.presence.set('a1', 'here');
+  alice.svc.retryWaiting();
+  await net.idle();
+  assert.ok(pasted(alice, 'a1').includes('느린 목록'));
+});
+
 test('FR-MSG-004 AC-9: a session whose agent is looked for does not hold up the others', async () => {
   const { net, alice, roomId } = await soloRoom(['a1', 'a2']);
   alice.presence.set('a1', 'awaited');
@@ -84,6 +107,7 @@ test('FR-MSG-004 AC-9: a session whose agent is looked for does not hold up the 
   await settle();
   assert.equal(pasted(alice, 'a1'), '');
   assert.ok(pasted(alice, 'a2').includes('모두에게'));
+  assert.deepEqual(await receipts(alice, roomId), { targets: 2, delivered: 1, pasted: 1 }, 'its receipt does not wait either');
   alice.presence.set('a1', 'here');
   alice.svc.retryWaiting();
   await net.idle();

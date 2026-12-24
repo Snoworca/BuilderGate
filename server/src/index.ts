@@ -10,7 +10,7 @@ import express from 'express';
 import cors from 'cors';
 import https from 'https';
 import http, { type ServerResponse } from 'http';
-import { existsSync, readFileSync, statSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import crypto from 'node:crypto';
 import os from 'os';
@@ -57,7 +57,8 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
-import { agentPresence, isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, isPlainShell, presentAgent, type AgentPresence, type AgentSignals } from './services/sessionBoard/agentPresence.js';
+import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentPresence } from './services/sessionBoard/agentPresence.js';
+import { SessionAgents } from './services/sessionBoard/sessionAgents.js';
 import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
 import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
@@ -336,10 +337,6 @@ let telegramDecisionBridge: TelegramDecisionBridge;
 let telegramSessionChat: TelegramSessionChat;
 /** FR-TGS-002 AC-6: decision results and texts from Telegram go into a session one after another. */
 const sessionTypingQueue = new DecisionDeliveryQueue();
-/** FR-TGS-002 AC-7: until then an agent that is missing from its tab may still be coming back; null before the restore ran. */
-let agentsExpectedUntil: number | null = null;
-const AGENT_RETURN_MS = 2 * 60_000;
-const agentsMayReturn = (): boolean => agentsExpectedUntil === null || Date.now() < agentsExpectedUntil;
 const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
@@ -647,6 +644,7 @@ function createLoopRuntime(): LoopRuntimePort {
         { data: text, delivery: { mode: 'submit', submit: true } },
         { delay: currentSubmitEnterDelay() },
       );
+      if (result.ok !== false) sessionFront.typed(sessionId);
       return result.ok !== false;
     },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -663,11 +661,7 @@ function createLoopRuntime(): LoopRuntimePort {
     },
     agentForTyping: (tabId) => {
       const tab = workspaceService.getState().tabs.find((current) => current.id === tabId);
-      if (!tab) return 'none';
-      const seen = signalsForTyping(tab);
-      const plain = isPlainShell(seen);
-      const presence = agentPresence(seen, agentsExpectedUntil === null || (!plain && agentsMayReturn()));
-      return plain && presence === 'none' ? 'plainShell' : presence;
+      return tab ? sessionAgents.forTyping(tab) : 'none';
     },
     listTabs: () => {
       const { workspaces, tabs } = workspaceService.getState();
@@ -691,7 +685,8 @@ function loopTabInfo(tab: WorkspaceTab, workspaces: readonly Workspace[]): LoopT
     cwd: (alive ? sessionManager.getAgentRuntimeInfo(sessionId)?.cwd : null) ?? tab.lastCwd ?? '',
     shell: tab.shellType,
     sessionId: alive ? sessionId : null,
-    agent: shownAgentOf(tab),
+    agent: sessionAgents.shown(tab),
+    shellCommand: alive ? sessionAgents.commandLine(sessionId) : null,
   };
 }
 
@@ -734,6 +729,7 @@ const mcpHeldMessages = createHeldMessages({
     if (sessionId === '' || !sessionManager.isSessionReady(sessionId)) return { alive: false, screen: null };
     return { alive: true, screen: await sessionManager.readScreenBottom(sessionId) };
   },
+  agentIsThere: (sessionKey) => sessionAgentForTyping(sessionKey) === 'here',
   log: (line) => console.warn(line),
   exclusive: mcpSessionExclusive,
 });
@@ -823,6 +819,7 @@ async function deliverMcpGatewayNow(delivery: StringRecord): Promise<StringRecor
       keys.map((key) => ({ name: key.name, bytes: encodeTerminalKey(key.key, key.mods, applicationCursor), submits: key.submits })),
     );
   }
+  if (isAccepted(result)) sessionFront.typed(asString(asRecord(asRecord(targetBinding).binding).currentSessionId) ?? '');
   return buildMcpGatewayDeliveryResponse(result);
 }
 
@@ -860,6 +857,7 @@ function createTrustedPaster(
       replayPolicy: 'reject',
       source,
     }, { delay: currentSubmitEnterDelay() });
+    if (isAccepted(result)) sessionFront.typed(sessionId);
     // FR-MSG-004 AC-6/AC-8: the gateway's refusal code (e.g. INPUT_REJECTED_REPLAY_PENDING) decides retry and receipt reason.
     return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten: result.textWritten === true });
   };
@@ -882,8 +880,6 @@ function createMessengerAgentFiles(): AgentFileHost {
 
 // @req FR-TGS-002 AC-3
 if (process.platform === 'win32') forwardTerminalIdToWsl(process.env);
-/** The sessions in which an agent was seen. */
-const sessionsWithAgent = new Set<string>();
 const sessionFront = new SessionFrontReader({
   listProcesses,
   readWslProcesses: () => readWslProcesses(),
@@ -894,52 +890,12 @@ const sessionFront = new SessionFrontReader({
   },
 });
 
-/** The command line a session's shell is in. Every prompt of a shell rewrites its cwd file. */
-function shellCommandLineOf(sessionId: string, lastTyped: string | null): string | null {
-  const cwdFile = sessionManager.getCwdFilePath(sessionId);
-  return sessionFront.commandLine(sessionId, lastTyped, (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0);
-}
+const sessionAgents = new SessionAgents({ front: sessionFront, sessions: sessionManager });
 
-/** What tells whether an agent is in a session, for the session board and for everything typed into it. */
-function agentSignalsOf(tab: WorkspaceTab, sessionId: string, runtime: ReturnType<SessionManager['getAgentRuntimeInfo']>, typing = false): AgentSignals {
-  const inWsl = process.platform === 'win32' && /(?:^|[\\/])wsl(?:\.exe)?$/i.test(sessionManager.getSessionLaunchCommand(sessionId) ?? '');
-  const terminal = { pid: runtime?.ptyPid ?? null, id: sessionId, inWsl, programs: [tab.agentProgram, tab.agentKind].filter((program) => program !== undefined) };
-  const seen: AgentSignals = {
-    foregroundAppId: runtime?.foregroundAppId ?? null,
-    runningCommand: shellCommandLineOf(sessionId, runtime?.runningCommand ?? null),
-    front: typing ? sessionFront.readForTyping(terminal) : sessionFront.read(terminal),
-    awaitingInput: tab.awaitingInput,
-    agentKind: tab.agentKind,
-    agentStatus: tab.agentStatus,
-  };
-  if (isAgentSession(seen)) sessionsWithAgent.add(sessionId);
-  return seen;
-}
-
-const isTabAlive = (tab: WorkspaceTab, sessionId: string): boolean => tab.lifecycleState !== 'stopped' && sessionManager.hasSession(sessionId);
-
-// @req FR-MSG-004 AC-1 FR-LOOP-008 AC-7
-/** The agent a list shows for a tab, from what is known: it starts no look, so it does not tell whether to type. */
-function shownAgentOf(tab: WorkspaceTab): { kind: string; status: string } | null {
-  const sessionId = tab.currentSessionId ?? tab.sessionId;
-  if (!isTabAlive(tab, sessionId)) return null;
-  return presentAgent(agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId)), sessionManager.getSession(sessionId)?.status);
-}
-
-// @req FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-5
-/** What tells whether an agent is in a tab now, looked at afresh. */
-function signalsForTyping(tab: WorkspaceTab): Parameters<typeof agentPresence>[0] {
-  const sessionId = tab.currentSessionId ?? tab.sessionId;
-  const seen = isTabAlive(tab, sessionId)
-    ? agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId), true)
-    : { foregroundAppId: null, agentKind: tab.agentKind, front: { is: 'shell', agent: null } as const };
-  return { ...seen, lastSeenAt: tab.lastSeenAt, agentWasSeen: sessionsWithAgent.has(sessionId) };
-}
-
-// @req FR-MSG-004 AC-1 AC-6
-function roomAgentForTyping(sessionKey: string): AgentPresence {
+// @req FR-MSG-004 AC-1 AC-6 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4
+function sessionAgentForTyping(sessionKey: string): AgentPresence {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
-  return tab ? agentPresence(signalsForTyping(tab), agentsMayReturn()) : 'none';
+  return tab ? sessionAgents.forTyping(tab) : 'none';
 }
 
 // FR-SBOARD-001 AC-1: what the session board judges each open tab by.
@@ -958,7 +914,7 @@ function readSessionBoardSources(): SessionBoardSource[] {
       workspaceId: tab.workspaceId,
       workspaceName: workspaceNames.get(tab.workspaceId) ?? '',
       cwd: runtime?.cwd ?? tab.lastCwd,
-      agent: alive && isAgentSession(agentSignalsOf(tab, sessionId, runtime)),
+      agent: alive && isAgentSession(sessionAgents.signals(tab, sessionId)),
       running: sessionManager.getSession(sessionId)?.status === 'running',
       awaitingInput: tab.awaitingInput === true,
     }];
@@ -980,12 +936,12 @@ function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const bracketedPaste = sessionId !== null && sessionManager.getBracketedPasteMode(sessionId);
   // Held anyway, it needs no new look at the processes, which is slow on Windows.
   const typing = bracketedPaste && activity !== 'running' && tab?.awaitingInput !== true;
-  const seen = tab && sessionId !== null ? agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId), typing) : null;
+  const seen = tab && sessionId !== null ? sessionAgents.signals(tab, sessionId, typing) : null;
   return decisionTerminalSignals({
     tabOpen: tab !== undefined,
     sessionId,
     agent: seen && presentAgent(seen, activity),
-    agentStarting: seen !== null && isAgentStarting({ ...seen, lastSeenAt: tab?.lastSeenAt, agentWasSeen: sessionId !== null && sessionsWithAgent.has(sessionId) }),
+    agentStarting: seen !== null && isAgentStarting(seen),
     agentLookedFor: seen !== null && isAgentLookedFor(seen),
     agentUnsure: seen !== null && isAgentUnsure(seen),
     bracketedPaste,
@@ -2076,7 +2032,7 @@ async function startServer(): Promise<void> {
       exclusive: mcpSessionExclusive,
       mainConversation: mcpMainConversationGate,
       paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false }),
-      restoring: agentsMayReturn,
+      restoring: sessionAgents.mayReturn,
       link: () => telegramDecisionBridge,
     });
     await telegramSessionChat.initialize();
@@ -2112,6 +2068,7 @@ async function startServer(): Promise<void> {
         roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),
         // FR-SBOARD-008 AC-1 AC-7
         holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),
+        agentForTyping: sessionAgentForTyping,
         deliver: reportDelivery(createMcpGatewayDelivery()),
       },
       decisions: () => (decisionFeature?.ok ? decisionFeature.service.pendingByRequester() : new Map()),
@@ -2201,7 +2158,7 @@ async function startServer(): Promise<void> {
     }
     // FR-AITUI-014 AC-2/AC-3: the saved agents and commands come back on their own, once.
     const restoreReport = await sessionSnapshotService.autoRestore();
-    agentsExpectedUntil = Date.now() + AGENT_RETURN_MS;
+    sessionAgents.restored();
     if (restoreReport.length > 0) {
       console.log(`[SessionSnapshot] Auto-restore: ${restoreReport.map((item) => `${item.tabName}=${item.result}`).join(', ')}`);
     }
@@ -2454,11 +2411,11 @@ async function startServer(): Promise<void> {
           return workspaceService.listMcpSessions(undefined, true).map((session) => {
             const sessionKey = asString(session.sessionKey) ?? '';
             const tab = tabs.get(sessionKey);
-            return { sessionKey, name: asString(session.alias) ?? sessionKey, agent: tab ? shownAgentOf(tab) : null };
+            return { sessionKey, name: asString(session.alias) ?? sessionKey, agent: tab ? sessionAgents.shown(tab) : null };
           }).filter((session) => session.sessionKey !== '');
         },
         // Security: room text is pasted only where an agent is now; a shell would run it.
-        agentForTyping: roomAgentForTyping,
+        agentForTyping: sessionAgentForTyping,
       },
       // Contract §6: a trusted local caller of the MCP paste path; Enter only when the member asks for it.
       paster: { paste: createMessengerPaster() },
@@ -3020,7 +2977,7 @@ async function startServer(): Promise<void> {
     });
     sessionManager.attachEditorWaitMonitor(editorWaitMonitor);
     // Later lines may go to the program in front, so the first one is noted when it is typed.
-    sessionManager.onCommandSubmitted(({ sessionId, command }) => { shellCommandLineOf(sessionId, command); });
+    sessionManager.onCommandSubmitted(({ sessionId, command }) => { sessionAgents.commandLine(sessionId, command); });
     editorWaitMonitor.start();
     terminalAuthorityIntegration = attachProductionTerminalAuthority({
       sessionManager,

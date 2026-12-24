@@ -22,9 +22,9 @@ const runtime: LoopRuntimePort = {
   sleep: async () => undefined,
   directoryExists: async () => true,
   inspectTab: (tabId) => (tabId === 'mine'
-    ? { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: 'api-server', cwd: '/work', shell: 'bash', sessionId: 's-mine', agent: null }
+    ? { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: 'api-server', cwd: '/work', shell: 'bash', sessionId: 's-mine', agent: null, shellCommand: null }
     : null),
-  agentForTyping: () => 'plainShell',
+  agentForTyping: () => 'none',
   listTabs: () => [],
 };
 
@@ -128,7 +128,7 @@ test('FR-LOOP-007 AC-5/AC-2: run answers with the running record; history shows 
     assert.equal(run.ok, true);
     assert.equal((run.run as Rec).result, 'running');
     let history = await call('buildergate.loop.history', { loopId: loop.loopId, limit: 5 });
-    for (let i = 0; i < 100 && (history.runs as Rec[])[0]?.result !== 'success'; i += 1) {
+    for (let i = 0; i < 2000 && (history.runs as Rec[])[0]?.result !== 'success'; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5));
       history = await call('buildergate.loop.history', { loopId: loop.loopId, limit: 5 });
     }

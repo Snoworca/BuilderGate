@@ -2410,7 +2410,7 @@
   "loop.reason.sessionMissing": "세션이 없어 루프를 껐습니다.",
   "loop.reason.sessionStopped": "세션이 꺼져 있습니다(셸 종료됨).",
   "loop.reason.agentBusy": "에이전트가 작업 중이었습니다.",
-  "loop.reason.agentMissing": "에이전트가 끝나고 셸만 남아 있었습니다.",
+  "loop.reason.agentMissing": "세션에 에이전트가 없어 에이전트에 보낼 글을 입력하지 않았습니다. 셸에 보낼 글은 명령 단계로 넣으세요.",
   "loop.reason.agentUnknown": "에이전트가 실행 중인지 확인하지 못했습니다.",
   "loop.field.target": "보낼 곳",
   "loop.target.new": "새 세션",

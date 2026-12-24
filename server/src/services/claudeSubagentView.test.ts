@@ -239,6 +239,18 @@ test('FR-MCP-034 AC-4: held messages wait while the view stays, then go in order
   assert.equal(held.isHolding('K'), false);
 });
 
+test('FR-MCP-034 AC-4: a held message is not typed into the shell an ended agent left, though its last screen still shows the main conversation', async () => {
+  let there = false;
+  const sent: string[] = [];
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen: MAIN }), agentIsThere: () => there, log: () => undefined });
+  held.hold('K', async () => { sent.push('first'); });
+  await held.tick();
+  assert.deepEqual([sent, held.isHolding('K')], [[], true]);
+  there = true;
+  await held.tick();
+  assert.deepEqual(sent, ['first']);
+});
+
 test('FR-MCP-034 AC-4: held messages of a session that ended are dropped with a log line', async () => {
   const lines: string[] = [];
   const sent: string[] = [];
