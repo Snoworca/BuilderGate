@@ -9,7 +9,7 @@ import type { SqliteDatabase } from '../../../utils/nodeSqlite.js';
 import { openDecisionDatabase } from '../decisionDatabase.js';
 import { DecisionService } from '../DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from './TelegramDecisionBridge.js';
-import { CHAT, fakeTelegram } from './telegramTestBot.js';
+import { CHAT, fakeTelegram } from './telegramTestBot.fixture.js';
 
 const TOKEN = '111222:SECRET-token-WXYZ';
 const MINUTE = 60_000;

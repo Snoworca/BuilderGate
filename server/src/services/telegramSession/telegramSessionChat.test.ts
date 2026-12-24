@@ -10,7 +10,7 @@ import { openDecisionDatabase } from '../decision/decisionDatabase.js';
 import { DecisionDeliveryQueue, decisionTerminalSignals, type DecisionTerminalSignals } from '../decision/decisionDelivery.js';
 import { DecisionService } from '../decision/DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from '../decision/telegram/TelegramDecisionBridge.js';
-import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.js';
+import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.fixture.js';
 import { createMainConversationGate, createSessionLocks } from '../mainConversationDelivery.js';
 import { isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from '../sessionBoard/agentPresence.js';
 import { refOf } from './telegramSessionMessage.js';
