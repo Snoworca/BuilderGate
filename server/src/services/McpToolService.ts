@@ -59,6 +59,7 @@ import {
   isMcpTodoTool,
   type McpTodoControl,
 } from './McpTodoTools.js';
+import { MCP_TELEGRAM_SEND_DESCRIPTION, MCP_TELEGRAM_SEND_SCHEMA, MCP_TELEGRAM_SEND_TOOL, callMcpTelegramSendTool, type McpTelegramControl } from './McpTelegramTools.js';
 import type { TodoAuthor } from './todo/TodoService.js';
 import {
   MCP_DECISION_TOOL_DESCRIPTIONS,
@@ -153,6 +154,8 @@ type McpToolServiceDeps = {
   loopControl?: McpLoopControl;
   /** FR-TODO-005: the to-do list (buildergate.todo.*). */
   todoControl?: McpTodoControl;
+  /** FR-TGS-005: reports of sessions to the user's Telegram chat (buildergate.telegram.send). */
+  telegramControl?: McpTelegramControl;
   /** IR-DEC-002: decision requests (buildergate.decision.*). */
   decisionControl?: McpDecisionControl;
   /** FR-DEC-002: the authoring guide buildergate.decision.guide returns; read from SKILL.md at start when not given. */
@@ -335,6 +338,7 @@ export const BUILDERGATE_MCP_TOOL_NAMES = [
   ...MCP_MEMORY_TOOL_NAMES,
   ...MCP_BOARD_TOOL_NAMES,
   ...MCP_PEER_TOOL_NAMES,
+  MCP_TELEGRAM_SEND_TOOL,
   MCP_FILE_UPLOAD_TOOL,
   MCP_SYSTEM_STATS_TOOL,
   MCP_USAGE_TOOL,
@@ -518,6 +522,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
   ...MCP_MEMORY_TOOL_SCHEMAS,
   ...MCP_BOARD_TOOL_SCHEMAS,
   ...MCP_PEER_TOOL_SCHEMAS,
+  [MCP_TELEGRAM_SEND_TOOL]: MCP_TELEGRAM_SEND_SCHEMA,
   [MCP_FILE_UPLOAD_TOOL]: MCP_FILE_UPLOAD_TOOL_SCHEMA,
 };
 
@@ -1013,6 +1018,8 @@ async function callLocalTool(
       return withAudit(deps, state, 'buildergate.session.list', actor, context, {}, await handleSessionList(deps, actor, args));
     case MCP_SYSTEM_STATS_TOOL:
       return withAudit(deps, state, MCP_SYSTEM_STATS_TOOL, actor, context, {}, await handleSystemStats(deps, actor));
+    case MCP_TELEGRAM_SEND_TOOL:
+      return withAudit(deps, state, MCP_TELEGRAM_SEND_TOOL, actor, context, {}, await callMcpTelegramSendTool(deps.telegramControl, actor, args));
     case MCP_USAGE_TOOL:
       return withAudit(deps, state, MCP_USAGE_TOOL, actor, context, {}, await handleUsage(deps, actor, args));
     case 'buildergate.session.search':
@@ -3438,6 +3445,7 @@ function toolDescription(name: string): string {
     ...MCP_MEMORY_TOOL_DESCRIPTIONS,
     ...MCP_BOARD_TOOL_DESCRIPTIONS,
     ...MCP_PEER_TOOL_DESCRIPTIONS,
+    [MCP_TELEGRAM_SEND_TOOL]: MCP_TELEGRAM_SEND_DESCRIPTION,
     [MCP_FILE_UPLOAD_TOOL]: MCP_FILE_UPLOAD_TOOL_DESCRIPTION,
   };
   return descriptions[name] ?? name;

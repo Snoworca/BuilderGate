@@ -1,6 +1,7 @@
 // FR-TGS-001..003, FR-TGS-005, IR-TGS-001, SEC-TGS-001: the user writes to a session from Telegram, and the session
 // reports back. The bridge of the bot hands over what it hears; a text is typed by the rules of decision delivery, in the
 // one queue of its session. Everything said to Telegram goes through one outbox, in order.
+import type { WorkspaceState } from '../../types/workspace.types.js';
 import {
   decisionHoldReasons, failureOf, NOT_READY_CODE, type DecisionDeliveryQueue, type DecisionTerminal, type DecisionTerminalSignals, type TrustedPaste,
 } from '../decision/decisionDelivery.js';
@@ -21,6 +22,8 @@ import { TELEGRAM_SESSION_TEXT, type ChatSessionState, type SessionTextFailure, 
 const TICK_MS = 2_000;
 /** A text received later than this after it was sent is asked about first. */
 const STALE_AFTER_MS = 10 * 60_000;
+/** The clock of Telegram may be behind the one here; a text sent right after the switch is not lost for that. */
+const CLOCK_DIFFERENCE_MS = 30_000;
 const REPORTS_PER_WINDOW = 10;
 const REPORT_WINDOW_MS = 60_000;
 const RECENT_KEPT = 5;
@@ -32,6 +35,14 @@ export interface SessionChatTab {
   name: string;
   workspaceId: string;
   workspaceName: string;
+}
+
+// @req IR-TGS-001 AC-2
+/** The tabs with a session, workspace by workspace, in the order of the tab bar. */
+export function sessionChatTabs({ workspaces, tabs }: Pick<WorkspaceState, 'workspaces' | 'tabs'>): SessionChatTab[] {
+  const inOrder = <T extends { sortOrder: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.sortOrder - b.sortOrder);
+  return inOrder(workspaces).flatMap((workspace) => inOrder(tabs.filter(({ workspaceId }) => workspaceId === workspace.id)).flatMap((tab) => (tab.sessionKey
+    ? [{ sessionKey: tab.sessionKey, sessionId: tab.currentSessionId ?? tab.sessionId, name: tab.name, workspaceId: workspace.id, workspaceName: workspace.name }] : [])));
 }
 
 export interface TelegramSessionChatDeps {
@@ -149,8 +160,8 @@ export class TelegramSessionChat implements TelegramSideChat {
     }
     if (enabled && switched) state.enabledAt = this.now();
     this.letGoOfChosen();
-    if (!enabled && switched) await this.sayGoodbye();
     await this.store.save();
+    if (!enabled && switched) await this.sayGoodbye();
     if (switched) await this.deps.link().reconnect();
     else this.pumpAll();
   }
@@ -158,6 +169,8 @@ export class TelegramSessionChat implements TelegramSideChat {
   private async sayGoodbye(): Promise<void> {
     for (const text of Object.values(this.store.state.texts)) if (text.state === 'waiting') this.fail(text, 'OFF');
     this.store.state.greeted = false;
+    // Not waited for while Telegram is out of reach; the statuses go out when it is on again.
+    if (!this.deps.link().receiving()) return;
     this.flush();
     this.say(async () => { await this.send(renderNotice(this.texts().turnedOff), { markup: { remove_keyboard: true } }); });
     await this.outbox;
@@ -269,19 +282,25 @@ export class TelegramSessionChat implements TelegramSideChat {
   // ---- the sessions
 
   private sessions(): ChatSession[] {
+    return (this.deps.tabs() ?? []).map((tab) => this.describe(tab));
+  }
+
+  private describe({ sessionKey, name, workspaceId, workspaceName }: SessionChatTab): ChatSession {
     const { allowed } = this.store.state;
-    return (this.deps.tabs() ?? []).map(({ sessionKey, name, workspaceId, workspaceName }) => ({
-      sessionKey, name, workspaceId, workspaceName, role: this.deps.roleOf(sessionKey), state: stateOf(this.deps.terminal.read(sessionKey)), allowed: allowed.includes(sessionKey),
-    }));
+    return { sessionKey, name, workspaceId, workspaceName, role: this.deps.roleOf(sessionKey), state: stateOf(this.deps.terminal.read(sessionKey)), allowed: allowed.includes(sessionKey) };
+  }
+
+  private sessionWhere(matches: (sessionKey: string) => boolean): ChatSession | undefined {
+    const tab = this.deps.tabs()?.find(({ sessionKey }) => matches(sessionKey));
+    return tab && this.describe(tab);
   }
 
   private sessionOf(sessionKey: string | null): ChatSession | undefined {
-    return this.sessions().find((session) => session.sessionKey === sessionKey);
+    return this.sessionWhere((key) => key === sessionKey);
   }
 
   private receiver(): TextReceiver {
-    const sessions = this.sessions();
-    return { chosen: sessions.find(({ sessionKey }) => sessionKey === this.store.state.chosen), lead: sessions.find(({ role }) => role === 'lead') };
+    return { chosen: this.sessionOf(this.store.state.chosen), lead: this.sessionWhere((key) => this.deps.roleOf(key) === 'lead') };
   }
 
   private texts(): TelegramSessionTexts {
@@ -294,9 +313,8 @@ export class TelegramSessionChat implements TelegramSideChat {
   // @req SEC-TGS-001 AC-1
   async hear(message: TelegramHeard, openPrompt: string | null): Promise<void> {
     const { state } = this.store;
-    // Telegram counts whole seconds.
     const sentAt = message.date === undefined ? this.now() : message.date * 1000;
-    if (sentAt + 1000 <= state.enabledAt) return;
+    if (sentAt + CLOCK_DIFFERENCE_MS < state.enabledAt) return;
     const words = isFilledText(message.text) ? message.text.trim() : null;
     if (words === null) {
       if (message.media_group_id !== undefined && message.media_group_id === this.album) return;
@@ -309,6 +327,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (command === 'lead' || saysButton(words, 'leadButton')) return this.talkToLead();
     if (command === 'pending') return this.say(async () => { await this.send(renderNotice(this.texts().pendingOff)); });
     this.take(message, words, sentAt, openPrompt);
+    await this.store.keep();
   }
 
   // @req FR-TGS-001 AC-4 AC-5
@@ -359,7 +378,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     const [, action, first = '', second = ''] = (this.enabled() && PRESS.exec(data)) || [];
     if (action === 'home') return this.showList(null, messageId), null;
     if (action === 'ws') return this.showList(first, messageId), null;
-    if (action === 'pick' || action === 'talk') return this.choose(this.sessions().find(({ sessionKey }) => refOf(sessionKey) === first), messageId);
+    if (action === 'pick' || action === 'talk') return this.choose(this.sessionWhere((key) => refOf(key) === first), messageId);
     const text = this.store.state.texts[first];
     return warning(text ? this.act(text, action, second) : this.texts().unusable);
   }

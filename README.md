@@ -364,6 +364,7 @@ The prompt is delivered to the target (paste, send only, or send and press Enter
 | `buildergate.message.send` | Send a message to another agent's session; the server always adds the sender tag |
 | `buildergate.terminal.input` | Type one shell command (with Enter) or press keys (arrows, Esc, Ctrl+C) in a session, with no tag |
 | `buildergate.message.reply_to_leader` | Report back to the leader session |
+| `buildergate.telegram.send` | Send a short report from the calling session to the user's Telegram chat (only for sessions the user allowed) |
 | `buildergate.session.open_agent` | Launch a follower agent from a profile |
 | `buildergate.session.set_alias` / `buildergate.session.update_status` | Name a session, publish progress |
 | `buildergate.session.close` / `buildergate.session.close_self` | Close a follower (confirmation required) or itself |
@@ -824,6 +825,7 @@ curl -k -X POST "https://localhost:2002/webhook/agent?key=<webhook-key>" \
 | `buildergate.message.send` | 다른 에이전트 세션에 메시지 보내기(서버가 항상 보낸 세션을 붙인다) |
 | `buildergate.terminal.input` | 세션에 셸 명령 한 줄(Enter 포함)을 입력하거나 키(방향키·Esc·Ctrl+C)만 보내기(표시 없음) |
 | `buildergate.message.reply_to_leader` | 리더 세션에 회신 |
+| `buildergate.telegram.send` | 호출한 세션의 짧은 보고를 사용자의 텔레그램 대화로 보내기(사용자가 허용한 세션만) |
 | `buildergate.session.open_agent` | 프로필로 팔로워 에이전트 실행 |
 | `buildergate.session.set_alias` / `buildergate.session.update_status` | 세션 이름 붙이기, 진행 상태 알리기 |
 | `buildergate.session.close` / `buildergate.session.close_self` | 팔로워 닫기(확인 필요) 또는 자기 자신 닫기 |
