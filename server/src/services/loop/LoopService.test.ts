@@ -15,6 +15,8 @@ interface FakeTab {
   agent?: { kind: string; status: string } | null;
   /** FR-LOOP-008 AC-11: what a fresh look says; by default what `agent` shows. */
   presence?: ReturnType<LoopRuntimePort['agentForTyping']>;
+  /** Its agent does not take input yet. */
+  startingUp?: boolean;
 }
 
 function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failShell?: boolean; refuseClose?: Set<string> } = {}) {
@@ -63,6 +65,7 @@ function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failSh
       const tab = tabs.find((current) => current.id === tabId);
       return tab?.presence ?? (tab?.agent ? 'here' : 'none');
     },
+    takesPaste: (tabId) => tabs.some((tab) => tab.id === tabId && !tab.startingUp),
     inspectTab: (tabId) => {
       const tab = tabs.find((current) => current.id === tabId);
       return tab ? tabInfo(tab) : null;
@@ -683,7 +686,50 @@ test('FR-LOOP-008 AC-11: a command starts the agent, the prompt goes to it, and 
     rt.log.length = 0;
     const run = await service.runNow(created.id);
     assert.deepEqual([run.result, run.reason, run.stepsSent], ['aborted', 'agentMissing', 1]);
-    assert.deepEqual(rt.log, ['u1 claude']);
+    assert.deepEqual(rt.log.filter((line) => line.startsWith('u1')), ['u1 claude']);
+    assert.equal(rt.log.filter((line) => line === 'sleep 500').length, 40, 'given 20 s to start');
+  });
+});
+
+test('FR-LOOP-008 AC-11: an agent that the command before the prompt starts gets it once it is up and takes input, also behind a wait step', async () => {
+  for (const wait of [[], [{ kind: 'delay', ms: 300 }]] as const) {
+    const rt = fakeRuntime();
+    rt.tabs.push(userTab({ agent: null, startingUp: true }));
+    const { sleep } = rt.port;
+    let looks = 0;
+    rt.port.sleep = (ms) => {
+      if (ms === 500) looks += 1;
+      if (looks === 3) rt.tabs[0].presence = 'here';
+      if (looks === 6) rt.tabs[0].startingUp = false;
+      return sleep(ms);
+    };
+    await withService(rt, async (service) => {
+      const created = await service.create(sessionLoop({ steps: [{ kind: 'command', text: 'claude' }, ...wait, { kind: 'prompt', text: 'go' }] }));
+      assert.equal((await service.runNow(created.id)).result, 'success');
+      assert.equal(looks, 6);
+      assert.equal(rt.log.at(-1), 'u1 go');
+    });
+  }
+});
+
+test('FR-LOOP-008 AC-11: a slow look that ends after the time to start is still heard; an agent that never takes input gets nothing', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab({ agent: null, presence: 'looking' }));
+  const { sleep } = rt.port;
+  let looks = 0;
+  rt.port.sleep = (ms) => {
+    looks += 1;
+    if (looks === 60) rt.tabs[0].presence = 'here';
+    return sleep(ms);
+  };
+  await withService(rt, async (service) => {
+    const created = await service.create(sessionLoop({ steps: [{ kind: 'command', text: 'claude' }, { kind: 'prompt', text: 'go' }] }));
+    assert.equal((await service.runNow(created.id)).result, 'success');
+    rt.tabs[0].startingUp = true;
+    rt.log.length = 0;
+    const run = await service.runNow(created.id);
+    assert.deepEqual([run.result, run.reason, run.stepsSent], ['aborted', 'agentUnknown', 1]);
+    assert.deepEqual(rt.log.filter((line) => line.startsWith('u1')), ['u1 claude']);
   });
 });
 

@@ -23,6 +23,7 @@ const runtime: LoopRuntimePort = {
   directoryExists: async () => true,
   inspectTab: (tabId) => (liveTabs.has(tabId) ? userTab(tabId) : null),
   agentForTyping: () => 'none',
+  takesPaste: () => false,
   listTabs: () => [...liveTabs].map(userTab),
 };
 

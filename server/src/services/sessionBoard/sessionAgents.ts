@@ -24,6 +24,19 @@ export interface SessionAgentsDeps {
 const AGENT_RETURN_MS = 2 * 60_000;
 const WSL = /(?:^|[\\/])wsl(?:\.exe)?$/i;
 
+// @req FR-MSG-004 AC-1
+/** Calls `entered` after every line that a person enters in the browser: only their input is written through writeInputDetailed. */
+export function onUserEnter<Rest extends unknown[], Result extends { ok: boolean }>(
+  sessions: { writeInputDetailed: (sessionId: string, input: string, ...rest: Rest) => Result }, entered: (sessionId: string) => void,
+): void {
+  const write = sessions.writeInputDetailed.bind(sessions);
+  sessions.writeInputDetailed = (sessionId, input, ...rest) => {
+    const result = write(sessionId, input, ...rest);
+    if (result.ok && (input.includes('\r') || input.includes('\n'))) entered(sessionId);
+    return result;
+  };
+}
+
 export class SessionAgents {
   /** The sessions in which an agent was seen. */
   private readonly seenIn = new Set<string>();

@@ -58,7 +58,7 @@ import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } 
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
 import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentPresence } from './services/sessionBoard/agentPresence.js';
-import { SessionAgents } from './services/sessionBoard/sessionAgents.js';
+import { onUserEnter, SessionAgents } from './services/sessionBoard/sessionAgents.js';
 import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
 import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
@@ -662,6 +662,10 @@ function createLoopRuntime(): LoopRuntimePort {
     agentForTyping: (tabId) => {
       const tab = workspaceService.getState().tabs.find((current) => current.id === tabId);
       return tab ? sessionAgents.forTyping(tab) : 'none';
+    },
+    takesPaste: (tabId) => {
+      const tab = workspaceService.getState().tabs.find((current) => current.id === tabId);
+      return tab !== undefined && sessionManager.getBracketedPasteMode(tab.currentSessionId ?? tab.sessionId);
     },
     listTabs: () => {
       const { workspaces, tabs } = workspaceService.getState();
@@ -2977,6 +2981,8 @@ async function startServer(): Promise<void> {
     sessionManager.attachEditorWaitMonitor(editorWaitMonitor);
     // Later lines may go to the program in front, so the first one is noted when it is typed.
     sessionManager.onCommandSubmitted(({ sessionId, command }) => { sessionAgents.commandLine(sessionId, command); });
+    // What a person enters may end the agent as well, for example /exit.
+    onUserEnter(sessionManager, (sessionId) => sessionFront.typed(sessionId));
     editorWaitMonitor.start();
     terminalAuthorityIntegration = attachProductionTerminalAuthority({
       sessionManager,

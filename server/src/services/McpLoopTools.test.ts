@@ -25,6 +25,7 @@ const runtime: LoopRuntimePort = {
     ? { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: 'api-server', cwd: '/work', shell: 'bash', sessionId: 's-mine', agent: null }
     : null),
   agentForTyping: () => 'none',
+  takesPaste: () => false,
   listTabs: () => [],
 };
 

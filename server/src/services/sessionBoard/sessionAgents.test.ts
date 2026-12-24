@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SessionAgents, type AgentTab } from './sessionAgents.js';
+import { onUserEnter, SessionAgents, type AgentTab } from './sessionAgents.js';
 import type { SessionFront, TerminalRef } from './sessionFront.js';
 
 const TAB: AgentTab = { sessionId: 's', agentKind: 'claude', agentStatus: 'ready', lastSeenAt: '2026-12-24T00:00:00.000Z' };
@@ -69,11 +69,22 @@ test('FR-LOOP-008 AC-7: an agent that is just starting is shown so, until it was
   assert.equal(agents.shown(tab), null);
 });
 
+test('FR-MSG-004 AC-1: a line that a person enters in the browser is told too, other keys and refused input are not', () => {
+  const told: string[] = [];
+  const written: string[] = [];
+  const sessions = { writeInputDetailed: (id: string, input: string) => { written.push(input); return id === 'gone' ? { ok: false as const, denialReason: 'session-gone' as const } : { ok: true as const }; } };
+  onUserEnter(sessions, (id) => told.push(id));
+  for (const input of ['/', 'exit', '\x1b[A', '\r', 'ls\n']) assert.deepEqual(sessions.writeInputDetailed('s', input), { ok: true });
+  assert.equal(sessions.writeInputDetailed('gone', '\r').ok, false);
+  assert.deepEqual([told, written.length], [['s', 's'], 6]);
+  assert.match(readFileSync(new URL('../../index.ts', import.meta.url), 'utf8'), /onUserEnter\(sessionManager, \(sessionId\) => sessionFront\.typed\(sessionId\)\);/);
+});
+
 test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: rooms, loops, reports and held messages ask it, and what was typed is told', () => {
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   assert.equal(index.split('agentForTyping: sessionAgentForTyping,').length, 3, 'rooms and reports');
   assert.match(index, /agentIsThere: \(sessionKey\) => sessionAgentForTyping\(sessionKey\) === 'here',/);
-  assert.match(index, /return tab \? sessionAgents\.forTyping\(tab\) : 'none';\n    \},\n    listTabs:/, 'loops');
+  assert.match(index, /return tab \? sessionAgents\.forTyping\(tab\) : 'none';\n    \},\n    takesPaste:/, 'loops');
   assert.match(index, /autoRestore\(\);\n    sessionAgents\.restored\(\);/);
-  assert.equal(index.split('sessionFront.typed(').length, 4, 'pastes, MCP deliveries and loops');
+  assert.equal(index.split('sessionFront.typed(').length, 5, 'pastes, MCP deliveries, loops and what a person enters');
 });

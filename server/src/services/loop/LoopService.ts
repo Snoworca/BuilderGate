@@ -31,6 +31,8 @@ export interface LoopRuntimePort {
   inspectTab(tabId: string): LoopTabInfo | null;
   /** @req FR-LOOP-008 AC-11: whether an agent is in the tab now. */
   agentForTyping(tabId: string): AgentPresence;
+  /** @req FR-LOOP-008 AC-11: whether the program in the tab takes a paste, as an agent does once its input is ready. */
+  takesPaste(tabId: string): boolean;
   /** FR-LOOP-008 AC-7: every tab, in workspace screen order then tab order. */
   listTabs(): LoopTabInfo[];
 }
@@ -65,6 +67,8 @@ const BUSY_CONFIRM_LOOKS = 2;
 /** @req FR-LOOP-008 AC-11: how long a run waits to learn whether the agent is there; on Windows one look takes up to about 16 s. */
 const AGENT_WAIT_MS = 60_000;
 const AGENT_LOOK_MS = 500;
+/** @req FR-LOOP-008 AC-11: how long the command before a prompt may take until the agent it starts is seen. */
+const AGENT_START_MS = 20_000;
 
 export interface LoopDefinition extends ValidLoopInput {
   id: string;
@@ -338,22 +342,24 @@ export class LoopService {
     }
     Object.assign(record, { workspaceId: tab.workspaceId, workspaceName: tab.workspaceName, tabName: tab.tabName });
     if (tab.sessionId === null) return this.finish(record, 'skipped', 'sessionStopped');
-    const missing = await this.agentMissing(loop.steps.find((step) => step.kind !== 'delay'), target.tabId);
+    const missing = await this.agentMissing(loop.steps, loop.steps.findIndex((step) => step.kind !== 'delay'), target.tabId);
     if (missing) return this.finish(record, 'skipped', missing);
     if (target.skipWhenBusy && (await this.agentWorking(target.tabId))) return this.finish(record, 'skipped', 'agentBusy');
     await this.persist();
     // AC-3: found again for every step, so a restarted tab's new session is followed.
-    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null, (step) => this.agentMissing(step, target.tabId));
+    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null, (index) => this.agentMissing(loop.steps, index, target.tabId));
   }
 
   // @req FR-LOOP-008 AC-11
   /** Why a step may not be typed: a prompt is for an agent, and the shell that one left would run it. Null when it may. */
-  private async agentMissing(step: LoopStep | undefined, tabId: string): Promise<LoopRunReason | null> {
-    if (step?.kind !== 'prompt') return null;
+  private async agentMissing(steps: readonly LoopStep[], index: number, tabId: string): Promise<LoopRunReason | null> {
+    if (steps[index]?.kind !== 'prompt') return null;
+    // The command before it may just have started the agent, which is not seen at once and then not ready at once.
+    const mayBeStarting = steps.slice(0, index).filter((step) => step.kind !== 'delay').at(-1)?.kind === 'command';
     for (let waited = 0; ; waited += AGENT_LOOK_MS) {
       const presence = this.runtime.agentForTyping(tabId);
-      if (presence === 'none') return 'agentMissing';
-      if (presence === 'here') return null;
+      if (presence === 'none' && !(mayBeStarting && waited < AGENT_START_MS)) return 'agentMissing';
+      if (presence === 'here' && (!mayBeStarting || this.runtime.takesPaste(tabId))) return null;
       if (waited >= AGENT_WAIT_MS) return 'agentUnknown';
       await this.runtime.sleep(AGENT_LOOK_MS);
     }
@@ -371,9 +377,9 @@ export class LoopService {
     return false;
   }
 
-  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null, agentMissing: (step: LoopStep) => Promise<LoopRunReason | null> = async () => null): Promise<LoopRun> {
-    for (const step of loop.steps) {
-      const missing = await agentMissing(step);
+  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null, agentMissing: (index: number) => Promise<LoopRunReason | null> = async () => null): Promise<LoopRun> {
+    for (const [index, step] of loop.steps.entries()) {
+      const missing = await agentMissing(index);
       if (this.cancelled.has(loop.id)) return this.finish(record, 'aborted', 'cancelled');
       if (!this.runtime.tabExists(tabId)) return this.finish(record, 'aborted', 'tabClosed');
       if (missing) return this.finish(record, record.stepsSent === 0 ? 'skipped' : 'aborted', missing);
