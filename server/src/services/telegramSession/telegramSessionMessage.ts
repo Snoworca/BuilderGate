@@ -180,7 +180,7 @@ export function renderSessionText(text: SessionText, view: { sessions: readonly 
   ];
   if (text.state === 'asking') {
     const none = allowedOf(view.sessions).length === 0;
-    return compose([{ text: texts.notSentYet, as: 'bold' }, none ? texts.noneAllowed : texts.noLead, notes[1]],
+    return compose([{ text: texts.notSentYet, as: 'bold' }, none ? texts.noneAllowed : text.viaReply ? texts.replyUnknown : texts.noLead, notes[1]],
       [...choiceButtons(text, view.sessions, texts), [button(texts.dontSend, 'no', text.id)]]);
   }
   if (text.state === 'stale') {

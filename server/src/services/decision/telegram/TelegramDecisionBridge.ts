@@ -11,7 +11,7 @@ import {
   renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
 import { TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
-import type { TelegramButtonAnswer, TelegramChatPort, TelegramConnection, TelegramHeard, TelegramLink, TelegramSideChat } from './telegramSideChat.js';
+import type { TelegramButtonAnswer, TelegramCallOptions, TelegramChatPort, TelegramConnection, TelegramHeard, TelegramLink, TelegramSideChat } from './telegramSideChat.js';
 import { TELEGRAM_DECISION_TEXT, type TelegramDecisionText } from './telegramDecisionText.js';
 import { messageOf } from './telegramStateFile.js';
 
@@ -327,9 +327,12 @@ export class TelegramDecisionBridge implements TelegramLink {
 
   private port(run: Run): TelegramChatPort {
     return {
-      call: async <T>(method: string, body: Record<string, unknown>): Promise<TelegramResult<T>> => {
-        if (run.abort.signal.aborted) return { ok: false, status: 0, error: 'disconnected' };
-        const result = await this.unhurried(run, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }));
+      call: async <T>(method: string, body: Record<string, unknown>, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> => {
+        const result = await this.unhurried(run, async (): Promise<TelegramResult<T>> => {
+          if (run.abort.signal.aborted) return { ok: false, status: 0, error: 'disconnected' };
+          if (wanted?.() === false) return { ok: false, status: 0, error: 'not wanted any more' };
+          return run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal, timeoutMs: SEND_TIMEOUT_MS });
+        });
         this.noteSending(result);
         const messageId = result.ok ? (result.result as { message_id?: unknown } | null)?.message_id : undefined;
         if (typeof messageId === 'number') this.sawMessage(messageId);

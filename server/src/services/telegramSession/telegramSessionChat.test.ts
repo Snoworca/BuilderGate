@@ -2,16 +2,17 @@
 // DecisionService with a Telegram that answers from memory, a hand-set clock, hand-set terminals and temporary files.
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { openDecisionDatabase } from '../decision/decisionDatabase.js';
-import { DecisionDeliveryQueue, type DecisionTerminalSignals } from '../decision/decisionDelivery.js';
+import { DecisionDeliveryQueue, decisionTerminalSignals, type DecisionTerminalSignals } from '../decision/decisionDelivery.js';
 import { DecisionService } from '../decision/DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from '../decision/telegram/TelegramDecisionBridge.js';
 import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.js';
-import { createSessionLocks } from '../mainConversationDelivery.js';
+import { createMainConversationGate, createSessionLocks } from '../mainConversationDelivery.js';
+import { isAgentStarting, presentAgent, type AgentSignals } from '../sessionBoard/agentPresence.js';
 import { refOf } from './telegramSessionMessage.js';
 import { sessionChatTabs, TelegramSessionChat, type SessionChatTab } from './TelegramSessionChat.js';
 
@@ -27,7 +28,11 @@ const tab = (sessionKey: string, name: string, workspace = 'BuilderGate'): Sessi
 
 const DEFAULT_TABS = [tab('lead', '총괄'), tab('git', 'git 뷰어'), tab('api', 'API 리팩터링', '결제 서비스'), tab('shell', '배포 스크립트', '결제 서비스')];
 
-interface Options { enabled?: boolean; decisions?: boolean; allowed?: string[]; tabs?: SessionChatTab[]; lang?: string }
+interface Options { enabled?: boolean; decisions?: boolean; allowed?: string[]; tabs?: SessionChatTab[]; lang?: string;
+  /** What the terminal of every tab shows; the signals set by the test when not given. */
+  read?: () => DecisionTerminalSignals;
+  /** The screen the real main conversation gate reads; the keys it presses are kept. */
+  screen?: () => string }
 
 async function harness(t: TestContext, options: Options = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'bg-telegram-session-'));
@@ -55,7 +60,11 @@ async function harness(t: TestContext, options: Options = {}) {
     if (answer === 'throw') throw new Error('the terminal went away');
     return answer;
   };
-  const read = (key: string): DecisionTerminalSignals => ({ ...(signals.get(key) ?? READY), open: tabs?.some((entry) => entry.sessionKey === key) ?? false });
+  const keys: string[] = [];
+  const mainConversation = options.screen
+    ? createMainConversationGate({ readScreen: async () => options.screen!(), pressKey: (_id, key) => { keys.push(key); return true; }, sleep: async () => {} })
+    : { prepare: async () => { hooks.whilePreparing?.(); return prepared; }, isShown: async () => prepared === 'ready' };
+  const read = (key: string): DecisionTerminalSignals => options.read?.() ?? ({ ...(signals.get(key) ?? READY), open: tabs?.some((entry) => entry.sessionKey === key) ?? false });
   let bridge: TelegramDecisionBridge;
   let chat: TelegramSessionChat;
   const service = new DecisionService({
@@ -68,7 +77,7 @@ async function harness(t: TestContext, options: Options = {}) {
   const make = async () => {
     chat = new TelegramSessionChat({
       file: path.join(dir, 'telegram-session.json'), tabs: () => tabs, roleOf: (key) => roles.get(key) ?? null, terminal: { read }, queue,
-      exclusive: createSessionLocks(), prepare: async () => { hooks.whilePreparing?.(); return prepared; }, paste, restoring: () => restoring,
+      exclusive: createSessionLocks(), mainConversation, paste, restoring: () => restoring,
       link: () => bridge, now: () => now, log: (message) => { logs.push(message); }, tickMs: null,
     });
     await chat.initialize();
@@ -100,7 +109,7 @@ async function harness(t: TestContext, options: Options = {}) {
     await settle();
   };
   return {
-    telegram, typed, logs, dir, queue, service, roles, hooks, gate, pasteAnswers, settle, last, buttons, press,
+    telegram, typed, keys, logs, dir, queue, service, roles, hooks, gate, pasteAnswers, settle, last, buttons, press,
     get chat() { return chat; }, get bridge() { return bridge; },
     labels: (id: number) => buttons(id).map(({ text }) => text),
     texts: () => [...telegram.messages.values()],
@@ -182,6 +191,18 @@ test('FR-TGS-001 AC-2: a reply to a report or a status goes to its session, and 
   assert.equal(h.typed.length, 3, 'never sent to another session instead');
   assert.match(h.last().text, /❌ 넣지 못함\n결제 서비스 \/ API 리팩터링\n세션이 닫혔습니다/);
   assert.ok(h.labels(h.last().id).includes('리드 세션에 보내기'));
+});
+
+test('FR-TGS-001 AC-2 AC-4: a reply to a message of no known session is asked about, and the picked session stays', async (t) => {
+  const h = await harness(t);
+  await choose(h, 'git 뷰어');
+  h.telegram.fail('sendMessage', { ok: false, status: 0, error: 'timed out' });
+  assert.equal((await h.chat.report('api', { text: '진행할까요?' })).ok, false);
+  await h.say('응 진행해', { replyTo: 9000 });
+  assert.equal(h.typed.length, 0);
+  assert.match(h.last().text, /^아직 보내지 않았습니다\n답장한 메시지가 어느 세션의 것인지 알 수 없습니다/);
+  await h.press(h.last().id, 'API 리팩터링');
+  assert.deepEqual([h.typed[0].key, h.stored().chosen], ['api', 'git']);
 });
 
 test('FR-TGS-001 AC-3: with an input prompt open only a reply to it answers the request; other texts go to a session', async (t) => {
@@ -301,6 +322,58 @@ test('FR-TGS-002 AC-2: a Claude subagent screen that cannot be left holds the te
   h.setPrepared('ready');
   await h.advance(3000);
   assert.equal(h.typed.length, 1);
+});
+
+test('FR-TGS-002 AC-2: the keys back to the main conversation are pressed once; after that only the screen is read', async (t) => {
+  const rule = '─'.repeat(30);
+  const stuck = [rule, '❯ ', rule, '  ◯ main', '❯ ● worker'].join('\n');
+  let screen = stuck;
+  const h = await harness(t, { screen: () => screen });
+  await h.say('본 대화로');
+  const { length } = h.keys;
+  assert.ok(length > 0);
+  h.set('lead', { busy: true });
+  await h.advance(2000);
+  h.set('lead', READY);
+  for (let tick = 0; tick < 5; tick += 1) await h.advance(2000);
+  await h.say('하나 더');
+  assert.deepEqual([h.keys.length, h.typed.length], [length, 0]);
+  assert.ok([...h.telegram.messages.values()].some((text) => /본 대화로 돌아오면/.test(text)));
+  screen = [rule, '❯ ', rule, '  ● main', '  ◯ worker'].join('\n');
+  await h.advance(2000);
+  await h.advance(2000);
+  assert.deepEqual([h.keys.length, h.typed.length], [length, 2]);
+});
+
+test('FR-TGS-002 AC-3: by the real presence rule, the shell an opened agent left gets nothing, and one still starting is waited for', async (t) => {
+  let seen: AgentSignals & { lastSeenAt?: string } = { foregroundAppId: null, runningCommand: null, agentKind: 'claude', agentStatus: 'ready' };
+  let bracketedPaste = true;
+  let now = Date.parse('2026-12-24T00:00:00.000Z');
+  const h = await harness(t, {
+    read: () => decisionTerminalSignals({
+      tabOpen: true, sessionId: 's', agent: presentAgent(seen, 'idle'), agentStarting: isAgentStarting(seen, now), bracketedPaste, awaitingInput: false,
+      replay: { replayPending: false, screenRepairPending: false }, sessionStatus: 'idle',
+    }),
+  });
+  await h.say('rm -rf build');
+  assert.equal(h.typed.length, 0);
+  assert.match(h.last().text, /에이전트가 떠 있지 않습니다/);
+  seen = { ...seen, agentStatus: 'starting', lastSeenAt: new Date(now).toISOString() };
+  await h.say('곧 뜰 에이전트에게');
+  assert.match(h.last().text, /^⏳/);
+  seen = { ...seen, runningCommand: 'claude --model opus' };
+  bracketedPaste = false;
+  await h.advance(2000);
+  assert.deepEqual([h.typed.length, h.last().text.startsWith('⏳')], [0, true]);
+  seen = { ...seen, foregroundAppId: 'claude' };
+  bracketedPaste = true;
+  await h.advance(2000);
+  assert.equal(h.typed.length, 1);
+  seen = { ...seen, foregroundAppId: null, runningCommand: null };
+  now += 10 * MINUTE;
+  await h.say('끝난 뒤');
+  assert.equal(h.typed.length, 1);
+  assert.match(h.last().text, /에이전트가 떠 있지 않습니다/);
 });
 
 test('FR-TGS-002 AC-3 AC-5: a shell without an agent fails at once; try again sends the kept text', async (t) => {
@@ -428,6 +501,102 @@ test('FR-TGS-002 AC-7: the text is stored as being typed before it is typed', as
   h.hooks.beforePaste = () => { state = Object.values<any>(h.stored().texts)[0].state; };
   await h.say('글');
   assert.equal(state, 'typing');
+});
+
+test('FR-TGS-002 AC-7: a text is not typed while it cannot be stored that it is, and goes in once after that', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { busy: true });
+  await h.say('배포해');
+  chmodSync(h.dir, 0o500);
+  h.set('lead', READY);
+  await h.advance(2000);
+  assert.equal(h.typed.length, 0);
+  assert.match(h.last().text, /^⏳[\s\S]*저장하지 못해/);
+  await h.restart(() => { chmodSync(h.dir, 0o700); });
+  await h.advance(2000);
+  await h.advance(2000);
+  assert.equal(h.typed.length, 1);
+});
+
+test('FR-TGS-002 AC-1: a status whose send got no answer is sent again after growing pauses and only a few times', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { busy: true });
+  const { api } = h.telegram;
+  const { call } = api;
+  let unanswered = true;
+  api.call = async (method, body, options) => {
+    const result = await call(method, body, options);
+    return unanswered && method === 'sendMessage' ? { ok: false, status: 0, error: 'timed out' } : result;
+  };
+  await h.say('글');
+  const copies = () => h.texts().filter((text) => text.startsWith('⏳')).length;
+  for (let tick = 0; tick < 4; tick += 1) await h.advance(2000);
+  assert.equal(copies(), 1, 'not at every tick');
+  for (let tick = 0; tick < 100; tick += 1) await h.advance(10_000);
+  assert.equal(copies(), 3);
+  unanswered = false;
+  // A button on a copy shows that it arrived: that one becomes the status.
+  const [copy] = [...h.telegram.messages].filter(([, text]) => text.startsWith('⏳')).map(([id]) => id);
+  await h.press(copy, '보내지 않기');
+  assert.match(h.telegram.messages.get(copy) ?? '', /보내지 않음/);
+});
+
+test('FR-TGS-002 AC-1: a status that used up its tries is sent when Telegram can be reached again', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { busy: true });
+  const { api } = h.telegram;
+  const { call } = api;
+  let reachable = true;
+  api.call = async (method, body, options) => (reachable || method === 'getUpdates' ? call(method, body, options) : { ok: false, status: 0, error: 'no network' });
+  const { receiving } = h.bridge;
+  reachable = false;
+  await h.say('글');
+  for (let tick = 0; tick < 20; tick += 1) await h.advance(10_000);
+  assert.ok(!h.texts().some((text) => text.startsWith('⏳')));
+  h.bridge.receiving = () => false;
+  await h.advance(2000);
+  h.bridge.receiving = receiving;
+  reachable = true;
+  await h.advance(2000);
+  assert.equal(h.texts().filter((text) => text.startsWith('⏳')).length, 1);
+});
+
+test('IR-TGS-001 AC-4: turning it off does not wait for the pause Telegram asks for', { timeout: 20_000 }, async (t) => {
+  const h = await harness(t);
+  const { api } = h.telegram;
+  const { call } = api;
+  api.call = async (method, body, options) => (method === 'sendMessage' ? { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 3_600_000 } : call(method, body, options));
+  await h.chat.updateSettings({ enabled: false });
+  assert.deepEqual([h.chat.getState().enabled, h.stored().enabled], [false, false]);
+});
+
+test('SEC-TGS-001 AC-3 FR-TGS-005 AC-3: a report that waits is not sent once its session lost the permission', async (t) => {
+  const h = await harness(t);
+  const { api } = h.telegram;
+  const { call } = api;
+  let limited = true;
+  api.call = async (method, body, options) => (limited && method === 'sendMessage' ? { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 1000 } : call(method, body, options));
+  const underWay = h.chat.report('api', { text: 'under way' });
+  const behind = h.chat.report('api', { text: 'behind it' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await h.chat.updateSettings({ allowed: ['lead'] });
+  limited = false;
+  assert.deepEqual([await underWay, await behind], [{ ok: false, code: 'TELEGRAM_SESSION_NOT_ALLOWED' }, { ok: false, code: 'TELEGRAM_SESSION_NOT_ALLOWED' }]);
+  assert.ok(!h.texts().some((text) => /under way|behind it/.test(text)));
+});
+
+test('IR-TGS-001 AC-1 AC-4: settings that could not be stored are not in force, and saving them again connects', async (t) => {
+  const h = await harness(t, { enabled: false });
+  chmodSync(h.dir, 0o500);
+  await assert.rejects(h.chat.updateSettings({ enabled: true, allowed: ['lead'] }));
+  const { enabled, sessions } = h.chat.getState();
+  assert.deepEqual([enabled, sessions.some(({ allowed }) => allowed)], [false, false]);
+  chmodSync(h.dir, 0o700);
+  await h.chat.updateSettings({ enabled: true, allowed: ['lead'] });
+  await h.settle();
+  assert.equal(h.chat.getState().connection.state, 'connected');
+  await h.say('글');
+  assert.equal(h.typed.length, 1);
 });
 
 test('FR-TGS-003 AC-1 AC-3: more than eight allowed sessions are picked by workspace, in one message', async (t) => {

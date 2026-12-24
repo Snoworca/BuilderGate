@@ -19,9 +19,16 @@ export interface TelegramCommand { command: string; description: string }
 /** What Telegram shows after a press: a warning to close, or a line that goes away by itself. */
 export interface TelegramButtonAnswer { text: string; alert: boolean }
 
+export interface TelegramCallOptions {
+  /** Gives up on an answer that does not come. */
+  signal?: AbortSignal;
+  /** Asked right before every try: false when the call is not wanted any more. */
+  wanted?: () => boolean;
+}
+
 /** The connected chat; the chat number is filled in, and a call waits when Telegram asks to. */
 export interface TelegramChatPort {
-  call<T>(method: string, body: Record<string, unknown>): Promise<TelegramResult<T>>;
+  call<T>(method: string, body: Record<string, unknown>, options?: TelegramCallOptions): Promise<TelegramResult<T>>;
 }
 
 export interface TelegramSideChat {

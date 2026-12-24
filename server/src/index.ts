@@ -2021,7 +2021,7 @@ async function startServer(): Promise<void> {
       terminal: { read: readDecisionTerminal },
       queue: sessionTypingQueue,
       exclusive: mcpSessionExclusive,
-      prepare: (sessionId) => mcpMainConversationGate.prepare(sessionId),
+      mainConversation: mcpMainConversationGate,
       paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false }),
       restoring: () => agentsExpectedUntil === null || Date.now() < agentsExpectedUntil,
       link: () => telegramDecisionBridge,

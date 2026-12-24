@@ -2,7 +2,7 @@
 import type { DecisionHoldReason } from '../decision/decisionDelivery.js';
 import type { DecisionTerminalLang } from '../decision/decisionTerminalText.js';
 
-export type SessionTextHold = Exclude<DecisionHoldReason, 'AGENT_NOT_FOREGROUND' | 'EXPLANATION_UNANSWERED'> | 'SUBAGENT_VIEW';
+export type SessionTextHold = Exclude<DecisionHoldReason, 'AGENT_NOT_FOREGROUND' | 'EXPLANATION_UNANSWERED'> | 'SUBAGENT_VIEW' | 'NOT_STORED';
 export type SessionTextFailure = 'OFF' | 'SESSION_GONE' | 'SESSION_CHANGED' | 'NOT_ALLOWED' | 'NO_AGENT' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY' | 'ENTER_NOT_PRESSED' | 'UNKNOWN';
 export type ChatSessionState = 'working' | 'awaiting_input' | 'idle' | 'no_agent';
 
@@ -21,6 +21,7 @@ export interface TelegramSessionTexts {
   staleQuestion: string;
   notSentYet: string;
   noLead: string;
+  replyUnknown: string;
   noneAllowed: string;
   dontSend: string;
   dontInsert: string;
@@ -79,6 +80,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       REPLAY_PENDING: 'The session screen is being restored.',
       SESSION_BUSY: 'It goes in when the agent is done with its work.',
       SUBAGENT_VIEW: 'The session shows a subagent. It goes in when the main conversation is back.',
+      NOT_STORED: 'BuilderGate could not store the text, so it is not sent yet. Please check the disk of the computer.',
     },
     failure: {
       OFF: 'Working with sessions from Telegram was turned off.',
@@ -99,6 +101,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     staleQuestion: 'BuilderGate was off, so it was not sent. Send it now?',
     notSentYet: 'Not sent yet',
     noLead: 'There is no lead session. Choose the session that gets this text.',
+    replyUnknown: 'It is not known which session the message you replied to belongs to. Choose the session that gets this text.',
     noneAllowed: 'No session is allowed yet. You can allow sessions in BuilderGate, Settings, "Decision requests".',
     dontSend: 'Do not send',
     dontInsert: 'Do not send',
@@ -153,6 +156,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       REPLAY_PENDING: '세션 화면을 복구하고 있습니다.',
       SESSION_BUSY: '에이전트가 하던 일을 마치면 넣습니다.',
       SUBAGENT_VIEW: '세션에 보조 에이전트 화면이 열려 있습니다. 본 대화로 돌아오면 넣습니다.',
+      NOT_STORED: 'BuilderGate 가 글을 저장하지 못해 아직 넣지 않았습니다. PC 의 디스크를 확인해 주세요.',
     },
     failure: {
       OFF: '텔레그램으로 세션에 일 시키기가 꺼졌습니다.',
@@ -173,6 +177,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     staleQuestion: 'BuilderGate 가 꺼져 있어 넣지 않았습니다. 지금 넣을까요?',
     notSentYet: '아직 보내지 않았습니다',
     noLead: '리드 세션이 없습니다. 이 글을 받을 세션을 고르세요.',
+    replyUnknown: '답장한 메시지가 어느 세션의 것인지 알 수 없습니다. 이 글을 받을 세션을 고르세요.',
     noneAllowed: '허용한 세션이 없습니다. BuilderGate 설정의 「결정 요청」에서 허용할 수 있습니다.',
     dontSend: '보내지 않기',
     dontInsert: '넣지 않기',

@@ -29,7 +29,14 @@ export interface MainConversationGateDeps {
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function createMainConversationGate(deps: MainConversationGateDeps): { prepare: (sessionId: string) => Promise<'ready' | 'hold'> } {
+export interface MainConversationGate {
+  /** Presses keys back to the main conversation when a subagent is shown. */
+  prepare: (sessionId: string) => Promise<'ready' | 'hold'>;
+  /** Only reads the screen. */
+  isShown: (sessionId: string) => Promise<boolean>;
+}
+
+export function createMainConversationGate(deps: MainConversationGateDeps): MainConversationGate {
   const sleep = deps.sleep ?? defaultSleep;
   const maxKeys = deps.maxKeys ?? MAX_RETURN_KEYS;
   const keyWaitMs = deps.keyWaitMs ?? RETURN_KEY_WAIT_MS;
@@ -44,6 +51,9 @@ export function createMainConversationGate(deps: MainConversationGateDeps): { pr
     return null;
   };
   return {
+    // @req FR-MCP-034 AC-4
+    // @req FR-TGS-002 AC-2
+    isShown: async (sessionId) => readClaudeSubagentView(await deps.readScreen(sessionId)).view === 'main',
     // @req FR-MCP-034 AC-2 AC-3 AC-5 AC-6
     async prepare(sessionId) {
       let screen = await deps.readScreen(sessionId);

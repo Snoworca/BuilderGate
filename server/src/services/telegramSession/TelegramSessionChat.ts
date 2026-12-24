@@ -11,7 +11,7 @@ import { TelegramSettingsError } from '../decision/telegram/TelegramDecisionBrid
 import { isMessageLost, isUnchanged, type TelegramResult } from '../decision/telegram/telegramBotApi.js';
 import type { TelegramButtonAnswer, TelegramChatPort, TelegramCommand, TelegramConnection, TelegramHeard, TelegramLink, TelegramSideChat } from '../decision/telegram/telegramSideChat.js';
 import { messageOf } from '../decision/telegram/telegramStateFile.js';
-import type { SessionExclusive } from '../mainConversationDelivery.js';
+import type { MainConversationGate, SessionExclusive } from '../mainConversationDelivery.js';
 import {
   BUTTON_PREFIX, canMove, canRetry, inputKeyboard, otherSessions, refOf, renderNotice, renderReport, renderSessionList, renderSessionText, sessionLabel, stateAndRole, typedText,
   type ChatSession, type PlainMessage, type TextReceiver,
@@ -27,6 +27,12 @@ const CLOCK_DIFFERENCE_MS = 30_000;
 const REPORTS_PER_WINDOW = 10;
 const REPORT_WINDOW_MS = 60_000;
 const RECENT_KEPT = 5;
+/** A status whose send got no answer may have arrived, so it is sent again only so often, after a pause that grows. */
+const STATUS_SENDS = 3;
+const STATUS_PAUSE_FIRST_MS = 10_000;
+const STATUS_PAUSE_MAX_MS = 5 * 60_000;
+/** What was begun may be finished for so long when the connection ends. */
+const FAREWELL_MS = 2_000;
 
 export interface SessionChatTab {
   sessionKey: string;
@@ -55,7 +61,7 @@ export interface TelegramSessionChatDeps {
   queue: DecisionDeliveryQueue;
   /** Shared with message.send, which may walk a subagent screen back at the same time. */
   exclusive: SessionExclusive;
-  prepare: (sessionId: string) => Promise<'ready' | 'hold'>;
+  mainConversation: MainConversationGate;
   paste: TrustedPaste;
   /** The server just started, and agents may still come back in their tabs. */
   restoring: () => boolean;
@@ -103,7 +109,13 @@ export class TelegramSessionChat implements TelegramSideChat {
   private timer: ReturnType<typeof setInterval> | null = null;
   private outbox: Promise<void> = Promise.resolve();
   private changing: Promise<void> = Promise.resolve();
+  /** Ends calls whose answer does not come when the connection ends. */
+  private leaving = new AbortController();
   private readonly pumps = new Set<Promise<void>>();
+  /** Sessions whose subagent screen could not be left; from then on only the screen is read. */
+  private readonly inSubagentView = new Set<string>();
+  /** Statuses that got no answer, by text. */
+  private readonly unanswered = new Map<number, { tries: number; again: number }>();
   /** Sessions whose next look at their waiting texts has not begun. */
   private readonly due = new Set<string>();
   /** Allowed keys without a tab at the last tick. */
@@ -152,6 +164,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     const switched = enabled !== state.enabled;
     const missing = enabled && switched ? this.deps.link().missing() : null;
     if (missing) throw new TelegramSettingsError(missing);
+    const before = { enabled: state.enabled, enabledAt: state.enabledAt, lang: state.lang, allowed: state.allowed };
     state.enabled = enabled;
     state.lang = frameLangOf(input.lang) ?? state.lang;
     if (Array.isArray(input.allowed)) {
@@ -159,8 +172,15 @@ export class TelegramSessionChat implements TelegramSideChat {
       state.allowed = [...new Set(input.allowed)].filter((key): key is string => known.has(key));
     }
     if (enabled && switched) state.enabledAt = this.now();
+    try {
+      await this.store.save();
+    } catch (error) {
+      // What the user was told was not saved is not in force either.
+      Object.assign(state, before);
+      throw error;
+    }
     this.letGoOfChosen();
-    await this.store.save();
+    await this.store.keep();
     if (!enabled && switched) await this.sayGoodbye();
     if (switched) await this.deps.link().reconnect();
     else this.pumpAll();
@@ -173,7 +193,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (!this.deps.link().receiving()) return;
     this.flush();
     this.say(async () => { await this.send(renderNotice(this.texts().turnedOff), { markup: { remove_keyboard: true } }); });
-    await this.outbox;
+    await Promise.race([this.outbox, pause(FAREWELL_MS)]);
   }
 
   // ---- the bridge
@@ -190,6 +210,8 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   attach(port: TelegramChatPort): void {
     this.port = port;
+    this.leaving = new AbortController();
+    this.unanswered.clear();
     const every = this.deps.tickMs === undefined ? TICK_MS : this.deps.tickMs;
     if (every !== null) {
       this.timer = setInterval(() => { void this.tick(); }, every);
@@ -208,7 +230,10 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.port = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    const { leaving } = this;
+    const giveUp = setTimeout(() => leaving.abort(), FAREWELL_MS);
     await this.settled();
+    clearTimeout(giveUp);
     await this.store.keep();
   }
 
@@ -334,20 +359,26 @@ export class TelegramSessionChat implements TelegramSideChat {
   private take(message: TelegramHeard, words: string, sentAt: number, openPrompt: string | null): void {
     const { state } = this.store;
     const repliedTo = message.reply_to_message?.message_id;
-    const target = repliedTo === undefined ? undefined : state.targets[repliedTo];
+    const isReply = repliedTo !== undefined;
     const text: SessionText = {
       id: state.nextId, userMessageId: message.message_id, text: words, sentAt, state: 'asking', sessionKey: null, sessionId: null, label: '', hold: null, failure: null,
-      viaReply: target !== undefined, notAnswerOf: repliedTo === undefined ? openPrompt : null, messageId: null, dirty: true, waited: false, told: false, choosing: null,
+      viaReply: isReply, notAnswerOf: isReply ? null : openPrompt, messageId: null, dirty: true, waited: false, told: false, choosing: null,
     };
     state.nextId += 1;
     state.texts[text.id] = text;
-    const chosen = state.chosen === null ? undefined : { sessionKey: state.chosen, label: state.chosenLabel };
-    const { lead } = this.receiver();
-    const to = target ?? chosen ?? (lead && { sessionKey: lead.sessionKey, label: sessionLabel(lead) });
+    // Which session a reply means is never guessed: a report may have arrived though its send got no answer.
+    const to = isReply ? state.targets[repliedTo] : this.receiverKey();
     if (!to) return this.flush();
     if (this.now() - sentAt <= STALE_AFTER_MS) return this.accept(text, to);
     Object.assign(text, { state: 'stale', sessionKey: to.sessionKey, label: this.labelOf(to) });
     this.flush();
+  }
+
+  private receiverKey(): { sessionKey: string; label: string } | undefined {
+    const { chosen, chosenLabel } = this.store.state;
+    if (chosen !== null) return { sessionKey: chosen, label: chosenLabel };
+    const { lead } = this.receiver();
+    return lead && { sessionKey: lead.sessionKey, label: sessionLabel(lead) };
   }
 
   private labelOf({ sessionKey, label }: { sessionKey: string; label: string }): string {
@@ -380,7 +411,17 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (action === 'ws') return this.showList(first, messageId), null;
     if (action === 'pick' || action === 'talk') return this.choose(this.sessionWhere((key) => refOf(key) === first), messageId);
     const text = this.store.state.texts[first];
-    return warning(text ? this.act(text, action, second) : this.texts().unusable);
+    if (!text) return warning(this.texts().unusable);
+    this.adopt(text, messageId);
+    return warning(this.act(text, action, second));
+  }
+
+  /** The button shows that this copy of the status arrived; one more than the one in use is taken away. */
+  private adopt(text: SessionText, messageId: number): void {
+    if (text.messageId === messageId) return;
+    this.unanswered.delete(text.id);
+    if (text.messageId === null) text.messageId = messageId;
+    else this.say(() => this.remove(messageId));
   }
 
   /** What one button of a status message does; the answer is why it does nothing. */
@@ -402,7 +443,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     const session = action === 'lead' ? others.find(({ role }) => role === 'lead') : action === 'to' ? others.find(({ sessionKey }) => refOf(sessionKey) === ref) : undefined;
     if (!session) return texts.unusable;
     // @req FR-TGS-001 AC-4
-    if (text.state === 'asking') this.setChosen(session);
+    if (text.state === 'asking' && !text.viaReply) this.setChosen(session);
     this.accept(text, { sessionKey: session.sessionKey, label: sessionLabel(session) });
     return null;
   }
@@ -492,6 +533,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   private async typeNext(sessionKey: string): Promise<void> {
     for (;;) {
       const text = Object.values(this.store.state.texts).find((waiting) => waiting.state === 'waiting' && waiting.sessionKey === sessionKey);
+      if (!text) this.inSubagentView.delete(sessionKey);
       if (!text || (this.isReady(text) && await this.deps.exclusive(sessionKey, () => this.type(text, sessionKey)))) return;
       if (text.state === 'waiting') return;
     }
@@ -501,7 +543,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   // @req SEC-TGS-001 AC-3
   /** True when it was typed, or may have been. */
   private async type(text: SessionText, sessionKey: string): Promise<boolean> {
-    if (await this.deps.prepare(text.sessionId ?? '') === 'hold') {
+    if (!await this.showsMainConversation(sessionKey, text.sessionId ?? '')) {
       if (text.state === 'waiting') this.hold(text, 'SUBAGENT_VIEW');
       return false;
     }
@@ -513,7 +555,13 @@ export class TelegramSessionChat implements TelegramSideChat {
     }
     // Stored first: a text that may have gone in is never typed again by itself.
     text.state = 'typing';
-    await this.store.keep();
+    try {
+      await this.store.save();
+    } catch (error) {
+      if (text.hold !== 'NOT_STORED') this.log(`a text is held, as the state could not be written: ${messageOf(error)}`);
+      this.hold(text, 'NOT_STORED');
+      return false;
+    }
     if (!this.isReady(text)) {
       await this.store.keep();
       return false;
@@ -521,6 +569,16 @@ export class TelegramSessionChat implements TelegramSideChat {
     const held = await this.settle(text, () => this.deps.paste(sessionKey, words, true));
     await this.store.keep();
     return !held;
+  }
+
+  // @req FR-TGS-002 AC-2
+  /** Keys are pressed once; after that the text waits until the user or the agent brings the main conversation back. */
+  private async showsMainConversation(sessionKey: string, sessionId: string): Promise<boolean> {
+    const { mainConversation } = this.deps;
+    const shown = this.inSubagentView.has(sessionKey) ? await mainConversation.isShown(sessionId) : await mainConversation.prepare(sessionId) === 'ready';
+    if (shown) this.inSubagentView.delete(sessionKey);
+    else this.inSubagentView.add(sessionKey);
+    return shown;
   }
 
   /** True when it waits again. */
@@ -562,7 +620,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (!tab || !signals.open) return { is: 'refused', failure: 'SESSION_GONE' };
     if (!state.allowed.includes(key)) return { is: 'refused', failure: 'NOT_ALLOWED' };
     if (text.sessionId !== null && text.sessionId !== tab.sessionId) return { is: 'refused', failure: 'SESSION_CHANGED' };
-    if (!signals.agentForeground) return text.sessionId === null && this.deps.restoring() ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: 'NO_AGENT' };
+    if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: 'NO_AGENT' };
     text.sessionId = tab.sessionId;
     const [hold] = decisionHoldReasons(signals) as SessionTextHold[];
     return hold ? { is: 'held', hold } : { is: 'ready' };
@@ -583,9 +641,9 @@ export class TelegramSessionChat implements TelegramSideChat {
   // @req FR-TGS-005 AC-1 AC-2 AC-3 AC-4 AC-6
   async report(sessionKey: string, { text, replyTo }: { text: string; replyTo?: string }): Promise<TelegramReportResult> {
     const { state } = this.store;
-    if (!state.enabled) return refusal('TELEGRAM_SESSION_CHAT_OFF');
+    const forbidden = this.whyNoReport(sessionKey);
     const session = this.sessionOf(sessionKey);
-    if (!session?.allowed) return refusal('TELEGRAM_SESSION_NOT_ALLOWED');
+    if (forbidden || !session) return refusal(forbidden ?? 'TELEGRAM_SESSION_NOT_ALLOWED');
     if (this.port === null || !this.deps.link().receiving()) return refusal('TELEGRAM_NOT_CONNECTED');
     const report = renderReport(session, text, this.texts());
     if (!report) return refusal('TELEGRAM_TEXT_EMPTY');
@@ -594,11 +652,18 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.reports.set(sessionKey, [...sentLately, this.now()]);
     const asked = state.texts[replyTo ?? ''];
     const answers = asked?.sessionKey === sessionKey ? asked.userMessageId : undefined;
-    const sent = await this.say(() => this.send(report.message, { replyTo: answers, rings: true }));
-    if (!sent?.ok) return refusal('TELEGRAM_SEND_FAILED');
+    const sent = await this.say(() => this.send(report.message, { replyTo: answers, rings: true, wanted: () => this.whyNoReport(sessionKey) === null }));
+    if (!sent?.ok) return refusal(this.whyNoReport(sessionKey) ?? 'TELEGRAM_SEND_FAILED');
     state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session) };
     await this.store.keep();
     return { ok: true, sent: true, shortened: report.shortened, replied: answers !== undefined };
+  }
+
+  // @req SEC-TGS-001 AC-3
+  private whyNoReport(sessionKey: string): TelegramReportRefusal | null {
+    const { enabled, allowed } = this.store.state;
+    if (!enabled) return 'TELEGRAM_SESSION_CHAT_OFF';
+    return allowed.includes(sessionKey) ? null : 'TELEGRAM_SESSION_NOT_ALLOWED';
   }
 
   // ---- saying
@@ -615,9 +680,12 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   /** Brings the status messages up to date. */
   private flush(): void {
-    if (!Object.values(this.store.state.texts).some(({ dirty }) => dirty)) return;
+    // Out of reach nothing is sent, and what got no answer has its tries again afterwards.
+    if (!this.deps.link().receiving()) return this.unanswered.clear();
+    const isDue = ({ id, dirty }: SessionText) => dirty && this.now() >= (this.unanswered.get(id)?.again ?? 0);
+    if (!Object.values(this.store.state.texts).some(isDue)) return;
     void this.say(async () => {
-      for (const text of Object.values(this.store.state.texts)) if (text.dirty) await this.showStatus(text);
+      for (const text of Object.values(this.store.state.texts)) if (isDue(text)) await this.showStatus(text);
       await this.store.keep();
     });
   }
@@ -634,19 +702,29 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (text.messageId !== null) {
       const edited = await this.edit(text.messageId, late ? { ...message, buttons: [] } : message);
       if (!edited.ok && isMessageLost(edited.error)) text.messageId = null;
-      else if (!edited.ok) text.dirty ||= mayWorkLater(edited);
-      if (text.dirty) return;
+      else if (!edited.ok && this.triesLater(text, edited, Infinity)) return;
     }
     if (late || text.messageId === null) {
       const sent = await this.send(message, { replyTo: text.userMessageId, rings: late });
       if (!sent.ok) {
-        text.dirty ||= mayWorkLater(sent);
+        this.triesLater(text, sent, STATUS_SENDS);
         return;
       }
       text.messageId = sent.result.message_id;
       text.told = late;
     }
+    this.unanswered.delete(text.id);
     if (text.sessionKey !== null) this.store.state.targets[text.messageId] = { sessionKey: text.sessionKey, label: text.label };
+  }
+
+  /** After the last try it waits for a new connection, or for a press on a copy that did arrive. */
+  private triesLater(text: SessionText, result: TelegramResult<unknown>, limit: number): boolean {
+    if (!mayWorkLater(result)) return false;
+    const tries = (this.unanswered.get(text.id)?.tries ?? 0) + 1;
+    const wait = tries < limit ? Math.min(STATUS_PAUSE_FIRST_MS * 2 ** (tries - 1), STATUS_PAUSE_MAX_MS) : Infinity;
+    this.unanswered.set(text.id, { tries, again: this.now() + wait });
+    text.dirty = true;
+    return true;
   }
 
   /** A line about who gets the next text, with the buttons under the input field as they are now. */
@@ -654,11 +732,11 @@ export class TelegramSessionChat implements TelegramSideChat {
     return this.send(renderNotice(head, ...lines), { markup: inputKeyboard(this.receiver(), this.texts()) });
   }
 
-  private send(message: PlainMessage, options: { replyTo?: number; rings?: boolean; markup?: Record<string, unknown> } = {}): Promise<TelegramResult<{ message_id: number }>> {
+  private send(message: PlainMessage, options: { replyTo?: number; rings?: boolean; markup?: Record<string, unknown>; wanted?: () => boolean } = {}): Promise<TelegramResult<{ message_id: number }>> {
     return this.call('sendMessage', {
       ...bodyOf(message), ...(options.markup ? { reply_markup: options.markup } : {}), ...(options.rings ? {} : { disable_notification: true }),
       ...(options.replyTo === undefined ? {} : { reply_parameters: { message_id: options.replyTo, allow_sending_without_reply: true } }),
-    });
+    }, options.wanted);
   }
 
   private edit(messageId: number, message: PlainMessage): Promise<TelegramResult<unknown>> {
@@ -666,13 +744,13 @@ export class TelegramSessionChat implements TelegramSideChat {
   }
 
   private async remove(messageId: number): Promise<void> {
-    await this.port?.call('deleteMessage', { message_id: messageId });
+    await this.port?.call('deleteMessage', { message_id: messageId }, { signal: this.leaving.signal });
   }
 
   // @req SEC-TGS-001 AC-6
   /** The log names the call and the answer of Telegram, never the text; the same failure is told once. */
-  private async call<T>(method: string, body: Record<string, unknown>): Promise<TelegramResult<T>> {
-    const result: TelegramResult<T> = await this.port?.call<T>(method, body) ?? { ok: false, status: 0, error: 'disconnected' };
+  private async call<T>(method: string, body: Record<string, unknown>, wanted?: () => boolean): Promise<TelegramResult<T>> {
+    const result: TelegramResult<T> = await this.port?.call<T>(method, body, { signal: this.leaving.signal, wanted }) ?? { ok: false, status: 0, error: 'disconnected' };
     if (!result.ok && isUnchanged(result.error)) return { ok: true, result: undefined as T };
     const failure = result.ok ? '' : `${method}: ${result.error}`;
     if (failure !== '' && failure !== this.sendFailure) this.log(`a message could not be sent; ${failure}`);
@@ -681,6 +759,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   }
 }
 
+const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
 const warning = (text: string | null): TelegramButtonAnswer | null => (text === null ? null : { text, alert: true });
 const refusal = (code: TelegramReportRefusal): TelegramReportResult => ({ ok: false, code });
 /** No answer, or a fault of Telegram itself. */
