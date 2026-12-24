@@ -1483,7 +1483,10 @@ const MESSAGE_HELD = 'Held, not entered yet: the receiving Claude Code shows a s
 // @req FR-MCP-002 AC-11
 const NO_AGENT_NEXT = 'The message was not delivered and nothing was typed. No agent takes input in that terminal now: start one there, or write to another session. '
   + 'If the agent has an editor or a pager open, send the message again after that is closed. An agent that is not known here may be busy and take no text now: send the message again when it is done. For a shell command use buildergate.terminal.input.';
-const AGENT_MAY_RETURN_NEXT = ' The server has just restarted: an agent that was there before may be coming back, so send the message again in a moment.';
+const AGENT_MAY_COME_NEXT: Record<string, string> = {
+  returning: ' The server has just restarted: an agent that was there before may be coming back, so send the message again in a moment.',
+  starting: ' The agent of this tab may still be starting, or its start failed: look at its screen, and send the message again when the agent is there.',
+};
 
 // @req FR-MCP-011 AC-9
 function messageSendNext(deliveryMode: 'paste' | 'submit'): string {
@@ -1875,7 +1878,7 @@ async function deliverMcpMessage(
       ok: false,
       code: asString(deliveryResult.code) ?? 'DELIVERY_FAILED',
       ...pickDeliveryFailureFields(deliveryResult),
-      ...(deliveryResult.code === AGENT_AWAY_CODE ? { next: NO_AGENT_NEXT + (deliveryResult.agentMayReturn === true ? AGENT_MAY_RETURN_NEXT : '') } : {}),
+      ...(deliveryResult.code === AGENT_AWAY_CODE ? { next: NO_AGENT_NEXT + (AGENT_MAY_COME_NEXT[asString(deliveryResult.agentMayCome) ?? ''] ?? '') } : {}),
       assignmentId: storedAssignment.assignmentId,
       auditId,
       status,

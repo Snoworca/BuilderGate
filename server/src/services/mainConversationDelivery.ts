@@ -199,7 +199,7 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
       const away = forAgent && (await deps.agentIsAway?.(sessionKey, askedAt));
       if (away) {
         return {
-          ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, ...(away === 'returning' ? { agentMayReturn: true } : {}),
+          ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, ...(away === 'away' ? {} : { agentMayCome: away }),
           message: 'Not delivered: no agent takes input in that terminal now; a shell, an editor or another program is in front.',
         };
       }

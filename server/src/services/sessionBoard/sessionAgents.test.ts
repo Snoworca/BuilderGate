@@ -74,8 +74,6 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   const other = { ...TAB, agentKind: undefined };
   assert.equal(await isAway(), 'away', 'the shell is in front');
   for (const [front, tab, away] of [
-    [{ is: 'shell', agent: null }, { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() }, false],
-    [{ is: 'program', agent: null }, { ...TAB, lastSeenAt: new Date(h.now).toISOString() }, false],
     [{ is: 'program', agent: null, editor: true }, other, 'away'],
     [{ is: 'program', agent: null, editor: true }, TAB, 'away'],
     [{ is: 'program', agent: 'claude' }, TAB, false],
@@ -104,6 +102,36 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   h.live = false;
   assert.equal(await isAway(), false, 'the gateway says that the session has ended');
   h.live = true;
+});
+
+test('FR-MCP-002 AC-11: while open_agent starts an agent a message waits until it takes pastes, and a shell still in front after ten seconds gets nothing', async () => {
+  const shell: SessionFront = { is: 'shell', agent: null };
+  const program: SessionFront = { is: 'program', agent: null };
+  const claude: SessionFront = { is: 'program', agent: 'claude' };
+  type Step = { front?: SessionFront; paste?: boolean };
+  for (const agentStatus of ['starting', 'ready']) {
+    for (const [what, steps, answer] of [
+      ['it failed', { 0: { front: shell, paste: true } }, ['starting', 10_000]],
+      ['something before it ran, then it failed', { 0: { front: program }, 3000: { front: shell, paste: true } }, ['starting', 10_000]],
+      ['its command opened an editor', { 0: { front: { ...program, editor: true }, paste: true } }, ['starting', 10_000]],
+      ['a slow start', { 0: { front: shell, paste: true }, 250: { front: program, paste: false }, 3000: { front: claude }, 4000: { paste: true } }, [false, 4000]],
+      ['it takes no pastes', { 0: { front: claude } }, [false, 10_000]],
+      ['it came and ended', { 0: { front: claude }, 1000: { front: shell, paste: true } }, ['away', 1000]],
+      ['something before it still runs', { 0: { front: program } }, [false, 10_000]],
+      ['that was seen, and the next look did not end', { 0: { front: program }, 250: { front: { is: 'looking', agent: null } } }, [false, 10_000]],
+      ['a shell was seen, and the next look did not end', { 0: { front: shell, paste: true }, 250: { front: { is: 'looking', agent: null } } }, ['starting', 10_000]],
+      ['nothing can be told', { 0: { front: { is: 'looking', agent: null } } }, [false, 10_000]],
+    ] as Array<[string, Record<number, Step>, unknown]>) {
+      const { h, agents } = bench();
+      h.now += 3 * 60_000;
+      const tab = { ...TAB, agentStatus, lastSeenAt: new Date(h.now).toISOString() };
+      let slept = 0;
+      const step = () => { const now = steps[slept]; if (now?.front) h.typing = now.front; if (now?.paste !== undefined) h.paste = now.paste; };
+      step();
+      const away = await agents.isAway(tab, h.now, async (ms) => { slept += ms; h.now += ms; step(); });
+      assert.deepEqual([away, slept], answer, `${agentStatus}: ${what}`);
+    }
+  }
 });
 
 test('FR-MCP-002 AC-11: a program that nobody knows gets a message only when it has bracketed paste on, and is looked at again for ten seconds', async () => {
@@ -222,7 +250,7 @@ test('FR-MCP-002 AC-11: right after a restart nothing is typed into a shell or a
     h.now += 1000;
   }
   h.typing = { is: 'shell', agent: null };
-  assert.equal(await isAway({ ...starting, lastSeenAt: new Date(h.now).toISOString() }), false, 'opened since');
+  assert.equal(await isAway({ ...starting, lastSeenAt: new Date(h.now).toISOString() }), 'starting', 'opened since');
   h.typing = { is: 'program', agent: 'claude' };
   assert.equal(await isAway(TAB), false);
   h.typing = { is: 'shell', agent: null };
@@ -234,7 +262,7 @@ test('FR-MCP-002 AC-11: a real bash gets no message while it starts, sleeps or h
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-away-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(path.join(dir, 'slowrc'), "PS1='$ '\nsleep 1.5\n");
-  for (const [name, on] of [['gemini', "printf '\\e[?2004h'"], ['plain', ':']]) {
+  for (const [name, on] of [['gemini', "printf '\\e[?2004h'"], ['claude', "printf '\\e[?2004h'"], ['plain', ':']]) {
     writeFileSync(path.join(dir, name), `#!/bin/bash\nsleep 0.5\n${on}\nread -r line\nprintf '\\e[?2004l'\n`);
     chmodSync(path.join(dir, name), 0o755);
   }
@@ -262,7 +290,8 @@ test('FR-MCP-002 AC-11: a real bash gets no message while it starts, sleeps or h
       }
       assert.fail(`${is} did not come`);
     };
-    return { front, type: (line: string) => terminal.write(line + '\r'), isAway: () => agents.isAway({ sessionId: 's' }, Date.now() + shift) };
+    return { front, type: (line: string) => terminal.write(line + '\r'), tellsPaste: () => output.lastIndexOf('\x1b[?2004h') > output.lastIndexOf('\x1b[?2004l'),
+      isAway: (tab: Partial<AgentTab> = {}) => agents.isAway({ sessionId: 's', ...tab }, Date.now() + shift), now: () => Date.now() + shift };
   };
   const slow = open({ rc: path.join(dir, 'slowrc') });
   await slow.front('program');
@@ -281,6 +310,19 @@ test('FR-MCP-002 AC-11: a real bash gets no message while it starts, sleeps or h
   restored.type('vim -u NONE y');
   await restored.front('program');
   assert.equal(await restored.isAway(), 'returning');
+  // What open_agent does: a new shell, the command in it, and the tab registered as starting.
+  await Promise.all(([['nosuchagent', 'starting'], ['sleep 3; false', 'starting'], ['sleep 3 && ./claude', false], ['./claude', false]] as const).map(async ([command, away]) => {
+    const opened = open();
+    await opened.front('shell');
+    const tab = { agentKind: 'claude', agentStatus: 'starting', lastSeenAt: new Date(opened.now()).toISOString() };
+    opened.type(command);
+    const answer = await opened.isAway(tab);
+    assert.equal(answer, away, command);
+    if (!away) {
+      await opened.front('program');
+      assert.equal(opened.tellsPaste(), true, `${command}: it is ready for the message`);
+    }
+  }));
 });
 
 test('FR-LOOP-008 AC-7: an agent that is just starting is shown so, until it was seen once', () => {

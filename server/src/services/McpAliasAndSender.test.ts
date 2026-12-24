@@ -141,9 +141,13 @@ test('FR-MCP-002 AC-11: the sender hears that no agent took the message, and wha
     assert.doesNotMatch(String(result.next), /in a moment/);
     assert.match(String(result.next), /may be busy.*again when it is done/);
   }
-  const restarted = setup(undefined, { ok: false, accepted: false, code: 'AGENT_NOT_FOREGROUND', message: 'Not delivered.', agentMayReturn: true });
-  const { next } = await restarted.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' });
-  assert.match(String(next), /not delivered.*buildergate\.terminal\.input.*may be coming back.*again in a moment/s);
+  for (const [agentMayCome, text] of [
+    ['returning', /not delivered.*buildergate\.terminal\.input.*may be coming back.*again in a moment/s],
+    ['starting', /not delivered.*buildergate\.terminal\.input.*may still be starting, or its start failed.*look at its screen.*send the message again/s],
+  ] as const) {
+    const later = setup(undefined, { ok: false, accepted: false, code: 'AGENT_NOT_FOREGROUND', message: 'Not delivered.', agentMayCome });
+    assert.match(String((await later.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' })).next), text);
+  }
   const busy = setup(undefined, { ok: false, accepted: false, code: 'TARGET_NOT_LIVE' });
   assert.equal((await busy.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' })).next, undefined);
 });

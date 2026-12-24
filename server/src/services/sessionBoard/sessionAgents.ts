@@ -10,8 +10,8 @@ export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'li
 
 type RuntimeInfo = Pick<NonNullable<ReturnType<SessionManager['getAgentRuntimeInfo']>>, 'foregroundAppId' | 'runningCommand' | 'ptyPid'>;
 
-/** No agent takes a message; returning: one may still come back after a restart. */
-export type AgentAway = 'away' | 'returning';
+/** No agent takes a message; returning: one may still come back after a restart; starting: open_agent started one, which was not seen yet. */
+export type AgentAway = 'away' | 'returning' | 'starting';
 
 export interface SessionAgentsDeps {
   front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'typed' | 'isLookNew' | 'commandLine'>;
@@ -47,7 +47,7 @@ export class SessionAgents {
   /** The sessions in which an agent was seen. */
   private readonly seenIn = new Set<string>();
   /** What the last look for a message found where it knew no agent: messages wait for each other, and time may be up before the next look ends. */
-  private readonly noAgentIn = new Map<string, { at: number; mayBeAgent: boolean }>();
+  private readonly noAgentIn = new Map<string, { at: number; taker: 'other' | 'away'; mayBeAgent: boolean }>();
   private returnsUntil: number | null = null;
   private readonly platform: NodeJS.Platform;
   private readonly now: () => number;
@@ -113,7 +113,7 @@ export class SessionAgents {
   }
 
   // @req FR-MCP-002 AC-11
-  /** Whether a shell, an editor or a program that takes no pastes would get a message for the agent of the tab. False when that cannot be told in time. */
+  /** Whether a shell, an editor or a program that takes no pastes would get a message for the agent of the tab. False when that cannot be told in time. An agent that open_agent starts is waited for. */
   async isAway(tab: AgentTab, askedAt: number, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<false | AgentAway> {
     const { front, sessions } = this.deps;
     front.askAnew(tab.currentSessionId ?? tab.sessionId);
@@ -124,33 +124,40 @@ export class SessionAgents {
       if (!this.isAlive(tab, sessionId)) return false;
       const seen = this.signals(tab, sessionId, true);
       const takesPaste = sessions.getBracketedPasteMode(sessionId);
-      const taker = messageTaker(seen, this.isOpening(seen), !this.mayReturn());
-      const away = this.mayReturn() ? 'returning' : 'away';
+      const taker = messageTaker(seen, !this.mayReturn());
+      const opened = this.wasJustOpened(seen);
+      const opening = opened && !seen.agentWasSeen;
+      const away = opening ? 'starting' : this.mayReturn() ? 'returning' : 'away';
       const inTime = this.now() - askedAt < LOOK_LIMIT_MS;
       if (taker === 'agent') {
         this.noAgentIn.delete(sessionId);
-        return false;
-      }
-      if (taker !== null) {
+        // Until it takes pastes its first prompt may stand unsent in its input, and the message would be sent with it.
+        if (!opened || takesPaste || !inTime) return false;
+      } else if (taker !== null) {
         const mayBeAgent = taker === 'other' && looked && tookPaste && takesPaste && front.isLookNew(sessionId);
-        this.noAgentIn.set(sessionId, { at: this.now(), mayBeAgent });
+        this.noAgentIn.set(sessionId, { at: this.now(), taker, mayBeAgent });
         if (mayBeAgent) return false;
-        if (taker === 'away' || (!inTime && (looked || !takesPaste))) return away;
-        tookPaste = takesPaste;
-        front.typed(sessionId); // only a look that begins now tells
+        if (taker === 'away' && !(opening && inTime)) return away;
+        if (!inTime && (looked || !takesPaste)) return !opening && away;
       } else if (seen.front?.is !== 'looking') {
         return false;
       } else if (!inTime) {
         const last = this.noAgentIn.get(sessionId);
-        return last !== undefined && last.at >= askedAt && !(last.mayBeAgent && takesPaste) && away;
+        if (last === undefined || last.at < askedAt || (last.mayBeAgent && takesPaste)) return false;
+        return !(opening && last.taker === 'other') && away;
+      }
+      if (taker !== null) {
+        tookPaste = takesPaste;
+        front.typed(sessionId); // only a look that begins now tells
       }
       await sleep(LOOK_AGAIN_MS);
     }
   }
 
-  /** open_agent starts an agent there. One that was starting when the server stopped comes back in another way, if at all. */
-  private isOpening(seen: AgentHistory): boolean {
-    return this.returnsUntil !== null && Date.parse(seen.lastSeenAt ?? '') >= this.returnsUntil - AGENT_RETURN_MS && isAgentStarting(seen, this.now());
+  /** open_agent opened the tab a moment ago. An agent that was starting when the server stopped comes back in another way, if at all. */
+  private wasJustOpened(seen: AgentHistory): boolean {
+    return this.returnsUntil !== null && Date.parse(seen.lastSeenAt ?? '') >= this.returnsUntil - AGENT_RETURN_MS
+      && isAgentStarting({ ...seen, agentWasSeen: false, front: { is: 'program', agent: null } }, this.now());
   }
 
   isAlive(tab: AgentTab, sessionId: string): boolean {
