@@ -105,6 +105,34 @@ test('runSentinelTick preserves the live unknown identity epoch while refreshing
   assert.equal(nextState.heartbeatAt, fixedNow.toISOString());
 });
 
+test('runSentinelTick keeps watching a live darwin app instead of restarting it (#488)', async () => {
+  const { paths, running } = createFixture({ appPid: process.pid, sentinelPid: process.pid });
+  const fixedNow = new Date('2026-04-27T00:00:20.000Z');
+  const spawns = [];
+
+  const result = await runSentinelTick({
+    statePath: paths.statePath,
+    startAttemptId: running.startAttemptId,
+    logPath: paths.sentinelLogPath,
+    now: () => fixedNow,
+    platform: 'darwin',
+    sleep: async () => {},
+    restartPreflight: async () => {},
+    spawnApp: async () => {
+      spawns.push('spawned');
+      return { pid: 49103 };
+    },
+    waitForReadiness: async ({ state }) => ({ ok: true, identity: state }),
+  });
+  const nextState = readState(paths.statePath);
+
+  assert.equal(result, 'continue');
+  assert.deepEqual(spawns, []);
+  assert.equal(nextState.appPid, running.appPid);
+  assert.equal(nextState.restartCount, running.restartCount);
+  assert.equal(nextState.heartbeatAt, fixedNow.toISOString());
+});
+
 test('runSentinelTick exits when stop utility marks daemon state as stopping', async () => {
   const { paths, running } = createFixture();
   writeStateAtomic(paths.statePath, {
