@@ -1482,7 +1482,7 @@ const MESSAGE_HELD = 'Held, not entered yet: the receiving Claude Code shows a s
 
 // @req FR-MCP-002 AC-11
 const NO_AGENT_NEXT = 'The message was not delivered and nothing was typed. No agent takes input in that terminal now: start one there, or write to another session. '
-  + 'If the agent has an editor or a pager open, send the message again after that is closed. For a shell command use buildergate.terminal.input.';
+  + 'If the agent has an editor or a pager open, send the message again after that is closed. An agent that is not known here may be busy and take no text now: send the message again when it is done. For a shell command use buildergate.terminal.input.';
 const AGENT_MAY_RETURN_NEXT = ' The server has just restarted: an agent that was there before may be coming back, so send the message again in a moment.';
 
 // @req FR-MCP-011 AC-9

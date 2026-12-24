@@ -3,7 +3,7 @@
 import { statSync } from 'node:fs';
 import type { WorkspaceTab } from '../../types/workspace.types.js';
 import type { SessionManager } from '../SessionManager.js';
-import { agentPresence, isAgentLookedFor, isAgentSession, isAgentStarting, messageTaker, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
+import { agentPresence, isAgentSession, isAgentStarting, messageTaker, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
 import type { SessionFrontReader } from './sessionFront.js';
 
 export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'lifecycleState' | 'agentKind' | 'agentStatus' | 'agentProgram' | 'awaitingInput' | 'lastSeenAt'>;
@@ -14,7 +14,7 @@ type RuntimeInfo = Pick<NonNullable<ReturnType<SessionManager['getAgentRuntimeIn
 export type AgentAway = 'away' | 'returning';
 
 export interface SessionAgentsDeps {
-  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'typed' | 'commandLine'>;
+  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'typed' | 'isLookNew' | 'commandLine'>;
   sessions: Pick<SessionManager, 'hasSession' | 'getCwdFilePath' | 'getSessionLaunchCommand' | 'getBracketedPasteMode'> & {
     getSession: (sessionId: string) => { status: string } | null;
     getAgentRuntimeInfo: (sessionId: string) => RuntimeInfo | null;
@@ -46,6 +46,8 @@ export function onUserEnter<Rest extends unknown[], Result extends { ok: boolean
 export class SessionAgents {
   /** The sessions in which an agent was seen. */
   private readonly seenIn = new Set<string>();
+  /** What the last look for a message found where it knew no agent: messages wait for each other, and time may be up before the next look ends. */
+  private readonly noAgentIn = new Map<string, { at: number; mayBeAgent: boolean }>();
   private returnsUntil: number | null = null;
   private readonly platform: NodeJS.Platform;
   private readonly now: () => number;
@@ -115,25 +117,32 @@ export class SessionAgents {
   async isAway(tab: AgentTab, askedAt: number, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<false | AgentAway> {
     const { front, sessions } = this.deps;
     front.askAnew(tab.currentSessionId ?? tab.sessionId);
-    /** What the last look at an unknown program began with. A shell has bracketed paste on too, at its prompt, so it must be on before and after. */
-    let tookPaste: boolean | null = null;
-    for (;;) {
+    // A shell has bracketed paste on too, at its prompt: it must be on before and after the look that finds an unknown program.
+    let tookPaste = sessions.getBracketedPasteMode(tab.currentSessionId ?? tab.sessionId);
+    for (let looked = false; ; looked = true) {
       const sessionId = tab.currentSessionId ?? tab.sessionId;
       if (!this.isAlive(tab, sessionId)) return false;
       const seen = this.signals(tab, sessionId, true);
+      const takesPaste = sessions.getBracketedPasteMode(sessionId);
       const taker = messageTaker(seen, this.isOpening(seen), !this.mayReturn());
       const away = this.mayReturn() ? 'returning' : 'away';
       const inTime = this.now() - askedAt < LOOK_LIMIT_MS;
-      if (taker === 'agent') return false;
-      if (taker === 'away') return away;
-      if (taker === 'other') {
-        const takesPaste = sessions.getBracketedPasteMode(sessionId);
-        if (takesPaste && tookPaste) return false;
-        if (!inTime && (!takesPaste || tookPaste !== null)) return away;
+      if (taker === 'agent') {
+        this.noAgentIn.delete(sessionId);
+        return false;
+      }
+      if (taker !== null) {
+        const mayBeAgent = taker === 'other' && looked && tookPaste && takesPaste && front.isLookNew(sessionId);
+        this.noAgentIn.set(sessionId, { at: this.now(), mayBeAgent });
+        if (mayBeAgent) return false;
+        if (taker === 'away' || (!inTime && (looked || !takesPaste))) return away;
         tookPaste = takesPaste;
         front.typed(sessionId); // only a look that begins now tells
-      } else if (!isAgentLookedFor(seen) || !inTime) {
-        return tookPaste !== null && seen.front?.is !== 'relay' && away;
+      } else if (seen.front?.is !== 'looking') {
+        return false;
+      } else if (!inTime) {
+        const last = this.noAgentIn.get(sessionId);
+        return last !== undefined && last.at >= askedAt && !(last.mayBeAgent && takesPaste) && away;
       }
       await sleep(LOOK_AGAIN_MS);
     }

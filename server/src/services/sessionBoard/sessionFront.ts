@@ -208,7 +208,9 @@ export class SessionFrontReader {
   private readonly wsl: SharedRead<TerminalProcess[][]>;
   private readonly commandLines = new Map<string, { line: string; prompt: number }>();
   /** The terminals into which a text is to be typed, with what the last look said. */
-  private readonly requests = new Map<string, { askedAt: number; answered: boolean; front?: SessionFront }>();
+  private readonly requests = new Map<string, { askedAt: number; answered: boolean; isNew?: boolean; front?: SessionFront }>();
+  /** The reads that had begun when askAnew was called. */
+  private readonly anewAfter = new Map<string, { list: number; wsl: number }>();
   /** The reads that had begun when a text was last typed into a terminal: they tell nothing of what it did. */
   private readonly typedAfter = new Map<string, { list: number; wsl: number }>();
   private readonly now: () => number;
@@ -246,7 +248,7 @@ export class SessionFrontReader {
     request.askedAt = now;
     this.requests.set(terminal.id, request);
     const seen = this.frontForTyping(terminal);
-    if ('front' in seen) return Object.assign(request, { answered: true, front: seen.front }).front;
+    if ('front' in seen) return Object.assign(request, { answered: true, ...seen }).front;
     if (!request.answered) {
       seen.lookAt.want(null);
       return LOOKING;
@@ -263,6 +265,13 @@ export class SessionFrontReader {
   /** The next question about the terminal is a new request, which is read for at once. */
   askAnew(id: string): void {
     this.requests.delete(id);
+    this.anewAfter.set(id, { list: this.list.started, wsl: this.wsl.started });
+  }
+
+  // @req FR-MCP-002 AC-11
+  /** Whether the last answer of readForTyping came from a read that began after askAnew, not from one that was under way. */
+  isLookNew(id: string): boolean {
+    return this.platform !== 'win32' || this.requests.get(id)?.isNew === true;
   }
 
   // @req FR-MSG-004 AC-9
@@ -282,18 +291,19 @@ export class SessionFrontReader {
   }
 
   /** What is in front, or what must be read to tell it. */
-  private frontForTyping(terminal: TerminalRef): { front: SessionFront | undefined } | { lookAt: SharedRead<unknown> } {
+  private frontForTyping(terminal: TerminalRef): { front: SessionFront | undefined; isNew: boolean } | { lookAt: SharedRead<unknown> } {
     const after = this.typedAfter.get(terminal.id);
+    const anew = this.anewAfter.get(terminal.id);
     const wslIsNew = this.wsl.isNew(after?.wsl);
     const inWsl = this.frontInWsl(terminal, TYPING_LIST_MS);
-    if (terminal.inWsl) return wslIsNew ? { front: inWsl } : { lookAt: this.wsl };
+    if (terminal.inWsl) return wslIsNew ? { front: inWsl, isNew: this.wsl.isNew(anew?.wsl) } : { lookAt: this.wsl };
     // An agent in Windows may have started a server with wsl, so WSL is asked only when the list shows none.
     const listed = this.frontInList(terminal, SHOWN_LIST_MS);
     const behindWsl = listed?.throughWsl === true && listed.front.agent === null;
     if (!this.list.isNew(after?.list) && !(behindWsl && wslIsNew && this.list.wasNewFor(this.wsl, after?.list))) return { lookAt: this.list };
-    if (!behindWsl) return { front: listed?.front };
+    if (!behindWsl) return { front: listed?.front, isNew: this.list.isNew(anew?.list) };
     if (!wslIsNew) return { lookAt: this.wsl };
-    return { front: inWsl ?? (this.wsl.value(TYPING_LIST_MS) ? listed.front : undefined) };
+    return { front: inWsl ?? (this.wsl.value(TYPING_LIST_MS) ? listed.front : undefined), isNew: this.wsl.isNew(anew?.wsl) };
   }
 
   /**

@@ -82,11 +82,14 @@ export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.
 // @req FR-MCP-002 AC-11
 /**
  * What would take a message for an agent: an agent, a program that may be one nobody registered ('other'), or neither ('away').
- * null: cannot be told. opening: open_agent starts one there now. detected: the agent on the screen counts too.
+ * null: cannot be told, or not yet. opening: open_agent starts one there now. detected: the agent on the screen counts too;
+ * right after a restart it does not, because the restore names it before it has started.
  */
 export function messageTaker(seen: AgentSignals, opening: boolean, detected: boolean): 'agent' | 'other' | 'away' | null {
   if (seen.front?.editor) return 'away';
-  if (opening || isAgentSession(seen)) return 'agent';
+  if (opening) return 'agent';
+  if (!detected && seen.front?.is === 'looking') return null;
+  if (isAgentSession(seen)) return 'agent';
   if (seen.front?.is === 'shell') return 'away';
   if (seen.front?.is !== 'program') return null;
   return detected && seen.foregroundAppId ? 'agent' : 'other';

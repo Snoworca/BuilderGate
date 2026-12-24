@@ -139,6 +139,7 @@ test('FR-MCP-002 AC-11: the sender hears that no agent took the message, and wha
     assert.match(String(result.next), /buildergate\.terminal\.input/);
     assert.match(String(result.next), /not delivered/);
     assert.doesNotMatch(String(result.next), /in a moment/);
+    assert.match(String(result.next), /may be busy.*again when it is done/);
   }
   const restarted = setup(undefined, { ok: false, accepted: false, code: 'AGENT_NOT_FOREGROUND', message: 'Not delivered.', agentMayReturn: true });
   const { next } = await restarted.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' });

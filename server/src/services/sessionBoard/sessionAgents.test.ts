@@ -23,6 +23,7 @@ function bench({ restored = true } = {}) {
       read: (at) => { h.asked.push({ how: 'showing', at }); return h.shown; },
       askAnew: (id) => { h.anew.push(id); },
       typed: (id) => { h.typed.push(id); },
+      isLookNew: () => true,
       commandLine: (_id, line) => line,
     },
     sessions: {
@@ -94,6 +95,7 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   h.typing = { is: 'looking', agent: null };
   slept.length = 0;
   onSleep = () => {};
+  h.now += 1;
   assert.equal(await isAway(), false, 'the look did not end');
   assert.equal(slept.reduce((sum, ms) => sum + ms, 0), 10_000);
   slept.length = 0;
@@ -142,6 +144,64 @@ test('FR-MCP-002 AC-11: a program that nobody knows gets a message only when it 
   h.foreground = 'claude';
   onSleep = () => {};
   assert.deepEqual(await isAway(), [false, 0], 'the detection knows an agent');
+});
+
+/** Messages sent at once to one tab of a Windows server whose process list takes readMs; a virtual clock runs. */
+async function sendOnWindows({ name, endsAt = Infinity, paste, readMs, count, readSince = null, restored = false }:
+  { name: string | null; endsAt?: number; paste: boolean; readMs: number; count: number; readSince?: number | null; restored?: boolean }) {
+  let now = 1_000_000;
+  const start = now;
+  const timers: Array<{ at: number; run: () => void }> = [];
+  const wait = (ms: number) => new Promise<void>((resolve) => { timers.push({ at: now + ms, run: resolve }); });
+  const inFront = () => (name !== null && now - start < endsAt ? [{ pid: 11, ppid: 10, name, commandLine: name }] : []);
+  const reader = new SessionFrontReader({
+    platform: 'win32', now: () => now, wait,
+    listProcesses: async () => { const rows = [{ pid: 10, ppid: 1, name: 'powershell.exe', commandLine: '' }, ...inFront()]; await wait(readMs); return rows; },
+  });
+  const agents = new SessionAgents({
+    front: reader, platform: 'win32', now: () => now,
+    sessions: {
+      hasSession: () => true, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => 'powershell.exe',
+      getAgentRuntimeInfo: () => ({ foregroundAppId: restored ? 'claude' : null, runningCommand: null, ptyPid: 10 }),
+      getBracketedPasteMode: () => (inFront().length > 0 ? paste : true),
+    },
+  });
+  agents.restored();
+  if (!restored) now += 3 * 60_000;
+  const sentAt = now;
+  const shift = sentAt - start;
+  endsAt += shift;
+  if (readSince !== null) { now -= readSince; void reader.listProcesses(); now = sentAt; }
+  const answers: string[] = [];
+  let before: Promise<unknown> = Promise.resolve();
+  for (let index = 0; index < count; index += 1) {
+    before = before.then(async () => {
+      const away = await agents.isAway({ sessionId: 's' }, sentAt, wait);
+      if (!away) reader.typed('s');
+      answers.push(away || 'typed');
+    });
+  }
+  while (answers.length < count) {
+    await new Promise((resolve) => setImmediate(resolve));
+    timers.sort((a, b) => a.at - b.at);
+    const next = timers.shift();
+    if (next) { now = Math.max(now, next.at); next.run(); }
+  }
+  return answers;
+}
+
+test('FR-MCP-002 AC-11: on Windows a slow process list neither keeps messages from an agent that takes pastes nor lets them into anything else', async () => {
+  for (const readMs of [500, 3000, 5300, 6500, 7800]) {
+    for (const count of [1, 3, 5]) {
+      for (const [name, paste, answer] of [['gemini.exe', true, 'typed'], ['claude.exe', false, 'typed'], ['sleep.exe', false, 'away'], ['vim.exe', true, 'away'], [null, true, 'away']] as const) {
+        assert.deepEqual(await sendOnWindows({ name, paste, readMs, count }), Array(count).fill(answer), [name, readMs, count].join());
+      }
+      assert.deepEqual(await sendOnWindows({ name: 'sleep.exe', endsAt: 2000, paste: false, readMs, count }), Array(count).fill('away'), `sleep ends, ${readMs}, ${count}`);
+      assert.deepEqual(await sendOnWindows({ name: 'sleep.exe', endsAt: -100, paste: false, readMs, count, readSince: 400 }), Array(count).fill('away'), `sleep had just ended, ${readMs}, ${count}`);
+      assert.deepEqual(await sendOnWindows({ name: null, paste: true, readMs, count, readSince: 400 }), Array(count).fill('away'), `a read was under way, ${readMs}, ${count}`);
+      assert.deepEqual(await sendOnWindows({ name: null, paste: true, readMs, count, restored: true }), Array(count).fill('returning'), `the restore named an agent, ${readMs}, ${count}`);
+    }
+  }
 });
 
 test('FR-MCP-002 AC-11: right after a restart nothing is typed into a shell or an editor either, and the sender hears that an agent may come back', async () => {
