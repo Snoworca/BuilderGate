@@ -57,7 +57,7 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
-import { isAgentSession } from './services/sessionBoard/agentPresence.js';
+import { isAgentSession, isAgentStarting, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
 import { reportDelivery, reportHoldReasons, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
 import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
@@ -883,6 +883,17 @@ function createMessengerAgentFiles(): AgentFileHost {
   });
 }
 
+/** What tells whether an agent is in a session, for the session board and for everything typed into it. */
+function agentSignalsOf(tab: WorkspaceTab, runtime: ReturnType<SessionManager['getAgentRuntimeInfo']>): AgentSignals {
+  return {
+    foregroundAppId: runtime?.foregroundAppId ?? null,
+    runningCommand: runtime?.runningCommand,
+    awaitingInput: tab.awaitingInput,
+    agentKind: tab.agentKind,
+    agentStatus: tab.agentStatus,
+  };
+}
+
 // FR-SBOARD-001 AC-1: what the session board judges each open tab by.
 function readSessionBoardSources(): SessionBoardSource[] {
   const { tabs, workspaces } = workspaceService.getState();
@@ -899,13 +910,7 @@ function readSessionBoardSources(): SessionBoardSource[] {
       workspaceId: tab.workspaceId,
       workspaceName: workspaceNames.get(tab.workspaceId) ?? '',
       cwd: runtime?.cwd ?? tab.lastCwd,
-      agent: alive && isAgentSession({
-        foregroundAppId: runtime?.foregroundAppId ?? null,
-        runningCommand: runtime?.runningCommand,
-        awaitingInput: tab.awaitingInput,
-        agentKind: tab.agentKind,
-        agentStatus: tab.agentStatus,
-      }),
+      agent: alive && isAgentSession(agentSignalsOf(tab, runtime)),
       running: sessionManager.getSession(sessionId)?.status === 'running',
       awaitingInput: tab.awaitingInput === true,
     }];
@@ -922,15 +927,18 @@ function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
   const target = resolveMcpGatewayTarget(sessionKey, '0');
   const sessionId = target.ok === false ? null : asString(asRecord(target.binding).currentSessionId) ?? null;
-  const session = sessionId === null ? undefined : workspaceService.listMcpSessions('0', true).find((entry) => entry.sessionKey === sessionKey);
+  // The registered agent of a tab outlives the agent, whose shell is left, so the rule of the session board decides.
+  const seen = tab && sessionId !== null ? agentSignalsOf(tab, sessionManager.getAgentRuntimeInfo(sessionId)) : null;
+  const activity = sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status;
   return decisionTerminalSignals({
     tabOpen: tab !== undefined,
     sessionId,
-    agent: session ? messengerAgentOf(session as StringRecord) : null,
+    agent: seen && presentAgent(seen, activity),
+    agentStarting: seen !== null && isAgentStarting({ ...seen, lastSeenAt: tab?.lastSeenAt }),
     bracketedPaste: sessionId !== null && sessionManager.getBracketedPasteMode(sessionId),
     awaitingInput: tab?.awaitingInput === true,
     replay: sessionId === null ? { replayPending: false, screenRepairPending: false } : readMcpReplayState(target),
-    sessionStatus: sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status,
+    sessionStatus: activity,
   });
 }
 

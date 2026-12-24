@@ -18,6 +18,7 @@ import {
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
 } from './decisionDelivery.js';
+import { presentAgent } from '../sessionBoard/agentPresence.js';
 import { DecisionService, type DecisionPaster, type DecisionRequester } from './DecisionService.js';
 
 const START = new Date('2026-12-02T00:00:00.000Z');
@@ -249,6 +250,24 @@ test('FR-DEC-006 AC-3 the signals read from the tab, the session and the input g
   assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, replay: { replayPending: false, screenRepairPending: true } })), ['REPLAY_PENDING']);
   assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, sessionStatus: 'running' })), ['SESSION_BUSY']);
   assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, agent: { kind: 'claude', status: 'busy' } })), ['SESSION_BUSY']);
+});
+
+test('FR-DEC-006 AC-3 a result waits at the shell an ended agent left, though its tab is still registered for the agent', { timeout: 10_000 }, async () => {
+  const facts = { tabOpen: true, sessionId: 's', bracketedPaste: true, awaitingInput: false, replay: { replayPending: false, screenRepairPending: false }, sessionStatus: 'idle' };
+  const registered = { agentKind: 'claude', agentStatus: 'ready' };
+  const left = decisionTerminalSignals({ ...facts, agent: presentAgent({ ...registered, foregroundAppId: null, runningCommand: null }, 'idle') });
+  assert.deepEqual(decisionHoldReasons(left), ['AGENT_NOT_FOREGROUND']);
+  const h = await harness();
+  h.set('key-a', left);
+  h.decide('key-a');
+  await h.service.deliveriesSettled();
+  assert.deepEqual(h.pasted, []);
+  h.set('key-a', decisionTerminalSignals({ ...facts, agent: presentAgent({ ...registered, foregroundAppId: 'claude' }, 'idle') }));
+  h.service.retryHeldDeliveries();
+  await h.service.deliveriesSettled();
+  assert.equal(h.pasted.length, 1);
+  const reader = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8').split('function readDecisionTerminal(')[1].split('\n}\n')[0];
+  assert.match(reader, /agent: seen && presentAgent\(seen, activity\)/);
 });
 
 test('FR-DEC-006 AC-8 only a change of awaitingInput to false names a session to retry', { timeout: 10_000 }, () => {

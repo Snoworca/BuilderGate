@@ -1,7 +1,7 @@
 // FR-SBOARD-001 AC-2 AC-4: when a tab counts as an agent session.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentSession } from './agentPresence.js';
+import { isAgentSession, isAgentStarting, presentAgent } from './agentPresence.js';
 
 test('FR-SBOARD-001 AC-2 AC-4 an agent is there while it is seen in the foreground; a leftover registration is not one', () => {
   assert.equal(isAgentSession({ foregroundAppId: 'claude' }), true);
@@ -23,4 +23,20 @@ test('FR-SBOARD-001 AC-2 an agent started inside a longer command line counts, a
   assert.equal(isAgentSession({ foregroundAppId: null, runningCommand: 'echo claude' }), false);
   assert.equal(isAgentSession({ foregroundAppId: null, runningCommand: 'npm run agent', awaitingInput: true }), true);
   assert.equal(isAgentSession({ foregroundAppId: null, runningCommand: null, awaitingInput: true }), false, 'back at the prompt, the old choice is only left on the screen');
+});
+
+test('FR-TGS-002 AC-3 FR-DEC-006 AC-3: the present agent is judged by the same rule, with its reported state', () => {
+  const registered = { agentKind: 'claude', agentStatus: 'busy' };
+  assert.equal(presentAgent({ ...registered, foregroundAppId: null }, 'idle'), null);
+  assert.deepEqual(presentAgent({ ...registered, foregroundAppId: 'claude' }, 'idle'), { kind: 'claude', status: 'busy' });
+  assert.deepEqual(presentAgent({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'ready' }, 'idle'), { kind: 'gemini', status: 'ready' });
+  assert.deepEqual(presentAgent({ foregroundAppId: null, runningCommand: 'cd app; claude' }, 'idle'), { kind: 'unknown', status: 'idle' });
+});
+
+test('FR-TGS-002 AC-3: an agent counts as starting for two minutes after its tab was opened', () => {
+  const at = Date.parse('2026-12-24T00:00:00.000Z');
+  const starting = { foregroundAppId: null, agentKind: 'claude', agentStatus: 'starting', lastSeenAt: '2026-12-24T00:00:00.000Z' };
+  assert.deepEqual([isAgentStarting(starting, at + 119_000), isAgentStarting(starting, at + 120_000)], [true, false]);
+  assert.equal(isAgentStarting({ ...starting, agentStatus: 'ready' }, at), false);
+  assert.equal(isAgentStarting({ ...starting, lastSeenAt: undefined }, at), false);
 });

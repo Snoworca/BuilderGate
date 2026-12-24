@@ -42,6 +42,8 @@ export type DecisionExplanationAction = (typeof DECISION_EXPLANATION_ACTIONS)[nu
 export interface DecisionTerminalSignals {
   open: boolean;
   agentForeground: boolean;
+  /** An agent is expected in a moment; with none in the foreground, a text for it waits instead of failing (FR-TGS-002 AC-3). */
+  agentStarting?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replayPending: boolean;
@@ -87,8 +89,10 @@ export function decisionHoldReasons(signals: DecisionTerminalSignals, unanswered
 export interface DecisionTerminalFacts {
   tabOpen: boolean;
   sessionId: string | null;
-  /** The AI agent detected in the session (messengerAgentOf), or null. */
+  /** The agent that is in the session now (presentAgent), or null. */
   agent: { kind: string; status: string } | null;
+  /** None is seen yet, but the tab was just opened for one. */
+  agentStarting?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replay: { replayPending: boolean; screenRepairPending: boolean };
@@ -105,6 +109,7 @@ export function decisionTerminalSignals(facts: DecisionTerminalFacts): DecisionT
   return {
     open: facts.tabOpen,
     agentForeground: live && facts.agent !== null,
+    ...(facts.agent === null && facts.agentStarting ? { agentStarting: true } : {}),
     bracketedPaste: live && facts.bracketedPaste,
     awaitingInput: facts.awaitingInput,
     replayPending: facts.replay.replayPending || facts.replay.screenRepairPending,
