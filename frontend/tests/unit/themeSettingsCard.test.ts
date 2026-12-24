@@ -54,7 +54,7 @@ mock.module('../../src/services/api.ts', {
     // The usage form below the theme card stays on its loading line.
     usageLimitsApi: { get: () => new Promise(() => {}) },
     // IR-DEC-009 AC-4: the Telegram part of the decision card stays on its loading line too.
-    decisionTelegramApi: { get: () => new Promise(() => {}) },
+    decisionTelegramApi: { get: () => new Promise(() => {}), getSessionChat: () => new Promise(() => {}) },
     // The passkey card (FR-PASSKEY-001) also stays on its loading line.
     passkeyApi: { getStatus: () => new Promise(() => {}), list: () => new Promise(() => {}) },
     // The remote access card (FR-WG-001) stays on its loading line too.

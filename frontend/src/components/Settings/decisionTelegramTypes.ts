@@ -22,3 +22,30 @@ export interface DecisionTelegramUpdate {
   chatId?: string;
   lang?: string;
 }
+
+// IR-TGS-001: what /api/decision-telegram/session-chat answers and takes.
+export interface TelegramChatSession {
+  sessionKey: string;
+  name: string;
+  workspaceId: string;
+  workspaceName: string;
+  role: 'lead' | 'coordinator' | null;
+  state: 'working' | 'awaiting_input' | 'idle' | 'no_agent';
+  allowed: boolean;
+}
+
+export interface TelegramSessionChatState {
+  enabled: boolean;
+  connection: TelegramConnection;
+  /** A bot token and a chat id are stored. */
+  ready: boolean;
+  /** In workspace and tab order. */
+  sessions: TelegramChatSession[];
+}
+
+export interface TelegramSessionChatUpdate {
+  enabled?: boolean;
+  /** The full list of the allowed session keys. */
+  allowed?: string[];
+  lang?: string;
+}

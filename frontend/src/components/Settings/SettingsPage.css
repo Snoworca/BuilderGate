@@ -547,14 +547,18 @@
   min-width: 0;
 }
 
-.settings-page-mobile .settings-wg-card .ui-input {
+.settings-page-mobile .settings-wg-card .ui-input,
+.settings-page-mobile .settings-telegram .ui-input {
   height: var(--ctl-touch);
   font-size: var(--fs-lg); /* below 16px iOS zooms the page on focus */
 }
 
 .settings-page-mobile .settings-wg-card .ui-button,
 .settings-page-mobile .settings-wg-card .ui-switch,
-.settings-page-mobile .settings-wg-card .ui-checkbox {
+.settings-page-mobile .settings-wg-card .ui-checkbox,
+.settings-page-mobile .settings-telegram .ui-button,
+.settings-page-mobile .settings-telegram .ui-switch,
+.settings-page-mobile .settings-telegram .ui-checkbox {
   min-height: var(--ctl-touch);
 }
 
@@ -650,3 +654,21 @@
     min-height: var(--ctl-touch);
   }
 }
+
+/* IR-TGS-001: the two Telegram forms of the decision card (docs/design/2026-12-24.telegram-session-chat.html section 5). */
+.settings-telegram { display: flex; flex-direction: column; gap: var(--sp-4); }
+.settings-telegram-notice { padding: 10px var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-md); background: var(--warn-tint); font-size: var(--fs-sm); line-height: 1.5; }
+.settings-telegram-notice b { color: var(--warn-text); }
+.settings-telegram-notice ul { margin: var(--sp-1) 0 0; padding-left: 18px; }
+.settings-telegram-warn { color: var(--warn-text); }
+.settings-telegram-list-head { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); }
+.settings-telegram-list-head span { flex-shrink: 0; color: var(--fg-muted); }
+.settings-telegram-list-help { margin: 0; }
+.settings-telegram-list { max-height: 330px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-surface); }
+.settings-telegram-workspace { padding: var(--sp-2) 10px var(--sp-1); color: var(--fg-muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.settings-telegram-session { box-sizing: border-box; display: flex; min-height: 36px; padding: var(--sp-1) 10px; }
+.settings-telegram-session:hover { background: var(--bg-hover); }
+.settings-telegram-session input { flex-shrink: 0; }
+.settings-telegram-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.settings-telegram-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1); }
+.settings-telegram-lead { box-sizing: border-box; border: 1px solid var(--lead-line); background: var(--lead-tint); color: var(--fg-strong); }
