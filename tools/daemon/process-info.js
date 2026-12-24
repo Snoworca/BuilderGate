@@ -5,6 +5,9 @@ const path = require('path');
 const DEFAULT_HEARTBEAT_STALE_MS = 15_000;
 const START_TIME_FUTURE_TOLERANCE_MS = 5_000;
 const DEFAULT_PROCESS_INFO_TIMEOUT_MS = 2_000;
+// Only these platforms are known to expose /proc/<pid>. Elsewhere (macOS, the BSDs) a missing
+// /proc entry says nothing about the PID, so it must not be read as "not running" (#488).
+const PROCFS_PLATFORMS = new Set(['linux', 'android']);
 
 function isProcessRunning(pid) {
   if (!Number.isInteger(pid) || pid <= 0) {
@@ -204,23 +207,30 @@ function queryProcfsProcessInfo(pid) {
   };
 }
 
+function unknownLiveProcessInfo(pid) {
+  return { pid, running: true, executablePath: null, commandLine: null, cwd: null, startTime: null };
+}
+
+function queryLiveProcessInfo(pid, options) {
+  const platform = options.platform ?? process.platform;
+  if (platform === 'win32') {
+    return queryWindowsProcessInfo(pid, options);
+  } else if (PROCFS_PLATFORMS.has(platform)) {
+    return queryProcfsProcessInfo(pid);
+  } else {
+    return unknownLiveProcessInfo(pid);
+  }
+}
+
 function queryProcessInfo(pid, options = {}) {
   if (!isProcessRunning(pid)) {
     return { pid, running: false };
   }
 
-  if ((options.platform ?? process.platform) === 'win32') {
-    try {
-      return queryWindowsProcessInfo(pid, options);
-    } catch {
-      return { pid, running: true, executablePath: null, commandLine: null, cwd: null, startTime: null };
-    }
-  }
-
   try {
-    return queryProcfsProcessInfo(pid);
+    return queryLiveProcessInfo(pid, options);
   } catch {
-    return { pid, running: true, executablePath: null, commandLine: null, cwd: null, startTime: null };
+    return unknownLiveProcessInfo(pid);
   }
 }
 

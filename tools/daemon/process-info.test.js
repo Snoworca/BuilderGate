@@ -364,6 +364,49 @@ test('queryProcessInfo keeps a live Windows PID when the identity probe returns 
   });
 });
 
+// Issue #488: macOS and other platforms without procfs have no /proc/<pid>. A live PID must not be
+// reported as exited there; its identity is unknown and the allowUnknownProcessInfo paths decide.
+for (const platform of ['darwin', 'freebsd']) {
+  test(`queryProcessInfo keeps a live PID running with unknown identity on ${platform} without procfs`, () => {
+    const pid = process.pid;
+
+    assert.deepEqual(queryProcessInfo(pid, { platform }), {
+      pid,
+      running: true,
+      executablePath: null,
+      commandLine: null,
+      cwd: null,
+      startTime: null,
+    });
+  });
+}
+
+test('queryProcessInfo still reports a PID that is gone as not running on darwin', () => {
+  const pid = 2 ** 31 - 2;
+
+  assert.deepEqual(queryProcessInfo(pid, { platform: 'darwin' }), { pid, running: false });
+});
+
+test('validateDaemonAppProcess and validateDaemonSentinelProcess accept a live darwin PID through the unknown-identity path', async () => {
+  const state = createState({
+    appPid: process.pid,
+    sentinelPid: process.pid,
+    heartbeatAt: '2026-04-27T00:00:00.000Z',
+  });
+  const options = {
+    now: new Date('2026-04-27T00:00:35.000Z'),
+    platform: 'darwin',
+    allowUnknownProcessInfo: true,
+    allowStaleHeartbeatWithUnknownProcessInfo: true,
+  };
+
+  const app = await validateDaemonAppProcess(state, options);
+  const sentinel = await validateDaemonSentinelProcess(state, options);
+
+  assert.deepEqual([app.valid, app.reason], [true, null]);
+  assert.deepEqual([sentinel.valid, sentinel.reason], [true, null]);
+});
+
 test('validateDaemonSentinelProcess requires state path and start attempt markers when expected', async () => {
   const state = createState();
   const statePath = path.join(path.dirname(state.serverCwd), 'runtime', 'buildergate.daemon.json');
