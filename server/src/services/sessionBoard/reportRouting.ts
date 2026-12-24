@@ -71,6 +71,7 @@ type Ended = (outcome: InputOutcome) => void;
 /** What the gateway types in place of the lines it still kept back when the board was turned off. It outlives the desk. */
 export class GatewayLines implements HeldLines {
   private readonly kept = new Map<string, Array<{ line: string; whole: string | null; ended: Ended }>>();
+  private readonly left: ReportInput[] = [];
 
   /** whole: null when nobody needs the line any more. ended: told once what became of it. */
   keep(sessionKey: string, line: string, whole: string | null, ended: Ended): void {
@@ -86,6 +87,17 @@ export class GatewayLines implements HeldLines {
 
   done(sessionKey: string, line: string, outcome: InputOutcome): void {
     this.take(sessionKey, line)?.ended(outcome);
+  }
+
+  // @req FR-SBOARD-024 AC-8
+  /** A report that could not be typed when the board was turned off. */
+  leave(item: ReportInput): void {
+    this.left.push(item);
+  }
+
+  /** What was left, for the board that is on now. */
+  takeLeft(): ReportInput[] {
+    return this.left.splice(0);
   }
 
   drop(sessionKey: string): void {
@@ -142,6 +154,13 @@ export class ReportQueue {
     this.waiting.set(item.recipient, [...(this.waiting.get(item.recipient) ?? []), item]);
   }
 
+  // @req FR-SBOARD-024 AC-8
+  private holdLeft(): void {
+    // They are for the next board, not for the one that left them.
+    if (this.off) return;
+    for (const item of this.deps.gatewayLines.takeLeft()) this.hold(item);
+  }
+
   // @req FR-SBOARD-008 AC-5
   drop(sessionKey: string): void {
     this.waiting.delete(sessionKey);
@@ -153,6 +172,7 @@ export class ReportQueue {
   // @req FR-SBOARD-024 AC-6
   /** The board is turned off: what waits is typed whole and once, the way a message goes without the board. */
   async handOut(): Promise<void> {
+    this.holdLeft();
     this.off = true;
     for (const [sessionKey, lines] of this.atGateway) for (const line of lines) this.leaveAtGateway(sessionKey, line);
     this.atGateway.clear();
@@ -211,8 +231,10 @@ export class ReportQueue {
     const begun = items.map((item) => ({ item, end: this.begin(item.recipient, [item]) }));
     const until = Date.now() + HAND_OUT_LIMIT_MS;
     for (const { item, end } of begun) {
-      if (!(await this.agentIsThere(item.recipient, until))) console.warn(`[SessionBoard] no agent to type to, so still unread: ${reportName(item.id)}`);
-      else if (await this.deps.deliver(item.recipient, item.raw, item.submit) === 'typed') this.recordWhole([item]);
+      const outcome = await this.agentIsThere(item.recipient, until) ? await this.deps.deliver(item.recipient, item.raw, item.submit) : 'away';
+      if (outcome === 'away') console.warn(`[SessionBoard] no agent to type to, so still unread: ${reportName(item.id)}`);
+      if (outcome === 'typed') this.recordWhole([item]);
+      if (outcome === 'away' || outcome === 'refused') this.deps.gatewayLines.leave(item);
       end();
     }
   }
@@ -323,6 +345,7 @@ export class ReportQueue {
 
   // @req FR-SBOARD-008 AC-3 AC-4 AC-5 AC-6
   flush(): void {
+    this.holdLeft();
     for (const sessionKey of [...this.waiting.keys()]) {
       if (!this.deps.isOpen(sessionKey)) this.drop(sessionKey);
       else if (!this.flushing.has(sessionKey) && this.deps.holdReasons(sessionKey).length === 0) {

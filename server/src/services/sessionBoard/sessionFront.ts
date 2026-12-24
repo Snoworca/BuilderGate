@@ -1,20 +1,24 @@
 // FR-TGS-002 AC-3, FR-DEC-006 AC-3, FR-SBOARD-001 AC-2: what is in front of a terminal, asked of the operating system.
 // Linux, also inside WSL: the kernel names the process group in front (tpgid). Windows: the processes under the shell, from
 // the process list. Elsewhere, and when WSL cannot be read, the command line of the shell counts (commandLine).
-import { readFileSync } from 'node:fs';
+import { readFileSync, readlinkSync } from 'node:fs';
 import { descendantsOf, detectAgentFromProcesses, exeName, type ProcessInfo } from '../agentSession/agentSessionResolver.js';
 import { RUNNERS, runsProgram, SHELLS } from '../agentSession/commandProgram.js';
-import { commandLineOf, parseProcStat, type TerminalProcess } from '../agentSession/wslProcesses.js';
+import { commandLineOf, isTerminalFile, parseProcStat, type TerminalProcess } from '../agentSession/wslProcesses.js';
 
 export interface SessionFront {
   /** relay: a program with another shell behind it. looking: the process list is being read. */
   is: 'shell' | 'program' | 'relay' | 'looking';
   /** Of our four kinds, or the program that the tab was opened with. */
   agent: string | null;
+  /** The program is an editor or a pager, also one that an agent opened and waits for. */
+  editor?: true;
 }
 
 const RELAYS: ReadonlySet<string> = new Set(['ssh', 'mosh', 'mosh-client', 'telnet', 'tmux', 'tmux: client', 'screen', 'docker', 'podman', 'kubectl', 'wsl', 'su', 'sudo', 'script']);
 const AGENTS: ReadonlySet<string> = new Set(['claude', 'codex', 'hermes', 'opencode']);
+/** They take every key while an agent that opened them waits. */
+const EDITORS: ReadonlySet<string> = new Set(['vi', 'vim', 'vim.basic', 'vim.tiny', 'nvim', 'nano', 'pico', 'emacs', 'emacsclient', 'hx', 'helix', 'micro', 'joe', 'mcedit', 'editor', 'less', 'more', 'most', 'pager']);
 const CONSOLE_HOSTS: ReadonlySet<string> = new Set(['conhost', 'openconsole']);
 /** A list older than this does not show that it is safe to type. */
 const TYPING_LIST_MS = 3_000;
@@ -40,22 +44,29 @@ function frontOf(rows: readonly ProcessInfo[], own: readonly string[]): SessionF
   return { is: programs.length === 0 ? 'shell' : programs.some((name) => RELAYS.has(name)) ? 'relay' : 'program', agent: null };
 }
 
-function procFile(file: string): string {
+function fromProc(read: () => string): string {
   try {
-    return readFileSync('/proc/' + file, 'utf8');
+    return read();
   } catch {
-    return ''; // the process has ended
+    return ''; // the process has ended, or is another user's
   }
 }
 
+const procFile = (file: string): string => fromProc(() => readFileSync('/proc/' + file, 'utf8'));
+
 function linuxProcess(pid: number): TerminalProcess | null {
   const process = parseProcStat(procFile(`${pid}/stat`));
-  return process && { ...process, commandLine: commandLineOf(procFile(`${pid}/cmdline`)) };
+  return process && {
+    ...process, commandLine: commandLineOf(procFile(`${pid}/cmdline`)),
+    ...(isTerminalFile(fromProc(() => readlinkSync(`/proc/${pid}/fd/1`))) ? { onTerminal: true as const } : {}),
+  };
 }
 
-/** The group is named after its first process, which is what was started. */
-function frontOfGroup(group: number, rows: readonly ProcessInfo[], own: readonly string[]): SessionFront | undefined {
+// @req FR-MSG-004 AC-1 FR-TGS-002 AC-3
+/** The group is named after its first process, which is what was started; an editor that it opened is in front of it. */
+function frontOfGroup(group: number, rows: readonly TerminalProcess[], own: readonly string[]): SessionFront | undefined {
   if (rows.length === 0) return undefined;
+  if (rows.some((row) => row.onTerminal && EDITORS.has(nameOf(row)))) return { is: 'program', agent: null, editor: true };
   const leader = rows.filter(({ pid }) => pid === group);
   return leader.length > 0 && frontOf(leader, own).agent ? frontOf(leader, own) : frontOf(rows, own);
 }
@@ -64,7 +75,7 @@ function frontOnLinux(shellPid: number, own: readonly string[]): SessionFront | 
   const shell = linuxProcess(shellPid);
   if (!shell || !(shell.groupInFront > 0)) return undefined;
   const leader = linuxProcess(shell.groupInFront);
-  const rows: ProcessInfo[] = leader ? [leader] : [];
+  const rows: TerminalProcess[] = leader ? [leader] : [];
   const parents = [leader?.pid ?? shellPid];
   for (let index = 0; index < parents.length && index < GROUP_MAX; index += 1) {
     for (const pid of procFile(`${parents[index]}/task/${parents[index]}/children`).split(' ').filter(Boolean).map(Number)) {

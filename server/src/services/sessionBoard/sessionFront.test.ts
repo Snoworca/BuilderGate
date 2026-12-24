@@ -38,7 +38,7 @@ async function shell(t: TestContext, look: Look) {
   mkdirSync(path.join(dir, '@openai', 'codex'), { recursive: true });
   mkdirSync(bin);
   const script = (file: string, text: string) => { writeFileSync(file, text); chmodSync(file, 0o755); };
-  for (const name of ['claude', 'reviewer', 'ssh']) script(path.join(bin, name), '#!/bin/bash\nwhile read -r line; do [ "$line" = bye ] && exit; done\n');
+  for (const name of ['claude', 'reviewer', 'ssh']) script(path.join(bin, name), '#!/bin/bash\nwhile read -r line; do [ "$line" = bye ] && exit; [[ $line == run* ]] && eval "${line:4}"; done\n');
   script(path.join(bin, 'wrapper'), '#!/bin/bash\necho start\nclaude "$@"\n');
   const program = "process.stdin.on('data', (text) => { if (String(text).includes('bye')) process.exit(); });\n";
   script(path.join(dir, '@openai', 'codex', 'cli.js'), program);
@@ -48,7 +48,7 @@ async function shell(t: TestContext, look: Look) {
   const terminal = pty.spawn('bash', ['--noprofile', '--norc', '-i'], { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PS1: '$ ', [TERMINAL_ID_ENV]: dir } as Record<string, string> });
   t.after(() => { terminal.kill('SIGKILL'); rmSync(dir, { recursive: true, force: true }); });
   const until = async (is: SessionFront['is'], agent: SessionFront['agent'] = null, custom?: string) => {
-    const wanted = { is, agent };
+    const wanted: SessionFront = { is, agent };
     let seen: SessionFront | undefined;
     for (let waited = 0; waited < 5000; waited += 20) {
       seen = await look(terminal.pid, dir, custom ? [custom] : undefined);
@@ -147,6 +147,25 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     }
   });
 
+  test(`FR-MSG-004 AC-1 FR-TGS-002 AC-3: an editor or a pager that the agent opened on the terminal is in front of it, what it runs in the background is not (${way})`, LINUX, async (t) => {
+    const h = await shell(t, look);
+    h.type('claude');
+    await h.until('program', 'claude');
+    for (const [program, quit] of [['vim -u NONE claude', '\x1b:q!'], ['sh -c "less bin/claude; true"', 'q']]) {
+      h.type(`run ${program}`);
+      const front = await h.until('program');
+      assert.deepEqual(front, { is: 'program', agent: null, editor: true }, program);
+      assert.equal(isAgentSession({ ...REGISTERED, agentKind: 'claude', foregroundAppId: 'claude', front }), false, program);
+      h.type(quit);
+      await h.until('program', 'claude');
+    }
+    for (const line of ['sleep 2 | less > /dev/null &', 'node -e "setTimeout(() => {}, 2000)" &']) h.type(`run ${line}`);
+    for (let look = 0; look < 10; look += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await h.until('program', 'claude');
+    }
+  });
+
   test(`FR-TGS-002 AC-3 FR-SBOARD-001 AC-1: a custom agent is known by the program its command starts, also through a runner (${way})`, LINUX, async (t) => {
     const h = await shell(t, look);
     for (const [line, program] of [['cd bin; A=1 "$PWD/bin/reviewer" --fast', 'reviewer'], ['node @openai/../agent.js', 'agent'], ['node node_modules/@me/helper-cli/run.js', 'helper']] as const) {
@@ -179,6 +198,14 @@ test('FR-TGS-002 AC-3: only running distributions are read, each once, and one t
   assert.deepEqual(calls.map((args) => args.slice(0, 2)), [['-l', '--running'], ['-d', 'Ubuntu'], ['-d', 'Debian']]);
   assert.deepEqual(found, [[{ pid: 7, ppid: 1, name: 'bash', commandLine: '-bash', group: 7, groupInFront: 7, tty: 34816, startedAt: 77, terminalId: 'a' }]]);
   await assert.rejects(readWslProcesses(async (args) => { if (args[0] === '-l') return Buffer.from('Debian\n'); throw new Error('timed out'); }), /timed out/);
+});
+
+test('FR-TGS-002 AC-3: whether a process in WSL writes to a terminal is read with it', () => {
+  const stat = (pid: number) => `${pid} (less) S 1 7 7 34816 7 0 0 0 0 0 0 0 0 0 20 0 1 0 77 0`;
+  const rows = parseWslProcesses(`@env\n\n@stat\n${stat(7)}\n${stat(8)}\n${stat(9)}\n@cmd\n/proc/7/cmdline:less\0\n@out\n`
+    + 'l-wx------ 1 me me 64 Dec 24 10:00 /proc/7/fd/1 -> /dev/pts/3\nl-wx------ 1 me me 64 Dec 24 10:00 /proc/8/fd/1 -> pipe:[12]\n');
+  assert.deepEqual(rows.map(({ pid, onTerminal }) => [pid, onTerminal]), [[7, true], [8, undefined], [9, undefined]]);
+  assert.equal(rows[0].commandLine, 'less');
 });
 
 test('FR-TGS-002 AC-3: the terminal id is let through to WSL once, beside what is let through already', () => {

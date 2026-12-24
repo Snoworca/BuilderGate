@@ -15,6 +15,8 @@ export interface TerminalProcess extends ProcessInfo {
   tty: number;
   /** In clock ticks since the start of the system. */
   startedAt: number;
+  /** Its output goes to a terminal; what an agent runs in the background has the terminal of the agent, but writes to a pipe. */
+  onTerminal?: true;
   terminalId?: string;
 }
 
@@ -26,7 +28,7 @@ export function forwardTerminalIdToWsl(env: Record<string, string | undefined>):
 }
 
 /** The content of /proc/<pid>/stat; the name in it may hold spaces and brackets. */
-export function parseProcStat(stat: string): Omit<TerminalProcess, 'commandLine' | 'terminalId'> | null {
+export function parseProcStat(stat: string): Omit<TerminalProcess, 'commandLine' | 'terminalId' | 'onTerminal'> | null {
   const end = stat.lastIndexOf(')');
   if (end < 0) return null;
   const fields = stat.slice(end + 2).split(' ').map(Number);
@@ -34,22 +36,28 @@ export function parseProcStat(stat: string): Omit<TerminalProcess, 'commandLine'
   return { pid: Number.parseInt(stat, 10), ppid, name: stat.slice(stat.indexOf('(') + 1, end), group, groupInFront, tty, startedAt: fields[19] };
 }
 
+/** What /proc/<pid>/fd/1 points to. */
+export const isTerminalFile = (file: string): boolean => /^\/dev\/(?:pts\/|tty|console)/.test(file);
+
 export const commandLineOf = (cmdline: string): string => cmdline.split('\0').join(' ').trim();
 
 /** Whole files at once instead of a loop over the processes, which would start several programs for each. */
 export const WSL_PROCESSES_SCRIPT = `echo @env; grep -zaH ^${TERMINAL_ID_ENV}= /proc/[0-9]*/environ 2>/dev/null; `
-  + 'echo; echo @stat; cat /proc/[0-9]*/stat 2>/dev/null; echo @cmd; grep -aH ^ /proc/[0-9]*/cmdline 2>/dev/null; exit 0';
+  + 'echo; echo @stat; cat /proc/[0-9]*/stat 2>/dev/null; echo @cmd; grep -aH ^ /proc/[0-9]*/cmdline 2>/dev/null; '
+  + 'echo; echo @out; ls -l /proc/[0-9]*/fd/1 2>/dev/null; exit 0';
 
 export function parseWslProcesses(output: string): TerminalProcess[] {
   const [environments, rest = ''] = output.split('\n@stat\n');
-  const [stats, commands = ''] = rest.split('@cmd\n');
+  const [stats, afterStats = ''] = rest.split('@cmd\n');
+  const [commands, outputs = ''] = afterStats.split('\n@out\n');
   const ids = new Map([...environments.matchAll(/\/proc\/(\d+)\/environ:[^=]+=([^\0]*)\0/g)].map(([, pid, id]) => [Number(pid), id]));
   const commandLines = new Map([...commands.matchAll(/^\/proc\/(\d+)\/cmdline:(.*)$/gm)].map(([, pid, line]) => [Number(pid), commandLineOf(line)]));
+  const onTerminal = new Set([...outputs.matchAll(/ \/proc\/(\d+)\/fd\/1 -> (.*)$/gm)].flatMap(([, pid, file]) => (isTerminalFile(file) ? [Number(pid)] : [])));
   return stats.split('\n').flatMap((line) => {
     const process = parseProcStat(line);
     if (!process) return [];
     const terminalId = ids.get(process.pid);
-    return [{ ...process, commandLine: commandLines.get(process.pid) ?? '', ...(terminalId ? { terminalId } : {}) }];
+    return [{ ...process, commandLine: commandLines.get(process.pid) ?? '', ...(onTerminal.has(process.pid) ? { onTerminal: true as const } : {}), ...(terminalId ? { terminalId } : {}) }];
   });
 }
 
