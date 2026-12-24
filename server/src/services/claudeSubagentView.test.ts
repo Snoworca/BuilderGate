@@ -357,7 +357,7 @@ test('FR-MCP-034 AC-5: pastes, terminal.input, leader replies and an empty promp
 test('FR-MCP-002 AC-11: a message to an agent that is not in front is refused before any key, submitted or pasted; other deliveries are not asked about', async () => {
   const typed: string[] = [];
   const asked: string[] = [];
-  let away = true;
+  let away: false | 'away' | 'returning' = 'away';
   const held = createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined });
   const deliver = createSubagentAwareDelivery({
     gate: { prepare: async () => { if (away) throw new Error('no key may be pressed'); return 'ready'; } },
@@ -372,6 +372,10 @@ test('FR-MCP-002 AC-11: a message to an agent that is not in front is refused be
     assert.match(String(text), /not delivered/i);
   }
   assert.deepEqual([typed, held.size(), asked.length], [[], 0, 4]);
+  away = 'returning';
+  const { message: _text, ...later } = await deliver(agentMessages[0]);
+  assert.deepEqual(later, { ok: false, accepted: false, status: 'failed', code: 'AGENT_NOT_FOREGROUND', agentMayReturn: true });
+  asked.pop();
   for (const source of ['mcp-terminal-input', undefined]) await deliver({ source, deliveryMode: 'submit', sessionKey: 'K', prompt: 'ls' });
   away = false;
   await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: 'x' });

@@ -3,16 +3,19 @@
 import { statSync } from 'node:fs';
 import type { WorkspaceTab } from '../../types/workspace.types.js';
 import type { SessionManager } from '../SessionManager.js';
-import { agentPresence, isAgentAway, isAgentLookedFor, isAgentSession, isAgentStarting, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
+import { agentPresence, isAgentLookedFor, isAgentSession, isAgentStarting, messageTaker, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
 import type { SessionFrontReader } from './sessionFront.js';
 
 export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'lifecycleState' | 'agentKind' | 'agentStatus' | 'agentProgram' | 'awaitingInput' | 'lastSeenAt'>;
 
 type RuntimeInfo = Pick<NonNullable<ReturnType<SessionManager['getAgentRuntimeInfo']>>, 'foregroundAppId' | 'runningCommand' | 'ptyPid'>;
 
+/** No agent takes a message; returning: one may still come back after a restart. */
+export type AgentAway = 'away' | 'returning';
+
 export interface SessionAgentsDeps {
-  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'commandLine'>;
-  sessions: Pick<SessionManager, 'hasSession' | 'getCwdFilePath' | 'getSessionLaunchCommand'> & {
+  front: Pick<SessionFrontReader, 'read' | 'readForTyping' | 'askAnew' | 'typed' | 'commandLine'>;
+  sessions: Pick<SessionManager, 'hasSession' | 'getCwdFilePath' | 'getSessionLaunchCommand' | 'getBracketedPasteMode'> & {
     getSession: (sessionId: string) => { status: string } | null;
     getAgentRuntimeInfo: (sessionId: string) => RuntimeInfo | null;
   };
@@ -108,16 +111,37 @@ export class SessionAgents {
   }
 
   // @req FR-MCP-002 AC-11
-  /** Whether a shell, an editor or a pager would get a message for the agent of the tab. False when that cannot be told in time. */
-  async isAway(tab: AgentTab, askedAt: number, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<boolean> {
-    this.deps.front.askAnew(tab.currentSessionId ?? tab.sessionId);
+  /** Whether a shell, an editor or a program that takes no pastes would get a message for the agent of the tab. False when that cannot be told in time. */
+  async isAway(tab: AgentTab, askedAt: number, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<false | AgentAway> {
+    const { front, sessions } = this.deps;
+    front.askAnew(tab.currentSessionId ?? tab.sessionId);
+    /** What the last look at an unknown program began with. A shell has bracketed paste on too, at its prompt, so it must be on before and after. */
+    let tookPaste: boolean | null = null;
     for (;;) {
       const sessionId = tab.currentSessionId ?? tab.sessionId;
       if (!this.isAlive(tab, sessionId)) return false;
       const seen = this.signals(tab, sessionId, true);
-      if (!isAgentLookedFor(seen) || this.now() - askedAt >= LOOK_LIMIT_MS) return isAgentAway(seen, this.mayReturn(), this.now());
+      const taker = messageTaker(seen, this.isOpening(seen), !this.mayReturn());
+      const away = this.mayReturn() ? 'returning' : 'away';
+      const inTime = this.now() - askedAt < LOOK_LIMIT_MS;
+      if (taker === 'agent') return false;
+      if (taker === 'away') return away;
+      if (taker === 'other') {
+        const takesPaste = sessions.getBracketedPasteMode(sessionId);
+        if (takesPaste && tookPaste) return false;
+        if (!inTime && (!takesPaste || tookPaste !== null)) return away;
+        tookPaste = takesPaste;
+        front.typed(sessionId); // only a look that begins now tells
+      } else if (!isAgentLookedFor(seen) || !inTime) {
+        return tookPaste !== null && seen.front?.is !== 'relay' && away;
+      }
       await sleep(LOOK_AGAIN_MS);
     }
+  }
+
+  /** open_agent starts an agent there. One that was starting when the server stopped comes back in another way, if at all. */
+  private isOpening(seen: AgentHistory): boolean {
+    return this.returnsUntil !== null && Date.parse(seen.lastSeenAt ?? '') >= this.returnsUntil - AGENT_RETURN_MS && isAgentStarting(seen, this.now());
   }
 
   isAlive(tab: AgentTab, sessionId: string): boolean {

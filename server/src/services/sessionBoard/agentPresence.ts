@@ -80,7 +80,14 @@ export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.
 }
 
 // @req FR-MCP-002 AC-11
-/** Whether a shell, an editor or a pager takes what is typed. Any other program may be an agent that nobody registered. */
-export function isAgentAway(seen: AgentHistory, mayReturn = false, now = Date.now()): boolean {
-  return seen.front?.editor === true || (seen.front?.is === 'shell' && agentPresence(seen, mayReturn, now) === 'none');
+/**
+ * What would take a message for an agent: an agent, a program that may be one nobody registered ('other'), or neither ('away').
+ * null: cannot be told. opening: open_agent starts one there now. detected: the agent on the screen counts too.
+ */
+export function messageTaker(seen: AgentSignals, opening: boolean, detected: boolean): 'agent' | 'other' | 'away' | null {
+  if (seen.front?.editor) return 'away';
+  if (opening || isAgentSession(seen)) return 'agent';
+  if (seen.front?.is === 'shell') return 'away';
+  if (seen.front?.is !== 'program') return null;
+  return detected && seen.foregroundAppId ? 'agent' : 'other';
 }

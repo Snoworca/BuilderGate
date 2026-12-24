@@ -3,6 +3,7 @@
 // here, in memory, until the screen shows the main conversation (DR-0060: no time limit). Everything
 // one session receives through this path runs one at a time, so two senders never press keys at once.
 import { nextReturnKey, readClaudeSubagentView } from './claudeSubagentView.js';
+import type { AgentAway } from './sessionBoard/sessionAgents.js';
 import { inputOutcomeOf, type InputOutcome } from './McpGatewayDeliveryResult.js';
 
 type Rec = Record<string, unknown>;
@@ -173,8 +174,8 @@ export interface SubagentAwareDeliveryDeps {
   exclusive: SessionExclusive;
   /** The live session id behind a sessionKey, or '' when there is none. */
   sessionIdOf: (sessionKey: string) => string;
-  /** @req FR-MCP-002 AC-11: whether it is known that a shell, an editor or a pager is in front, not an agent. askedAt: when the message came. */
-  agentIsAway?: (sessionKey: string, askedAt: number) => Promise<boolean>;
+  /** @req FR-MCP-002 AC-11: whether it is known that something else than an agent is in front. askedAt: when the message came. */
+  agentIsAway?: (sessionKey: string, askedAt: number) => Promise<false | AgentAway>;
   deliverNow: (delivery: Rec) => Promise<Rec>;
   heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
@@ -195,8 +196,12 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
     if (sessionKey === '' || !(forAgent || gated)) return deps.deliverNow(delivery);
     return deps.exclusive(sessionKey, async () => {
       // Before the keys of the gate: the screen of an ended agent can still show a subagent view.
-      if (forAgent && (await deps.agentIsAway?.(sessionKey, askedAt))) {
-        return { ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, message: 'Not delivered: no agent takes input in that terminal now; a shell, an editor or a pager is in front.' };
+      const away = forAgent && (await deps.agentIsAway?.(sessionKey, askedAt));
+      if (away) {
+        return {
+          ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, ...(away === 'returning' ? { agentMayReturn: true } : {}),
+          message: 'Not delivered: no agent takes input in that terminal now; a shell, an editor or another program is in front.',
+        };
       }
       if (!gated) return deps.deliverNow(delivery);
       const sessionId = deps.sessionIdOf(sessionKey);

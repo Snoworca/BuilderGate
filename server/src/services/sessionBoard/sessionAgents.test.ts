@@ -1,9 +1,12 @@
 // FR-MSG-004 AC-1 AC-6, FR-LOOP-008 AC-11, FR-TGS-002 AC-7: what index.ts asks before anything is typed into a tab, and what it shows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as pty from 'node-pty';
 import { onUserEnter, SessionAgents, type AgentTab } from './sessionAgents.js';
-import type { SessionFront, TerminalRef } from './sessionFront.js';
+import { SessionFrontReader, type SessionFront, type TerminalRef } from './sessionFront.js';
 
 const TAB: AgentTab = { sessionId: 's', agentKind: 'claude', agentStatus: 'ready', lastSeenAt: '2026-12-24T00:00:00.000Z' };
 
@@ -11,7 +14,7 @@ function bench({ restored = true } = {}) {
   const h = {
     now: Date.parse('2026-12-24T01:00:00.000Z'), live: true, shell: 'powershell.exe',
     typing: { is: 'shell', agent: null } as SessionFront | undefined, shown: undefined as SessionFront | undefined,
-    anew: [] as string[], foreground: null as 'claude' | null,
+    anew: [] as string[], typed: [] as string[], paste: false, foreground: null as 'claude' | null,
     asked: [] as Array<{ how: 'typing' | 'showing'; at: TerminalRef }>,
   };
   const agents = new SessionAgents({
@@ -19,10 +22,11 @@ function bench({ restored = true } = {}) {
       readForTyping: (at) => { h.asked.push({ how: 'typing', at }); return h.typing; },
       read: (at) => { h.asked.push({ how: 'showing', at }); return h.shown; },
       askAnew: (id) => { h.anew.push(id); },
+      typed: (id) => { h.typed.push(id); },
       commandLine: (_id, line) => line,
     },
     sessions: {
-      hasSession: () => h.live, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => h.shell,
+      hasSession: () => h.live, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => h.shell, getBracketedPasteMode: () => h.paste,
       getAgentRuntimeInfo: () => ({ foregroundAppId: h.foreground, runningCommand: null, ptyPid: 7 }),
     },
     platform: 'win32', now: () => h.now,
@@ -67,13 +71,12 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   let onSleep = () => {};
   const isAway = (tab: AgentTab = TAB, askedAt = h.now) => agents.isAway(tab, askedAt, async (ms) => { slept.push(ms); h.now += ms; onSleep(); });
   const other = { ...TAB, agentKind: undefined };
-  assert.equal(await isAway(), true, 'the shell is in front');
+  assert.equal(await isAway(), 'away', 'the shell is in front');
   for (const [front, tab, away] of [
     [{ is: 'shell', agent: null }, { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() }, false],
-    [{ is: 'program', agent: null }, other, false],
-    [{ is: 'program', agent: null, editor: true }, other, true],
-    [{ is: 'program', agent: null, editor: true }, TAB, true],
-    [{ is: 'program', agent: null }, TAB, false],
+    [{ is: 'program', agent: null }, { ...TAB, lastSeenAt: new Date(h.now).toISOString() }, false],
+    [{ is: 'program', agent: null, editor: true }, other, 'away'],
+    [{ is: 'program', agent: null, editor: true }, TAB, 'away'],
     [{ is: 'program', agent: 'claude' }, TAB, false],
     [{ is: 'relay', agent: null }, other, false],
     [undefined, other, false],
@@ -87,7 +90,7 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   h.foreground = null;
   onSleep = () => { if (slept.length === 3) h.typing = { is: 'shell', agent: null }; };
   h.anew.length = 0;
-  assert.deepEqual([await isAway(), slept.length, h.anew.length], [true, 3, 1]);
+  assert.deepEqual([await isAway(), slept.length, h.anew.length], ['away', 3, 1]);
   h.typing = { is: 'looking', agent: null };
   slept.length = 0;
   onSleep = () => {};
@@ -99,9 +102,125 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   h.live = false;
   assert.equal(await isAway(), false, 'the gateway says that the session has ended');
   h.live = true;
+});
+
+test('FR-MCP-002 AC-11: a program that nobody knows gets a message only when it has bracketed paste on, and is looked at again for ten seconds', async () => {
+  const { h, agents } = bench();
+  h.now += 3 * 60_000;
+  const other = { ...TAB, agentKind: undefined };
+  const program: SessionFront = { is: 'program', agent: null };
+  let onSleep = (_slept: number) => {};
+  const isAway = async (tab: AgentTab = other, askedAt = h.now) => {
+    let slept = 0;
+    return [await agents.isAway(tab, askedAt, async (ms) => { slept += ms; h.now += ms; onSleep(slept); }), slept];
+  };
+  for (const tab of [other, TAB]) {
+    h.typing = program;
+    h.paste = false;
+    assert.deepEqual(await isAway(tab), ['away', 10_000]);
+    h.paste = true;
+    h.typed.length = 0;
+    assert.deepEqual([await isAway(tab), h.typed], [[false, 250], ['s']], 'one look that began while it was on');
+  }
+  assert.deepEqual(await isAway(other, h.now - 60_000), [false, 250], 'also when it waited long behind other messages');
+  h.paste = false;
+  assert.deepEqual(await isAway(other, h.now - 60_000), ['away', 0]);
+  onSleep = (slept) => { if (slept === 3000) h.paste = true; };
+  assert.deepEqual(await isAway(), [false, 3250], 'it was still coming up');
+  // The prompt of a shell turns it on too: what the last look said is older than that.
+  onSleep = (slept) => { if (slept === 3000) h.paste = true; if (slept === 3250) h.typing = { is: 'shell', agent: null }; };
+  h.paste = false;
+  assert.deepEqual(await isAway(), ['away', 3250], 'it ended, and the shell is back');
+  h.typing = program;
+  h.paste = false;
+  onSleep = () => { h.typing = { is: 'looking', agent: null }; };
+  assert.deepEqual(await isAway(), ['away', 10_000], 'the second look did not end, the first one told enough');
+  h.typing = program;
+  onSleep = () => { h.typing = { is: 'relay', agent: null }; };
+  assert.deepEqual(await isAway(), [false, 250], 'what is behind ssh cannot be told');
+  h.typing = program;
+  h.foreground = 'claude';
+  onSleep = () => {};
+  assert.deepEqual(await isAway(), [false, 0], 'the detection knows an agent');
+});
+
+test('FR-MCP-002 AC-11: right after a restart nothing is typed into a shell or an editor either, and the sender hears that an agent may come back', async () => {
+  const { h, agents } = bench({ restored: false });
+  const isAway = (tab: AgentTab) => agents.isAway(tab, h.now, async (ms) => { h.now += ms; });
+  const starting = { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now - 1000).toISOString() };
+  const fronts: SessionFront[] = [{ is: 'shell', agent: null }, { is: 'program', agent: null, editor: true }, { is: 'program', agent: null }];
+  for (const when of ['before the tabs are restored', 'after']) {
+    // The restore names the agent before its command has started.
+    for (const foreground of [null, 'claude'] as const) {
+      h.foreground = foreground;
+      for (const front of fronts) {
+        h.typing = front;
+        for (const tab of [TAB, { ...TAB, agentKind: undefined }, starting]) assert.equal(await isAway(tab), 'returning', [when, front.is, tab.agentStatus].join());
+      }
+    }
+    agents.restored();
+    h.now += 1000;
+  }
   h.typing = { is: 'shell', agent: null };
-  agents.restored();
-  assert.equal(await isAway(), false, 'its agent may still come back');
+  assert.equal(await isAway({ ...starting, lastSeenAt: new Date(h.now).toISOString() }), false, 'opened since');
+  h.typing = { is: 'program', agent: 'claude' };
+  assert.equal(await isAway(TAB), false);
+  h.typing = { is: 'shell', agent: null };
+  h.now += 3 * 60_000;
+  assert.equal(await isAway(TAB), 'away');
+});
+
+test('FR-MCP-002 AC-11: a real bash gets no message while it starts, sleeps or has vim in front; an agent of another name gets it once it takes pastes', { skip: process.platform === 'linux' ? false : 'reads /proc' }, async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bg-away-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(path.join(dir, 'slowrc'), "PS1='$ '\nsleep 1.5\n");
+  for (const [name, on] of [['gemini', "printf '\\e[?2004h'"], ['plain', ':']]) {
+    writeFileSync(path.join(dir, name), `#!/bin/bash\nsleep 0.5\n${on}\nread -r line\nprintf '\\e[?2004l'\n`);
+    chmodSync(path.join(dir, name), 0o755);
+  }
+  const open = ({ rc = '/dev/null', justRestored = false } = {}) => {
+    const terminal = pty.spawn('bash', ['--noprofile', '--rcfile', rc, '-i'], { cwd: dir, env: { ...process.env, PS1: '$ ' } as Record<string, string> });
+    t.after(() => { terminal.kill('SIGKILL'); });
+    let output = '';
+    terminal.onData((data) => { output += data; });
+    const reader = new SessionFrontReader({ listProcesses: async () => [] });
+    let shift = 0;
+    const agents = new SessionAgents({
+      front: reader, now: () => Date.now() + shift,
+      sessions: {
+        hasSession: () => true, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => 'bash',
+        getAgentRuntimeInfo: () => ({ foregroundAppId: null, runningCommand: null, ptyPid: terminal.pid }),
+        getBracketedPasteMode: () => output.lastIndexOf('\x1b[?2004h') > output.lastIndexOf('\x1b[?2004l'),
+      },
+    });
+    agents.restored();
+    if (!justRestored) shift = 3 * 60_000;
+    const front = async (is: SessionFront['is']) => {
+      for (let waited = 0; waited < 5000; waited += 10) {
+        if (reader.read({ pid: terminal.pid, id: 's', inWsl: false })?.is === is) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.fail(`${is} did not come`);
+    };
+    return { front, type: (line: string) => terminal.write(line + '\r'), isAway: () => agents.isAway({ sessionId: 's' }, Date.now() + shift) };
+  };
+  const slow = open({ rc: path.join(dir, 'slowrc') });
+  await slow.front('program');
+  const h = open();
+  await h.front('shell');
+  const restored = open({ justRestored: true });
+  await restored.front('shell');
+  assert.deepEqual([await slow.isAway(), await h.isAway(), await restored.isAway()], ['away', 'away', 'returning'], 'a shell that starts, one at its prompt, one after a restart');
+  for (const [line, away, quit] of [['sleep 1.5', 'away', ''], ['./gemini', false, 'bye'], ['vim -u NONE x', 'away', '\x1b:q!'], ['sleep 30', 'away', '\x03'], ['./plain', 'away', 'bye']] as const) {
+    h.type(line);
+    await h.front('program');
+    assert.equal(await h.isAway(), away, line);
+    h.type(quit);
+    await h.front('shell');
+  }
+  restored.type('vim -u NONE y');
+  await restored.front('program');
+  assert.equal(await restored.isAway(), 'returning');
 });
 
 test('FR-LOOP-008 AC-7: an agent that is just starting is shown so, until it was seen once', () => {

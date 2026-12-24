@@ -138,7 +138,11 @@ test('FR-MCP-002 AC-11: the sender hears that no agent took the message, and wha
     assert.deepEqual([result.ok, result.code, result.message, result.status], [false, 'AGENT_NOT_FOREGROUND', 'Not delivered.', 'failed']);
     assert.match(String(result.next), /buildergate\.terminal\.input/);
     assert.match(String(result.next), /not delivered/);
+    assert.doesNotMatch(String(result.next), /in a moment/);
   }
+  const restarted = setup(undefined, { ok: false, accepted: false, code: 'AGENT_NOT_FOREGROUND', message: 'Not delivered.', agentMayReturn: true });
+  const { next } = await restarted.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' });
+  assert.match(String(next), /not delivered.*buildergate\.terminal\.input.*may be coming back.*again in a moment/s);
   const busy = setup(undefined, { ok: false, accepted: false, code: 'TARGET_NOT_LIVE' });
   assert.equal((await busy.send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-work', prompt: 'x' })).next, undefined);
 });
