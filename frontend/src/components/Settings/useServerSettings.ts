@@ -10,6 +10,7 @@ export function useServerSettings<State>(read: () => Promise<State>, pollMs: (st
   const [loadError, setLoadError] = useState<string | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   /** Numbers the reads and writes, so a read that began before the shown state does not replace it. */
   const started = useRef(0);
   const shown = useRef(0);
@@ -38,10 +39,12 @@ export function useServerSettings<State>(read: () => Promise<State>, pollMs: (st
   const write = async (send: () => Promise<State>): Promise<State | null> => {
     setBusy(true);
     setWriteError(null);
+    setSaved(false);
     try {
       const answer = await send();
       shown.current = started.current += 1;
       setState(answer);
+      setSaved(true);
       return answer;
     } catch (reason) {
       setWriteError(errorText(reason));
@@ -51,6 +54,9 @@ export function useServerSettings<State>(read: () => Promise<State>, pollMs: (st
     }
   };
 
+  /** The form was changed, so what it shows is no longer what was saved. */
+  const markChanged = () => setSaved(false);
+
   // A failed read matters only while there is nothing to show.
-  return { state, error: writeError ?? (state === null ? loadError : null), busy, refresh, write };
+  return { state, error: writeError ?? (state === null ? loadError : null), busy, saved, markChanged, refresh, write };
 }

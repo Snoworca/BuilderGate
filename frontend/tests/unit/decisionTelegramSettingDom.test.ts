@@ -1,7 +1,7 @@
 // IR-DEC-009 AC-4 AC-5: the Telegram part of the decision card, under jsdom with the server calls faked.
 // Runs through test:unit:terminal-view-behavior (tsx + module mocks).
 // @req IR-DEC-009
-import test, { mock } from 'node:test';
+import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
@@ -42,6 +42,10 @@ const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { DecisionTelegramForm } = await import('../../src/components/Settings/DecisionTelegramForm.tsx');
 
+/** A failed test does not reach its own unmount, and a form left polling keeps the run from ending. */
+let unmountLast = async () => {};
+afterEach(() => unmountLast());
+
 async function render(initial: typeof off) {
   state = structuredClone(initial);
   refuse = null;
@@ -50,6 +54,7 @@ async function render(initial: typeof off) {
   document.body.innerHTML = '';
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
+  unmountLast = async () => act(async () => { root.unmount(); });
   await act(async () => { root.render(React.createElement(DecisionTelegramForm)); });
   const get = <T extends HTMLElement>(id: string) => container.querySelector(`[data-testid="decision-telegram-${id}"]`) as T;
   return {
@@ -60,7 +65,7 @@ async function render(initial: typeof off) {
       input.dispatchEvent(new (document.defaultView as Window & typeof globalThis).Event('input', { bubbles: true }));
     }),
     click: async (id: string) => act(async () => { get(id).click(); }),
-    unmount: async () => act(async () => { root.unmount(); }),
+    unmount: unmountLast,
   };
 }
 
@@ -114,5 +119,16 @@ test('IR-DEC-009 AC-5: an error that comes after the connection was made shows w
   state.connection = { state: 'error', error: 'Conflict: terminated by other getUpdates request' };
   await act(async () => { t.mock.timers.tick(10_000); });
   assert.match(form.get('connection').className, /fail/);
+  await form.unmount();
+});
+
+test('IR-DEC-009 AC-4: deleting the token that fails after a save shows the error without Saved', async () => {
+  const form = await render({ enabled: true, botTokenSet: true, botTokenHint: '●●●●abcd', chatId: '42', connection: { state: 'connected', error: null } });
+  await form.click('save');
+  assert.ok(form.container.textContent?.includes(en['usage.form.saved']));
+  refuse = new Error('server is away');
+  await form.click('clear');
+  assert.ok(form.container.textContent?.includes('server is away'));
+  assert.equal(form.container.textContent?.includes(en['usage.form.saved']), false);
   await form.unmount();
 });

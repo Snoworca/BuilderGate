@@ -15,11 +15,10 @@ const pollMs = ({ connection }: DecisionTelegramState) => (connection.state === 
 interface Draft { enabled: boolean; botToken: string; chatId: string }
 
 export function DecisionTelegramForm({ onState }: { onState?: (state: DecisionTelegramState) => void }) {
-  const { state, error, busy: saving, write } = useServerSettings(decisionTelegramApi.get, pollMs);
+  const { state, error, busy: saving, saved, markChanged, write } = useServerSettings(decisionTelegramApi.get, pollMs);
   /** What was typed here; the rest shows what the server has. */
   const [edits, setEdits] = useState<Partial<Draft>>({});
   const [testing, setTesting] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = saving || testing;
 
@@ -28,18 +27,15 @@ export function DecisionTelegramForm({ onState }: { onState?: (state: DecisionTe
   if (!state) return <div>{error !== null ? <div className="usage-error" role="alert">{error}</div> : t('usage.form.loading')}</div>;
 
   const draft: Draft = { enabled: state.enabled, botToken: '', chatId: state.chatId, ...edits };
-  const patch = (changed: Partial<Draft>) => { setSaved(false); setEdits((current) => ({ ...current, ...changed })); };
+  const patch = (changed: Partial<Draft>) => { markChanged(); setEdits((current) => ({ ...current, ...changed })); };
   const chatInvalid = draft.chatId.trim() !== '' && !PRIVATE_CHAT.test(draft.chatId.trim());
   const incomplete = draft.enabled && (draft.chatId.trim() === '' || (!state.botTokenSet && draft.botToken.trim() === ''));
 
   const send = async (update: DecisionTelegramUpdate, after: Partial<Draft>) => {
     const answer = await write(() => decisionTelegramApi.saveSettings(update));
     if (answer) setEdits((current) => ({ ...current, ...after }));
-    return answer !== null;
   };
-  const save = async () => {
-    setSaved(await send({ enabled: draft.enabled, botToken: draft.botToken.trim(), chatId: draft.chatId.trim(), lang: activeLanguage() }, { botToken: '' }));
-  };
+  const save = () => send({ enabled: draft.enabled, botToken: draft.botToken.trim(), chatId: draft.chatId.trim(), lang: activeLanguage() }, { botToken: '' });
   const clearToken = () => send({ enabled: false, clearBotToken: true }, { enabled: false });
 
   // @req IR-DEC-009 AC-3

@@ -2,7 +2,7 @@
 // under jsdom with the server calls faked. Runs through test:unit:terminal-view-behavior (tsx + module mocks).
 // @req IR-TGS-001
 // @req SEC-TGS-001
-import test, { mock } from 'node:test';
+import test, { afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { installJsdomEnvironment } from './jsdomEnvironment.ts';
@@ -59,6 +59,10 @@ const SESSIONS: TelegramSessionChatState['sessions'] = [
   session('k4', 'Deploy', 'Payments', { state: 'no_agent' }),
 ];
 
+/** A failed test does not reach its own unmount, and a form left polling keeps the run from ending. */
+let unmountLast = async () => {};
+afterEach(() => unmountLast());
+
 async function render({ ready = true, lang = 'en' as 'en' | 'ko', ...changed }: Partial<TelegramSessionChatState> & { lang?: 'en' | 'ko' } = {}) {
   installCatalog(lang, lang === 'en' ? en : ko);
   account = { enabled: false, botTokenSet: ready, botTokenHint: '', chatId: ready ? '42' : '', connection: { state: 'off', error: null } };
@@ -70,6 +74,7 @@ async function render({ ready = true, lang = 'en' as 'en' | 'ko', ...changed }: 
   document.body.innerHTML = '';
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
+  unmountLast = async () => act(async () => { root.unmount(); });
   await act(async () => { root.render(React.createElement(DecisionTelegramSettings)); });
   const get = <T extends HTMLElement = HTMLElement>(id: string) => container.querySelector(`[data-testid="${id}"]`) as T;
   const box = (key: string) => container.querySelector(`input[data-session-key="${key}"]`) as HTMLInputElement;
@@ -84,7 +89,7 @@ async function render({ ready = true, lang = 'en' as 'en' | 'ko', ...changed }: 
       input.dispatchEvent(new (document.defaultView as Window & typeof globalThis).Event('input', { bubbles: true }));
     }),
     click: async (target: string | HTMLElement) => act(async () => { (typeof target === 'string' ? get(target) : target).click(); }),
-    unmount: async () => act(async () => { root.unmount(); }),
+    unmount: unmountLast,
   };
 }
 
@@ -248,6 +253,21 @@ test('IR-TGS-001 AC-4: the connection shows while the switch is on and stored, u
   await form.click('decision-telegram-save');
   assert.equal(form.get('decision-telegram-connection').textContent, en['settings.decision.telegram.connected']);
   assert.equal(line(), null, 'said once');
+  await form.unmount();
+});
+
+test('IR-TGS-001 AC-4: a save that fails after a stored one shows the error without Saved', async () => {
+  const form = await render();
+  await form.click('telegram-session-save');
+  assert.ok(form.text().includes(en['usage.form.saved']));
+  let release = () => {};
+  gate = new Promise((resolve) => { release = resolve; });
+  refuse = new Error('server is away');
+  await form.click('telegram-session-save');
+  assert.equal(form.text().includes(en['usage.form.saved']), false, 'cleared when the save starts');
+  await act(async () => { release(); });
+  assert.ok(form.text().includes('server is away'));
+  assert.equal(form.text().includes(en['usage.form.saved']), false);
   await form.unmount();
 });
 

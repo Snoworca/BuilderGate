@@ -46,10 +46,9 @@ export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }
   /** What was changed here and not saved: laid over the server's state, so a refresh does not undo it. */
   const [switched, setSwitched] = useState<boolean | null>(null);
   const [marks, setMarks] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [saved, setSaved] = useState(false);
   const [query, setQuery] = useState('');
   const isOn = (state: TelegramSessionChatState) => switched ?? state.enabled;
-  const { state, error, busy, refresh, write } = useServerSettings(
+  const { state, error, busy, saved, markChanged, refresh, write } = useServerSettings(
     decisionTelegramApi.getSessionChat,
     (current) => (isOn(current) ? connectionPollMs(current.connection) : null),
   );
@@ -62,8 +61,8 @@ export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }
   const isAllowed = (session: TelegramChatSession) => marks.get(session.sessionKey) ?? session.allowed;
   const allowed = state.sessions.filter(isAllowed).map((session) => session.sessionKey);
 
-  const toggle = (on: boolean) => { setSaved(false); setSwitched(on); if (on) refresh(); };
-  const mark = (sessionKey: string, on: boolean) => { setSaved(false); setMarks((current) => new Map(current).set(sessionKey, on)); };
+  const toggle = (on: boolean) => { markChanged(); setSwitched(on); if (on) refresh(); };
+  const mark = (sessionKey: string, on: boolean) => { markChanged(); setMarks((current) => new Map(current).set(sessionKey, on)); };
   const save = async () => {
     const answer = await write(() => decisionTelegramApi.saveSessionChat({ enabled, allowed, lang: activeLanguage() }));
     if (!answer) return;
@@ -71,7 +70,6 @@ export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }
     const stored = new Map(answer.sessions.map((session) => [session.sessionKey, session.allowed]));
     setMarks((current) => new Map([...current].filter(([key, on]) => stored.has(key) && stored.get(key) !== on)));
     setSwitched((current) => (current === answer.enabled ? null : current));
-    setSaved(true);
   };
 
   return (
