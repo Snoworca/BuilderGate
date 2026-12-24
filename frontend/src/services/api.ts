@@ -18,7 +18,7 @@ import { createRoomFileUploadPort } from '../components/Messenger/attachmentTran
 import type { PeerLinksRejection, PeerLinksResponse } from '../components/McpControlManager/peerLinksModel.ts';
 import type { ExternalApiCall, ExternalApiClient, ExternalApiIssued, ExternalApiTokenList } from '../components/McpControlManager/externalApiModel.ts';
 import type { UsageSendResult, UsageSettingsUpdate, UsageState } from '../components/UsageLimits/usageLimitsTypes.ts';
-import type { DecisionTelegramState, DecisionTelegramUpdate } from '../components/Settings/decisionTelegramTypes.ts';
+import type { DecisionTelegramState, DecisionTelegramUpdate, TelegramSessionChatState, TelegramSessionChatUpdate } from '../components/Settings/decisionTelegramTypes.ts';
 import { loopRejectionMessage } from '../components/Loop/loopMessages.ts';
 import {
   decisionDeliveryCall,
@@ -1610,6 +1610,21 @@ export const decisionTelegramApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(values),
+    });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  // @req IR-TGS-001 AC-1 AC-2
+  getSessionChat: async (): Promise<TelegramSessionChatState> => {
+    const res = await authFetch(`${API_BASE}/decision-telegram/session-chat`, { headers: getAuthHeaders() });
+    if (!res.ok) throw await parseError(res);
+    return res.json();
+  },
+  saveSessionChat: async (update: TelegramSessionChatUpdate): Promise<TelegramSessionChatState> => {
+    const res = await authFetch(`${API_BASE}/decision-telegram/session-chat`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(update),
     });
     if (!res.ok) throw await parseError(res);
     return res.json();

@@ -25,6 +25,8 @@ export interface WorkspaceTab {
   previousSessionIds?: string[];
   leaderSessionKey?: string | null;
   agentKind?: string;
+  /** The program that the command of open_agent started (FR-TGS-002 AC-3). */
+  agentProgram?: string;
   agentStatus?: string;
   agentStatusDetail?: string;
   mcpConnected?: boolean;

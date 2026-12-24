@@ -10,7 +10,7 @@ import express from 'express';
 import cors from 'cors';
 import https from 'https';
 import http, { type ServerResponse } from 'http';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, statSync } from 'fs';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import crypto from 'node:crypto';
 import os from 'os';
@@ -57,7 +57,9 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
-import { isAgentSession } from './services/sessionBoard/agentPresence.js';
+import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
+import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
+import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
 import { reportDelivery, reportHoldReasons, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
 import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
@@ -66,10 +68,12 @@ import { createProjectRoutes, createSessionMetaRoutes } from './routes/sessionMe
 import { ScreenActivity } from './services/decision/telegram/screenActivity.js';
 import { createTelegramBotApi } from './services/decision/telegram/telegramBotApi.js';
 import { TelegramDecisionBridge } from './services/decision/telegram/TelegramDecisionBridge.js';
+import { sessionChatTabs, TelegramSessionChat } from './services/telegramSession/TelegramSessionChat.js';
 import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
   createDecisionPaster,
   DECISION_PASTE_SOURCE,
+  DecisionDeliveryQueue,
   decisionHoldReasons,
   decisionTerminalSignals,
   sessionKeyReadyAfter,
@@ -330,6 +334,12 @@ const openAgentDesk = () => (sessionBoardFeature.ok ? sessionBoardFeature.desk.a
 let externalApiTokens: ExternalApiTokenStore;
 let externalApiRoutes: ExternalApiRoutes | undefined;
 let telegramDecisionBridge: TelegramDecisionBridge;
+let telegramSessionChat: TelegramSessionChat;
+/** FR-TGS-002 AC-6: decision results and texts from Telegram go into a session one after another. */
+const sessionTypingQueue = new DecisionDeliveryQueue();
+/** FR-TGS-002 AC-7: until then an agent that is missing from its tab may still be coming back; null before the restore ran. */
+let agentsExpectedUntil: number | null = null;
+const AGENT_RETURN_MS = 2 * 60_000;
 const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
@@ -828,6 +838,7 @@ function createTrustedPaster(
   source: string,
   actorType: string,
   label: string,
+  audit: { preview: boolean } = { preview: true },
 ): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
   return async (sessionKey, text, submit) => {
     const targetBinding = resolveMcpGatewayTarget(sessionKey, '0');
@@ -841,7 +852,7 @@ function createTrustedPaster(
     }
     const gateway = createSessionInputGateway({
       writeInput: (write) => sessionManager.writeInput(String(write.sessionId ?? ''), String(write.data ?? ''), write.metadata as never),
-      auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(event)),
+      auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(audit.preview ? event : { ...event, promptPreview: undefined })),
       resolveTarget: () => targetBinding,
       readReplayState: () => readMcpReplayState(targetBinding),
       evaluateInputPolicy: () => ({ ok: true }),
@@ -874,6 +885,41 @@ function createMessengerAgentFiles(): AgentFileHost {
   });
 }
 
+// @req FR-TGS-002 AC-3
+if (process.platform === 'win32') forwardTerminalIdToWsl(process.env);
+/** The sessions in which an agent was seen. */
+const sessionsWithAgent = new Set<string>();
+const sessionFront = new SessionFrontReader({
+  listProcesses,
+  readWslProcesses: () => readWslProcesses(),
+  onLooked: () => {
+    if (decisionFeature?.ok) decisionFeature.service.retryHeldDeliveries();
+    void telegramSessionChat?.tick();
+  },
+});
+
+/** The command line a session's shell is in. Every prompt of a shell rewrites its cwd file. */
+function shellCommandLineOf(sessionId: string, lastTyped: string | null): string | null {
+  const cwdFile = sessionManager.getCwdFilePath(sessionId);
+  return sessionFront.commandLine(sessionId, lastTyped, (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0);
+}
+
+/** What tells whether an agent is in a session, for the session board and for everything typed into it. */
+function agentSignalsOf(tab: WorkspaceTab, sessionId: string, runtime: ReturnType<SessionManager['getAgentRuntimeInfo']>, typing = false): AgentSignals {
+  const inWsl = process.platform === 'win32' && /(?:^|[\\/])wsl(?:\.exe)?$/i.test(sessionManager.getSessionLaunchCommand(sessionId) ?? '');
+  const terminal = { pid: runtime?.ptyPid ?? null, id: sessionId, inWsl, programs: [tab.agentProgram, tab.agentKind].filter((program) => program !== undefined) };
+  const seen: AgentSignals = {
+    foregroundAppId: runtime?.foregroundAppId ?? null,
+    runningCommand: shellCommandLineOf(sessionId, runtime?.runningCommand ?? null),
+    front: typing ? sessionFront.readForTyping(terminal) : sessionFront.read(terminal),
+    awaitingInput: tab.awaitingInput,
+    agentKind: tab.agentKind,
+    agentStatus: tab.agentStatus,
+  };
+  if (isAgentSession(seen)) sessionsWithAgent.add(sessionId);
+  return seen;
+}
+
 // FR-SBOARD-001 AC-1: what the session board judges each open tab by.
 function readSessionBoardSources(): SessionBoardSource[] {
   const { tabs, workspaces } = workspaceService.getState();
@@ -890,13 +936,7 @@ function readSessionBoardSources(): SessionBoardSource[] {
       workspaceId: tab.workspaceId,
       workspaceName: workspaceNames.get(tab.workspaceId) ?? '',
       cwd: runtime?.cwd ?? tab.lastCwd,
-      agent: alive && isAgentSession({
-        foregroundAppId: runtime?.foregroundAppId ?? null,
-        runningCommand: runtime?.runningCommand,
-        awaitingInput: tab.awaitingInput,
-        agentKind: tab.agentKind,
-        agentStatus: tab.agentStatus,
-      }),
+      agent: alive && isAgentSession(agentSignalsOf(tab, sessionId, runtime)),
       running: sessionManager.getSession(sessionId)?.status === 'running',
       awaitingInput: tab.awaitingInput === true,
     }];
@@ -913,15 +953,23 @@ function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
   const target = resolveMcpGatewayTarget(sessionKey, '0');
   const sessionId = target.ok === false ? null : asString(asRecord(target.binding).currentSessionId) ?? null;
-  const session = sessionId === null ? undefined : workspaceService.listMcpSessions('0', true).find((entry) => entry.sessionKey === sessionKey);
+  // The registered agent of a tab outlives the agent, whose shell is left, so the rule of the session board decides.
+  const activity = sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status;
+  const bracketedPaste = sessionId !== null && sessionManager.getBracketedPasteMode(sessionId);
+  // Held anyway, it needs no new look at the processes, which is slow on Windows.
+  const typing = bracketedPaste && activity !== 'running' && tab?.awaitingInput !== true;
+  const seen = tab && sessionId !== null ? agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId), typing) : null;
   return decisionTerminalSignals({
     tabOpen: tab !== undefined,
     sessionId,
-    agent: session ? messengerAgentOf(session as StringRecord) : null,
-    bracketedPaste: sessionId !== null && sessionManager.getBracketedPasteMode(sessionId),
+    agent: seen && presentAgent(seen, activity),
+    agentStarting: seen !== null && isAgentStarting({ ...seen, lastSeenAt: tab?.lastSeenAt, agentWasSeen: sessionId !== null && sessionsWithAgent.has(sessionId) }),
+    agentLookedFor: seen !== null && isAgentLookedFor(seen),
+    agentUnsure: seen !== null && isAgentUnsure(seen),
+    bracketedPaste,
     awaitingInput: tab?.awaitingInput === true,
     replay: sessionId === null ? { replayPending: false, screenRepairPending: false } : readMcpReplayState(target),
-    sessionStatus: sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status,
+    sessionStatus: activity,
   });
 }
 
@@ -1267,8 +1315,8 @@ function setupRoutes(): void {
   const decisionService = () => (decisionFeature?.ok ? decisionFeature.service : undefined);
   const decisionFrames = new DecisionFrameTokens();
   app.use('/api/decisions', authMiddleware, createDecisionRoutes(decisionService, decisionFrames));
-  // IR-DEC-009: answering decision requests in Telegram.
-  app.use('/api/decision-telegram', authMiddleware, createDecisionTelegramRoutes(telegramDecisionBridge, screenActivity));
+  // IR-DEC-009, IR-TGS-001: answering decision requests and working with sessions in Telegram.
+  app.use('/api/decision-telegram', authMiddleware, createDecisionTelegramRoutes(telegramDecisionBridge, screenActivity, telegramSessionChat));
   app.use('/api/decision-frames', createDecisionFrameRoutes(decisionService, decisionFrames));
   // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
   const messengerFileTokens = new DownloadTokenStore();
@@ -1991,10 +2039,26 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
       paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
       terminal: { read: readDecisionTerminal },
+      deliveryQueue: sessionTypingQueue,
       searchIndex: decisionSearchIndexOn(searchHost),
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
     else console.warn(`[Decision] decision requests are off: ${decisionFeature.reason}`);
+    // SEC-TGS-001: off, with no session allowed, until the user turns it on in the settings.
+    telegramSessionChat = new TelegramSessionChat({
+      file: path.join(process.cwd(), 'data', 'telegram-session.json'),
+      tabs: () => (workspaceService.isInitialized() ? sessionChatTabs(workspaceService.getState()) : null),
+      roleOf: (sessionKey) => (memoryFeature?.ok ? memoryFeature.roles.roleOf(sessionKey) : null),
+      terminal: { read: readDecisionTerminal },
+      queue: sessionTypingQueue,
+      exclusive: mcpSessionExclusive,
+      mainConversation: mcpMainConversationGate,
+      paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false }),
+      restoring: () => agentsExpectedUntil === null || Date.now() < agentsExpectedUntil,
+      link: () => telegramDecisionBridge,
+    });
+    await telegramSessionChat.initialize();
+    workspaceService.onTabsRemoved((sessionKeys) => telegramSessionChat.tabsRemoved(sessionKeys));
     // SEC-DEC-005: off until the user turns it on in the settings.
     telegramDecisionBridge = new TelegramDecisionBridge({
       service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
@@ -2002,6 +2066,7 @@ async function startServer(): Promise<void> {
       cipher: { encrypt: (plain) => cryptoService.encrypt(plain), decrypt: (stored) => cryptoService.decrypt(stored) },
       watching: () => screenActivity.watching(),
       createApi: (token) => createTelegramBotApi(token),
+      sideChat: telegramSessionChat,
     });
     await telegramDecisionBridge.initialize();
     externalApiTokens = await openExternalApiTokenStore({ file: path.join(process.cwd(), 'data', 'external-api-tokens.json') });
@@ -2114,6 +2179,7 @@ async function startServer(): Promise<void> {
     }
     // FR-AITUI-014 AC-2/AC-3: the saved agents and commands come back on their own, once.
     const restoreReport = await sessionSnapshotService.autoRestore();
+    agentsExpectedUntil = Date.now() + AGENT_RETURN_MS;
     if (restoreReport.length > 0) {
       console.log(`[SessionSnapshot] Auto-restore: ${restoreReport.map((item) => `${item.tabName}=${item.result}`).join(', ')}`);
     }
@@ -2538,6 +2604,8 @@ async function startServer(): Promise<void> {
       loopControl: loopService,
       // FR-TODO-005: buildergate.todo.* go through the same list as the panel.
       todoControl: todoService,
+      // FR-TGS-005: buildergate.telegram.send, for the sessions the user allowed.
+      telegramControl: telegramSessionChat,
       // IR-DEC-002: buildergate.decision.* go through DecisionService; off while decisions.db cannot be opened.
       decisionControl: {
         service: () => (decisionFeature?.ok ? decisionFeature.service : undefined),
@@ -2921,10 +2989,12 @@ async function startServer(): Promise<void> {
     // FR-ARCH-014: tell the browser when a session waits on a GUI editor on this desktop.
     const editorWaitMonitor = new EditorWaitMonitor({
       listSessions: () => sessionManager.listEditorWaitSessions(),
-      listProcesses,
+      listProcesses: sessionFront.listProcesses,
       onChange: (sessionId, editor) => sessionManager.broadcastWs(sessionId, 'session:editor-wait', { editor }),
     });
     sessionManager.attachEditorWaitMonitor(editorWaitMonitor);
+    // Later lines may go to the program in front, so the first one is noted when it is typed.
+    sessionManager.onCommandSubmitted(({ sessionId, command }) => { shellCommandLineOf(sessionId, command); });
     editorWaitMonitor.start();
     terminalAuthorityIntegration = attachProductionTerminalAuthority({
       sessionManager,
@@ -2960,6 +3030,7 @@ async function startServer(): Promise<void> {
       // FR-DEC-006 AC-8: the one tab listener; an agent that stopped waiting on input gets its held decisions now.
       const readyKey = sessionKeyReadyAfter(event);
       if (readyKey && decisionFeature?.ok) decisionFeature.service.sessionReady(readyKey);
+      if (readyKey) telegramSessionChat?.sessionReady(readyKey);
       if (sessionBoardFeature?.ok) sessionBoardFeature.tabChanged(event.tab.sessionKey, event.changes);
     });
     // Make wsRouter accessible to workspace routes via Express app

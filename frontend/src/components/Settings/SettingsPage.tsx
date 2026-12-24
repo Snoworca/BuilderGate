@@ -64,7 +64,7 @@ import { mobileTabLabelStore, useMobileTabLabelMode } from '../Workspace/mobileT
 import { APP_VERSION } from '../../utils/appVersion.ts';
 import './SettingsPage.css';
 import { UsageLimitsForm } from '../UsageLimits/UsageLimitsForm';
-import { DecisionTelegramForm } from './DecisionTelegramForm';
+import { DecisionTelegramSettings } from './DecisionTelegramSettings';
 import { DeleteAllMemories } from './DeleteAllMemories.tsx';
 import type { MemoryViewerClient, MemoryWorkspace } from '../MemoryViewer/memoryViewerModel.ts';
 import { createMemorySearchStore, useMemorySearchView, type MemorySearchStore } from '../MemoryIndex/memorySearchStore.ts';
@@ -727,8 +727,8 @@ export function SettingsPage({ visible, onBack, memorySearch = NO_MEMORY_SEARCH,
               {/* @req FR-DEC-021 AC-5 AC-7: docking is a desktop layout, so a phone is not offered it. */}
               {!isMobile && <DecisionDisplayFields />}
               <DecisionHtmlScriptsField />
-              {/* @req IR-DEC-009 AC-4 */}
-              <DecisionTelegramForm />
+              {/* @req IR-DEC-009 AC-4, IR-TGS-001 AC-1 */}
+              <DecisionTelegramSettings />
             </Card>
 
             <Card cardId="cors" order={settingsCardOrder('cors')} title="CORS" icon="plug" description={t('settings.cors.description')}>

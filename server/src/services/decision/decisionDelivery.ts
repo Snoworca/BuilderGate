@@ -12,7 +12,7 @@ export const DECISION_PASTE_SOURCE = 'decision-request';
 // @req FR-DEC-006 AC-3
 // @req FR-DEC-012 AC-5
 /** In the order they are reported; the first is the reason shown. */
-export const DECISION_HOLD_REASONS = ['AGENT_NOT_FOREGROUND', 'BRACKETED_PASTE_OFF', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'] as const;
+export const DECISION_HOLD_REASONS = ['AGENT_NOT_FOREGROUND', 'AGENT_LOOKED_FOR', 'BRACKETED_PASTE_OFF', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'] as const;
 export type DecisionHoldReason = (typeof DECISION_HOLD_REASONS)[number];
 
 // @req FR-DEC-006 AC-9
@@ -42,6 +42,12 @@ export type DecisionExplanationAction = (typeof DECISION_EXPLANATION_ACTIONS)[nu
 export interface DecisionTerminalSignals {
   open: boolean;
   agentForeground: boolean;
+  /** An agent is expected in a moment; with none in the foreground, a text for it waits instead of failing (FR-TGS-002 AC-3). */
+  agentStarting?: boolean;
+  /** One is registered, but nothing shows whether it or a shell is in front. */
+  agentUnsure?: boolean;
+  /** It is being read what is in front; until then nothing is known (FR-TGS-002 AC-3). */
+  agentLookedFor?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replayPending: boolean;
@@ -72,7 +78,8 @@ export interface DecisionScheduler {
  */
 export function decisionHoldReasons(signals: DecisionTerminalSignals, unansweredQuestion = false): DecisionHoldReason[] {
   const held: Record<DecisionHoldReason, boolean> = {
-    AGENT_NOT_FOREGROUND: !signals.agentForeground,
+    AGENT_NOT_FOREGROUND: !signals.agentForeground && !signals.agentLookedFor,
+    AGENT_LOOKED_FOR: signals.agentLookedFor === true,
     BRACKETED_PASTE_OFF: !signals.bracketedPaste,
     AWAITING_INPUT: signals.awaitingInput,
     REPLAY_PENDING: signals.replayPending,
@@ -87,8 +94,12 @@ export function decisionHoldReasons(signals: DecisionTerminalSignals, unanswered
 export interface DecisionTerminalFacts {
   tabOpen: boolean;
   sessionId: string | null;
-  /** The AI agent detected in the session (messengerAgentOf), or null. */
+  /** The agent that is in the session now (presentAgent), or null. */
   agent: { kind: string; status: string } | null;
+  /** None is seen yet, but the tab was just opened for one. */
+  agentStarting?: boolean;
+  agentUnsure?: boolean;
+  agentLookedFor?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replay: { replayPending: boolean; screenRepairPending: boolean };
@@ -105,6 +116,9 @@ export function decisionTerminalSignals(facts: DecisionTerminalFacts): DecisionT
   return {
     open: facts.tabOpen,
     agentForeground: live && facts.agent !== null,
+    ...(facts.agent === null && facts.agentStarting ? { agentStarting: true } : {}),
+    ...(facts.agent === null && facts.agentUnsure ? { agentUnsure: true } : {}),
+    ...(live && facts.agent === null && facts.agentLookedFor ? { agentLookedFor: true } : {}),
     bracketedPaste: live && facts.bracketedPaste,
     awaitingInput: facts.awaitingInput,
     replayPending: facts.replay.replayPending || facts.replay.screenRepairPending,
@@ -229,10 +243,10 @@ const PASTER_FAILURES: ReadonlyMap<string, DecisionDeliveryFailure> = new Map<st
   ['INPUT_BUSY', 'INPUT_BUSY'],
   ...Object.entries(GATEWAY_FAILURES),
 ]);
-const NOT_READY_CODE = 'AGENT_NOT_READY';
+export const NOT_READY_CODE = 'AGENT_NOT_READY';
 
 // @req FR-DEC-006 AC-9
-function failureOf(reason: string): DecisionDeliveryFailure {
+export function failureOf(reason: string): DecisionDeliveryFailure {
   return PASTER_FAILURES.get(reason) ?? 'PASTE_NOT_ACCEPTED';
 }
 
@@ -247,6 +261,9 @@ export interface DecisionDeliveryDeps {
   resultText: (id: string) => { ok: true; text: string } | { ok: false };
   /** FR-DEC-012 AC-3: the explanation prompt of a question, built by the same formatter module. */
   promptText: (id: string, questionId: string) => { ok: true; text: string } | { ok: false };
+  // @req FR-TGS-002 AC-6
+  /** Shared with everything else that types into sessions, so two texts never mix; its own when not given. */
+  queue?: DecisionDeliveryQueue;
   /** IR-DEC-008 AC-8: a result a Send all batch has not typed yet, which the retries leave to that batch. */
   ownedByBatch?: (id: string) => boolean;
 }
@@ -278,7 +295,7 @@ function readQuestion(db: SqliteDatabase, id: string, questionId: string): Quest
 }
 
 export class DecisionDelivery {
-  private readonly queue = new DecisionDeliveryQueue();
+  private readonly queue: DecisionDeliveryQueue;
   /** Why each waiting delivery is held; replaced whole, never edited in place. */
   private holds = new Map<string, readonly DecisionHoldReason[]>();
   /** When the current wait began, for a delivery sent back to waiting after its decision (retry, another session). */
@@ -287,7 +304,9 @@ export class DecisionDelivery {
   private typing = new Set<string>();
   private stopped = false;
 
-  constructor(private readonly deps: DecisionDeliveryDeps) {}
+  constructor(private readonly deps: DecisionDeliveryDeps) {
+    this.queue = deps.queue ?? new DecisionDeliveryQueue();
+  }
 
   // @req FR-DEC-006 AC-6 AC-10
   /** Queues an attempt on the target session. force is Insert now: it types past every hold but bracketed paste off. */

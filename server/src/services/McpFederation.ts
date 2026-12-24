@@ -6,6 +6,7 @@ import { isMcpPeerTool, isMcpQueuedTool, isPeerRelay, PEER_RELAY_REFUSED, type M
 import { MCP_MEMORY_TOOL_NAMES } from './McpMemoryTools.js';
 import { MCP_BOARD_TOOL_NAMES } from './McpBoardTools.js';
 import { MCP_DECISION_TOOL_NAMES } from './McpDecisionTools.js';
+import { MCP_TELEGRAM_SEND_TOOL } from './McpTelegramTools.js';
 
 type Rec = Record<string, unknown>;
 
@@ -48,6 +49,8 @@ const LOCAL_ONLY_TOOLS = new Set([
   ...MCP_DECISION_TOOL_NAMES,
   // SEC-SBOARD-001 AC-3: the board holds the sessions of this server.
   ...MCP_BOARD_TOOL_NAMES,
+  // SEC-TGS-001: the report of a session goes to the user of this server.
+  MCP_TELEGRAM_SEND_TOOL,
 ]);
 
 export function takesServerArgument(name: string): boolean {

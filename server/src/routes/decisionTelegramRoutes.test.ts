@@ -20,7 +20,13 @@ async function withRoutes(run: (req: (method: string, path: string, body?: unkno
       if (input.chatId === '-1') throw new TelegramSettingsError('chatId');
     },
     testMessage: async (typed) => { calls.push(typed); return { ok: false, error: 'chat not found' }; },
-  }, activity));
+  }, activity, {
+    getState: () => ({ enabled: false, connection: { state: 'off', error: null }, ready: true, sessions: [] }),
+    updateSettings: async (input) => {
+      calls.push(input);
+      if (input.enabled === true) throw new TelegramSettingsError('botToken');
+    },
+  }));
   await withLocalHttpServer(app, async (fixture) => {
     await run(async (method, path, body) => {
       const response = await fixture.request({ method, path: `/api/decision-telegram${path}`, headers: body === undefined ? {} : { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -54,5 +60,16 @@ test('FR-DEC-024 AC-1 AC-2: a report says that a screen is in use for two minute
     assert.equal(activity.watching(), true);
     clock.now += 1;
     assert.equal(activity.watching(), false);
+  });
+});
+
+test('IR-TGS-001 AC-1 AC-2: the session chat has its own settings, and a missing token is named', async () => {
+  await withRoutes(async (req, calls) => {
+    const state = { enabled: false, connection: { state: 'off', error: null }, ready: true, sessions: [] };
+    assert.deepEqual((await req('GET', '/session-chat')).json, state);
+    const saved = await req('PUT', '/session-chat', { allowed: ['a'], lang: 'ko' });
+    assert.deepEqual([saved.status, saved.json, calls], [200, state, [{ allowed: ['a'], lang: 'ko' }]]);
+    const refused = await req('PUT', '/session-chat', { enabled: true });
+    assert.deepEqual([refused.status, refused.json.error.code, refused.json.error.details.field], [400, 'INVALID_INPUT', 'botToken']);
   });
 });

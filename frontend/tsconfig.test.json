@@ -439,6 +439,7 @@
     "tests/unit/decisionHtmlBackground.test.ts",
     "tests/unit/decisionHtmlScriptsSetting.test.ts",
     "tests/unit/decisionTelegramSettingDom.test.ts",
+    "tests/unit/telegramSessionChatSettingDom.test.ts",
     "tests/unit/screenActivity.test.ts",
     "tests/unit/decisionMarkdownStyle.test.ts",
     "tests/unit/decisionSummaryFold.test.ts",

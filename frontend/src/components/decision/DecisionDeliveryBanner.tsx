@@ -18,6 +18,7 @@ import { DecisionTargetPicker } from './DecisionTargetPicker.tsx';
 /** Why a delivery or an explanation question is held, as catalog keys: the one reason-to-key table (FR-DEC-012 AC-14). */
 export const REASON_LABEL = {
   AGENT_NOT_FOREGROUND: 'decision.delivery.reason.AGENT_NOT_FOREGROUND',
+  AGENT_LOOKED_FOR: 'decision.delivery.reason.AGENT_LOOKED_FOR',
   BRACKETED_PASTE_OFF: 'decision.delivery.reason.BRACKETED_PASTE_OFF',
   AWAITING_INPUT: 'decision.delivery.reason.AWAITING_INPUT',
   REPLAY_PENDING: 'decision.delivery.reason.REPLAY_PENDING',

@@ -1,16 +1,16 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-23T23:43:04.876Z",
+  "generatedAt": "2026-12-24T03:36:03.086Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "424b6c0769c1b9b13f4b4d08abda1b1bc7b793b70902cf095e1d2b127da341c5",
+    "value": "23f45395ee2701fc18ece06a7b95aaf591d3f7a82b0690e5483d30c26ba5085b",
     "files": [
       {
         "path": "docs/spec/00.index.md",
-        "sha256": "f49d8c7718d065594097ee586467c083a5912b188c324a962ba7c77752e2c554",
-        "size": 22722,
-        "mtimeMs": 1797937613086.588
+        "sha256": "8bb6772db339c557d194b69b81df895f1e719e8478381bf30283576c9ad2fa81",
+        "size": 23204,
+        "mtimeMs": 1798070115980.8777
       },
       {
         "path": "docs/spec/10.product-architecture.srs.md",
@@ -58,7 +58,7 @@
         "path": "docs/spec/44.ui-design-system.srs.md",
         "sha256": "8aa13c33caa487e29f5b29646e415b4660cb7004e35f878f3338d9e17d8267a7",
         "size": 142341,
-        "mtimeMs": 1798069384638.6545
+        "mtimeMs": 1798069531190.48
       },
       {
         "path": "docs/spec/45.i18n.srs.md",
@@ -122,9 +122,9 @@
       },
       {
         "path": "docs/spec/55.decision-request.srs.md",
-        "sha256": "2249e69f1e6f5c4973f296380e750732e04544586c827c08fb7be552527c7e10",
-        "size": 477841,
-        "mtimeMs": 1798059499012.6162
+        "sha256": "c3a5a67f60a2d7bf4ae28fd50f3968c87300b5d6f5d9519401c8644cf1059be1",
+        "size": 478197,
+        "mtimeMs": 1798079020596.203
       },
       {
         "path": "docs/spec/56.remote-access.srs.md",
@@ -134,9 +134,15 @@
       },
       {
         "path": "docs/spec/57.session-board.srs.md",
-        "sha256": "941be8108ac4791902b8054013a7e62595998239aa15815c0f49a64bea57e0e3",
-        "size": 176543,
-        "mtimeMs": 1797962413457.599
+        "sha256": "ef67a0998ea405ae2227e0217498bc544311c72f843d641f0b1b02b5a4582f4d",
+        "size": 176884,
+        "mtimeMs": 1798079021067.803
+      },
+      {
+        "path": "docs/spec/58.telegram-session.srs.md",
+        "sha256": "33ee9bb617a71c883424d78c5e67aea1a5c80282a457ce226590ecb85559b83f",
+        "size": 53185,
+        "mtimeMs": 1798083361819.7695
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -167,7 +173,8 @@
       "MEM": 34,
       "DEC": 28,
       "WG": 3,
-      "SBOARD": 24
+      "SBOARD": 24,
+      "TGS": 5
     },
     "constraint": {
       "ARCH": 1,
@@ -188,7 +195,8 @@
       "MSG": 2,
       "MEM": 3,
       "DEC": 5,
-      "SBOARD": 1
+      "SBOARD": 1,
+      "TGS": 1
     },
     "reliability": {
       "AITUI": 1,
@@ -231,7 +239,8 @@
       "MSG": 1,
       "MEM": 1,
       "DEC": 9,
-      "SBOARD": 2
+      "SBOARD": 2,
+      "TGS": 1
     },
     "data": {
       "MEM": 3,

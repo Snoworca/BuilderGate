@@ -203,7 +203,7 @@ export type DecisionImportResult =
   | { ok: true; decidedBy: string; decidedAt: string; checks: DecisionImportCheck[]; previewText: string }
   | { ok: false; code: string; message: string; decision?: DecisionRecord };
 
-export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
+export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'AGENT_LOOKED_FOR' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
 export const DECISION_DELIVERY_ACTIONS = ['insert-now', 'retry', 'choose-session', 'record-only', 'cancel-and-edit', 'copy-text'] as const;
 export type DecisionDeliveryAction = (typeof DECISION_DELIVERY_ACTIONS)[number];
