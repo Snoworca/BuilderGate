@@ -53,10 +53,14 @@ export interface TelegramSessionState {
   picker: number | null;
   /** The buttons under the input field are in the chat. */
   greeted: boolean;
+  /** Those buttons with the line in the input field, as last sent. */
+  keyboard: string | null;
+  /** The session that line names when none is picked, as last told; null when no session gets the next text. */
+  receiverTold: string | null;
 }
 
 const EMPTY: TelegramSessionState = {
-  version: 1, enabled: false, enabledAt: 0, lang: null, allowed: [], chosen: null, chosenLabel: '', recent: [], nextId: 1, texts: {}, targets: {}, picker: null, greeted: false,
+  version: 1, enabled: false, enabledAt: 0, lang: null, allowed: [], chosen: null, chosenLabel: '', recent: [], nextId: 1, texts: {}, targets: {}, picker: null, greeted: false, keyboard: null, receiverTold: null,
 };
 
 const TEXTS_KEPT = 300;

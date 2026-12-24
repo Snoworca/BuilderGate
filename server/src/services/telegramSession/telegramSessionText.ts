@@ -45,6 +45,7 @@ export interface TelegramSessionTexts {
   nowThis: string;
   nowLead: string;
   noLeadNow: string;
+  leadCannot: string;
   leadNotAllowed: string;
   chosenClosed: string;
   chosenNotAllowed: string;
@@ -63,6 +64,7 @@ export interface TelegramSessionTexts {
   unusable: string;
   beingTyped: string;
   noOther: string;
+  failedAgain: (reason: string) => string;
   /** Around a text typed into a session. */
   typedHead: string;
   typedFoot: (tool: string, replyTo: string) => string;
@@ -125,6 +127,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     nowThis: 'You now talk to this session',
     nowLead: 'You now talk to the lead session',
     noLeadNow: 'There is no lead session now. When you write, you are asked which session gets it.',
+    leadCannot: 'The lead session cannot get texts now',
     leadNotAllowed: 'The lead session is not allowed to receive from Telegram. You can allow it in BuilderGate, Settings, "Decision requests".',
     chosenClosed: 'The session was closed',
     chosenNotAllowed: 'The session is no longer allowed',
@@ -142,6 +145,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     unusable: 'This button can no longer be used.',
     beingTyped: 'The text is being typed into the session now.',
     noOther: 'No other session is allowed.',
+    failedAgain: (reason) => `Not delivered this time either. ${reason}`,
     typedHead: '[BuilderGate · the user sent this from Telegram]',
     typedFoot: (tool, replyTo) => `(The user reads on a phone. Answer with the MCP tool ${tool} and replyTo: "${replyTo}"; keep it short, with no secrets or source code.)`,
   },
@@ -201,6 +205,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     nowThis: '이제 이 세션과 대화합니다',
     nowLead: '이제 리드 세션과 대화합니다',
     noLeadNow: '지금은 리드 세션이 없습니다. 글을 쓰면 받을 세션을 묻습니다.',
+    leadCannot: '리드 세션은 지금 글을 받을 수 없습니다',
     leadNotAllowed: '리드 세션은 텔레그램에서 받도록 허용하지 않은 세션입니다. BuilderGate 설정의 「결정 요청」에서 허용할 수 있습니다.',
     chosenClosed: '세션이 닫혔습니다',
     chosenNotAllowed: '세션의 허용이 풀렸습니다',
@@ -218,6 +223,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     unusable: '이 버튼은 이제 쓸 수 없습니다.',
     beingTyped: '지금 세션에 넣고 있습니다.',
     noOther: '허용한 다른 세션이 없습니다.',
+    failedAgain: (reason) => `이번에도 넣지 못했습니다. ${reason}`,
     typedHead: '[BuilderGate · 사용자가 Telegram 에서 보낸 글]',
     typedFoot: (tool, replyTo) => `(사용자는 휴대폰으로 읽습니다. MCP 도구 ${tool} 에 replyTo: "${replyTo}" 를 넣어 짧게 답하고, 비밀값과 소스 코드는 넣지 마세요.)`,
   },

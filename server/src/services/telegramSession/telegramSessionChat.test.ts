@@ -392,6 +392,38 @@ test('FR-TGS-002 AC-3 AC-5: a shell without an agent fails at once; try again se
   assert.match(h.telegram.messages.get(status.id) ?? '', /^✅/);
 });
 
+test('FR-TGS-002 AC-5: when the text fails again the press is answered with the reason, as the status looks the same', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { agentForeground: false });
+  h.set('git', { agentForeground: false });
+  await h.say('글');
+  const status = h.last().id;
+  await h.press(status, '다시 보내기');
+  assert.deepEqual([h.callbackAnswer().text, h.callbackAnswer().show_alert ?? false], ['이번에도 넣지 못했습니다. 에이전트가 떠 있지 않습니다. 셸에는 글을 넣지 않습니다.', false]);
+  await h.press(status, '다른 세션에 보내기');
+  assert.equal(h.callbackAnswer().text, undefined);
+  await h.press(status, 'git 뷰어');
+  assert.match(h.callbackAnswer().text, /^이번에도 넣지 못했습니다\. 에이전트가/);
+  h.set('git', READY);
+  await h.press(status, '다시 보내기');
+  assert.deepEqual([h.callbackAnswer().text, h.typed.length], [undefined, 1]);
+});
+
+test('FR-TGS-002 AC-1: an idle session is not said to wait first; only a try that takes long is', async (t) => {
+  const h = await harness(t);
+  h.gate.on = true;
+  await h.say('글');
+  await h.advance(100);
+  assert.equal(h.typed.length, 1);
+  assert.ok(!h.texts().some((text) => text.startsWith('⏳')));
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  assert.match(h.last().text, /^⏳/);
+  h.gate.on = false;
+  for (const release of h.gate.waiting.splice(0)) release();
+  await h.settle();
+  assert.match(h.last().text, /^✅/);
+});
+
 test('FR-TGS-002 AC-4: a tab closed or its session replaced while waiting fails the text, with one new message', async (t) => {
   const h = await harness(t);
   await choose(h, 'API 리팩터링');
@@ -654,6 +686,65 @@ test('FR-TGS-003 AC-4 AC-5: a pick removes the list, tells the session and shows
   await h.say('📋 Choose a session');
   assert.match(h.last().text, /^세션 4개/);
   assert.equal(h.typed.length, 0, 'no button text is typed into a session');
+});
+
+const placeholders = (h: Harness) => h.telegram.of('sendMessage').map(({ body }) => body.reply_markup?.input_field_placeholder).filter((line) => line !== undefined);
+
+test('FR-TGS-003 AC-5: the lead button says why the lead cannot receive when it is not allowed or there is none', async (t) => {
+  const h = await harness(t, { allowed: ['git'] });
+  assert.equal(placeholders(h).at(-1), '받는 세션: 없음');
+  await choose(h, 'git 뷰어');
+  await h.say('/lead');
+  assert.match(h.last().text, /^리드 세션은 지금 글을 받을 수 없습니다\nBuilderGate \/ 총괄 👑\n.*허용하지 않은 세션/);
+  assert.deepEqual([placeholders(h).at(-1), h.stored().chosen], ['받는 세션: 없음', null]);
+  await h.say('/sessions');
+  assert.match(h.last().text, /\n받는 세션: 없음\n/);
+  await choose(h, 'git 뷰어');
+  await h.chat.updateSettings({ allowed: [] });
+  await h.settle();
+  assert.match(h.last().text, /허용이 풀렸습니다[\s\S]*리드 세션은 텔레그램에서 받도록 허용하지 않은/);
+  h.roles.delete('lead');
+  await h.say(LEAD);
+  assert.match(h.last().text, /^지금은 리드 세션이 없습니다/);
+  assert.equal(placeholders(h).at(-1), '받는 세션: 없음');
+});
+
+test('FR-TGS-003 AC-4: another lead is told in one silent message; a new name comes with the next message', async (t) => {
+  const h = await harness(t);
+  const sent = () => h.telegram.of('sendMessage').length;
+  const rename = (key: string, name: string) => h.setTabs(h.tabs().map((entry) => (entry.sessionKey === key ? { ...entry, name } : entry)));
+  const ticks = async () => { for (let tick = 0; tick < 4; tick += 1) await h.advance(2000); };
+  assert.equal(placeholders(h).at(-1), '받는 세션: 리드 세션 (총괄)');
+  const before = sent();
+  rename('lead', '지휘');
+  await ticks();
+  assert.equal(sent(), before);
+  await h.say('글');
+  assert.equal(placeholders(h).at(-1), '받는 세션: 리드 세션 (지휘)');
+  await h.say('또');
+  assert.equal(h.telegram.of('sendMessage').at(-1)?.body.reply_markup, undefined, 'only when it changed');
+
+  const second = sent();
+  h.roles.delete('lead');
+  h.roles.set('git', 'lead');
+  await ticks();
+  assert.equal(sent(), second + 1);
+  assert.equal(h.last().text, '받는 세션: 리드 세션 (BuilderGate / git 뷰어)');
+  assert.equal(h.telegram.of('sendMessage').at(-1)?.body.disable_notification, true);
+  assert.equal(placeholders(h).at(-1), '받는 세션: 리드 세션 (git 뷰어)');
+  h.roles.delete('git');
+  await ticks();
+  assert.equal(sent(), second + 2);
+  assert.match(h.last().text, /^받는 세션: 없음\n지금은 리드 세션이 없습니다/);
+
+  await choose(h, 'API 리팩터링');
+  const picked = sent();
+  h.roles.set('lead', 'lead');
+  await ticks();
+  await h.restart();
+  h.setTabs(null);
+  await ticks();
+  assert.equal(sent(), picked, 'a picked session stays the receiver');
 });
 
 test('FR-TGS-003 AC-6: a picked session that closes or is no longer allowed is told and let go', async (t) => {

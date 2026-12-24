@@ -163,7 +163,7 @@ function choiceButtons(text: SessionText, sessions: readonly ChatSession[], text
   return [...groups.slice(0, WORKSPACES_MAX).map(({ id, name }) => [button(nameOf(name), 'other', text.id, refOf(id))]), ...back];
 }
 
-function failureReason(text: SessionText, texts: TelegramSessionTexts): string {
+export function failureReason(text: SessionText, texts: TelegramSessionTexts): string {
   if (text.failure === 'SESSION_GONE' && text.waited) return texts.goneWhileWaiting;
   if (text.failure === 'SESSION_GONE' && text.viaReply) return texts.goneNotRedirected;
   return texts.failure[text.failure ?? 'UNKNOWN'];
@@ -213,7 +213,14 @@ export function inputKeyboard(receiver: TextReceiver, texts: TelegramSessionText
 export interface TextReceiver { chosen: ChatSession | undefined; lead: ChatSession | undefined }
 
 const receiverLine = ({ chosen, lead }: TextReceiver, texts: TelegramSessionTexts, label: (session: ChatSession) => string): string =>
-  (chosen ? texts.receiver(label(chosen)) : lead ? texts.receiverLead(label(lead)) : texts.receiverNone);
+  (chosen ? texts.receiver(label(chosen)) : lead?.allowed ? texts.receiverLead(label(lead)) : texts.receiverNone);
+
+/** Why a text that is no reply gets to no session; null when the lead session gets it. */
+export const whyNotLead = (lead: ChatSession | undefined, texts: TelegramSessionTexts): string | null => (!lead ? texts.noLeadNow : lead.allowed ? null : texts.leadNotAllowed);
+
+/** Who gets the next text, when no session is picked. */
+export const renderReceiver = (receiver: TextReceiver, texts: TelegramSessionTexts): PlainMessage =>
+  renderNotice(receiverLine(receiver, texts, sessionPath), whyNotLead(receiver.lead, texts) ?? '');
 
 export const renderNotice = (head: string, ...lines: string[]): PlainMessage => compose([{ text: head, as: 'bold' }, ...lines]);
 
