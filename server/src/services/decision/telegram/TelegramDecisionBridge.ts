@@ -10,8 +10,9 @@ import type { TelegramBotApi, TelegramResult } from './telegramBotApi.js';
 import {
   renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
-import { messageOf, TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
+import { TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
 import { TELEGRAM_DECISION_TEXT, type TelegramDecisionText } from './telegramDecisionText.js';
+import { messageOf } from './telegramStateFile.js';
 
 // @req FR-DEC-024 AC-3
 export const TELEGRAM_SEND_AFTER_MS = 5 * 60_000;
