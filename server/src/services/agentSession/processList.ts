@@ -36,24 +36,59 @@ export function parseWindowsProcessJson(text: string): ProcessInfo[] {
   return out;
 }
 
-/** `ps -eo pid=,ppid=,etimes=,comm=,args=` */
-export function parsePsOutput(text: string, nowMs: number): ProcessInfo[] {
+/**
+ * A ps `etime` value (`[[dd-]hh:]mm:ss`) in seconds. Linux procps and BSD ps
+ * (macOS) both print it; `etimes` exists only in procps (#487).
+ */
+export function parseEtime(value: string): number | undefined {
+  const match = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(value);
+  if (!match) return undefined;
+  const [, days = '0', hours = '0', minutes, seconds] = match;
+  return ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds);
+}
+
+/**
+ * `ps -eo pid=,comm=`. `comm` is the last column so macOS prints it whole: a
+ * full path that may contain spaces, cut to 16 characters in any other column.
+ */
+export function parsePsCommandNames(text: string): Map<number, string> {
+  const names = new Map<number, string>();
+  for (const line of text.split('\n')) {
+    const match = /^\s*(\d+)\s+(.*\S)\s*$/.exec(line);
+    if (match) names.set(Number(match[1]), match[2]);
+  }
+  return names;
+}
+
+/** `ps -eo pid=,ppid=,etime=,args=`, named from {@link parsePsCommandNames}. */
+export function parsePsOutput(text: string, nowMs: number, names: ReadonlyMap<number, string> = new Map()): ProcessInfo[] {
   const out: ProcessInfo[] = [];
   for (const line of text.split('\n')) {
-    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/.exec(line);
+    const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/.exec(line);
     if (!match) continue;
+    const pid = Number(match[1]);
+    const elapsedSeconds = parseEtime(match[3]);
+    const commandLine = match[4];
     out.push({
-      pid: Number(match[1]),
+      pid,
       ppid: Number(match[2]),
-      createdAtMs: nowMs - Number(match[3]) * 1000,
-      name: match[4],
-      commandLine: match[5],
+      ...(elapsedSeconds === undefined ? {} : { createdAtMs: nowMs - elapsedSeconds * 1000 }),
+      name: names.get(pid) ?? commandLine.split(/\s+/)[0] ?? '',
+      commandLine,
     });
   }
   return out;
 }
 
-function run(file: string, args: string[], timeoutMs: number): Promise<string> {
+type RunCommand = (file: string, args: string[], timeoutMs: number) => Promise<string>;
+
+export interface ListProcessesOptions {
+  platform?: NodeJS.Platform;
+  run?: RunCommand;
+  now?: () => number;
+}
+
+function runCommand(file: string, args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(file, args, { timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (error, stdout) => {
       if (error) reject(error);
@@ -62,11 +97,24 @@ function run(file: string, args: string[], timeoutMs: number): Promise<string> {
   });
 }
 
-export async function listProcesses(): Promise<ProcessInfo[]> {
-  if (process.platform === 'win32') {
-    const stdout = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_QUERY], 20_000);
-    return parseWindowsProcessJson(stdout);
+async function listWindowsProcesses(run: RunCommand): Promise<ProcessInfo[]> {
+  const stdout = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_QUERY], 20_000);
+  return parseWindowsProcessJson(stdout);
+}
+
+async function listPsProcesses(run: RunCommand, now: () => number): Promise<ProcessInfo[]> {
+  const [names, table] = await Promise.all([
+    run('ps', ['-eo', 'pid=,comm='], 10_000),
+    run('ps', ['-eo', 'pid=,ppid=,etime=,args='], 10_000),
+  ]);
+  return parsePsOutput(table, now(), parsePsCommandNames(names));
+}
+
+export async function listProcesses(options: ListProcessesOptions = {}): Promise<ProcessInfo[]> {
+  const run = options.run ?? runCommand;
+  if ((options.platform ?? process.platform) === 'win32') {
+    return listWindowsProcesses(run);
+  } else {
+    return listPsProcesses(run, options.now ?? Date.now);
   }
-  const stdout = await run('ps', ['-eo', 'pid=,ppid=,etimes=,comm=,args='], 10_000);
-  return parsePsOutput(stdout, Date.now());
 }
