@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { publishStoreAtomically } from '../utils/atomicStoreWrite.js';
+import { programOf } from './agentSession/commandProgram.js';
 import {
   getDefaultMcpSessionScopes,
   mintMcpCapabilityToken,
@@ -230,7 +231,7 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
     }));
     const sessionKey = asString(preallocated.sessionKey) ?? uuidv4();
     const currentSessionId = asString(preallocated.currentSessionId) ?? uuidv4();
-    const agentKind = asString(input.agentKind) ?? inferAgentKind(profile.command);
+    const agentKind = asString(input.agentKind) ?? programOf(commandLineForLaunch(input, profile)) ?? inferAgentKind(profile.command);
     let actorToken: string | undefined;
     let configPath: string | undefined;
     let tabCreated = false;

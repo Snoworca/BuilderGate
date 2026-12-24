@@ -22,6 +22,8 @@ import { isDefaultTerminalTabName, isSystemAbsolutePathTerminalTitle, sanitizeTe
 import { buildRecoveryRestoreInput, getRecoveryExecutableToken, normalizeRecoveryExecutable, type RecoveryRestoreShell } from '../utils/recoveryCommand.js';
 import type { SessionFinalizedEvent, SessionManager } from './SessionManager.js';
 import type { RecoveryOptionService } from './RecoveryOptionService.js';
+import { programOf } from './agentSession/commandProgram.js';
+import { TERMINAL_ID_ENV } from './agentSession/wslProcesses.js';
 import {
   createMcpSessionBinding,
   createStableSessionKey,
@@ -52,6 +54,7 @@ interface WorkspaceAddTabOptions {
   envPatch?: Record<string, string | undefined | null>;
   leaderSessionKey?: string | null;
   agentKind?: string;
+  agentProgram?: string;
   agentStatus?: string;
   agentStatusDetail?: string;
   mcpConnected?: boolean;
@@ -388,6 +391,7 @@ export class WorkspaceService {
         envPatch: this.asStringRecord(input.envPatch),
         leaderSessionKey: this.asString(input.leaderSessionKey),
         agentKind: this.asString(input.agentKind),
+        agentProgram: programOf(this.asString(input.command) ?? '') ?? undefined,
         agentStatus: this.asString(input.agentStatus),
         agentStatusDetail: this.asString(input.agentStatusDetail),
         mcpConnected: input.mcpConnected === true,
@@ -604,6 +608,12 @@ export class WorkspaceService {
   // Tab CRUD
   // ============================================================================
 
+  // @req FR-TGS-002 AC-3
+  /** The shell and all it starts carry the id of the session, so that they can be found from outside a WSL distribution. */
+  private createTabSession(name: string, shell: ShellType, cwd?: string, { currentSessionId = uuidv4(), envPatch }: WorkspaceAddTabOptions = {}) {
+    return this.sessionManager.createSession(name, shell, cwd, { sessionId: currentSessionId, envPatch: { ...envPatch, [TERMINAL_ID_ENV]: currentSessionId } });
+  }
+
   async addTab(workspaceId: string, shell?: ShellType, name?: string, cwd?: string, options: WorkspaceAddTabOptions = {}): Promise<WorkspaceTab> {
     const ws = this.getWorkspace(workspaceId);
     const wsTabs = this.getWorkspaceTabs(workspaceId);
@@ -614,15 +624,7 @@ export class WorkspaceService {
 
     // Create PTY session
     const shellType = shell || 'auto';
-    const sessionDTO = this.sessionManager.createSession(
-      name || `Terminal-${wsTabs.length + 1}`,
-      shellType,
-      cwd,
-      {
-        sessionId: options.currentSessionId,
-        envPatch: options.envPatch,
-      },
-    );
+    const sessionDTO = this.createTabSession(name || `Terminal-${wsTabs.length + 1}`, shellType, cwd, options);
 
     const colorIndex = ws.colorCounter % 8;
     ws.colorCounter++;
@@ -636,6 +638,7 @@ export class WorkspaceService {
       previousSessionIds: options.previousSessionIds ?? [],
       leaderSessionKey: options.leaderSessionKey,
       agentKind: options.agentKind,
+      agentProgram: options.agentProgram,
       agentStatus: options.agentStatus,
       agentStatusDetail: options.agentStatusDetail,
       mcpConnected: options.mcpConnected,
@@ -856,7 +859,7 @@ export class WorkspaceService {
     };
 
     // Create new PTY session with same shell type, restoring last CWD
-    const sessionDTO = this.sessionManager.createSession(tab.name, tab.shellType, tab.lastCwd);
+    const sessionDTO = this.createTabSession(tab.name, tab.shellType, tab.lastCwd);
     // FR-AITUI-024 AC-4: the old session's "not waiting" comes after the tab has moved
     // on and no longer finds it, so the mark is dropped here.
     this.applyAwaitingInput(oldSessionId, false);
@@ -1808,7 +1811,7 @@ export class WorkspaceService {
           if (savedCwd && savedCwd.length <= 4096 && !/[\x00-\x1f]/.test(savedCwd)) {
             tab.lastCwd = savedCwd;
           }
-          const sessionDTO = this.sessionManager.createSession(tab.name, tab.shellType, tab.lastCwd);
+          const sessionDTO = this.createTabSession(tab.name, tab.shellType, tab.lastCwd);
           tab.sessionId = sessionDTO.id;
           this.bindCurrentSessionId(tab, sessionDTO.id, previousSessionId);
           this.markTabActive(tab, 'orphan-recovery');

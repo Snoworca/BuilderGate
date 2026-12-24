@@ -77,6 +77,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     failed: '❌ Not delivered',
     cancelled: '🚫 Not sent',
     hold: {
+      AGENT_LOOKED_FOR: 'Checking whether an agent is running in the session.',
       BRACKETED_PASTE_OFF: 'The session input is not ready yet.',
       AWAITING_INPUT: 'The session is waiting for another input. Choose in BuilderGate, and the text goes in after that.',
       REPLAY_PENDING: 'The session screen is being restored.',
@@ -90,7 +91,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       SESSION_CHANGED: 'A new session was opened in this tab. It does not know the earlier conversation, so the text was not sent.',
       NOT_ALLOWED: 'This session is not allowed to receive from Telegram. You can allow it in BuilderGate, Settings, "Decision requests".',
       NO_AGENT: 'No agent is running. Texts are never typed into a shell.',
-      AGENT_UNSURE: 'Nothing shows that an agent is running. A shell might have run the text as a command, so it was not typed.',
+      AGENT_UNSURE: 'Nothing shows that the agent is in front: it may have ended, or another program is open. A shell or that program would have taken the text, so it was not typed.',
       PASTE_NOT_ACCEPTED: 'The terminal did not take the input.',
       INPUT_BUSY: 'The terminal input was busy.',
       ENTER_NOT_PRESSED: 'The text is in the input field, but Enter could not be pressed. Please press it in BuilderGate.',
@@ -156,6 +157,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     failed: '❌ 넣지 못함',
     cancelled: '🚫 보내지 않음',
     hold: {
+      AGENT_LOOKED_FOR: '세션에 에이전트가 떠 있는지 확인하고 있습니다.',
       BRACKETED_PASTE_OFF: '세션 입력란이 아직 준비되지 않았습니다.',
       AWAITING_INPUT: '세션이 다른 입력을 기다리고 있습니다. BuilderGate 에서 고르면 이어서 넣습니다.',
       REPLAY_PENDING: '세션 화면을 복구하고 있습니다.',
@@ -169,7 +171,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       SESSION_CHANGED: '이 탭에 새 세션이 열렸습니다. 앞 대화를 모르는 세션이라 넣지 않았습니다.',
       NOT_ALLOWED: '텔레그램에서 받도록 허용하지 않은 세션입니다. BuilderGate 설정의 「결정 요청」에서 허용할 수 있습니다.',
       NO_AGENT: '에이전트가 떠 있지 않습니다. 셸에는 글을 넣지 않습니다.',
-      AGENT_UNSURE: '에이전트가 떠 있는지 확인할 수 없습니다. 셸이 글을 명령으로 실행할 수 있어 넣지 않았습니다.',
+      AGENT_UNSURE: '에이전트가 앞에 떠 있는지 확인할 수 없습니다. 에이전트가 끝났거나 다른 프로그램이 열려 있을 수 있습니다. 셸이나 그 프로그램에 글이 들어갈 수 있어 넣지 않았습니다.',
       PASTE_NOT_ACCEPTED: '터미널이 입력을 받지 않았습니다.',
       INPUT_BUSY: '터미널 입력이 바빴습니다.',
       ENTER_NOT_PRESSED: '글은 입력란에 있지만 Enter 를 누르지 못했습니다. BuilderGate 에서 눌러 주세요.',

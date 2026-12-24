@@ -29,11 +29,12 @@ const isRegistered = ({ agentKind = '' }: AgentSignals): boolean => !NOT_AN_AGEN
 export function isAgentSession(seen: AgentSignals): boolean {
   const { front, runningCommand } = seen;
   if (front?.is === 'shell') return false;
-  if (seen.foregroundAppId || front?.agent) return true;
+  // What is in front is known, and an editor or a pager is no agent, whatever was seen or registered before.
+  if (front?.is === 'program') return front.agent !== null && (SEEN_ON_SCREEN.has(front.agent) || (isRegistered(seen) && seen.agentStatus !== 'completed'));
+  if (seen.foregroundAppId) return true;
   // Back at the prompt the choice of an ended agent can still stand on the screen, so it counts only during a command.
   if (runningCommand && seen.awaitingInput) return true;
-  if (!front || front.is === 'looking') return Boolean(runningCommand) && endsWithAgent(runningCommand ?? '');
-  return front.is === 'program' && isRegistered(seen) && !SEEN_ON_SCREEN.has(seen.agentKind ?? '') && seen.agentStatus !== 'completed';
+  return !front && Boolean(runningCommand) && endsWithAgent(runningCommand ?? '');
 }
 
 // @req FR-DEC-006 AC-3
@@ -48,14 +49,17 @@ export function presentAgent(seen: AgentSignals, activity: string | undefined): 
 const AGENT_START_MS = 2 * 60_000;
 
 // @req FR-TGS-002 AC-3
-/** None is seen yet, but one may be in a moment. Its status may stay so for good, so it counts only for a while. */
-export function isAgentStarting(seen: AgentSignals & { lastSeenAt?: string }, now = Date.now()): boolean {
-  if (seen.front?.is === 'looking') return true;
+/** Whether one is there is being asked of the operating system. */
+export const isAgentLookedFor = (seen: AgentSignals): boolean => seen.front?.is === 'looking' && !isAgentSession(seen);
+
+// @req FR-TGS-002 AC-3
+/** None was seen yet, but one may be in a moment. Its status may stay so for good, so it counts only for a while. */
+export function isAgentStarting(seen: AgentSignals & { lastSeenAt?: string; agentWasSeen?: boolean }, now = Date.now()): boolean {
   // Opened with a first prompt it is ready at once; then what its command runs before it tells.
   const opened = seen.agentStatus === 'starting' || (seen.agentStatus === 'ready' && seen.front?.is === 'program');
-  return opened && now - Date.parse(seen.lastSeenAt ?? '') < AGENT_START_MS;
+  return opened && !seen.agentWasSeen && now - Date.parse(seen.lastSeenAt ?? '') < AGENT_START_MS;
 }
 
 // @req FR-TGS-002 AC-3
 /** An agent was registered and the shell is not known to be in front, but nothing shows that the agent is. */
-export const isAgentUnsure = (seen: AgentSignals): boolean => isRegistered(seen) && seen.front?.is !== 'shell' && !isAgentSession(seen);
+export const isAgentUnsure = (seen: AgentSignals): boolean => isRegistered(seen) && seen.front?.is !== 'shell' && seen.front?.is !== 'looking' && !isAgentSession(seen);

@@ -414,6 +414,28 @@ test('IR-DEC-008 AC-4 a result is not inserted while its agent is not in the for
   }
 });
 
+test('IR-DEC-008 AC-4 FR-TGS-002 AC-3 the batch waits while it is being looked what is in front, and only then decides', { timeout: 10_000 }, async () => {
+  for (const [then, statuses] of [
+    [[], { a1: 'delivered', a2: 'delivered' }],
+    [['AGENT_NOT_FOREGROUND'], { a1: 'left-waiting:AGENT_AWAY', a2: 'left-waiting:AFTER_EARLIER' }],
+  ] as const) {
+    const f = fakeRunner({ a1: { session: 'A', reasons: ['AGENT_LOOKED_FOR'] }, a2: { session: 'A' } });
+    f.holds.set('A', ['AGENT_LOOKED_FOR']);
+    f.hooks.onSleep = () => { if (f.slept.length === 8) f.holds.set('A', [...then]); };
+    started(f.batches.start({ ids: ['a1', 'a2'] }));
+    await f.batches.settled();
+    assert.deepEqual(statusOf(f.batches.get('batch-1')), statuses);
+    assert.ok(f.log.every((entry) => entry.holds.length === 0), 'nothing is forced in while it is not known');
+  }
+  const f = fakeRunner({ a1: { session: 'A' }, a2: { session: 'A' } });
+  f.holds.set('A', ['AGENT_LOOKED_FOR']);
+  started(f.batches.start({ ids: ['a1', 'a2'] }));
+  await f.batches.settled();
+  assert.deepEqual([f.log, f.slept.length], [[], 60], 'not for ever');
+  assert.deepEqual(statusOf(f.batches.get('batch-1')), { a1: 'left-waiting:HELD', a2: 'left-waiting:AFTER_EARLIER' });
+  assert.equal(f.batches.get('batch-1')?.items[0].reason, 'AGENT_LOOKED_FOR');
+});
+
 test('IR-DEC-008 AC-4 after a result typed without Enter the rest of its session waits with NO_ENTER, in either mode', { timeout: 10_000 }, async () => {
   for (const mode of ['after-previous', 'right-away'] as const) {
     const f = fakeRunner({ a1: { session: 'A', enter: false }, a2: { session: 'A' }, a3: { session: 'A' } });
@@ -438,7 +460,7 @@ test('IR-DEC-008 AC-9 a port that throws fails the result at hand, leaves the re
   started(g.batches.start({ ids: ['a1', 'a2'] }));
   g.hooks.throwOn = (call) => call === 'sessionHolds';
   await g.batches.settled();
-  assert.deepEqual(statusOf(g.batches.get('batch-1')), { a1: 'delivered', a2: 'left-waiting:READ_FAILED' }, 'a throw while waiting leaves the next result waiting');
+  assert.deepEqual(statusOf(g.batches.get('batch-1')), { a1: 'left-waiting:READ_FAILED', a2: 'left-waiting:AFTER_EARLIER' }, 'a throw while waiting leaves the results waiting');
   assert.equal(g.batches.get('batch-1')?.done, true);
 
   // The store fails only after a2 was acted on: its outcome is unknown, so it is failed and offers Retry.

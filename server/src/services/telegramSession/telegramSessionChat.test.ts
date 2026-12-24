@@ -361,10 +361,13 @@ test('FR-TGS-002 AC-3: by the real presence rule, the shell an opened agent left
     assert.match(h.last().text, /에이전트가 떠 있지 않습니다/);
     seen = { ...seen, front: undefined };
     await h.say('rm -rf build');
-    assert.match(h.last().text, /에이전트가 떠 있는지 확인할 수 없습니다/);
+    assert.match(h.last().text, /에이전트가 앞에 떠 있는지 확인할 수 없습니다/);
+    seen = { ...seen, front: { is: 'program', agent: null } };
+    await h.say('vim 에 들어가면 안 되는 글');
+    assert.match(h.last().text, /에이전트가 앞에 떠 있는지 확인할 수 없습니다/, 'an editor was opened after the agent');
     assert.equal(h.typed.length, 0);
   }
-  seen = { ...seen, agentKind: 'claude' };
+  seen = { ...seen, agentKind: 'claude', front: undefined };
   seen = { ...seen, agentStatus: 'starting', lastSeenAt: new Date(now).toISOString() };
   await h.say('곧 뜰 에이전트에게');
   assert.match(h.last().text, /^⏳/);
@@ -381,6 +384,21 @@ test('FR-TGS-002 AC-3: by the real presence rule, the shell an opened agent left
   await h.say('끝난 뒤');
   assert.equal(h.typed.length, 1);
   assert.match(h.last().text, /에이전트가 떠 있지 않습니다/);
+});
+
+test('FR-TGS-002 AC-1 AC-3: while it is being looked what is in front, the text waits, and no status is sent before the first try is over', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { agentForeground: false, agentLookedFor: true });
+  const { length } = h.texts();
+  await h.say('읽는 동안');
+  assert.deepEqual([h.typed.length, h.texts().length], [0, length + 1], 'only what the user wrote');
+  h.set('lead', { ...READY, agentLookedFor: false });
+  await h.advance(10);
+  assert.deepEqual([h.typed.length, h.texts().length], [1, length + 2]);
+  h.set('lead', { agentForeground: false, agentLookedFor: true });
+  await h.say('오래 걸리는 확인');
+  await new Promise((resolve) => setTimeout(resolve, 2_700));
+  assert.match(h.last().text, /^⏳[^]*확인하고 있습니다/);
 });
 
 test('FR-TGS-002 AC-3 AC-5: a shell without an agent fails at once; try again sends the kept text', async (t) => {

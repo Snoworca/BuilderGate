@@ -58,6 +58,28 @@ test('process tree: descendants and agent detection by executable name', () => {
   assert.equal(detectAgentFromProcesses([{ pid: 1, ppid: 0, name: 'bash' }]), null);
 });
 
+test('FR-TGS-002 AC-3: a process older than its parent only has the number of a parent that is gone', () => {
+  const procs: ProcessInfo[] = [
+    { pid: 20, ppid: 10, name: 'powershell.exe', createdAtMs: 5000 },
+    { pid: 30, ppid: 20, name: 'claude.exe', createdAtMs: 4000 },
+    { pid: 31, ppid: 20, name: 'node.exe', createdAtMs: 5000 },
+    { pid: 32, ppid: 31, name: 'git.exe' },
+  ];
+  assert.deepEqual(descendantsOf(20, procs).map(({ pid }) => pid), [31, 32]);
+});
+
+test('FR-TGS-002 AC-3: an agent is known by its program or package, not by a folder of that name', () => {
+  const agentOf = (commandLine: string, name = 'node.exe') => detectAgentFromProcesses([{ pid: 1, ppid: 0, name, commandLine }])?.agent ?? null;
+  assert.equal(agentOf('node C:\\work\\hermes-web\\vite.js'), null);
+  assert.equal(agentOf('node /work/hermes/server.js'), null);
+  assert.equal(agentOf('node /work/opencode-notes/build.js'), null);
+  assert.equal(agentOf('node C:\\npm\\node_modules\\opencode-ai\\bin\\opencode'), 'opencode');
+  assert.equal(agentOf('node /npm/node_modules/opencode-ai/dist/index.js run'), 'opencode');
+  assert.equal(agentOf('/venv/bin/python /home/u/.local/bin/hermes --tui', 'python3'), 'hermes');
+  assert.equal(agentOf('python -m hermes_cli.main', 'python'), 'hermes');
+  assert.equal(agentOf('"C:\\venv\\python.exe" "C:\\venv\\Scripts\\hermes.exe"', 'python.exe'), 'hermes');
+});
+
 test('id formats are checked per agent', () => {
   assert.equal(isValidAgentSessionId('claude', '7c1e0b52-4a0e-4f7b-9d61-2b8e5f0c3a19'), true);
   assert.equal(isValidAgentSessionId('claude', 'my session'), true);

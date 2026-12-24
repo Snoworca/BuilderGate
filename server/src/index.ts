@@ -57,8 +57,9 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
-import { isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
+import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
 import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
+import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
 import { reportDelivery, reportHoldReasons, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
 import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
@@ -885,8 +886,12 @@ function createMessengerAgentFiles(): AgentFileHost {
 }
 
 // @req FR-TGS-002 AC-3
+if (process.platform === 'win32') forwardTerminalIdToWsl(process.env);
+/** The sessions in which an agent was seen. */
+const sessionsWithAgent = new Set<string>();
 const sessionFront = new SessionFrontReader({
   listProcesses,
+  readWslProcesses: () => readWslProcesses(),
   onLooked: () => {
     if (decisionFeature?.ok) decisionFeature.service.retryHeldDeliveries();
     void telegramSessionChat?.tick();
@@ -901,17 +906,18 @@ function shellCommandLineOf(sessionId: string, lastTyped: string | null): string
 
 /** What tells whether an agent is in a session, for the session board and for everything typed into it. */
 function agentSignalsOf(tab: WorkspaceTab, sessionId: string, runtime: ReturnType<SessionManager['getAgentRuntimeInfo']>, typing = false): AgentSignals {
-  // Windows does not list the processes of a WSL shell.
   const inWsl = process.platform === 'win32' && /(?:^|[\\/])wsl(?:\.exe)?$/i.test(sessionManager.getSessionLaunchCommand(sessionId) ?? '');
-  const shellPid = inWsl ? null : runtime?.ptyPid ?? null;
-  return {
+  const terminal = { pid: runtime?.ptyPid ?? null, id: sessionId, inWsl, programs: [tab.agentProgram, tab.agentKind].filter((program) => program !== undefined) };
+  const seen: AgentSignals = {
     foregroundAppId: runtime?.foregroundAppId ?? null,
     runningCommand: shellCommandLineOf(sessionId, runtime?.runningCommand ?? null),
-    front: typing ? sessionFront.readForTyping(shellPid) : sessionFront.read(shellPid),
+    front: typing ? sessionFront.readForTyping(terminal) : sessionFront.read(terminal),
     awaitingInput: tab.awaitingInput,
     agentKind: tab.agentKind,
     agentStatus: tab.agentStatus,
   };
+  if (isAgentSession(seen)) sessionsWithAgent.add(sessionId);
+  return seen;
 }
 
 // FR-SBOARD-001 AC-1: what the session board judges each open tab by.
@@ -957,7 +963,8 @@ function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
     tabOpen: tab !== undefined,
     sessionId,
     agent: seen && presentAgent(seen, activity),
-    agentStarting: seen !== null && isAgentStarting({ ...seen, lastSeenAt: tab?.lastSeenAt }),
+    agentStarting: seen !== null && isAgentStarting({ ...seen, lastSeenAt: tab?.lastSeenAt, agentWasSeen: sessionId !== null && sessionsWithAgent.has(sessionId) }),
+    agentLookedFor: seen !== null && isAgentLookedFor(seen),
     agentUnsure: seen !== null && isAgentUnsure(seen),
     bracketedPaste,
     awaitingInput: tab?.awaitingInput === true,

@@ -12,7 +12,7 @@ export const DECISION_PASTE_SOURCE = 'decision-request';
 // @req FR-DEC-006 AC-3
 // @req FR-DEC-012 AC-5
 /** In the order they are reported; the first is the reason shown. */
-export const DECISION_HOLD_REASONS = ['AGENT_NOT_FOREGROUND', 'BRACKETED_PASTE_OFF', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'] as const;
+export const DECISION_HOLD_REASONS = ['AGENT_NOT_FOREGROUND', 'AGENT_LOOKED_FOR', 'BRACKETED_PASTE_OFF', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'] as const;
 export type DecisionHoldReason = (typeof DECISION_HOLD_REASONS)[number];
 
 // @req FR-DEC-006 AC-9
@@ -46,6 +46,8 @@ export interface DecisionTerminalSignals {
   agentStarting?: boolean;
   /** One is registered, but nothing shows whether it or a shell is in front. */
   agentUnsure?: boolean;
+  /** It is being read what is in front; until then nothing is known (FR-TGS-002 AC-3). */
+  agentLookedFor?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replayPending: boolean;
@@ -76,7 +78,8 @@ export interface DecisionScheduler {
  */
 export function decisionHoldReasons(signals: DecisionTerminalSignals, unansweredQuestion = false): DecisionHoldReason[] {
   const held: Record<DecisionHoldReason, boolean> = {
-    AGENT_NOT_FOREGROUND: !signals.agentForeground,
+    AGENT_NOT_FOREGROUND: !signals.agentForeground && !signals.agentLookedFor,
+    AGENT_LOOKED_FOR: signals.agentLookedFor === true,
     BRACKETED_PASTE_OFF: !signals.bracketedPaste,
     AWAITING_INPUT: signals.awaitingInput,
     REPLAY_PENDING: signals.replayPending,
@@ -96,6 +99,7 @@ export interface DecisionTerminalFacts {
   /** None is seen yet, but the tab was just opened for one. */
   agentStarting?: boolean;
   agentUnsure?: boolean;
+  agentLookedFor?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replay: { replayPending: boolean; screenRepairPending: boolean };
@@ -114,6 +118,7 @@ export function decisionTerminalSignals(facts: DecisionTerminalFacts): DecisionT
     agentForeground: live && facts.agent !== null,
     ...(facts.agent === null && facts.agentStarting ? { agentStarting: true } : {}),
     ...(facts.agent === null && facts.agentUnsure ? { agentUnsure: true } : {}),
+    ...(live && facts.agent === null && facts.agentLookedFor ? { agentLookedFor: true } : {}),
     bracketedPaste: live && facts.bracketedPaste,
     awaitingInput: facts.awaitingInput,
     replayPending: facts.replay.replayPending || facts.replay.screenRepairPending,

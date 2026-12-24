@@ -119,7 +119,9 @@ function sameCwd(a: string | null | undefined, b: string | null | undefined): bo
   return normalizeCwdForCompare(a) === normalizeCwdForCompare(b);
 }
 
+/** Windows gives the number of an ended parent to a new process; a child older than its parent is not its child. */
 export function descendantsOf(rootPid: number, processes: readonly ProcessInfo[]): ProcessInfo[] {
+  const createdAt = new Map(processes.map((proc) => [proc.pid, proc.createdAtMs]));
   const byParent = new Map<number, ProcessInfo[]>();
   for (const proc of processes) {
     const list = byParent.get(proc.ppid);
@@ -132,7 +134,7 @@ export function descendantsOf(rootPid: number, processes: readonly ProcessInfo[]
   while (queue.length > 0) {
     const pid = queue.shift() as number;
     for (const child of byParent.get(pid) ?? []) {
-      if (seen.has(child.pid)) continue;
+      if (seen.has(child.pid) || (child.createdAtMs ?? Infinity) < (createdAt.get(pid) ?? 0)) continue;
       seen.add(child.pid);
       out.push(child);
       queue.push(child.pid);
@@ -159,8 +161,8 @@ export function detectAgentFromProcesses(processes: readonly ProcessInfo[]): { a
     if (!cmd) continue;
     if (/@anthropic-ai\/claude-code|\/claude(\.exe)?(\s|$)/.test(cmd)) return { agent: 'claude', process: proc };
     if (/@openai\/codex|\/codex(\.js|\.exe)?(\s|$)/.test(cmd)) return { agent: 'codex', process: proc };
-    if (/opencode/.test(cmd)) return { agent: 'opencode', process: proc };
-    if (/hermes/.test(cmd)) return { agent: 'hermes', process: proc };
+    if (/\/opencode(-ai\/|(\.exe)?["\s]|(\.exe)?$)/.test(cmd)) return { agent: 'opencode', process: proc };
+    if (/\/hermes(\.exe)?(["\s]|$)|\shermes_cli\b/.test(cmd)) return { agent: 'hermes', process: proc };
   }
   return null;
 }

@@ -578,7 +578,8 @@ export class TelegramSessionChat implements TelegramSideChat {
       await this.typeNext(sessionKey);
     }).catch((error) => this.log(`a text could not be delivered: ${messageOf(error)}`)).finally(() => {
       this.pumps.delete(pump);
-      for (const { id } of tried) this.firstTries.get(id)?.end();
+      // While it is being read what is in front, the first try is not over; its time limit ends it.
+      for (const { id, state, hold } of tried) if (state !== 'waiting' || hold !== 'AGENT_LOOKED_FOR') this.firstTries.get(id)?.end();
       this.flush();
     });
     this.pumps.add(pump);
@@ -675,6 +676,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (!tab || !signals.open) return { is: 'refused', failure: 'SESSION_GONE' };
     if (!state.allowed.includes(key)) return { is: 'refused', failure: 'NOT_ALLOWED' };
     if (text.sessionId !== null && text.sessionId !== tab.sessionId) return { is: 'refused', failure: 'SESSION_CHANGED' };
+    if (signals.agentLookedFor) return { is: 'held', hold: 'AGENT_LOOKED_FOR' };
     if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: signals.agentUnsure ? 'AGENT_UNSURE' : 'NO_AGENT' };
     text.sessionId = tab.sessionId;
     const [hold] = decisionHoldReasons(signals) as SessionTextHold[];

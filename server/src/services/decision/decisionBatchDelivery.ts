@@ -33,7 +33,9 @@ export const DECISION_BATCH_POLL_MS = 1_000;
 /** How long the batch waits for an agent to finish the result before; past it, the rest of the session stays waiting. */
 export const DECISION_BATCH_WAIT_LIMIT_MS = 10 * 60_000;
 /** The holds that mean the agent is still working on what it was given; the others say nothing about the result before. */
-export const DECISION_BATCH_SETTLE_HOLDS: readonly DecisionHoldReason[] = ['AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'];
+export const DECISION_BATCH_SETTLE_HOLDS: readonly DecisionHoldReason[] = ['AGENT_LOOKED_FOR', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'];
+/** How long a result waits until it is known what is in front of its session; reading it takes seconds on Windows. */
+export const DECISION_BATCH_LOOK_LIMIT_MS = 60_000;
 /** The hold that ends the wait at once: with no agent in front, Insert now would type into the shell. */
 export const DECISION_BATCH_AGENT_AWAY: DecisionHoldReason = 'AGENT_NOT_FOREGROUND';
 
@@ -323,6 +325,18 @@ export class DecisionBatches {
     }
   }
 
+  // @req FR-TGS-002 AC-3
+  /** False when it did not become known what is in front of the session. */
+  private async lookedAt(sessionKey: string): Promise<boolean> {
+    const { clock, sleep, port } = this.deps;
+    const begin = clock.now().getTime();
+    while (port.sessionHolds(sessionKey)?.includes('AGENT_LOOKED_FOR')) {
+      if (clock.now().getTime() - begin >= DECISION_BATCH_LOOK_LIMIT_MS) return false;
+      await sleep(DECISION_BATCH_POLL_MS);
+    }
+    return true;
+  }
+
   // @req IR-DEC-008 AC-4 AC-5
   /** Types one result; null when the next result of its session may follow, else the note the rest is left waiting with. */
   private async deliver(batch: Batch, id: string): Promise<DecisionBatchNote | null> {
@@ -334,6 +348,10 @@ export class DecisionBatches {
     }
     if (before.state !== 'delivered') {
       const choice = decisionBatchChoice(before);
+      if (before.targetSessionKey !== null && !await this.lookedAt(before.targetSessionKey)) {
+        this.set(batch, id, { status: 'left-waiting', note: 'HELD', reason: 'AGENT_LOOKED_FOR' });
+        return 'AFTER_EARLIER';
+      }
       // Insert now types past the holds; with no agent in front it would type into the shell (the plan read an older hold).
       if ('action' in choice && choice.action === 'insert-now' && before.targetSessionKey !== null
         && port.sessionHolds(before.targetSessionKey)?.includes(DECISION_BATCH_AGENT_AWAY)) {

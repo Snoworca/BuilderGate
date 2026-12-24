@@ -100,6 +100,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     questionFailed: 'It could not be sent to the session. See the BuilderGate decision window.',
     hold: {
       AGENT_NOT_FOREGROUND: 'Waiting: no agent is running in the session',
+      AGENT_LOOKED_FOR: 'Waiting: checking whether an agent is running in the session',
       BRACKETED_PASTE_OFF: 'Waiting: the session input is not ready',
       AWAITING_INPUT: 'Waiting: the session is waiting for another input',
       REPLAY_PENDING: 'Waiting: the session screen is being restored',
@@ -180,6 +181,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     questionFailed: '세션에 전달하지 못했습니다. BuilderGate 결정 창에서 확인해 주세요.',
     hold: {
       AGENT_NOT_FOREGROUND: '기다리는 중: 세션에 에이전트가 떠 있지 않습니다',
+      AGENT_LOOKED_FOR: '기다리는 중: 세션에 에이전트가 떠 있는지 확인하고 있습니다',
       BRACKETED_PASTE_OFF: '기다리는 중: 세션 입력란이 준비되지 않았습니다',
       AWAITING_INPUT: '기다리는 중: 세션이 다른 입력을 기다리고 있습니다',
       REPLAY_PENDING: '기다리는 중: 세션 화면을 복구하고 있습니다',

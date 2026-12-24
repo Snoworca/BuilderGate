@@ -242,6 +242,8 @@ test('FR-DEC-006 AC-3 the signals read from the tab, the session and the input g
   assert.deepEqual(decisionTerminalSignals(live), READY);
   assert.equal(decisionTerminalSignals({ ...live, tabOpen: false }).open, false, 'a closed tab is a gone session');
   assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, agent: null })), ['AGENT_NOT_FOREGROUND']);
+  assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, agent: null, agentLookedFor: true })), ['AGENT_LOOKED_FOR'], 'FR-TGS-002 AC-3: not known yet is not away');
+  assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, agentLookedFor: true })), []);
   assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, sessionId: null, agent: null, bracketedPaste: false })),
     ['AGENT_NOT_FOREGROUND', 'BRACKETED_PASTE_OFF'], 'a tab whose session is not live (restarting) holds');
   assert.deepEqual(decisionHoldReasons(decisionTerminalSignals({ ...live, bracketedPaste: false })), ['BRACKETED_PASTE_OFF']);
