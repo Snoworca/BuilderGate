@@ -101,3 +101,14 @@ test('FR-DEC-012 AC-14: the reason words come from the one reason-to-key table t
   assert.match(thread, /import \{[^}]*\bREASON_LABEL\b[^}]*\} from '\.\/DecisionDeliveryBanner\.tsx'/, 'the thread imports the table');
   assert.equal(thread.includes("'decision.delivery.reason."), false, 'the thread keeps no copy of the reason keys');
 });
+
+test('FR-DEC-006 AC-3: every hold reason the server reports has its words in the banner and in the list', async () => {
+  const server = readFileSync(new URL('../../../server/src/services/decision/decisionDelivery.ts', import.meta.url), 'utf8');
+  const reasons = [...(/DECISION_HOLD_REASONS = \[([^\]]*)\]/.exec(server)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1]);
+  assert.ok(reasons.includes('AGENT_LOOKED_FOR'), 'the server list is read');
+  const { HOLD_SHORT } = await import('../../src/components/decision/DecisionBatchPanel.tsx');
+  for (const [name, table] of [['REASON_LABEL', banner.REASON_LABEL], ['HOLD_SHORT', HOLD_SHORT]] as const) {
+    assert.deepEqual(Object.keys(table ?? {}).sort(), [...reasons].sort(), name);
+    for (const key of Object.values(table ?? {})) assert.ok(en[key] && ko[key], key + ' is in both catalogs');
+  }
+});

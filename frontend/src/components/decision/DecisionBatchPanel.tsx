@@ -18,7 +18,7 @@ import {
   type DecisionBatchPlanItem,
   type DecisionBatchView,
 } from './decisionBatchModel.ts';
-import type { DecisionTargetCandidate } from './decisionModel.ts';
+import type { DecisionHoldReason, DecisionTargetCandidate } from './decisionModel.ts';
 import { openDecision } from './decisionWindowStore.ts';
 
 /** How often the progress of a running batch is read. */
@@ -35,12 +35,13 @@ const ACTION_LABEL = {
 
 export const HOLD_SHORT = {
   AGENT_NOT_FOREGROUND: 'decision.batch.holdShort.AGENT_NOT_FOREGROUND',
+  AGENT_LOOKED_FOR: 'decision.batch.holdShort.AGENT_LOOKED_FOR',
   BRACKETED_PASTE_OFF: 'decision.batch.holdShort.BRACKETED_PASTE_OFF',
   AWAITING_INPUT: 'decision.batch.holdShort.AWAITING_INPUT',
   REPLAY_PENDING: 'decision.batch.holdShort.REPLAY_PENDING',
   SESSION_BUSY: 'decision.batch.holdShort.SESSION_BUSY',
   EXPLANATION_UNANSWERED: 'decision.batch.holdShort.EXPLANATION_UNANSWERED',
-} satisfies Record<string, MessageKey>;
+} satisfies Record<DecisionHoldReason, MessageKey>;
 
 export const FAILURE_SHORT = {
   SESSION_GONE: 'decision.batch.failureShort.SESSION_GONE',
