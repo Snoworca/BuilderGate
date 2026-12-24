@@ -6,11 +6,12 @@ import type { DecisionAnswerInput } from '../decisionDatabase.js';
 import { isFilledText, textOf } from '../decisionRequestText.js';
 import type { DecisionExplanationView, DecisionRecord, DecisionService } from '../DecisionService.js';
 import { decisionTerminalLang, frameLangOf } from '../decisionTerminalText.js';
-import type { TelegramBotApi, TelegramResult } from './telegramBotApi.js';
+import { isMessageLost, isRefusedText, isUnchanged, type TelegramBotApi, type TelegramResult } from './telegramBotApi.js';
 import {
   renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
 import { TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
+import type { TelegramButtonAnswer, TelegramChatPort, TelegramConnection, TelegramHeard, TelegramLink, TelegramSideChat } from './telegramSideChat.js';
 import { TELEGRAM_DECISION_TEXT, type TelegramDecisionText } from './telegramDecisionText.js';
 import { messageOf } from './telegramStateFile.js';
 
@@ -43,6 +44,8 @@ export interface TelegramDecisionBridgeDeps {
   log?: (message: string) => void;
   /** Null: the caller ticks. */
   tickMs?: number | null;
+  /** FR-TGS-001: the other feature of the same bot; it hears what is not about decision requests. */
+  sideChat?: TelegramSideChat;
 }
 
 export interface TelegramSettingsInput {
@@ -58,7 +61,7 @@ export interface TelegramDecisionSettings {
   botTokenSet: boolean;
   botTokenHint: string;
   chatId: string;
-  connection: { state: 'off' | 'connecting' | 'connected' | 'error'; error: string | null };
+  connection: TelegramConnection;
 }
 
 export class TelegramSettingsError extends Error {
@@ -70,7 +73,7 @@ export class TelegramSettingsError extends Error {
 interface Update {
   update_id: number;
   callback_query?: { id: string; from: { id: number }; message?: { message_id: number; chat: { id: number } }; data?: string };
-  message?: { message_id: number; from?: { id: number }; chat: { id: number }; text?: string; reply_to_message?: { message_id: number }; pinned_message?: { message_id: number } };
+  message?: TelegramHeard;
 }
 
 /** One connection to one bot and chat; the settings make a new one. */
@@ -93,7 +96,7 @@ const abortableSleep = (ms: number, signal: AbortSignal): Promise<void> => new P
   signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
 });
 
-export class TelegramDecisionBridge {
+export class TelegramDecisionBridge implements TelegramLink {
   private readonly store: TelegramDecisionStore;
   private readonly now: () => number;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -128,20 +131,44 @@ export class TelegramDecisionBridge {
   getState(): TelegramDecisionSettings {
     const { enabled, botToken, chatId } = this.store.state;
     const token = this.token();
-    const error = this.receiveError ?? this.sendError;
     return {
       enabled,
       botTokenSet: botToken !== null,
       botTokenHint: token ? `●●●●${token.slice(-4)}` : '',
       chatId,
-      connection: !enabled ? { state: 'off', error: null }
-        : error !== null ? { state: 'error', error } : { state: this.connected ? 'connected' : 'connecting', error: null },
+      connection: enabled ? this.connection() : { state: 'off', error: null },
     };
+  }
+
+  connection(): TelegramConnection {
+    const error = this.receiveError ?? this.sendError;
+    if (error !== null) return { state: 'error', error };
+    return { state: !this.run ? 'off' : this.connected ? 'connected' : 'connecting', error: null };
+  }
+
+  receiving(): boolean {
+    return this.run !== null && this.connected;
+  }
+
+  missing(): 'botToken' | 'chatId' | null {
+    return !this.token() ? 'botToken' : this.store.state.chatId === '' ? 'chatId' : null;
+  }
+
+  // @req IR-TGS-001 AC-1 AC-4
+  reconnect(): Promise<void> {
+    return this.changeSettings(async () => {
+      await this.disconnect();
+      this.start();
+    });
   }
 
   /** One change at a time, so two saves never leave two connections. */
   updateSettings(input: TelegramSettingsInput): Promise<void> {
-    const turn = this.changingSettings.then(() => this.applySettings(input));
+    return this.changeSettings(() => this.applySettings(input));
+  }
+
+  private changeSettings(change: () => Promise<void>): Promise<void> {
+    const turn = this.changingSettings.then(change);
     this.changingSettings = turn.catch(() => {});
     return turn;
   }
@@ -156,14 +183,18 @@ export class TelegramDecisionBridge {
     if (chatId !== '' && !/^[1-9]\d{0,19}$/.test(chatId)) throw new TelegramSettingsError('chatId');
     const token = input.clearBotToken === true ? '' : typed ?? this.token();
     const enabled = input.enabled === undefined ? before.enabled : input.enabled === true;
-    if (enabled && !token) throw new TelegramSettingsError('botToken');
-    if (enabled && !chatId) throw new TelegramSettingsError('chatId');
+    const used = enabled || this.sideChat() !== null;
+    if (used && !token) throw new TelegramSettingsError('botToken');
+    if (used && !chatId) throw new TelegramSettingsError('chatId');
     const sameBot = botIdOf(token) === botIdOf(this.token());
     const reconnect = enabled !== before.enabled || token !== this.token() || chatId !== before.chatId;
     if (reconnect) await this.disconnect();
     const { state } = this.store;
     const sameChat = sameBot && chatId === before.chatId;
-    if (!sameChat) this.leavePins();
+    if (!sameChat) {
+      this.leavePins();
+      await this.deps.sideChat?.forgetChat();
+    }
     this.store.state = {
       ...state,
       enabled,
@@ -203,9 +234,18 @@ export class TelegramDecisionBridge {
     return sent.ok ? { ok: true } : { ok: false, error: sent.error };
   }
 
+  /** The connection while decision requests are sent to it; it may be up for the other feature only. */
+  private deciding(): Run | null {
+    return this.store.state.enabled ? this.run : null;
+  }
+
+  private sideChat(): TelegramSideChat | null {
+    return this.deps.sideChat?.enabled() ? this.deps.sideChat : null;
+  }
+
   /** A request was registered or changed. Called inside DecisionService, so nothing is read before it returns. */
   changed(id: string): void {
-    if (!this.run) return;
+    if (!this.deciding()) return;
     this.waiting.add(id);
     this.wake();
   }
@@ -219,14 +259,14 @@ export class TelegramDecisionBridge {
 
   // @req FR-DEC-028 AC-6
   private checkList(): void {
-    if (!this.run || !this.store.state.list) return;
+    if (!this.deciding() || !this.store.state.list) return;
     this.listUnchecked = true;
     this.wake();
   }
 
   /** Looks for requests whose time has come, and again at messages that wait: a hold reason, a failed edit. */
   async tick(): Promise<void> {
-    const listed = this.run ? this.deps.service()?.list('pending') : undefined;
+    const listed = this.deciding() ? this.deps.service()?.list('pending') : undefined;
     if (!listed?.ok) return;
     const { messages } = this.store.state;
     for (const row of listed.decisions) if (!messages[row.id] && this.isDue(row)) this.changed(row.id);
@@ -250,7 +290,7 @@ export class TelegramDecisionBridge {
     this.receiveError = null;
     this.sendError = null;
     this.connected = false;
-    if (!enabled) return;
+    if (!enabled && !this.sideChat()) return;
     const token = this.token();
     if (!token) {
       this.receiveError = 'the stored bot token cannot be read; type it again';
@@ -258,6 +298,7 @@ export class TelegramDecisionBridge {
     }
     const run: Run = { api: this.deps.createApi(token), chatId, abort: new AbortController(), receiving: Promise.resolve() };
     this.run = run;
+    this.sideChat()?.attach(this.port(run));
     run.receiving = this.receive(run);
     // @req FR-DEC-024 AC-6
     for (const id of Object.keys(this.store.state.messages)) this.changed(id);
@@ -279,8 +320,27 @@ export class TelegramDecisionBridge {
     this.waiting.clear();
     this.listUnchecked = false;
     await run.receiving;
+    await this.deps.sideChat?.detach();
     await this.updating;
     await this.store.keep();
+  }
+
+  private port(run: Run): TelegramChatPort {
+    return {
+      call: async <T>(method: string, body: Record<string, unknown>): Promise<TelegramResult<T>> => {
+        if (run.abort.signal.aborted) return { ok: false, status: 0, error: 'disconnected' };
+        const result = await this.unhurried(run, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }));
+        this.noteSending(result);
+        const messageId = result.ok ? (result.result as { message_id?: unknown } | null)?.message_id : undefined;
+        if (typeof messageId === 'number') this.sawMessage(messageId);
+        return result;
+      },
+    };
+  }
+
+  /** The settings screen shows why nothing can be sent; a refusal of one text says nothing about the next. */
+  private noteSending(result: TelegramResult<unknown>): void {
+    this.sendError = result.ok || result.status === 0 || isRefusedText(result) || isUnchanged(result.error) ? null : result.error;
   }
 
   private token(): string {
@@ -332,8 +392,10 @@ export class TelegramDecisionBridge {
   }
 
   // @req FR-DEC-028 AC-4
+  // @req FR-TGS-003 AC-7
   private async nameCommand(run: Run): Promise<boolean> {
-    const named = await run.api.call('setMyCommands', { commands: [{ command: 'pending', description: this.texts().pendingCommand }] }, { signal: run.abort.signal });
+    const commands = [...(this.sideChat()?.commands() ?? []), ...(this.deciding() ? [{ command: 'pending', description: this.texts().pendingCommand }] : [])];
+    const named = await run.api.call('setMyCommands', { commands }, { signal: run.abort.signal });
     return named.ok || named.status === 400;
   }
 
@@ -362,8 +424,13 @@ export class TelegramDecisionBridge {
   // @req FR-DEC-024 AC-10
   private async press(run: Run, query: NonNullable<Update['callback_query']>): Promise<void> {
     if (String(query.from.id) !== run.chatId || String(query.message?.chat.id) !== run.chatId) return;
-    const [, id, action, option, no, version = '1'] = BUTTON.exec(query.data ?? '') ?? [];
     const messageId = query.message?.message_id;
+    const { sideChat } = this.deps;
+    if (sideChat?.isButton(query.data ?? '')) {
+      await this.answerPress(run, query.id, messageId === undefined ? null : await sideChat.press(query.data ?? '', messageId));
+      return;
+    }
+    const [, id, action, option, no, version = '1'] = (this.deciding() && BUTTON.exec(query.data ?? '')) || [];
     const picks = action === 'g';
     if (id && messageId !== undefined && !picks) this.adopt(id, messageId);
     const target = id && !picks ? this.target(id, messageId) : null;
@@ -375,7 +442,11 @@ export class TelegramDecisionBridge {
       await this.remove(run, messageId);
       answer = warningOf(texts.sentAgain);
     }
-    await run.api.call('answerCallbackQuery', { callback_query_id: query.id, ...(answer ? { text: [...answer.text].slice(0, 200).join(''), ...(answer.alert ? { show_alert: true } : {}) } : {}) });
+    await this.answerPress(run, query.id, answer);
+  }
+
+  private async answerPress(run: Run, id: string, answer: TelegramButtonAnswer | null): Promise<void> {
+    await run.api.call('answerCallbackQuery', { callback_query_id: id, ...(answer ? { text: [...answer.text].slice(0, 200).join(''), ...(answer.alert ? { show_alert: true } : {}) } : {}) });
   }
 
   // @req FR-DEC-028 AC-6
@@ -438,7 +509,7 @@ export class TelegramDecisionBridge {
   }
 
   /** What one button does, and what is told about it. */
-  private async act(run: Run, target: Target, action: string, option: number, no: number, version: number): Promise<ButtonAnswer | null> {
+  private async act(run: Run, target: Target, action: string, option: number, no: number, version: number): Promise<TelegramButtonAnswer | null> {
     const { id, record, message, items, text } = target;
     // @req FR-DEC-024 AC-12 AC-13: the numbers of a button belong to its version, which a phone may show after the edit.
     if (message.requestVersion !== record.requestVersion || version !== record.requestVersion) {
@@ -458,7 +529,7 @@ export class TelegramDecisionBridge {
   }
 
   // @req FR-DEC-023 AC-10
-  private confirmation({ id, items, text }: Target, action: string, no: number): ButtonAnswer | null {
+  private confirmation({ id, items, text }: Target, action: string, no: number): TelegramButtonAnswer | null {
     const got = this.deps.service()?.get(id);
     if (!got?.ok || got.decision.status !== 'pending' || !['p', 'v', 'r'].includes(action[0])) return null;
     const { draft } = got.decision;
@@ -566,19 +637,26 @@ export class TelegramDecisionBridge {
       if (ours) await this.remove(run, heard.message_id);
       return;
     }
-    if (String(heard.from?.id) !== run.chatId || String(heard.chat.id) !== run.chatId || !isFilledText(heard.text)) return;
+    if (String(heard.from?.id) !== run.chatId || String(heard.chat.id) !== run.chatId) return;
+    const words = isFilledText(heard.text) ? heard.text : null;
     // @req FR-DEC-028 AC-7
-    if (LIST_COMMAND.test(heard.text)) {
+    if (words !== null && this.deciding() && LIST_COMMAND.test(words)) {
       if (await this.showList(run)) await this.remove(run, heard.message_id);
       return;
     }
-    const { prompt } = this.store.state;
-    if (!prompt) return;
-    if (heard.reply_to_message && heard.reply_to_message.message_id !== prompt.messageId) return;
+    const prompt = this.deciding() ? this.store.state.prompt : null;
+    const repliedTo = heard.reply_to_message?.message_id;
+    // @req FR-TGS-001 AC-3
+    const sideChat = this.sideChat();
+    if (sideChat && (words === null || !prompt || repliedTo !== prompt.messageId)) {
+      await sideChat.hear(heard, prompt?.id ?? null);
+      return;
+    }
+    if (!prompt || words === null || (repliedTo !== undefined && repliedTo !== prompt.messageId)) return;
     const message = this.store.state.messages[prompt.id];
     const target = message?.messageId ? this.target(prompt.id, message.messageId) : null;
     const refused = !target ? this.refusal(this.texts(), 'DECISION_STATE_CONFLICT')
-      : prompt.kind === 'question' ? this.askQuestion(target, prompt.itemNo, heard.text) : this.writeAnswer(target, prompt.itemNo, heard.text);
+      : prompt.kind === 'question' ? this.askQuestion(target, prompt.itemNo, words) : this.writeAnswer(target, prompt.itemNo, words);
     await this.dropPrompt(run);
     // Words that were not taken stay in the chat, so they can be copied and shortened.
     if (!refused) await this.remove(run, heard.message_id);
@@ -663,7 +741,7 @@ export class TelegramDecisionBridge {
     const markdown = list && this.waitingList();
     if (!list || !markdown || hashOf(markdown) === list.shown) return;
     const edited = await this.unhurried(run, () => run.api.call('editMessageText', { chat_id: run.chatId, message_id: list.messageId, rich_message: { markdown, skip_entity_detection: true } }));
-    if (edited.ok || /not modified/i.test(edited.error)) list.shown = hashOf(markdown);
+    if (edited.ok || isUnchanged(edited.error)) list.shown = hashOf(markdown);
     else if (edited.status === 400 && this.store.state.list === list) this.store.state.list = null;
     await this.store.keep();
   }
@@ -845,9 +923,9 @@ export class TelegramDecisionBridge {
     if (shown === message.shown) return true;
     for (let attempt = 1; ; attempt += 1) {
       const edited = await this.show(run, 'editMessageText', { message_id: message.messageId }, view);
-      if (!edited.ok && !/not modified/i.test(edited.error)) {
+      if (!edited.ok && !isUnchanged(edited.error)) {
         this.log(`${view.id} could not be updated: ${edited.error}`);
-        if (/message to edit not found|message can't be edited/i.test(edited.error)) message.lost = true;
+        if (isMessageLost(edited.error)) message.lost = true;
         else if (!isRefusedText(edited)) {
           if (attempt >= EDIT_TRIES || run.abort.signal.aborted) return false;
           await this.sleep(RETRY_FIRST_MS, run.abort.signal);
@@ -868,7 +946,7 @@ export class TelegramDecisionBridge {
     ));
     const first = await call(renderTelegramDecision(view));
     const result = isRefusedText(first) ? await call(renderShortestTelegramDecision(view)) : first;
-    this.sendError = result.ok || result.status === 0 || isRefusedText(result) || /not modified/i.test(result.error) ? null : result.error;
+    this.noteSending(result);
     return result;
   }
 
@@ -932,12 +1010,6 @@ const botIdOf = (token: string): string => token.split(':')[0];
 const hashOf = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const shownOf = (view: TelegramDecisionView): string => hashOf(renderTelegramDecision(view) + JSON.stringify(telegramDecisionKeyboard(view)));
 
-/** What Telegram shows after a press: a warning to close, or a line that goes away by itself. */
-interface ButtonAnswer { text: string; alert: boolean }
-const warningOf = (text: string | null): ButtonAnswer | null => (text === null ? null : { text, alert: true });
+const warningOf = (text: string | null): TelegramButtonAnswer | null => (text === null ? null : { text, alert: true });
 /** Leaves room for the count in the 200 characters Telegram shows. */
 const TOLD_ANSWER_CHARS = 120;
-
-/** Telegram read the call and will not take this text; an unknown chat or message is another matter. */
-const isRefusedText = (result: TelegramResult<unknown>): boolean =>
-  !result.ok && (result.status === 400 || result.status === 413) && !/chat not found|not modified|message to edit not found|message can't be edited/i.test(result.error);

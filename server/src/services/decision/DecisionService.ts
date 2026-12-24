@@ -29,6 +29,7 @@ import {
   DecisionDelivery,
   decisionDeliveryAccepts,
   decisionDeliveryActions,
+  type DecisionDeliveryQueue,
   type DecisionDeliveryView,
   type DecisionExplanationAction,
   type DecisionHoldReason,
@@ -119,6 +120,8 @@ export interface DecisionServiceDeps {
   sessions: DecisionSessionDirectory;
   /** What the target terminal shows (FR-DEC-006); without it nothing is typed and deliveries stay waiting. */
   terminal?: DecisionTerminal;
+  /** FR-TGS-002 AC-6: the queue shared with other texts typed into sessions; its own when not given. */
+  deliveryQueue?: DecisionDeliveryQueue;
   /** IR-DEC-008 AC-4: the waits of a batch between the results of one session; a timer when not given. */
   sleep?: (ms: number) => Promise<void>;
   /** FR-DEC-027 AC-6 AC-7: the search index; without it search answers by substring. */
@@ -682,7 +685,7 @@ export class DecisionService {
     this.deps = { ...deps, notifier: { changed: (id, change) => { this.rewriteSearchParts(id); notifier.changed(id, change); } } };
     this.delivery = new DecisionDelivery({
       db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
-      ownedByBatch: (id) => this.batches.owns(id),
+      ownedByBatch: (id) => this.batches.owns(id), queue: deps.deliveryQueue,
     });
     // @req IR-DEC-008 AC-4 AC-5: a batch types through the same delivery actions as one request.
     this.batches = new DecisionBatches({

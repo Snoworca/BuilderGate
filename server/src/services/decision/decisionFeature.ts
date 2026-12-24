@@ -3,7 +3,7 @@
 // (decisions:changed). A store that cannot be opened turns off only this feature.
 import type { WorkspaceState } from '../../types/workspace.types.js';
 import { countStaleDecisionSearchParts, decisionDataPaths, openDecisionDatabase } from './decisionDatabase.js';
-import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';
+import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionDeliveryQueue, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';
 import { DecisionService, type DecisionPaster } from './DecisionService.js';
 import type { DecisionSearchIndexFactory } from './decisionSearch.js';
 
@@ -31,6 +31,8 @@ export interface DecisionFeatureDeps {
   paster?: DecisionPaster;
   /** What a target terminal shows; without it no result is typed and deliveries stay waiting (FR-DEC-006). */
   terminal?: DecisionTerminal;
+  /** FR-TGS-002 AC-6: the queue shared with other texts typed into sessions. */
+  deliveryQueue?: DecisionDeliveryQueue;
   /** Runs the backstop tick; setInterval when not given. */
   scheduler?: DecisionScheduler;
   /** FR-DEC-027 AC-5 AC-7: the search index over decisions.db; without it search answers by substring. */
@@ -82,6 +84,7 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     },
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
     terminal: deps.terminal,
+    deliveryQueue: deps.deliveryQueue,
     ...(searchIndex ? { searchIndex } : {}),
   });
   // @req FR-MEM-019 AC-9

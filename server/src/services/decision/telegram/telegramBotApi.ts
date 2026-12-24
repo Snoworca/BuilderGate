@@ -10,6 +10,14 @@ export interface TelegramBotApi {
 
 const TIMEOUT_MS = 15_000;
 
+/** An edit that changed nothing is refused, though the message shows what it should. */
+export const isUnchanged = (error: string): boolean => /not modified/i.test(error);
+/** The message was deleted or is too old: it can never be edited again. */
+export const isMessageLost = (error: string): boolean => /message to edit not found|message can't be edited/i.test(error);
+/** Telegram read the call and will not take this text; an unknown chat or message is another matter. */
+export const isRefusedText = (result: TelegramResult<unknown>): boolean =>
+  !result.ok && (result.status === 400 || result.status === 413) && !isUnchanged(result.error) && !isMessageLost(result.error) && !/chat not found/i.test(result.error);
+
 export function createTelegramBotApi(token: string, fetchFn: typeof fetch = fetch): TelegramBotApi {
   const redact = (text: string) => text.split(token).join('[redacted]');
   return {

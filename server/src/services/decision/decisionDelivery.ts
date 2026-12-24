@@ -229,10 +229,10 @@ const PASTER_FAILURES: ReadonlyMap<string, DecisionDeliveryFailure> = new Map<st
   ['INPUT_BUSY', 'INPUT_BUSY'],
   ...Object.entries(GATEWAY_FAILURES),
 ]);
-const NOT_READY_CODE = 'AGENT_NOT_READY';
+export const NOT_READY_CODE = 'AGENT_NOT_READY';
 
 // @req FR-DEC-006 AC-9
-function failureOf(reason: string): DecisionDeliveryFailure {
+export function failureOf(reason: string): DecisionDeliveryFailure {
   return PASTER_FAILURES.get(reason) ?? 'PASTE_NOT_ACCEPTED';
 }
 
@@ -247,6 +247,9 @@ export interface DecisionDeliveryDeps {
   resultText: (id: string) => { ok: true; text: string } | { ok: false };
   /** FR-DEC-012 AC-3: the explanation prompt of a question, built by the same formatter module. */
   promptText: (id: string, questionId: string) => { ok: true; text: string } | { ok: false };
+  // @req FR-TGS-002 AC-6
+  /** Shared with everything else that types into sessions, so two texts never mix; its own when not given. */
+  queue?: DecisionDeliveryQueue;
   /** IR-DEC-008 AC-8: a result a Send all batch has not typed yet, which the retries leave to that batch. */
   ownedByBatch?: (id: string) => boolean;
 }
@@ -278,7 +281,7 @@ function readQuestion(db: SqliteDatabase, id: string, questionId: string): Quest
 }
 
 export class DecisionDelivery {
-  private readonly queue = new DecisionDeliveryQueue();
+  private readonly queue: DecisionDeliveryQueue;
   /** Why each waiting delivery is held; replaced whole, never edited in place. */
   private holds = new Map<string, readonly DecisionHoldReason[]>();
   /** When the current wait began, for a delivery sent back to waiting after its decision (retry, another session). */
@@ -287,7 +290,9 @@ export class DecisionDelivery {
   private typing = new Set<string>();
   private stopped = false;
 
-  constructor(private readonly deps: DecisionDeliveryDeps) {}
+  constructor(private readonly deps: DecisionDeliveryDeps) {
+    this.queue = deps.queue ?? new DecisionDeliveryQueue();
+  }
 
   // @req FR-DEC-006 AC-6 AC-10
   /** Queues an attempt on the target session. force is Insert now: it types past every hold but bracketed paste off. */
