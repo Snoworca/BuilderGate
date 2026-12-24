@@ -1,7 +1,7 @@
 // FR-SBOARD-001 AC-2 AC-4: when a tab counts as an agent session.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentSession, isAgentStarting, presentAgent } from './agentPresence.js';
+import { isAgentSession, isAgentStarting, isAgentUnsure, presentAgent } from './agentPresence.js';
 
 test('FR-SBOARD-001 AC-2 AC-4 an agent is there while it is seen in the foreground; a leftover registration is not one', () => {
   assert.equal(isAgentSession({ foregroundAppId: 'claude' }), true);
@@ -10,10 +10,21 @@ test('FR-SBOARD-001 AC-2 AC-4 an agent is there while it is seen in the foregrou
   assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'terminal', agentStatus: 'busy' }), false);
 });
 
-test('FR-SBOARD-001 AC-1 an agent of a kind the screen detection does not know counts by its registration, also when it failed', () => {
-  assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'busy' }), true);
-  assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'failed' }), true);
-  assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'completed' }), false);
+test('FR-SBOARD-001 AC-1 an agent of a kind the screen detection does not know counts by its registration while a program is in front, also when it failed', () => {
+  const front = { is: 'program', agent: null } as const;
+  assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'busy', front }), true);
+  assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'failed', front }), true);
+  assert.equal(isAgentSession({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'completed', front }), false);
+});
+
+test('FR-TGS-002 AC-3 FR-DEC-006 AC-3: a registration alone is never an agent, whatever its kind, and it is told apart from a shell known to be in front', () => {
+  for (const agentKind of ['gemini', 'cd', 'sleep', 'npx']) {
+    const registered = { foregroundAppId: null, runningCommand: null, agentKind, agentStatus: 'ready' };
+    const inShell = { ...registered, front: { is: 'shell', agent: null } } as const;
+    assert.deepEqual([presentAgent(registered, 'idle'), isAgentUnsure(registered)], [null, true], agentKind);
+    assert.deepEqual([presentAgent(inShell, 'idle'), isAgentUnsure(inShell)], [null, false], agentKind);
+  }
+  assert.equal(isAgentUnsure({ foregroundAppId: null, agentKind: 'terminal' }), false);
 });
 
 test('FR-SBOARD-001 AC-2 an agent started inside a longer command line counts, as does one that shows a choice', () => {
@@ -29,7 +40,7 @@ test('FR-TGS-002 AC-3 FR-DEC-006 AC-3: the present agent is judged by the same r
   const registered = { agentKind: 'claude', agentStatus: 'busy' };
   assert.equal(presentAgent({ ...registered, foregroundAppId: null }, 'idle'), null);
   assert.deepEqual(presentAgent({ ...registered, foregroundAppId: 'claude' }, 'idle'), { kind: 'claude', status: 'busy' });
-  assert.deepEqual(presentAgent({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'ready' }, 'idle'), { kind: 'gemini', status: 'ready' });
+  assert.deepEqual(presentAgent({ foregroundAppId: null, agentKind: 'gemini', agentStatus: 'ready', front: { is: 'program', agent: null } }, 'idle'), { kind: 'gemini', status: 'ready' });
   assert.deepEqual(presentAgent({ foregroundAppId: null, runningCommand: 'cd app; claude' }, 'idle'), { kind: 'unknown', status: 'idle' });
 });
 

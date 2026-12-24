@@ -141,7 +141,7 @@ export function descendantsOf(rootPid: number, processes: readonly ProcessInfo[]
   return out;
 }
 
-function exeName(name: string): string {
+export function exeName(name: string): string {
   return path.basename(name.replace(/\\/g, '/')).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
 }
 

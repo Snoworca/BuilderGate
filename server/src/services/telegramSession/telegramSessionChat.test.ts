@@ -12,7 +12,7 @@ import { DecisionService } from '../decision/DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from '../decision/telegram/TelegramDecisionBridge.js';
 import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.js';
 import { createMainConversationGate, createSessionLocks } from '../mainConversationDelivery.js';
-import { isAgentStarting, presentAgent, type AgentSignals } from '../sessionBoard/agentPresence.js';
+import { isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from '../sessionBoard/agentPresence.js';
 import { refOf } from './telegramSessionMessage.js';
 import { sessionChatTabs, TelegramSessionChat, type SessionChatTab } from './TelegramSessionChat.js';
 
@@ -351,13 +351,20 @@ test('FR-TGS-002 AC-3: by the real presence rule, the shell an opened agent left
   let now = Date.parse('2026-12-24T00:00:00.000Z');
   const h = await harness(t, {
     read: () => decisionTerminalSignals({
-      tabOpen: true, sessionId: 's', agent: presentAgent(seen, 'idle'), agentStarting: isAgentStarting(seen, now), bracketedPaste, awaitingInput: false,
+      tabOpen: true, sessionId: 's', agent: presentAgent(seen, 'idle'), agentStarting: isAgentStarting(seen, now), agentUnsure: isAgentUnsure(seen), bracketedPaste, awaitingInput: false,
       replay: { replayPending: false, screenRepairPending: false }, sessionStatus: 'idle',
     }),
   });
-  await h.say('rm -rf build');
-  assert.equal(h.typed.length, 0);
-  assert.match(h.last().text, /에이전트가 떠 있지 않습니다/);
+  for (const agentKind of ['claude', 'sleep', 'cd', 'npx']) {
+    seen = { ...seen, agentKind, front: { is: 'shell', agent: null } };
+    await h.say('rm -rf build');
+    assert.match(h.last().text, /에이전트가 떠 있지 않습니다/);
+    seen = { ...seen, front: undefined };
+    await h.say('rm -rf build');
+    assert.match(h.last().text, /에이전트가 떠 있는지 확인할 수 없습니다/);
+    assert.equal(h.typed.length, 0);
+  }
+  seen = { ...seen, agentKind: 'claude' };
   seen = { ...seen, agentStatus: 'starting', lastSeenAt: new Date(now).toISOString() };
   await h.say('곧 뜰 에이전트에게');
   assert.match(h.last().text, /^⏳/);
@@ -369,7 +376,7 @@ test('FR-TGS-002 AC-3: by the real presence rule, the shell an opened agent left
   bracketedPaste = true;
   await h.advance(2000);
   assert.equal(h.typed.length, 1);
-  seen = { ...seen, foregroundAppId: null, runningCommand: null };
+  seen = { ...seen, foregroundAppId: null, runningCommand: null, front: { is: 'shell', agent: null } };
   now += 10 * MINUTE;
   await h.say('끝난 뒤');
   assert.equal(h.typed.length, 1);
@@ -416,7 +423,9 @@ test('FR-TGS-002 AC-1: an idle session is not said to wait first; only a try tha
   await h.advance(100);
   assert.equal(h.typed.length, 1);
   assert.ok(!h.texts().some((text) => text.startsWith('⏳')));
-  await new Promise((resolve) => setTimeout(resolve, 1100));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.ok(!h.texts().some((text) => text.startsWith('⏳')), 'a paste and its Enter take a good second');
+  await new Promise((resolve) => setTimeout(resolve, 1200));
   assert.match(h.last().text, /^⏳/);
   h.gate.on = false;
   for (const release of h.gate.waiting.splice(0)) release();
@@ -598,8 +607,18 @@ test('IR-TGS-001 AC-4: turning it off does not wait for the pause Telegram asks 
   const { api } = h.telegram;
   const { call } = api;
   api.call = async (method, body, options) => (method === 'sendMessage' ? { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 3_600_000 } : call(method, body, options));
+  let from = performance.now();
   await h.chat.updateSettings({ enabled: false });
   assert.deepEqual([h.chat.getState().enabled, h.stored().enabled], [false, false]);
+  assert.ok(performance.now() - from < 3000, `${performance.now() - from} ms`);
+
+  await h.chat.updateSettings({ enabled: true });
+  api.call = async (method, body, options) => (method !== 'sendMessage' ? call(method, body, options) : new Promise((resolve) => {
+    options?.signal?.addEventListener('abort', () => resolve({ ok: false, status: 0, error: 'aborted' }));
+  }));
+  from = performance.now();
+  await h.chat.updateSettings({ enabled: false });
+  assert.ok(performance.now() - from < 3000, `a call that hangs is given up in the same time: ${performance.now() - from} ms`);
 });
 
 test('SEC-TGS-001 AC-3 FR-TGS-005 AC-3: a report that waits is not sent once its session lost the permission', async (t) => {

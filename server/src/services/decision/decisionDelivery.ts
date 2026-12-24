@@ -44,6 +44,8 @@ export interface DecisionTerminalSignals {
   agentForeground: boolean;
   /** An agent is expected in a moment; with none in the foreground, a text for it waits instead of failing (FR-TGS-002 AC-3). */
   agentStarting?: boolean;
+  /** One is registered, but nothing shows whether it or a shell is in front. */
+  agentUnsure?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replayPending: boolean;
@@ -93,6 +95,7 @@ export interface DecisionTerminalFacts {
   agent: { kind: string; status: string } | null;
   /** None is seen yet, but the tab was just opened for one. */
   agentStarting?: boolean;
+  agentUnsure?: boolean;
   bracketedPaste: boolean;
   awaitingInput: boolean;
   replay: { replayPending: boolean; screenRepairPending: boolean };
@@ -110,6 +113,7 @@ export function decisionTerminalSignals(facts: DecisionTerminalFacts): DecisionT
     open: facts.tabOpen,
     agentForeground: live && facts.agent !== null,
     ...(facts.agent === null && facts.agentStarting ? { agentStarting: true } : {}),
+    ...(facts.agent === null && facts.agentUnsure ? { agentUnsure: true } : {}),
     bracketedPaste: live && facts.bracketedPaste,
     awaitingInput: facts.awaitingInput,
     replayPending: facts.replay.replayPending || facts.replay.screenRepairPending,

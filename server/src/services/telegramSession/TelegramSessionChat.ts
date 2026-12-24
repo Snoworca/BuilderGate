@@ -33,7 +33,7 @@ const STATUS_SENDS = 3;
 const STATUS_PAUSE_FIRST_MS = 10_000;
 const STATUS_PAUSE_MAX_MS = 5 * 60_000;
 /** A first try that takes longer is told as waiting. */
-const FIRST_TRY_MS = 1_000;
+const FIRST_TRY_MS = 2_500;
 /** What was begun may be finished for so long when the connection ends. */
 const FAREWELL_MS = 2_000;
 
@@ -201,6 +201,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.flush();
     this.say(async () => { await this.send(renderNotice(this.texts().turnedOff), { markup: { remove_keyboard: true } }); });
     await Promise.race([this.outbox, pause(FAREWELL_MS)]);
+    this.leaving.abort(); // so that the disconnecting does not wait for the rest once more
   }
 
   // ---- the bridge
@@ -674,7 +675,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (!tab || !signals.open) return { is: 'refused', failure: 'SESSION_GONE' };
     if (!state.allowed.includes(key)) return { is: 'refused', failure: 'NOT_ALLOWED' };
     if (text.sessionId !== null && text.sessionId !== tab.sessionId) return { is: 'refused', failure: 'SESSION_CHANGED' };
-    if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: 'NO_AGENT' };
+    if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: signals.agentUnsure ? 'AGENT_UNSURE' : 'NO_AGENT' };
     text.sessionId = tab.sessionId;
     const [hold] = decisionHoldReasons(signals) as SessionTextHold[];
     return hold ? { is: 'held', hold } : { is: 'ready' };

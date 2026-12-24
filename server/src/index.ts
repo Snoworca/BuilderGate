@@ -10,7 +10,7 @@ import express from 'express';
 import cors from 'cors';
 import https from 'https';
 import http, { type ServerResponse } from 'http';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, statSync } from 'fs';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import crypto from 'node:crypto';
 import os from 'os';
@@ -57,7 +57,8 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
-import { isAgentSession, isAgentStarting, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
+import { isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
+import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
 import { reportDelivery, reportHoldReasons, rolesOf } from './services/sessionBoard/agentDeskPorts.js';
 import type { SessionDesk } from './services/sessionBoard/sessionDesk.js';
@@ -883,11 +884,30 @@ function createMessengerAgentFiles(): AgentFileHost {
   });
 }
 
+// @req FR-TGS-002 AC-3
+const sessionFront = new SessionFrontReader({
+  listProcesses,
+  onLooked: () => {
+    if (decisionFeature?.ok) decisionFeature.service.retryHeldDeliveries();
+    void telegramSessionChat?.tick();
+  },
+});
+
+/** The command line a session's shell is in. Every prompt of a shell rewrites its cwd file. */
+function shellCommandLineOf(sessionId: string, lastTyped: string | null): string | null {
+  const cwdFile = sessionManager.getCwdFilePath(sessionId);
+  return sessionFront.commandLine(sessionId, lastTyped, (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0);
+}
+
 /** What tells whether an agent is in a session, for the session board and for everything typed into it. */
-function agentSignalsOf(tab: WorkspaceTab, runtime: ReturnType<SessionManager['getAgentRuntimeInfo']>): AgentSignals {
+function agentSignalsOf(tab: WorkspaceTab, sessionId: string, runtime: ReturnType<SessionManager['getAgentRuntimeInfo']>, typing = false): AgentSignals {
+  // Windows does not list the processes of a WSL shell.
+  const inWsl = process.platform === 'win32' && /(?:^|[\\/])wsl(?:\.exe)?$/i.test(sessionManager.getSessionLaunchCommand(sessionId) ?? '');
+  const shellPid = inWsl ? null : runtime?.ptyPid ?? null;
   return {
     foregroundAppId: runtime?.foregroundAppId ?? null,
-    runningCommand: runtime?.runningCommand,
+    runningCommand: shellCommandLineOf(sessionId, runtime?.runningCommand ?? null),
+    front: typing ? sessionFront.readForTyping(shellPid) : sessionFront.read(shellPid),
     awaitingInput: tab.awaitingInput,
     agentKind: tab.agentKind,
     agentStatus: tab.agentStatus,
@@ -910,7 +930,7 @@ function readSessionBoardSources(): SessionBoardSource[] {
       workspaceId: tab.workspaceId,
       workspaceName: workspaceNames.get(tab.workspaceId) ?? '',
       cwd: runtime?.cwd ?? tab.lastCwd,
-      agent: alive && isAgentSession(agentSignalsOf(tab, runtime)),
+      agent: alive && isAgentSession(agentSignalsOf(tab, sessionId, runtime)),
       running: sessionManager.getSession(sessionId)?.status === 'running',
       awaitingInput: tab.awaitingInput === true,
     }];
@@ -928,14 +948,18 @@ function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
   const target = resolveMcpGatewayTarget(sessionKey, '0');
   const sessionId = target.ok === false ? null : asString(asRecord(target.binding).currentSessionId) ?? null;
   // The registered agent of a tab outlives the agent, whose shell is left, so the rule of the session board decides.
-  const seen = tab && sessionId !== null ? agentSignalsOf(tab, sessionManager.getAgentRuntimeInfo(sessionId)) : null;
   const activity = sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status;
+  const bracketedPaste = sessionId !== null && sessionManager.getBracketedPasteMode(sessionId);
+  // Held anyway, it needs no new look at the processes, which is slow on Windows.
+  const typing = bracketedPaste && activity !== 'running' && tab?.awaitingInput !== true;
+  const seen = tab && sessionId !== null ? agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId), typing) : null;
   return decisionTerminalSignals({
     tabOpen: tab !== undefined,
     sessionId,
     agent: seen && presentAgent(seen, activity),
     agentStarting: seen !== null && isAgentStarting({ ...seen, lastSeenAt: tab?.lastSeenAt }),
-    bracketedPaste: sessionId !== null && sessionManager.getBracketedPasteMode(sessionId),
+    agentUnsure: seen !== null && isAgentUnsure(seen),
+    bracketedPaste,
     awaitingInput: tab?.awaitingInput === true,
     replay: sessionId === null ? { replayPending: false, screenRepairPending: false } : readMcpReplayState(target),
     sessionStatus: activity,
@@ -2958,10 +2982,12 @@ async function startServer(): Promise<void> {
     // FR-ARCH-014: tell the browser when a session waits on a GUI editor on this desktop.
     const editorWaitMonitor = new EditorWaitMonitor({
       listSessions: () => sessionManager.listEditorWaitSessions(),
-      listProcesses,
+      listProcesses: sessionFront.listProcesses,
       onChange: (sessionId, editor) => sessionManager.broadcastWs(sessionId, 'session:editor-wait', { editor }),
     });
     sessionManager.attachEditorWaitMonitor(editorWaitMonitor);
+    // Later lines may go to the program in front, so the first one is noted when it is typed.
+    sessionManager.onCommandSubmitted(({ sessionId, command }) => { shellCommandLineOf(sessionId, command); });
     editorWaitMonitor.start();
     terminalAuthorityIntegration = attachProductionTerminalAuthority({
       sessionManager,

@@ -143,7 +143,7 @@ export function renderSessionList(
 }
 
 /** Failures after which the same session may still take the text. */
-const RETRYABLE: ReadonlySet<SessionTextFailure> = new Set(['NO_AGENT', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY', 'UNKNOWN']);
+const RETRYABLE: ReadonlySet<SessionTextFailure> = new Set(['NO_AGENT', 'AGENT_UNSURE', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY', 'UNKNOWN']);
 /** Sends it to the session it was meant for, as it is now. */
 export const canRetry = ({ state, failure }: Pick<SessionText, 'state' | 'failure'>): boolean => state === 'stale' || (state === 'failed' && failure !== null && RETRYABLE.has(failure));
 /** Sends it to another session. */

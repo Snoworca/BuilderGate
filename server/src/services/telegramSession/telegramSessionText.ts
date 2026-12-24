@@ -3,7 +3,7 @@ import type { DecisionHoldReason } from '../decision/decisionDelivery.js';
 import type { DecisionTerminalLang } from '../decision/decisionTerminalText.js';
 
 export type SessionTextHold = Exclude<DecisionHoldReason, 'AGENT_NOT_FOREGROUND' | 'EXPLANATION_UNANSWERED'> | 'SUBAGENT_VIEW' | 'NOT_STORED';
-export type SessionTextFailure = 'OFF' | 'SESSION_GONE' | 'SESSION_CHANGED' | 'NOT_ALLOWED' | 'NO_AGENT' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY' | 'ENTER_NOT_PRESSED' | 'UNKNOWN';
+export type SessionTextFailure = 'OFF' | 'SESSION_GONE' | 'SESSION_CHANGED' | 'NOT_ALLOWED' | 'NO_AGENT' | 'AGENT_UNSURE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY' | 'ENTER_NOT_PRESSED' | 'UNKNOWN';
 export type ChatSessionState = 'working' | 'awaiting_input' | 'idle' | 'no_agent';
 
 export interface TelegramSessionTexts {
@@ -90,6 +90,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       SESSION_CHANGED: 'A new session was opened in this tab. It does not know the earlier conversation, so the text was not sent.',
       NOT_ALLOWED: 'This session is not allowed to receive from Telegram. You can allow it in BuilderGate, Settings, "Decision requests".',
       NO_AGENT: 'No agent is running. Texts are never typed into a shell.',
+      AGENT_UNSURE: 'Nothing shows that an agent is running. A shell might have run the text as a command, so it was not typed.',
       PASTE_NOT_ACCEPTED: 'The terminal did not take the input.',
       INPUT_BUSY: 'The terminal input was busy.',
       ENTER_NOT_PRESSED: 'The text is in the input field, but Enter could not be pressed. Please press it in BuilderGate.',
@@ -168,6 +169,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       SESSION_CHANGED: '이 탭에 새 세션이 열렸습니다. 앞 대화를 모르는 세션이라 넣지 않았습니다.',
       NOT_ALLOWED: '텔레그램에서 받도록 허용하지 않은 세션입니다. BuilderGate 설정의 「결정 요청」에서 허용할 수 있습니다.',
       NO_AGENT: '에이전트가 떠 있지 않습니다. 셸에는 글을 넣지 않습니다.',
+      AGENT_UNSURE: '에이전트가 떠 있는지 확인할 수 없습니다. 셸이 글을 명령으로 실행할 수 있어 넣지 않았습니다.',
       PASTE_NOT_ACCEPTED: '터미널이 입력을 받지 않았습니다.',
       INPUT_BUSY: '터미널 입력이 바빴습니다.',
       ENTER_NOT_PRESSED: '글은 입력란에 있지만 Enter 를 누르지 못했습니다. BuilderGate 에서 눌러 주세요.',
