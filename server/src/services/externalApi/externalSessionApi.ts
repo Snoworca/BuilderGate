@@ -167,6 +167,8 @@ export function createExternalSessionApi(deps: ExternalSessionApiDeps): External
     if (outcome !== 'refused') return { status: outcome === 'held' ? 'held' : 'delivered' };
     if (result.code === 'INPUT_REJECTED_REPLAY_PENDING') return refuse('REPLAY_PENDING', 'The session is restoring its screen; try again shortly');
     if (GONE_CODES.includes(result.code)) return refuse('TARGET_NOT_LIVE', 'The terminal of that session is not running');
+    // @req FR-MCP-003 AC-6
+    if (result.agentMayCome === 'starting') return refuse('DELIVERY_FAILED', 'The agent of that session is still starting; nothing was typed, send it again in a moment');
     return refuse('DELIVERY_FAILED', 'The session did not take the input');
   }
 

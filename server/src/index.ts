@@ -58,7 +58,7 @@ import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } 
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
 import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentPresence } from './services/sessionBoard/agentPresence.js';
-import { onUserEnter, SessionAgents } from './services/sessionBoard/sessionAgents.js';
+import { LOOK_LIMIT_MS, onUserEnter, SessionAgents } from './services/sessionBoard/sessionAgents.js';
 import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
 import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
@@ -752,6 +752,10 @@ function startMcpHeldTicker(): void {
   mcpHeldTicker.unref?.();
 }
 
+// @req FR-MCP-002 AC-11
+/** Of the service that opens the agents, once it is there. */
+let mcpKickoffIsOver: ((sessionKey: string, limitMs: number) => Promise<boolean>) | null = null;
+
 const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   gate: mcpMainConversationGate,
   held: mcpHeldMessages,
@@ -762,6 +766,8 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
     const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
     return tab !== undefined && sessionAgents.isAway(tab, askedAt);
   },
+  // @req FR-MCP-003 AC-6
+  kickoffIsOver: async (sessionKey) => mcpKickoffIsOver?.(sessionKey, LOOK_LIMIT_MS) ?? true,
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
   // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6
   heldLines: {
@@ -2527,6 +2533,9 @@ async function startServer(): Promise<void> {
         },
       },
       inputGateway: createMcpAgentInputGateway(),
+      // @req FR-MCP-003 AC-6
+      agents: sessionAgents.kickoffPort((sessionKey) => workspaceService.getState().tabs.find((tab) => tab.sessionKey === sessionKey)),
+      exclusive: mcpSessionExclusive,
       tokenStore: agentTokenStore,
       claimCodeStore: {
         create: createMcpClaimCode,
@@ -2554,6 +2563,7 @@ async function startServer(): Promise<void> {
       audit: (event) => console.info('[MCP Agent Audit]', JSON.stringify(event)),
       recordCleanupEvidence: (event) => console.info('[MCP Agent Cleanup]', JSON.stringify(event)),
     });
+    mcpKickoffIsOver = mcpAgentLifecycleService.kickoffIsOver as typeof mcpKickoffIsOver;
     // FR-MCP-028: sampled only while buildergate.system.stats is being asked for.
     const systemStatsSampler = createSystemStatsSampler(createOsSystemStatsDeps(() => {
       const sessions = workspaceService.listMcpSessions(undefined, true);

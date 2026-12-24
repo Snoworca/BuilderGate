@@ -81,3 +81,27 @@ test('FR-AITUI-024 AC-4: restarting a waiting tab drops its mark, since the new 
   assert.notEqual(service.getState().tabs[0].awaitingInput, true);
   assert.deepEqual(events.filter(e => 'awaitingInput' in e.changes).at(-1), { id: 't1', changes: { awaitingInput: false } });
 });
+
+test('FR-MCP-003 AC-6: a first prompt that waited when the server stopped is gone, so the restored tab does not say that it waits', async () => {
+  const { service, file } = await makeService();
+  service.getState().tabs[0].kickoffPending = true;
+  await service.save(true);
+  await service.initialize();
+  assert.equal((service as any).dataFilePath, file);
+  assert.notEqual(service.getState().tabs[0].kickoffPending, true);
+});
+
+test('FR-MCP-003 AC-9: a tab restored without its first prompt no longer says that it starts or waits, but keeps what its agent reported', async () => {
+  const { service } = await makeService();
+  const restored = async (agentStatus: string) => {
+    Object.assign(service.getState().tabs[0], { kickoffPending: true, agentStatus, agentStatusDetail: 'from before' });
+    await service.save(true);
+    await service.initialize();
+    const { agentStatus: status, agentStatusDetail: detail } = service.getState().tabs[0];
+    return [status, detail];
+  };
+  const gone = ['unknown', 'the server was restarted before the kickoff was typed'];
+  assert.deepEqual(await restored('starting'), gone);
+  assert.deepEqual(await restored('unknown'), gone);
+  assert.deepEqual(await restored('busy'), ['busy', 'from before']);
+});

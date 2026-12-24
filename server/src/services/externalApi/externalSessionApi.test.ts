@@ -229,6 +229,13 @@ test('IR-MCP-007 AC-3: an empty, non-string or too long prompt types nothing', a
   assert.equal((await input({ prompt: 'x'.repeat(12_000) })).status, 202);
 });
 
+test('IR-MCP-007 AC-4 FR-MCP-003 AC-6: a session whose agent still waits for its first prompt says that it starts', async () => {
+  const { input } = setup({ deliver: async () => ({ ok: false, code: 'AGENT_NOT_FOREGROUND', agentMayCome: 'starting' }) });
+  const answer = await input({ prompt: 'p' });
+  assert.equal(answer.status, 502);
+  assert.match(JSON.stringify(answer), /still starting.*again/);
+});
+
 test('IR-MCP-007 AC-4: a refused delivery keeps its reason', async () => {
   for (const [code, status, answered] of [
     ['INPUT_REJECTED_REPLAY_PENDING', 409, 'REPLAY_PENDING'],

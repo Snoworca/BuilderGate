@@ -9,6 +9,9 @@ import {
   mintMcpCapabilityToken,
   validateMcpAgentStatus,
 } from './McpSecurityContract.js';
+import type { KickoffMoment } from './sessionBoard/sessionAgents.js';
+import type { SessionExclusive } from './mainConversationDelivery.js';
+import { isAccepted } from './submitDelivery.js';
 
 type StringRecord = Record<string, unknown>;
 
@@ -29,7 +32,6 @@ type AgentCommandProfile = {
 
 type AgentLifecycleDeps = {
   now?: () => string;
-  readinessMode?: unknown;
   failAt?: unknown;
   mcpUrl?: string;
   profiles?: {
@@ -55,6 +57,13 @@ type AgentLifecycleDeps = {
     create?: (request: unknown) => unknown;
     delete?: (request: unknown) => unknown;
   };
+  /** Tells when the agent of a session takes its first prompt; without it only the agent itself does (update_status). */
+  agents?: {
+    untilKickoff: (sessionKey: string, isReportedReady: () => boolean) => Promise<KickoffMoment>;
+  };
+  /** The order in which texts are typed into a session. */
+  exclusive?: SessionExclusive;
+  sleep?: (ms: number) => Promise<void>;
   registry?: {
     update?: (request: unknown) => unknown;
     getSession?: (sessionKey: string) => unknown;
@@ -73,7 +82,19 @@ type PendingKickoff = {
   leaderSessionKey: string;
   prompt: string;
   actor: StringRecord;
+  isReportedReady: boolean;
+  /** The agent reported a status itself. */
+  hasReported: boolean;
+  isMcpConnected: boolean;
+  /** Somebody waits for the moment to type it, or types it. */
+  isUnderWay: boolean;
 };
+
+/** A terminal may refuse input for a moment, while its screen is replayed. */
+const KICKOFF_TRIES = 5;
+const KICKOFF_TRY_AGAIN_MS = 2000;
+/** What was seen of a terminal so long ago does not show any more that it is safe to type. */
+const KICKOFF_MOMENT_MS = 250;
 
 const DEFAULT_PROFILE_DATA_PATH = './data/agent-command-profiles.json';
 const DEFAULT_MCP_URL = 'http://127.0.0.1:3333/mcp';
@@ -204,7 +225,29 @@ export function createAgentCommandProfileService(options: { dataPath?: string } 
 // @req FR-MCP-003
 // @req REL-MCP-001
 export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): StringRecord {
+  /** Only in memory: after a restart nobody types them any more, so they hold no message back. */
   const pendingKickoffs = new Map<string, PendingKickoff>();
+  /** The sessions whose messages wait for a first prompt: from the tab being made until it is in, or no agent came in time. */
+  const kickoffsAhead = new Map<string, { over: Promise<void>; end: () => void }>();
+  const putAhead = (sessionKey: string): void => {
+    if (kickoffsAhead.has(sessionKey)) return;
+    let end = () => {};
+    const over = new Promise<void>((resolve) => { end = resolve; });
+    kickoffsAhead.set(sessionKey, { over, end });
+  };
+  const endAhead = (sessionKey: string): void => {
+    const ahead = kickoffsAhead.get(sessionKey);
+    kickoffsAhead.delete(sessionKey);
+    ahead?.end();
+  };
+  const kickOff = (kickoff: PendingKickoff): void => {
+    if (kickoff.isUnderWay) return;
+    putAhead(kickoff.sessionKey);
+    kickoff.isUnderWay = true;
+    void typeKickoffInTime(deps, pendingKickoffs, kickoff)
+      .catch((error) => console.warn('[AgentLifecycle] The first prompt of an agent was not typed:', error instanceof Error ? error.message : error))
+      .finally(() => { kickoff.isUnderWay = false; endAhead(kickoff.sessionKey); });
+  };
 
   const openAgent = async (request: unknown): Promise<StringRecord> => {
     const input = asRecord(request);
@@ -303,6 +346,15 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
         envPatch,
         generatedConfigPath: configPath,
       };
+      const kickoff: PendingKickoff | null = kickoffPrompt ? {
+        sessionKey, currentSessionId, leaderSessionKey, prompt: kickoffPrompt, actor, isReportedReady: false, hasReported: false,
+        isMcpConnected: mode !== 'manual', isUnderWay: false,
+      } : null;
+      // Before the tab is there, so that no message gets in front of it.
+      if (kickoff) {
+        pendingKickoffs.set(sessionKey, kickoff);
+        putAhead(sessionKey);
+      }
       await callMaybeAsync(deps.workspace?.addTabWithLaunchContext, launchContext);
       tabCreated = true;
 
@@ -317,41 +369,20 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
         command: String(launchContext.command),
       });
 
-      const readinessTimedOut = deps.readinessMode === 'timeout';
-      if (kickoffPrompt && readinessTimedOut) {
-        pendingKickoffs.set(sessionKey, {
-          sessionKey,
-          currentSessionId,
-          leaderSessionKey,
-          prompt: kickoffPrompt,
-          actor,
-        });
-        await updateRegistry(deps, {
-          sessionKey,
-          agentKind,
-          agentStatus: 'starting',
-          detail: 'kickoff pending until agent reports ready',
-          mcpConnected: mode !== 'manual',
-          kickoffPending: true,
-          lastSeenAt: nowIso(deps),
-        });
-      } else if (kickoffPrompt) {
-        await updateRegistry(deps, {
-          sessionKey,
-          agentKind,
-          agentStatus: 'ready',
-          detail: 'agent ready',
-          mcpConnected: mode !== 'manual',
-          kickoffPending: false,
-          lastSeenAt: nowIso(deps),
-        });
-        await submitKickoff(deps, pendingKickoffs, {
-          sessionKey,
-          currentSessionId,
-          leaderSessionKey,
-          prompt: kickoffPrompt,
-          actor,
-        });
+      // @req FR-MCP-003 AC-6
+      if (kickoff) {
+        if (!kickoff.isReportedReady) {
+          await updateRegistry(deps, {
+            sessionKey,
+            agentKind,
+            agentStatus: 'starting',
+            detail: 'kickoff pending until the agent is ready',
+            mcpConnected: mode !== 'manual',
+            kickoffPending: true,
+            lastSeenAt: nowIso(deps),
+          });
+        }
+        kickOff(kickoff);
       }
 
       return {
@@ -362,10 +393,12 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
         actorToken: mode === 'manual' ? undefined : actorToken,
         claimCode,
         generatedConfigPath: mode === 'generated-file' ? configPath : undefined,
-        kickoffPending: Boolean(kickoffPrompt && readinessTimedOut),
+        kickoffPending: kickoff !== null,
       };
     } catch (error) {
       const code = error instanceof LifecycleFailure ? error.code : 'AGENT_LAUNCH_FAILED';
+      pendingKickoffs.delete(sessionKey);
+      endAhead(sessionKey);
       const cleanup = tabCreated
         ? await cleanupPostTabFailure(deps, { sessionKey, configPath, actorToken })
         : await cleanupPreTabFailure(deps, { sessionKey, configPath, actorToken });
@@ -388,6 +421,22 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
         cleanupStatus: cleanup.cleanupStatus,
       };
     }
+  };
+
+  // @req FR-MCP-002 AC-11
+  /** The first prompt of the agent is not in yet, so another text would get in front of it. */
+  const isKickoffPending = (sessionKey: string): boolean => kickoffsAhead.has(sessionKey);
+  /** Settles when no other text has to wait for a first prompt any more: true; or at the limit: false. */
+  const kickoffIsOver = async (sessionKey: string, limitMs: number): Promise<boolean> => {
+    const ahead = kickoffsAhead.get(sessionKey);
+    if (!ahead) return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const isOver = await Promise.race([
+      ahead.over.then(() => true),
+      new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), limitMs); }),
+    ]);
+    clearTimeout(timer);
+    return isOver;
   };
 
   const updateStatus = async (request: unknown): Promise<StringRecord> => {
@@ -413,10 +462,12 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
     };
     await updateRegistry(deps, update);
 
-    if (agentStatus === 'ready') {
-      const pending = pendingKickoffs.get(sessionKey);
-      if (pending) {
-        await submitKickoff(deps, pendingKickoffs, pending);
+    const pending = pendingKickoffs.get(sessionKey);
+    if (pending) {
+      pending.hasReported = true;
+      if (agentStatus === 'ready') {
+        pending.isReportedReady = true;
+        kickOff(pending);
       }
     }
 
@@ -475,6 +526,7 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
       };
     }
 
+    pendingKickoffs.delete(sessionKey);
     deps.workspace?.broadcast?.({ type: 'tab:removed', sessionKey });
     recordCleanupEvidence(deps, {
       sessionKey,
@@ -542,6 +594,8 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
     updateStatus,
     closeSession,
     closeSelf,
+    isKickoffPending,
+    kickoffIsOver,
   };
 }
 
@@ -701,12 +755,62 @@ async function submitAgentCommand(deps: AgentLifecycleDeps, input: {
   assertGatewayAccepted(result, 'AGENT_COMMAND_DELIVERY_FAILED');
 }
 
-async function submitKickoff(
+// @req FR-MCP-003 AC-6
+/** Types it once, when its time has come. When no agent came it stays pending until one reports ready. */
+async function typeKickoffInTime(
   deps: AgentLifecycleDeps,
   pendingKickoffs: Map<string, PendingKickoff>,
-  input: PendingKickoff,
+  kickoff: PendingKickoff,
 ): Promise<void> {
-  const result = await submitInput(deps, {
+  const { sessionKey } = kickoff;
+  const isReportedReady = () => kickoff.isReportedReady;
+  const exclusive = deps.exclusive ?? (<T>(_key: string, work: () => Promise<T>) => work());
+  for (let tries = 0; tries < KICKOFF_TRIES;) {
+    const moment = deps.agents ? await deps.agents.untilKickoff(sessionKey, isReportedReady) : isReportedReady() ? 'ready' : 'absent';
+    if (pendingKickoffs.get(sessionKey) !== kickoff) return;
+    if (moment === 'closed') pendingKickoffs.delete(sessionKey);
+    if (moment !== 'ready') {
+      // A report that came while nobody was there any more counts for this wait only.
+      kickoff.isReportedReady = false;
+      // @req REL-MCP-001 AC-3
+      if (deps.agents && moment === 'absent' && !kickoff.hasReported) {
+        await updateRegistry(deps, {
+          sessionKey,
+          agentStatus: 'unknown',
+          detail: 'the agent did not come; the kickoff is typed when one reports ready',
+          mcpConnected: kickoff.isMcpConnected,
+          kickoffPending: true,
+          lastSeenAt: nowIso(deps),
+        });
+      }
+      return;
+    }
+    const seenAt = Date.now();
+    const result = await exclusive(sessionKey, async () => (Date.now() - seenAt > KICKOFF_MOMENT_MS ? null : submitKickoff(deps, kickoff)));
+    if (result === null) continue; // another text was typed meanwhile
+    if (isAccepted(result) || result.textWritten === true) {
+      pendingKickoffs.delete(sessionKey);
+      if (!isAccepted(result)) console.warn('[AgentLifecycle] The first prompt of an agent is in its input without its Enter:', result.code);
+      await updateRegistry(deps, {
+        sessionKey,
+        agentStatus: 'ready',
+        detail: 'agent ready',
+        kickoffPending: false,
+        mcpConnected: true,
+        lastSeenAt: nowIso(deps),
+      });
+      return;
+    }
+    console.warn('[AgentLifecycle] The terminal refused the first prompt of an agent:', result.code);
+    tries += 1;
+    await (deps.sleep ?? defaultSleep)(KICKOFF_TRY_AGAIN_MS);
+  }
+}
+
+const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function submitKickoff(deps: AgentLifecycleDeps, input: PendingKickoff): Promise<StringRecord> {
+  return submitInput(deps, {
     source: 'open-agent-kickoff',
     actor: gatewayActor(input.actor),
     target: {
@@ -718,15 +822,6 @@ async function submitKickoff(
     delivery: { mode: 'submit', submit: true },
     replayPolicy: 'allow',
     auditContext: { purpose: 'agent-kickoff' },
-  });
-  assertGatewayAccepted(result, 'AGENT_KICKOFF_DELIVERY_FAILED');
-  pendingKickoffs.delete(input.sessionKey);
-  await updateRegistry(deps, {
-    sessionKey: input.sessionKey,
-    agentStatus: 'ready',
-    kickoffPending: false,
-    mcpConnected: true,
-    lastSeenAt: nowIso(deps),
   });
 }
 
