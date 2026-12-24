@@ -83,7 +83,7 @@ export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.
 /**
  * What would take a message for an agent: an agent, a program that may be one nobody registered ('other'), or neither ('away').
  * null: cannot be told, or not yet. detected: the agent on the screen counts too;
- * right after a restart it does not, because the restore names it before it has started.
+ * right after a restart it does not, because the restore names it before it has started, nor once a look found a shell.
  */
 export function messageTaker(seen: AgentSignals, detected: boolean): 'agent' | 'other' | 'away' | null {
   if (seen.front?.editor) return 'away';

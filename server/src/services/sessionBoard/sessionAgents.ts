@@ -124,7 +124,10 @@ export class SessionAgents {
       if (!this.isAlive(tab, sessionId)) return false;
       const seen = this.signals(tab, sessionId, true);
       const takesPaste = sessions.getBracketedPasteMode(sessionId);
-      const taker = messageTaker(seen, !this.mayReturn());
+      const found = this.noAgentIn.get(sessionId);
+      const last = found !== undefined && found.at >= askedAt ? found : null;
+      // Where a look found a shell, the agent on the screen is a left-over.
+      const taker = messageTaker(seen, !this.mayReturn() && last?.taker !== 'away');
       const opened = this.wasJustOpened(seen);
       const opening = opened && !seen.agentWasSeen;
       const away = opening ? 'starting' : this.mayReturn() ? 'returning' : 'away';
@@ -138,13 +141,11 @@ export class SessionAgents {
         this.noAgentIn.set(sessionId, { at: this.now(), taker, mayBeAgent });
         if (mayBeAgent) return false;
         if (taker === 'away' && !(opening && inTime)) return away;
-        if (!inTime && (looked || !takesPaste)) return !opening && away;
+        if (!inTime && (looked || !takesPaste)) return away;
       } else if (seen.front?.is !== 'looking') {
         return false;
       } else if (!inTime) {
-        const last = this.noAgentIn.get(sessionId);
-        if (last === undefined || last.at < askedAt || (last.mayBeAgent && takesPaste)) return false;
-        return !(opening && last.taker === 'other') && away;
+        return last !== null && !(last.mayBeAgent && takesPaste) && away;
       }
       if (taker !== null) {
         tookPaste = takesPaste;

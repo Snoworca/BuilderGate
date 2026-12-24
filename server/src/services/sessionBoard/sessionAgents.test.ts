@@ -117,8 +117,9 @@ test('FR-MCP-002 AC-11: while open_agent starts an agent a message waits until i
       ['a slow start', { 0: { front: shell, paste: true }, 250: { front: program, paste: false }, 3000: { front: claude }, 4000: { paste: true } }, [false, 4000]],
       ['it takes no pastes', { 0: { front: claude } }, [false, 10_000]],
       ['it came and ended', { 0: { front: claude }, 1000: { front: shell, paste: true } }, ['away', 1000]],
-      ['something before it still runs', { 0: { front: program } }, [false, 10_000]],
-      ['that was seen, and the next look did not end', { 0: { front: program }, 250: { front: { is: 'looking', agent: null } } }, [false, 10_000]],
+      ['something before it still runs', { 0: { front: program } }, ['starting', 10_000]],
+      ['a program that takes pastes is there', { 0: { front: program }, 3000: { paste: true } }, [false, 3250]],
+      ['that was seen, and the next look did not end', { 0: { front: program }, 250: { front: { is: 'looking', agent: null } } }, ['starting', 10_000]],
       ['a shell was seen, and the next look did not end', { 0: { front: shell, paste: true }, 250: { front: { is: 'looking', agent: null } } }, ['starting', 10_000]],
       ['nothing can be told', { 0: { front: { is: 'looking', agent: null } } }, [false, 10_000]],
     ] as Array<[string, Record<number, Step>, unknown]>) {
@@ -132,6 +133,17 @@ test('FR-MCP-002 AC-11: while open_agent starts an agent a message waits until i
       assert.deepEqual([away, slept], answer, `${agentStatus}: ${what}`);
     }
   }
+});
+
+test('FR-MCP-002 AC-11: a shell that a look found is not taken for the agent that the detection still names, while the next look runs', async () => {
+  const { h, agents } = bench();
+  h.now += 3 * 60_000;
+  Object.assign(h, { foreground: 'claude', paste: true });
+  const sentAt = h.now;
+  const send = (tab: AgentTab) => agents.isAway(tab, sentAt, async (ms) => { h.now += ms; h.typing = { is: 'looking', agent: null }; });
+  const opened = { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() };
+  // The detection's name counts as seen, so the answer does not say that it is starting.
+  assert.deepEqual([await send(opened), await send(TAB)], ['away', 'away'], 'also for the message behind it');
 });
 
 test('FR-MCP-002 AC-11: a program that nobody knows gets a message only when it has bracketed paste on, and is looked at again for ten seconds', async () => {
@@ -291,7 +303,7 @@ test('FR-MCP-002 AC-11: a real bash gets no message while it starts, sleeps or h
       assert.fail(`${is} did not come`);
     };
     return { front, type: (line: string) => terminal.write(line + '\r'), tellsPaste: () => output.lastIndexOf('\x1b[?2004h') > output.lastIndexOf('\x1b[?2004l'),
-      isAway: (tab: Partial<AgentTab> = {}) => agents.isAway({ sessionId: 's', ...tab }, Date.now() + shift), now: () => Date.now() + shift };
+      isAway: (tab: Partial<AgentTab> = {}, sentAt = Date.now() + shift) => agents.isAway({ sessionId: 's', ...tab }, sentAt), now: () => Date.now() + shift };
   };
   const slow = open({ rc: path.join(dir, 'slowrc') });
   await slow.front('program');
@@ -310,6 +322,17 @@ test('FR-MCP-002 AC-11: a real bash gets no message while it starts, sleeps or h
   restored.type('vim -u NONE y');
   await restored.front('program');
   assert.equal(await restored.isAway(), 'returning');
+  // A startup file that takes longer than a message waits.
+  writeFileSync(path.join(dir, 'slowestrc'), "PS1='$ '\nsleep 12\n");
+  await Promise.all(([['nosuchagent', 'starting'], ['sleep 3; false', 'starting'], ['./claude', false]] as const).map(async ([command, later]) => {
+    const opened = open({ rc: path.join(dir, 'slowestrc') });
+    await opened.front('program');
+    const tab = { agentKind: 'claude', agentStatus: 'starting', lastSeenAt: new Date(opened.now()).toISOString() };
+    opened.type(command);
+    const sentAt = opened.now();
+    assert.deepEqual([await opened.isAway(tab, sentAt), await opened.isAway(tab, sentAt)], ['starting', 'starting'], `${command}: two at once`);
+    assert.equal(await opened.isAway(tab), later, `${command}: sent again`);
+  }));
   // What open_agent does: a new shell, the command in it, and the tab registered as starting.
   await Promise.all(([['nosuchagent', 'starting'], ['sleep 3; false', 'starting'], ['sleep 3 && ./claude', false], ['./claude', false]] as const).map(async ([command, away]) => {
     const opened = open();
