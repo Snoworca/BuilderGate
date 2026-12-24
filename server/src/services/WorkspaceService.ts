@@ -254,6 +254,8 @@ export class WorkspaceService {
       if (tab.lastCwd && /[\x00-\x1f]/.test(tab.lastCwd)) {
         tab.lastCwd = undefined;
       }
+      // @req FR-MCP-003 AC-6
+      delete tab.kickoffPending; // the prompt itself was only in memory
       this.normalizeTabNameMetadata(tab);
       this.normalizeTabLifecycleMetadata(tab);
       this.normalizeTabRecoveryMetadata(tab);

@@ -34,10 +34,11 @@ export interface SessionAgentsDeps {
 /** How long after the tabs were restored their agents may still be coming back. */
 const AGENT_RETURN_MS = 2 * 60_000;
 /** How long after it came a message between agents may wait for a look; on Windows one takes some seconds. */
-const LOOK_LIMIT_MS = 10_000;
+export const LOOK_LIMIT_MS = 10_000;
 const LOOK_AGAIN_MS = 250;
 /** How long an agent that open_agent starts is waited for with its first prompt. */
 const KICKOFF_LIMIT_MS = 2 * 60_000;
+const KICKOFF_EXTRA_MS = 60_000;
 /** An agent that has not turned bracketed paste on after so long in front does not use it. */
 const NO_PASTE_AFTER_MS = 20_000;
 const WSL = /(?:^|[\\/])wsl(?:\.exe)?$/i;
@@ -81,8 +82,13 @@ export class SessionAgents {
 
   /** The command line a session's shell is in. Every prompt of a shell rewrites its cwd file. */
   commandLine(sessionId: string, lastTyped: string | null): string | null {
+    return this.deps.front.commandLine(sessionId, lastTyped, this.lastPromptAt(sessionId));
+  }
+
+  /** When the shell of a session last showed its prompt; 0 where that is not known. */
+  private lastPromptAt(sessionId: string): number {
     const cwdFile = this.deps.sessions.getCwdFilePath(sessionId);
-    return this.deps.front.commandLine(sessionId, lastTyped, (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0);
+    return (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0;
   }
 
   /** What tells whether an agent is in a session. typing: looked at afresh, instead of what is known. */
@@ -134,44 +140,50 @@ export class SessionAgents {
   // @req FR-MCP-002 AC-11
   // @req FR-MCP-003 AC-6
   /**
-   * Looks again and again for what would take one text. by: a message, or the first prompt of an agent, for which the name
-   * on the screen is enough while a look runs; for a message to a tab just opened it may be a left-over.
+   * Looks again and again for what would take one text. It takes it when a look found it in front that began after bracketed
+   * paste was seen on, and paste stayed on until that look ended; the name on the screen may be that of an agent that ended.
    */
   private looksFor(by: 'message' | 'kickoff', firstId: string, askedAt: number) {
     const { front, sessions } = this.deps;
     front.askAnew(firstId);
-    // A shell has bracketed paste on too, at its prompt: it must be on before and after the look that finds an unknown program,
-    // and still a moment after an agent came.
-    let tookPaste = sessions.getBracketedPasteMode(firstId);
-    let agentHadPaste = false;
     let looked = false;
+    // Since the look began. The prompt of a shell turns paste on too, so a prompt since then ends it.
+    let pasteStaysOn = sessions.getBracketedPasteMode(firstId);
+    let promptAt = this.lastPromptAt(firstId);
+    let beganLongInFront = false;
     return (tab: AgentTab, sessionId: string) => {
       const seen = this.signals(tab, sessionId, true);
       const takesPaste = sessions.getBracketedPasteMode(sessionId);
+      const isPromptNew = this.lastPromptAt(sessionId) !== promptAt;
+      pasteStaysOn &&= takesPaste && !isPromptNew;
       const opened = this.wasJustOpened(seen);
       const isLooking = seen.front?.is === 'looking';
       const kept = this.lastLooks.get(sessionId);
       let last = kept !== undefined && kept.at >= askedAt ? kept : null;
       // Where a look found a shell, the agent that was on the screen then is a left-over.
       const isLeftOver = last?.taker === 'away' && last.detected === seen.foregroundAppId;
-      const taker = messageTaker(seen, !this.mayReturn() && !isLeftOver && !(by === 'message' && opened && isLooking));
+      const taker = messageTaker(seen, !this.mayReturn() && !isLeftOver && !(isLooking && (opened || by === 'kickoff')));
       const isLongInFront = this.now() - (this.inFrontSince.get(sessionId) ?? Infinity) >= NO_PASTE_AFTER_MS;
-      const takes = taker === 'agent' ? isLongInFront || (agentHadPaste && takesPaste)
-        : taker === 'other' && looked && tookPaste && takesPaste && front.isLookNew(sessionId);
       const isTold = taker !== null && !(taker === 'agent' && isLooking);
+      const takes = isTold && taker !== 'away' && looked && front.isLookNew(sessionId)
+        && (takesPaste ? pasteStaysOn : taker === 'agent' && isLongInFront && beganLongInFront && !isPromptNew);
       if (isTold) {
         last = { at: this.now(), taker, takes, detected: seen.foregroundAppId };
         this.lastLooks.set(sessionId, last);
       }
-      // One more look tells more, unless that was it.
-      const isFinal = looked || !takesPaste;
       return {
-        taker, takes, takesPaste, opened, isLooking, isLongInFront, last, isFinal,
+        taker, takes, opened, isLooking, last,
+        /** The last look took a text, and nothing changed since. */
+        stillTakes: last?.takes === true && pasteStaysOn,
+        /** One more look tells more, unless that was it. */
+        isFinal: looked || (!takesPaste && !(taker === 'agent' && isLongInFront)),
         next: () => {
           looked = true;
-          agentHadPaste = taker === 'agent' && takesPaste;
-          if (!isTold || agentHadPaste) return; // a look that runs is allowed to end, and one that found the agent is new enough
-          tookPaste = takesPaste;
+          if (!isTold) return; // a look that runs is allowed to end
+          // Paste that is on while a shell is in front is that of its prompt.
+          pasteStaysOn = takesPaste && taker !== 'away';
+          promptAt = this.lastPromptAt(sessionId);
+          beganLongInFront = isLongInFront;
           front.typed(sessionId); // only a look that begins now tells
         },
       };
@@ -183,17 +195,13 @@ export class SessionAgents {
    * Whether a shell, an editor or a program that takes no pastes would get a message for the agent of the tab. False when that
    * cannot be told in time. An agent that open_agent starts is waited for, and its first prompt goes in before the message.
    */
-  async isAway(tab: AgentTab, askedAt: number, sleep = pause, isKickoffPending = (): boolean => false): Promise<false | AgentAway> {
+  async isAway(tab: AgentTab, askedAt: number, sleep = pause): Promise<false | AgentAway> {
     const look = this.looksFor('message', tab.currentSessionId ?? tab.sessionId, askedAt);
     for (;; await sleep(LOOK_AGAIN_MS)) {
       const sessionId = tab.currentSessionId ?? tab.sessionId;
       if (!this.isAlive(tab, sessionId)) return false;
       const inTime = this.now() - askedAt < LOOK_LIMIT_MS;
-      if (isKickoffPending()) {
-        if (!inTime) return 'starting';
-        continue;
-      }
-      const { taker, takes, takesPaste, opened, isLooking, isLongInFront, last, isFinal, next } = look(tab, sessionId);
+      const { taker, takes, stillTakes, opened, isLooking, last, isFinal, next } = look(tab, sessionId);
       const opening = opened && !this.inFrontSince.has(sessionId);
       const away = opening ? 'starting' : this.mayReturn() ? 'returning' : 'away';
       if (takes || (taker === 'agent' && !opened)) return false;
@@ -201,9 +209,8 @@ export class SessionAgents {
       if (taker === null && !isLooking) return false;
       if (!inTime && taker !== null && isFinal) return taker === 'agent' ? 'starting' : away;
       if (!inTime && taker === null) {
-        if (last === null) return false;
-        if (last.taker === 'agent') return opened && !takesPaste && !isLongInFront && 'starting';
-        return !(last.takes && takesPaste) && away;
+        if (last === null || stillTakes) return false;
+        return last.taker === 'agent' ? opened && 'starting' : away;
       }
       next();
     }
@@ -219,10 +226,12 @@ export class SessionAgents {
       const sessionId = tab?.currentSessionId ?? tab?.sessionId;
       if (!tab || !sessionId || !this.isAlive(tab, sessionId)) return 'closed';
       look ??= this.looksFor('kickoff', sessionId, from);
-      const { taker, takes, isLongInFront, last, next } = look(tab, sessionId);
+      const { taker, takes, last, next } = look(tab, sessionId);
       if (takes || (isReportedReady() && taker !== 'away')) return 'ready';
-      const isComing = last?.taker === 'agent' && !isLongInFront;
-      if (this.now() - from >= KICKOFF_LIMIT_MS && !isComing) return last === null || last.taker === 'agent' ? 'ready' : 'absent';
+      const waited = this.now() - from;
+      if (waited >= KICKOFF_LIMIT_MS && last === null) return 'ready';
+      // An agent that came late is still looked for a while.
+      if (waited >= KICKOFF_LIMIT_MS && (last?.taker !== 'agent' || waited >= KICKOFF_LIMIT_MS + KICKOFF_EXTRA_MS)) return 'absent';
       next();
     }
   }

@@ -159,6 +159,7 @@ export type HeldMessages = ReturnType<typeof createHeldMessages>;
 const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
 /** The sources whose text is for an agent only. */
 const AGENT_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'mcp-reply-to-leader']);
+const isFromWebhook = ({ actor }: Rec): boolean => (actor as Rec | undefined)?.type === 'webhook';
 export const AGENT_AWAY_CODE = 'AGENT_NOT_FOREGROUND';
 
 /** What the session board says about a line that was kept back; a line it does not know stays as it is. */
@@ -176,6 +177,9 @@ export interface SubagentAwareDeliveryDeps {
   sessionIdOf: (sessionKey: string) => string;
   /** @req FR-MCP-002 AC-11: whether it is known that something else than an agent is in front. askedAt: when the message came. */
   agentIsAway?: (sessionKey: string, askedAt: number) => Promise<false | AgentAway>;
+  // @req FR-MCP-003 AC-6
+  /** Settles, for all in the order they asked, when no first prompt of an agent has to go in before; false when that takes too long. */
+  kickoffIsOver?: (sessionKey: string) => Promise<boolean>;
   deliverNow: (delivery: Rec) => Promise<Rec>;
   heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
@@ -193,6 +197,13 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
     const askedAt = Date.now();
     const forAgent = AGENT_SOURCES.has(delivery.source);
     const gated = GATED_SOURCES.has(delivery.source) && delivery.deliveryMode === 'submit' && prompt !== '';
+    // Not inside the order of the session: the first prompt needs its turn there.
+    if (prompt !== '' && (forAgent || delivery.source === 'external-api' || isFromWebhook(delivery)) && (await deps.kickoffIsOver?.(sessionKey)) === false) {
+      return {
+        ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, agentMayCome: 'starting' satisfies AgentAway,
+        message: 'Not delivered and nothing was typed: the agent of that terminal is still starting. Send it again in a moment.',
+      };
+    }
     if (sessionKey === '' || !(forAgent || gated)) return deps.deliverNow(delivery);
     return deps.exclusive(sessionKey, async () => {
       // Before the keys of the gate: the screen of an ended agent can still show a subagent view.

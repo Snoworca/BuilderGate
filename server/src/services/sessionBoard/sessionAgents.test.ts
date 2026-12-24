@@ -143,23 +143,8 @@ test('FR-MCP-002 AC-11: an agent just opened that takes no pastes gets a message
   const openedAt = h.now;
   const tab = { ...TAB, agentKind: 'mine', agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() };
   const send = async () => [await agents.isAway(tab, h.now, async (ms) => { h.now += ms; }), h.now - openedAt];
-  assert.deepEqual([await send(), await send(), await send()], [['starting', 10_000], [false, 20_000], [false, 20_000]]);
-});
-
-test('FR-MCP-002 AC-11: while the first prompt of an agent waits, a message waits behind it and is then refused, whatever is in front', async () => {
-  const { h, agents } = bench();
-  h.now += 3 * 60_000;
-  h.typing = { is: 'program', agent: 'claude' };
-  h.paste = true;
-  const sentAt = h.now;
-  let pendingUntil = Infinity;
-  const send = async () => {
-    h.now = sentAt;
-    return [await agents.isAway(TAB, sentAt, async (ms) => { h.now += ms; }, () => h.now - sentAt < pendingUntil), h.now - sentAt];
-  };
-  assert.deepEqual(await send(), ['starting', 10_000]);
-  pendingUntil = 4000;
-  assert.deepEqual(await send(), [false, 4000]);
+  assert.deepEqual([await send(), await send(), await send()], [['starting', 10_000], ['starting', 20_000], [false, 20_250]], 'a look that began after the twenty seconds');
+  assert.equal(await agents.isAway(tab, h.now - 60_000, async (ms) => { h.now += ms; }), false, 'also when it waited long behind other messages');
 });
 
 test('FR-MCP-003 AC-6: the first prompt goes in when the agent takes pastes, or was in front for twenty seconds, and never while a shell, an editor or a pager is known in front', async () => {
@@ -170,11 +155,11 @@ test('FR-MCP-003 AC-6: the first prompt goes in when the agent takes pastes, or 
   type Step = { front?: SessionFront | null; paste?: boolean; foreground?: 'claude' | null; reported?: boolean; live?: boolean };
   for (const [what, steps, answer] of [
     ['a slow start', { 0: { front: program }, 3000: { front: claude }, 9000: { paste: true } }, ['ready', 9250]],
-    ['the screen shows it, the look goes on', { 0: { front: looking }, 1000: { foreground: 'claude', paste: true } }, ['ready', 1250]],
-    ['the screen shows it since a look saw the shell', { 0: { front: shell, paste: true }, 500: { front: looking }, 1000: { foreground: 'claude' } }, ['ready', 1250]],
+    ['the screen shows it, a look says it later', { 0: { front: looking }, 1000: { foreground: 'claude', paste: true }, 6000: { front: claude } }, ['ready', 6250]],
+    ['the screen shows it since a look saw the shell, no look says it', { 0: { front: shell, paste: true }, 500: { front: looking }, 1000: { foreground: 'claude' } }, ['absent', 120_000]],
     ['a left-over name', { 0: { front: shell, paste: true, foreground: 'claude' }, 500: { front: looking } }, ['absent', 120_000]],
-    ['it takes no pastes', { 0: { front: program }, 3000: { front: claude } }, ['ready', 23_000]],
-    ['it takes none and came late', { 0: { front: program }, 110_000: { front: claude } }, ['ready', 130_000]],
+    ['it takes no pastes', { 0: { front: program }, 3000: { front: claude } }, ['ready', 23_250]],
+    ['it takes none and came late', { 0: { front: program }, 110_000: { front: claude } }, ['ready', 130_250]],
     ['it failed', { 0: { front: shell, paste: true } }, ['absent', 120_000]],
     ['an editor', { 0: { front: { ...program, editor: true }, paste: true } }, ['absent', 120_000]],
     ['no agent', { 0: { front: program } }, ['absent', 120_000]],
@@ -489,6 +474,6 @@ test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: room
   assert.match(index, /agentIsThere: \(sessionKey\) => sessionAgentForTyping\(sessionKey\) === 'here',/);
   assert.match(index, /return tab \? sessionAgents\.forTyping\(tab\) : 'none';\n    \},\n    takesPaste:/, 'loops');
   assert.match(index, /autoRestore\(\);\n    sessionAgents\.restored\(\);/);
-  assert.match(index, /agentIsAway: async \(sessionKey, askedAt\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab, askedAt, undefined, \(\) => mcpKickoffIsPending\(sessionKey\)\);/, 'messages between agents');
+  assert.match(index, /agentIsAway: async \(sessionKey, askedAt\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab, askedAt\);/, 'messages between agents');
   assert.equal(index.split('sessionFront.typed(').length, 5, 'pastes, MCP deliveries, loops and what a person enters');
 });

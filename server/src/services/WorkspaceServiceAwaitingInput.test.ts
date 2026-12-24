@@ -81,3 +81,12 @@ test('FR-AITUI-024 AC-4: restarting a waiting tab drops its mark, since the new 
   assert.notEqual(service.getState().tabs[0].awaitingInput, true);
   assert.deepEqual(events.filter(e => 'awaitingInput' in e.changes).at(-1), { id: 't1', changes: { awaitingInput: false } });
 });
+
+test('FR-MCP-003 AC-6: a first prompt that waited when the server stopped is gone, so the restored tab does not say that it waits', async () => {
+  const { service, file } = await makeService();
+  service.getState().tabs[0].kickoffPending = true;
+  await service.save(true);
+  await service.initialize();
+  assert.equal((service as any).dataFilePath, file);
+  assert.notEqual(service.getState().tabs[0].kickoffPending, true);
+});
