@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-24T02:23:41.201Z",
+  "generatedAt": "2026-12-24T03:36:03.086Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "a9ee274710240ec54d092c8771d22f71351679662bc91a001b2fafa0054a1454",
+    "value": "23f45395ee2701fc18ece06a7b95aaf591d3f7a82b0690e5483d30c26ba5085b",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -140,9 +140,9 @@
       },
       {
         "path": "docs/spec/58.telegram-session.srs.md",
-        "sha256": "933740f751197f7feedc8c54326596b937da925c2d428ae0d97ea7d591ba20f9",
-        "size": 16230,
-        "mtimeMs": 1798079020056.203
+        "sha256": "33ee9bb617a71c883424d78c5e67aea1a5c80282a457ce226590ecb85559b83f",
+        "size": 53185,
+        "mtimeMs": 1798083361819.7695
       },
       {
         "path": "docs/spec/90.appendix.md",
