@@ -13,10 +13,8 @@ interface FakeTab {
   /** FR-LOOP-008: the shell has ended (no live session). */
   stopped?: boolean;
   agent?: { kind: string; status: string } | null;
-  /** FR-LOOP-008 AC-5: what a fresh look says; by default what `agent` shows. */
+  /** FR-LOOP-008 AC-11: what a fresh look says; by default what `agent` shows. */
   presence?: ReturnType<LoopRuntimePort['agentForTyping']>;
-  /** The command line its shell is in. */
-  shellCommand?: string;
 }
 
 function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failShell?: boolean; refuseClose?: Set<string> } = {}) {
@@ -81,7 +79,6 @@ function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failSh
       shell: tab.shell,
       sessionId: tab.stopped ? null : tab.sessionId,
       agent: tab.agent ?? null,
-      shellCommand: tab.shellCommand ?? null,
     };
   }
   return {
@@ -653,64 +650,35 @@ test('FR-LOOP-008 AC-3 / FR-LOOP-004 AC-4: a run into the user\'s tab never coun
   });
 });
 
-const shellLoop = (text: string, overrides = {}) => sessionLoop({ steps: [{ kind: 'command', text }], ...overrides });
-
-test('FR-LOOP-008 AC-5: shell commands made at a shell go on going into it, though each run leaves the trace of an agent', async () => {
-  for (const text of ["claude -p 'summary'", 'npm test']) {
+test('FR-LOOP-008 AC-11: a command step is typed whatever is in the tab, also when the loop was made while an agent was there', async () => {
+  for (const presence of ['none', 'looking', 'awaited', 'here'] as const) {
     const rt = fakeRuntime();
-    rt.tabs.push(userTab({ agent: null }));
+    rt.tabs.push(userTab());
     await withService(rt, async (service) => {
-      const created = await service.create(shellLoop(text));
-      for (let run = 0; run < 3; run += 1) {
-        assert.equal((await service.runNow(created.id)).result, 'success');
-        rt.tabs[0].presence = 'none';
-      }
-      assert.deepEqual(rt.log, [`u1 ${text}`, `u1 ${text}`, `u1 ${text}`]);
+      const created = await service.create(sessionLoop({ steps: [{ kind: 'command', text: 'npm test' }] }));
+      Object.assign(rt.tabs[0], { agent: null, presence });
+      for (let run = 0; run < 2; run += 1) assert.equal((await service.runNow(created.id)).result, 'success', presence);
+      assert.deepEqual(rt.log, ['u1 npm test', 'u1 npm test']);
     });
   }
 });
 
-test('FR-LOOP-008 AC-5: commands made while an agent was in the tab are meant for it, also after a restart and a change of the schedule', async () => {
-  const rt = fakeRuntime();
-  rt.tabs.push(userTab());
-  await withService(rt, async (service) => {
-    const created = await service.create(shellLoop('go on'));
-    rt.tabs[0].agent = null;
-    await service.update(created.id, shellLoop('go on', { name: 'renamed' }));
-    await service.initialize();
-    const run = await service.runNow(created.id);
-    assert.deepEqual([run.result, run.reason], ['skipped', 'agentMissing']);
-    assert.deepEqual(rt.log, []);
-    await service.update(created.id, shellLoop('npm test'));
-    assert.equal((await service.runNow(created.id)).result, 'success', 'new text, made at the shell');
-  });
-});
-
-test('FR-LOOP-008 AC-5: the agent that the loop\'s own command started does not make it a loop for an agent', async () => {
-  const rt = fakeRuntime();
-  rt.tabs.push(userTab({ agent: null }));
-  await withService(rt, async (service) => {
-    const created = await service.create(shellLoop("claude -p 'one'"));
-    Object.assign(rt.tabs[0], { agent: { kind: 'claude', status: 'idle' }, shellCommand: "claude -p 'one'" });
-    await service.update(created.id, shellLoop("claude -p 'two'"));
-    Object.assign(rt.tabs[0], { agent: null, shellCommand: undefined });
-    assert.equal((await service.runNow(created.id)).result, 'success');
-  });
-});
-
-test('FR-LOOP-008 AC-5: a prompt is always for an agent, as is what follows it; a command before it may start that agent', async () => {
+test('FR-LOOP-008 AC-11: a command starts the agent, the prompt goes to it, and the commands after it run through, also when it has ended', async () => {
   const rt = fakeRuntime();
   rt.tabs.push(userTab({ agent: null }));
   const submit = rt.port.submit;
   let starts = true;
   rt.port.submit = (sessionId, text) => {
     if (text === 'claude' && starts) rt.tabs[0].presence = 'here';
+    if (text === '/exit') rt.tabs[0].presence = 'none';
     return submit(sessionId, text);
   };
   await withService(rt, async (service) => {
-    const created = await service.create(sessionLoop({ steps: [{ kind: 'command', text: 'claude' }, { kind: 'prompt', text: 'rm it' }, { kind: 'command', text: '/exit' }] }));
-    assert.equal((await service.runNow(created.id)).stepsSent, 3);
-    rt.tabs[0].presence = 'none';
+    const created = await service.create(sessionLoop({ steps: [
+      { kind: 'command', text: 'claude' }, { kind: 'prompt', text: 'rm it' }, { kind: 'command', text: '/exit' }, { kind: 'command', text: 'git push' },
+    ] }));
+    assert.equal((await service.runNow(created.id)).result, 'success');
+    assert.deepEqual(rt.log, ['u1 claude', 'u1 rm it', 'u1 /exit', 'u1 git push']);
     starts = false;
     rt.log.length = 0;
     const run = await service.runNow(created.id);
@@ -719,18 +687,17 @@ test('FR-LOOP-008 AC-5: a prompt is always for an agent, as is what follows it; 
   });
 });
 
-test('FR-LOOP-008 AC-5: a stored loop that does not say whom its commands are for sends them as before, but a prompt only to an agent', async () => {
+test('FR-LOOP-008 AC-11: a loop file with the forAgent of a test build loads, and forAgent decides nothing', async () => {
   const rt = fakeRuntime();
-  rt.tabs.push(userTab());
+  rt.tabs.push(userTab({ agent: null }));
   await withService(rt, async (service) => {
-    const commands = await service.create(shellLoop('npm test'));
-    const prompts = await service.create(sessionLoop());
-    const { loops } = (service as unknown as { file: { loops: Array<{ forAgent?: boolean }> } }).file;
-    for (const stored of loops) delete stored.forAgent;
-    rt.tabs[0].agent = null;
-    assert.equal((await service.runNow(commands.id)).result, 'success');
-    assert.equal((await service.runNow(prompts.id)).reason, 'agentMissing');
-    assert.deepEqual(rt.log, ['u1 npm test']);
+    const created = await service.create(sessionLoop({ steps: [{ kind: 'command', text: 'npm test' }] }));
+    assert.equal('forAgent' in created, false);
+    (service as unknown as { file: { loops: object[] } }).file.loops = [{ ...created, forAgent: true }];
+    await service.update(created.id, sessionLoop({ steps: [{ kind: 'command', text: 'npm run lint' }] }));
+    await service.initialize();
+    assert.equal((await service.runNow(created.id)).result, 'success');
+    assert.deepEqual(rt.log, ['u1 npm run lint']);
   });
 });
 
@@ -754,7 +721,7 @@ test('FR-LOOP-008 AC-5: an agent that reads idle for a moment but working on a s
   }, { busyConfirmMs: 1500 });
 });
 
-test('FR-LOOP-008 AC-5: nothing is typed into the shell an ended agent left; the run is skipped and the loop stays on', async () => {
+test('FR-LOOP-008 AC-11: nothing is typed into the shell an ended agent left; the run is skipped and the loop stays on', async () => {
   for (const skipWhenBusy of [true, false]) {
     const rt = fakeRuntime();
     rt.tabs.push(userTab({ agent: { kind: 'claude', status: 'ready' }, presence: 'none' }));
@@ -768,7 +735,7 @@ test('FR-LOOP-008 AC-5: nothing is typed into the shell an ended agent left; the
   }
 });
 
-test('FR-LOOP-008 AC-5: a run waits while the agent is looked for, and is skipped when that cannot be told in time', async () => {
+test('FR-LOOP-008 AC-11: a run waits while the agent is looked for, and is skipped when that cannot be told in time', async () => {
   const rt = fakeRuntime();
   rt.tabs.push(userTab({ presence: 'awaited' }));
   const sleep = rt.port.sleep;
@@ -792,11 +759,11 @@ test('FR-LOOP-008 AC-5: a run waits while the agent is looked for, and is skippe
   });
 });
 
-test('FR-LOOP-008 AC-5: an agent that ends between two steps gets no more; cancelling while it is looked for types nothing', async () => {
+test('FR-LOOP-008 AC-11: an agent that ends between two steps gets no more; cancelling while it is looked for types nothing', async () => {
   const rt = fakeRuntime();
   rt.tabs.push(userTab({ presence: 'here' }));
   await withService(rt, async (service) => {
-    const created = await service.create(sessionLoop());
+    const created = await service.create(sessionLoop({ steps: [{ kind: 'prompt', text: '진행 상황' }, { kind: 'delay', ms: 500 }, { kind: 'prompt', text: 'status' }] }));
     rt.hold();
     const running = service.runNow(created.id);
     await until(() => rt.log.includes('sleep 500'));

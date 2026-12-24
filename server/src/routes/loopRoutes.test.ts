@@ -29,7 +29,7 @@ const runtime: LoopRuntimePort = {
 // FR-LOOP-008: the user's tabs an existing-session loop may point at.
 const liveTabs = new Set<string>();
 function userTab(tabId: string) {
-  return { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: `tab ${tabId}`, cwd: '/work', shell: 'bash', sessionId: `s-${tabId}`, agent: null, shellCommand: null };
+  return { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: `tab ${tabId}`, cwd: '/work', shell: 'bash', sessionId: `s-${tabId}`, agent: null };
 }
 
 const body = {

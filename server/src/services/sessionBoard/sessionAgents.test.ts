@@ -1,4 +1,4 @@
-// FR-MSG-004 AC-1 AC-6, FR-LOOP-008 AC-5, FR-TGS-002 AC-7: what index.ts asks before anything is typed into a tab, and what it shows.
+// FR-MSG-004 AC-1 AC-6, FR-LOOP-008 AC-11, FR-TGS-002 AC-7: what index.ts asks before anything is typed into a tab, and what it shows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ function bench({ restored = true } = {}) {
   return { h, agents };
 }
 
-test('FR-MSG-004 AC-1 FR-LOOP-008 AC-5: to type, the terminal is looked at afresh; a list looks at what is known', () => {
+test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11: to type, the terminal is looked at afresh; a list looks at what is known', () => {
   const { h, agents } = bench();
   h.now += 3 * 60_000;
   assert.equal(agents.forTyping(TAB), 'none');
@@ -69,7 +69,7 @@ test('FR-LOOP-008 AC-7: an agent that is just starting is shown so, until it was
   assert.equal(agents.shown(tab), null);
 });
 
-test('FR-MSG-004 AC-1 FR-LOOP-008 AC-5 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: rooms, loops, reports and held messages ask it, and what was typed is told', () => {
+test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: rooms, loops, reports and held messages ask it, and what was typed is told', () => {
   const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   assert.equal(index.split('agentForTyping: sessionAgentForTyping,').length, 3, 'rooms and reports');
   assert.match(index, /agentIsThere: \(sessionKey\) => sessionAgentForTyping\(sessionKey\) === 'here',/);

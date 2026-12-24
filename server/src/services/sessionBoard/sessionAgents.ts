@@ -1,4 +1,4 @@
-// FR-SBOARD-001 AC-1 AC-2, FR-TGS-002 AC-3, FR-MSG-004 AC-1, FR-LOOP-008 AC-5: the one place that tells for a tab whether an
+// FR-SBOARD-001 AC-1 AC-2, FR-TGS-002 AC-3, FR-MSG-004 AC-1, FR-LOOP-008 AC-11: the one place that tells for a tab whether an
 // agent is in it, from its record, its shell and what is in front of its terminal: for showing it and for typing into it.
 import { statSync } from 'node:fs';
 import type { WorkspaceTab } from '../../types/workspace.types.js';
@@ -45,7 +45,7 @@ export class SessionAgents {
   readonly mayReturn = (): boolean => this.returnsUntil === null || this.now() < this.returnsUntil;
 
   /** The command line a session's shell is in. Every prompt of a shell rewrites its cwd file. */
-  commandLine(sessionId: string, lastTyped: string | null = this.deps.sessions.getAgentRuntimeInfo(sessionId)?.runningCommand ?? null): string | null {
+  commandLine(sessionId: string, lastTyped: string | null): string | null {
     const cwdFile = this.deps.sessions.getCwdFilePath(sessionId);
     return this.deps.front.commandLine(sessionId, lastTyped, (cwdFile && statSync(cwdFile, { throwIfNoEntry: false })?.mtimeMs) || 0);
   }
@@ -83,7 +83,7 @@ export class SessionAgents {
       ?? (tab.agentKind && isAgentStarting(seen, this.now()) ? { kind: tab.agentKind, status: 'starting' } : null);
   }
 
-  // @req FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-5
+  // @req FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-11
   /** Whether an agent is in the tab now. May start a look; the reader's onLooked follows it. */
   forTyping(tab: AgentTab): AgentPresence {
     const sessionId = tab.currentSessionId ?? tab.sessionId;

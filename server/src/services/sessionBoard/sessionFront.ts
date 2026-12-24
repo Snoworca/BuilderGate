@@ -87,20 +87,23 @@ function frontInDistribution(rows: readonly TerminalProcess[], { id, programs = 
 
 /** One slow read shared by all who ask, kept with its time. */
 class SharedRead<T> {
-  private last: { at: number; tookMs: number; value: T | null } | null = null;
+  private last: { at: number; tookMs: number; value: T | null; count: number } | null = null;
+  /** Of the reads started so far. */
+  started = 0;
   private running: Promise<T> | null = null;
   /** When a read is due that somebody waits for. */
   private dueAt: number | null = null;
 
   constructor(private readonly deps: { name: string; read: () => Promise<T>; now: () => number; wait: (ms: number) => Promise<void>; onLooked: () => void }) {}
 
-  isNew(): boolean {
-    return this.last !== null && this.deps.now() - this.last.at <= TYPING_LIST_MS;
+  /** after: the count of `started` past which a read must have begun. */
+  isNew(after = 0): boolean {
+    return this.last !== null && this.last.count > after && this.deps.now() - this.last.at <= TYPING_LIST_MS;
   }
 
   /** Whether it was new when the other read began. */
-  wasNewFor(other: SharedRead<unknown>): boolean {
-    return this.last !== null && other.last !== null && this.last.at >= other.last.at - other.last.tookMs - TYPING_LIST_MS;
+  wasNewFor(other: SharedRead<unknown>, after = 0): boolean {
+    return this.last !== null && this.last.count > after && other.last !== null && this.last.at >= other.last.at - other.last.tookMs - TYPING_LIST_MS;
   }
 
   /** undefined when it was not read lately, or could not be. */
@@ -120,7 +123,9 @@ class SharedRead<T> {
 
   private async readNow(): Promise<T> {
     const from = this.deps.now();
-    const keep = (value: T | null) => { this.last = { at: this.deps.now(), tookMs: this.deps.now() - from, value }; };
+    this.started += 1;
+    const count = this.started;
+    const keep = (value: T | null) => { this.last = { at: this.deps.now(), tookMs: this.deps.now() - from, value, count }; };
     try {
       const value = await this.deps.read();
       keep(value);
@@ -182,6 +187,7 @@ export interface SessionFrontReaderDeps {
 }
 
 const LOOKING: SessionFront = { is: 'looking', agent: null };
+const isOtherProgram = (front: SessionFront | undefined): boolean => front !== undefined && front.agent === null && front.is !== 'shell';
 
 export class SessionFrontReader {
   private readonly platform: NodeJS.Platform;
@@ -190,6 +196,8 @@ export class SessionFrontReader {
   private readonly commandLines = new Map<string, { line: string; prompt: number }>();
   /** The terminals into which a text is to be typed, with what the last look said. */
   private readonly requests = new Map<string, { askedAt: number; answered: boolean; front?: SessionFront }>();
+  /** The reads that had begun when a text was last typed into a terminal: they tell nothing of what it did. */
+  private readonly typedAfter = new Map<string, { list: number; wsl: number }>();
   private readonly now: () => number;
   /** Reads the process list, and keeps it for the questions here. */
   readonly listProcesses: () => Promise<ProcessInfo[]>;
@@ -207,11 +215,9 @@ export class SessionFrontReader {
   read(terminal: TerminalRef): SessionFront | undefined {
     if (this.platform === 'linux') return terminal.pid === null ? undefined : frontOnLinux(terminal.pid, terminal.programs ?? []);
     if (this.platform !== 'win32') return undefined;
-    const inWsl = this.frontInWsl(terminal, SHOWN_LIST_MS);
     const listed = this.frontInList(terminal, SHOWN_LIST_MS);
-    const front = terminal.inWsl ? inWsl : listed?.front;
-    if (terminal.inWsl || (listed?.throughWsl && front?.is === 'relay')) this.wsl.keepWithin(SHOWN_WSL_EVERY_MS);
-    const shown = front?.is === 'relay' ? inWsl ?? front : front;
+    if (terminal.inWsl || (listed?.throughWsl && listed.front.is === 'relay')) this.wsl.keepWithin(SHOWN_WSL_EVERY_MS);
+    const shown = this.frontKnown(terminal, SHOWN_LIST_MS);
     // An agent may have started since.
     return shown?.is === 'shell' && !(terminal.inWsl ? this.wsl : this.list).isNew() ? undefined : shown;
   }
@@ -228,27 +234,46 @@ export class SessionFrontReader {
     this.requests.set(terminal.id, request);
     const seen = this.frontForTyping(terminal);
     if ('front' in seen) return Object.assign(request, { answered: true, front: seen.front }).front;
-    const otherProgram = !terminal.soon && request.front?.agent === null && request.front.is !== 'shell';
-    seen.lookAt.want(!request.answered ? null : otherProgram ? OTHER_PROGRAM_REST_MS : 0);
-    return otherProgram && request.front?.is === 'program' ? request.front : LOOKING;
+    if (!request.answered) {
+      seen.lookAt.want(null);
+      return LOOKING;
+    }
+    // A list that somebody else asked for may be newer than the last answer.
+    const newest = this.frontKnown(terminal, Infinity);
+    const stillOther = isOtherProgram(newest);
+    const restMs = stillOther && !terminal.soon ? OTHER_PROGRAM_REST_MS : 0;
+    seen.lookAt.want(isOtherProgram(request.front) && !stillOther ? null : restMs);
+    return restMs > 0 && newest?.is === 'program' ? newest : LOOKING;
   }
 
   // @req FR-MSG-004 AC-9
-  /** A text was typed into the terminal, so the next one is a new request. */
+  // @req FR-MSG-004 AC-1
+  /** A text was typed into the terminal. It may have ended the agent, and the next one is a new request. */
   typed(id: string): void {
+    this.typedAfter.set(id, { list: this.list.started, wsl: this.wsl.started });
     this.requests.delete(id);
+  }
+
+  /** What the last lists say, however new they are. */
+  private frontKnown(terminal: TerminalRef, maxAgeMs: number): SessionFront | undefined {
+    const inWsl = this.frontInWsl(terminal, maxAgeMs);
+    if (terminal.inWsl) return inWsl;
+    const front = this.frontInList(terminal, maxAgeMs)?.front;
+    return front?.is === 'relay' ? inWsl ?? front : front;
   }
 
   /** What is in front, or what must be read to tell it. */
   private frontForTyping(terminal: TerminalRef): { front: SessionFront | undefined } | { lookAt: SharedRead<unknown> } {
+    const after = this.typedAfter.get(terminal.id);
+    const wslIsNew = this.wsl.isNew(after?.wsl);
     const inWsl = this.frontInWsl(terminal, TYPING_LIST_MS);
-    if (terminal.inWsl) return this.wsl.isNew() ? { front: inWsl } : { lookAt: this.wsl };
+    if (terminal.inWsl) return wslIsNew ? { front: inWsl } : { lookAt: this.wsl };
     // An agent in Windows may have started a server with wsl, so WSL is asked only when the list shows none.
     const listed = this.frontInList(terminal, SHOWN_LIST_MS);
     const behindWsl = listed?.throughWsl === true && listed.front.agent === null;
-    if (!this.list.isNew() && !(behindWsl && this.wsl.isNew() && this.list.wasNewFor(this.wsl))) return { lookAt: this.list };
+    if (!this.list.isNew(after?.list) && !(behindWsl && wslIsNew && this.list.wasNewFor(this.wsl, after?.list))) return { lookAt: this.list };
     if (!behindWsl) return { front: listed?.front };
-    if (!this.wsl.isNew()) return { lookAt: this.wsl };
+    if (!wslIsNew) return { lookAt: this.wsl };
     return { front: inWsl ?? (this.wsl.value(TYPING_LIST_MS) ? listed.front : undefined) };
   }
 

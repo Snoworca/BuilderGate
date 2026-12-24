@@ -686,7 +686,6 @@ function loopTabInfo(tab: WorkspaceTab, workspaces: readonly Workspace[]): LoopT
     shell: tab.shellType,
     sessionId: alive ? sessionId : null,
     agent: sessionAgents.shown(tab),
-    shellCommand: alive ? sessionAgents.commandLine(sessionId) : null,
   };
 }
 

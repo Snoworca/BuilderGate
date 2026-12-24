@@ -284,6 +284,63 @@ test('FR-MSG-004 AC-6: where another program is in front, the list is read again
   }
 });
 
+test('FR-MSG-004 AC-1: after a text was typed only a read that started later tells what is in front, not the one before nor the one under way', async () => {
+  const claude = [row(10, 1, 'powershell.exe'), row(11, 10, 'claude.exe')];
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = claude;
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.agent, 'claude');
+  h.reader.typed('a');
+  assert.equal(h.reader.readForTyping({ ...at, id: 'b' })?.agent, 'claude', 'nothing was typed there');
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  assert.equal(h.asked.list, 2);
+  h.reader.typed('a');
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'it began before the last text');
+  assert.equal(h.asked.list, 3);
+  h.list = claude.slice(0, 1);
+  await h.comes(6000);
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'shell', agent: null });
+});
+
+test('FR-MSG-004 AC-1: the same holds inside WSL', async () => {
+  for (const [at, list] of [
+    [{ pid: 10, id: 'a', inWsl: true }, []],
+    [{ pid: 10, id: 'a', inWsl: false }, [row(10, 1, 'powershell.exe'), row(11, 10, 'wsl.exe')]],
+  ] as const) {
+    const h = windows();
+    h.list = [...list];
+    h.wsl = [[inWsl(20, 1, 'bash', { groupInFront: 21, terminalId: 'a' }), inWsl(21, 20, 'claude', { terminalId: 'a' })]];
+    const look = async () => { for (let read = 0; read < 3 && h.reader.readForTyping(at)?.is === 'looking'; read += 1) await h.comes(1000); return h.reader.readForTyping(at); };
+    assert.equal((await look())?.agent, 'claude');
+    h.reader.typed('a');
+    assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+    h.wsl = [[inWsl(20, 1, 'bash', { terminalId: 'a' })]];
+    assert.equal((await look())?.is, 'shell');
+  }
+});
+
+test('FR-MSG-004 AC-6: a newer list that shows no other program any more ends the minute', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'vim.exe')];
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.is, 'program');
+  h.list = [row(10, 1, 'powershell.exe'), row(12, 10, 'claude.exe')];
+  h.now += 10_000;
+  void h.reader.listProcesses();
+  await h.comes(6000);
+  h.now += 4000;
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'vim is gone, but an old list does not show that it is safe to type');
+  assert.equal(h.asked.list, 3, 'read at once');
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.agent, 'claude');
+});
+
 test('FR-MSG-004 AC-1: the tree of one process list is built once, however many tabs ask', async () => {
   const h = windows();
   let passes = 0;

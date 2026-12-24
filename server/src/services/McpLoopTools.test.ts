@@ -22,7 +22,7 @@ const runtime: LoopRuntimePort = {
   sleep: async () => undefined,
   directoryExists: async () => true,
   inspectTab: (tabId) => (tabId === 'mine'
-    ? { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: 'api-server', cwd: '/work', shell: 'bash', sessionId: 's-mine', agent: null, shellCommand: null }
+    ? { tabId, workspaceId: 'w1', workspaceName: 'ProjectMaster', tabName: 'api-server', cwd: '/work', shell: 'bash', sessionId: 's-mine', agent: null }
     : null),
   agentForTyping: () => 'none',
   listTabs: () => [],

@@ -71,7 +71,7 @@ export const isAgentUnsure = (seen: AgentSignals): boolean => isRegistered(seen)
 export type AgentPresence = 'here' | 'looking' | 'awaited' | 'none';
 
 // @req FR-MSG-004 AC-1 AC-6
-// @req FR-LOOP-008 AC-5
+// @req FR-LOOP-008 AC-11
 /** mayReturn: a restart may still bring the agent back. */
 export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.now()): AgentPresence {
   if (isAgentSession(seen)) return 'here';

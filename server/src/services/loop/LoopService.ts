@@ -29,7 +29,7 @@ export interface LoopRuntimePort {
   directoryExists(cwd: string): Promise<boolean>;
   /** FR-LOOP-008: where a tab is now and what runs in it; null when the tab is gone. */
   inspectTab(tabId: string): LoopTabInfo | null;
-  /** @req FR-LOOP-008 AC-5: whether an agent is in the tab now. */
+  /** @req FR-LOOP-008 AC-11: whether an agent is in the tab now. */
   agentForTyping(tabId: string): AgentPresence;
   /** FR-LOOP-008 AC-7: every tab, in workspace screen order then tab order. */
   listTabs(): LoopTabInfo[];
@@ -46,12 +46,10 @@ export interface LoopTabInfo {
   sessionId: string | null;
   /** The AI agent to show for it, or null for a plain terminal. */
   agent: { kind: string; status: string } | null;
-  /** The command line its shell is in, or null at the prompt. */
-  shellCommand: string | null;
 }
 
 /** FR-LOOP-008 AC-7: a tab an existing-session loop can be pointed at. */
-export interface LoopSessionOption extends Omit<LoopTabInfo, 'sessionId' | 'shellCommand'> {
+export interface LoopSessionOption extends Omit<LoopTabInfo, 'sessionId'> {
   alive: boolean;
 }
 
@@ -64,7 +62,7 @@ const AGENT_WORKING = new Set(['busy', 'starting', 'running']);
  */
 export const LOOP_BUSY_CONFIRM_MS = 1500;
 const BUSY_CONFIRM_LOOKS = 2;
-/** @req FR-LOOP-008 AC-5: how long a run waits to learn whether the agent is there; on Windows one look takes up to about 16 s. */
+/** @req FR-LOOP-008 AC-11: how long a run waits to learn whether the agent is there; on Windows one look takes up to about 16 s. */
 const AGENT_WAIT_MS = 60_000;
 const AGENT_LOOK_MS = 500;
 
@@ -72,8 +70,6 @@ export interface LoopDefinition extends ValidLoopInput {
   id: string;
   /** ISO time of the next run; null when the schedule has none left or the loop is off. */
   nextRunAt: string | null;
-  /** FR-LOOP-008 AC-5: an agent was in the tab when these steps were saved for it; absent when that is not known. */
-  forAgent?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -206,7 +202,7 @@ export class LoopService {
   sessions(): LoopSessionOption[] {
     return this.runtime.listTabs()
       .filter((tab) => !this.isScheduleWorkspace(tab.workspaceId))
-      .map(({ sessionId, shellCommand: _shellCommand, ...tab }) => ({ ...tab, alive: sessionId !== null }));
+      .map(({ sessionId, ...tab }) => ({ ...tab, alive: sessionId !== null }));
   }
 
   /** FR-LOOP-008 AC-9: whether a run's tab is still open, so the history can offer 「탭 열기」. */
@@ -222,7 +218,7 @@ export class LoopService {
   async create(input: unknown): Promise<LoopDefinition> {
     const value = this.validate(input);
     const stamp = this.now().toISOString();
-    const loop: LoopDefinition = { ...value, id: uuidv4(), nextRunAt: null, createdAt: stamp, updatedAt: stamp, forAgent: this.agentAt(value, value.steps) };
+    const loop: LoopDefinition = { ...value, id: uuidv4(), nextRunAt: null, createdAt: stamp, updatedAt: stamp };
     this.reschedule(loop);
     this.file.loops.push(loop);
     await this.persist();
@@ -235,7 +231,6 @@ export class LoopService {
     const value = this.validate(input);
     // Only switching it off stops a run; saving a loop that was already off does not.
     if (loop.enabled && !value.enabled && this.running.has(id)) this.cancelled.add(id);
-    if (!sameWork(loop, value)) loop.forAgent = this.agentAt(value, [...loop.steps, ...value.steps]);
     Object.assign(loop, value, { updatedAt: this.now().toISOString() });
     this.reschedule(loop);
     await this.persist();
@@ -328,7 +323,7 @@ export class LoopService {
     return this.sendSteps(loop, record, opened.tabId, () => opened.sessionId);
   }
 
-  /** FR-LOOP-008 AC-3..5. */
+  /** FR-LOOP-008 AC-3..5, AC-11. */
   private async executeInSession(loop: LoopDefinition, target: Extract<LoopTarget, { kind: 'session' }>, record: LoopRun): Promise<LoopRun> {
     Object.assign(record, { workspaceName: target.label.workspaceName, tabId: target.tabId, tabName: target.label.tabName });
     const tab = this.runtime.inspectTab(target.tabId);
@@ -343,28 +338,18 @@ export class LoopService {
     }
     Object.assign(record, { workspaceId: tab.workspaceId, workspaceName: tab.workspaceName, tabName: tab.tabName });
     if (tab.sessionId === null) return this.finish(record, 'skipped', 'sessionStopped');
-    const missing = await this.agentMissing(loop, target.tabId, loop.steps.findIndex((step) => step.kind !== 'delay'));
+    const missing = await this.agentMissing(loop.steps.find((step) => step.kind !== 'delay'), target.tabId);
     if (missing) return this.finish(record, 'skipped', missing);
     if (target.skipWhenBusy && (await this.agentWorking(target.tabId))) return this.finish(record, 'skipped', 'agentBusy');
     await this.persist();
     // AC-3: found again for every step, so a restarted tab's new session is followed.
-    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null, (index) => this.agentMissing(loop, target.tabId, index));
+    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null, (step) => this.agentMissing(step, target.tabId));
   }
 
-  // @req FR-LOOP-008 AC-5
-  /** Whether an agent is in the loop's tab, other than one that a command of the loop itself started. */
-  private agentAt({ target }: ValidLoopInput, own: readonly LoopStep[]): boolean {
-    const tab = target.kind === 'session' ? this.runtime.inspectTab(target.tabId) : null;
-    return Boolean(tab?.agent) && !own.some((step) => step.kind === 'command' && step.text.trim() === tab?.shellCommand?.trim());
-  }
-
-  // @req FR-LOOP-008 AC-5
-  /**
-   * Why a step may not be typed: one that is meant for an agent would be run by the shell that the agent left. Null when it may.
-   * A command is for the shell, unless an agent was in the tab when it was saved; a prompt, and what follows it, is for an agent.
-   */
-  private async agentMissing(loop: LoopDefinition, tabId: string, index: number): Promise<LoopRunReason | null> {
-    if (!loop.forAgent && !loop.steps.slice(0, index + 1).some((step) => step.kind === 'prompt')) return null;
+  // @req FR-LOOP-008 AC-11
+  /** Why a step may not be typed: a prompt is for an agent, and the shell that one left would run it. Null when it may. */
+  private async agentMissing(step: LoopStep | undefined, tabId: string): Promise<LoopRunReason | null> {
+    if (step?.kind !== 'prompt') return null;
     for (let waited = 0; ; waited += AGENT_LOOK_MS) {
       const presence = this.runtime.agentForTyping(tabId);
       if (presence === 'none') return 'agentMissing';
@@ -386,9 +371,9 @@ export class LoopService {
     return false;
   }
 
-  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null, agentMissing: (index: number) => Promise<LoopRunReason | null> = async () => null): Promise<LoopRun> {
-    for (const [index, step] of loop.steps.entries()) {
-      const missing = step.kind === 'delay' ? null : await agentMissing(index);
+  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null, agentMissing: (step: LoopStep) => Promise<LoopRunReason | null> = async () => null): Promise<LoopRun> {
+    for (const step of loop.steps) {
+      const missing = await agentMissing(step);
       if (this.cancelled.has(loop.id)) return this.finish(record, 'aborted', 'cancelled');
       if (!this.runtime.tabExists(tabId)) return this.finish(record, 'aborted', 'tabClosed');
       if (missing) return this.finish(record, record.stepsSent === 0 ? 'skipped' : 'aborted', missing);
@@ -561,12 +546,6 @@ function withTarget(stored: LoopDefinition): LoopDefinition {
   if (legacy.target) return stored;
   const { shell, cwd, keepTabs, ...rest } = legacy;
   return { ...rest, target: { kind: 'new', shell: shell ?? 'auto', cwd: cwd ?? '', keepTabs: keepTabs ?? 1 } };
-}
-
-/** The same steps for the same tab: turning a loop off or on or changing its times says nothing about whom it is for. */
-function sameWork(loop: ValidLoopInput, value: ValidLoopInput): boolean {
-  return loop.target.kind === 'session' && value.target.kind === 'session' && loop.target.tabId === value.target.tabId
-    && JSON.stringify(loop.steps) === JSON.stringify(value.steps);
 }
 
 class InputRejectedError extends Error {

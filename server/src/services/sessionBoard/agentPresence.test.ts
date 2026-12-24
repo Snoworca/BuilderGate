@@ -54,7 +54,7 @@ test('FR-TGS-002 AC-3: an agent counts as starting for two minutes after its tab
   assert.equal(isAgentStarting({ ...starting, agentWasSeen: true }, at + 1000), false, 'seen once, it has ended');
 });
 
-test('FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-5: only an agent seen now may be typed to; starting or not known is awaited, a shell in front is none', () => {
+test('FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-11: only an agent seen now may be typed to; starting or not known is awaited, a shell in front is none', () => {
   const registered = { foregroundAppId: null, agentKind: 'npx', agentStatus: 'ready' };
   const front = (is: 'shell' | 'program' | 'relay' | 'looking', agent: string | null = null) => ({ ...registered, front: { is, agent } });
   assert.equal(agentPresence(front('program', 'npx')), 'here');
