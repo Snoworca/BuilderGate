@@ -4,6 +4,7 @@ import type { HeldLines } from '../mainConversationDelivery.js';
 import type { InputOutcome } from '../McpGatewayDeliveryResult.js';
 import { LeadInputMetrics, SEVERAL_SENDERS, type LeadInput } from './leadInputMetrics.js';
 import { type GatewayLines, isShort, ReportQueue, reportForm, type ReportInput } from './reportRouting.js';
+import type { AgentPresence } from './agentPresence.js';
 import type { AgentSessionMeta } from './sessionDesk.js';
 import { FIELD_LIMITS, type DeskTab, type MetaChanges, type MetaWriter, type MetaWriteResult, type ProgressState, type WriteRefusal } from './sessionMetaStore.js';
 import { oneLine, reportName, SessionReportsStore, type Inbox, type InboxOwner, type ReportRole, type ReportStatus, type WholeReport } from './sessionReportsStore.js';
@@ -24,6 +25,8 @@ export interface AgentDeskPorts {
   roles: { leadSessionKey(): string | null; coordinatorsOf(workspaceId: string): readonly string[] };
   /** Why nothing may be typed into the session now. */
   holdReasons: (sessionKey: string) => readonly string[];
+  /** Whether an agent is in the session now. */
+  agentForTyping: (sessionKey: string) => AgentPresence;
   deliver: (sessionKey: string, text: string, submit: boolean) => Promise<InputOutcome>;
 }
 
@@ -158,7 +161,7 @@ export function createAgentDesk(deps: AgentDeskDeps): AgentDeskRuntime {
   const ref = (sessionKey: string): SessionRef => ({ sessionKey, alias: aliasOf(sessionKey) });
   const reports = new SessionReportsStore(deps.db, deps.now);
   const metrics = new LeadInputMetrics(deps.db, deps.now, (key) => (key === SEVERAL_SENDERS ? key : aliasOf(key)));
-  const queue = new ReportQueue({ gatewayLines: deps.gatewayLines, reports, metrics, isOpen: (key) => deps.tabs().has(key), holdReasons: deps.ports.holdReasons, deliver: deps.ports.deliver });
+  const queue = new ReportQueue({ gatewayLines: deps.gatewayLines, reports, metrics, isOpen: (key) => deps.tabs().has(key), holdReasons: deps.ports.holdReasons, agentForTyping: deps.ports.agentForTyping, deliver: deps.ports.deliver });
 
   const coordinates = (sessionKey: string, workspaceId: string | undefined) => workspaceId !== undefined && roles.coordinatorsOf(workspaceId).includes(sessionKey);
   /** The workspace a session coordinates. */

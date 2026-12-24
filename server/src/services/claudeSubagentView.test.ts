@@ -239,6 +239,18 @@ test('FR-MCP-034 AC-4: held messages wait while the view stays, then go in order
   assert.equal(held.isHolding('K'), false);
 });
 
+test('FR-MCP-034 AC-4: a held message is not typed into the shell an ended agent left, though its last screen still shows the main conversation', async () => {
+  let there = false;
+  const sent: string[] = [];
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen: MAIN }), agentIsThere: () => there, log: () => undefined });
+  held.hold('K', async () => { sent.push('first'); });
+  await held.tick();
+  assert.deepEqual([sent, held.isHolding('K')], [[], true]);
+  there = true;
+  await held.tick();
+  assert.deepEqual(sent, ['first']);
+});
+
 test('FR-MCP-034 AC-4: held messages of a session that ended are dropped with a log line', async () => {
   const lines: string[] = [];
   const sent: string[] = [];
@@ -340,6 +352,57 @@ test('FR-MCP-034 AC-5: pastes, terminal.input, leader replies and an empty promp
   await deliver({ source: 'mcp-reply-to-leader', deliveryMode: 'submit', sessionKey: 'K', prompt: 'x' });
   await deliver({ source: 'mcp-message-send', deliveryMode: 'submit', sessionKey: 'K', prompt: '' });
   assert.deepEqual(typed, ['mcp-message-send/paste', 'mcp-terminal-input/submit', 'mcp-reply-to-leader/submit', 'mcp-message-send/submit']);
+});
+
+test('FR-MCP-002 AC-11: a message to an agent that is not in front is refused before any key, submitted or pasted; other deliveries are not asked about', async () => {
+  const typed: string[] = [];
+  const asked: string[] = [];
+  let away: false | 'away' | 'returning' | 'starting' = 'away';
+  const held = createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined });
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => { if (away) throw new Error('no key may be pressed'); return 'ready'; } },
+    held, exclusive: createSessionLocks(), sessionIdOf: () => 's-1',
+    agentIsAway: async (sessionKey) => { asked.push(sessionKey); return away; },
+    deliverNow: async (delivery) => { typed.push(`${delivery.source}/${delivery.deliveryMode}`); return { ok: true }; },
+  });
+  const agentMessages = ['mcp-message-send', 'mcp-reply-to-leader'].flatMap((source) => ['submit', 'paste'].map((deliveryMode) => ({ source, deliveryMode, sessionKey: 'K', prompt: 'x' })));
+  for (const message of agentMessages) {
+    const { message: text, ...answer } = await deliver(message);
+    assert.deepEqual(answer, { ok: false, accepted: false, status: 'failed', code: 'AGENT_NOT_FOREGROUND' });
+    assert.match(String(text), /not delivered/i);
+  }
+  assert.deepEqual([typed, held.size(), asked.length], [[], 0, 4]);
+  for (const agentMayCome of ['returning', 'starting'] as const) {
+    away = agentMayCome;
+    const { message: _text, ...later } = await deliver(agentMessages[0]);
+    assert.deepEqual(later, { ok: false, accepted: false, status: 'failed', code: 'AGENT_NOT_FOREGROUND', agentMayCome });
+    asked.pop();
+  }
+  for (const source of ['mcp-terminal-input', undefined]) await deliver({ source, deliveryMode: 'submit', sessionKey: 'K', prompt: 'ls' });
+  away = false;
+  await deliver({ source: 'external-api', deliveryMode: 'submit', sessionKey: 'K', prompt: 'x' });
+  assert.equal(asked.length, 4);
+  for (const message of agentMessages) await deliver(message);
+  assert.equal(typed.length, 7);
+});
+
+test('FR-MCP-002 AC-11: messages sent at once arrive in their order, whatever way they go, and each look counts from when its message came', async () => {
+  const typed: string[] = [];
+  const askedAt: number[] = [];
+  const waits = [20, 1, 12, 1, 5];
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'ready' }, exclusive: createSessionLocks(), sessionIdOf: () => 's-1',
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined }),
+    agentIsAway: async (_sessionKey, at) => { askedAt.push(at); await new Promise((resolve) => setTimeout(resolve, waits.shift())); return false; },
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: true }; },
+  });
+  const sentAt = Date.now();
+  const ways = [['mcp-reply-to-leader', 'submit'], ['mcp-message-send', 'paste'], ['mcp-message-send', 'submit'], ['mcp-reply-to-leader', 'paste'], ['mcp-reply-to-leader', 'submit']];
+  const sent = ways.map(([source, deliveryMode], index) => deliver({ source, deliveryMode, sessionKey: 'K', prompt: String(index + 1) }));
+  const lastSentAt = Date.now();
+  await Promise.all(sent);
+  assert.deepEqual(typed, ['1', '2', '3', '4', '5']);
+  assert.ok(askedAt.length === 5 && askedAt.every((at) => at >= sentAt && at <= lastSentAt), askedAt.map((at) => at - sentAt).join());
 });
 
 test('IR-MCP-007 AC-1: an external API prompt waits for the main conversation like an agent message; its paste and keys do not', async () => {

@@ -38,7 +38,7 @@ async function shell(t: TestContext, look: Look) {
   mkdirSync(path.join(dir, '@openai', 'codex'), { recursive: true });
   mkdirSync(bin);
   const script = (file: string, text: string) => { writeFileSync(file, text); chmodSync(file, 0o755); };
-  for (const name of ['claude', 'reviewer', 'ssh']) script(path.join(bin, name), '#!/bin/bash\nwhile read -r line; do [ "$line" = bye ] && exit; done\n');
+  for (const name of ['claude', 'reviewer', 'ssh']) script(path.join(bin, name), '#!/bin/bash\nwhile read -r line; do [ "$line" = bye ] && exit; [[ $line == run* ]] && eval "${line:4}"; done\n');
   script(path.join(bin, 'wrapper'), '#!/bin/bash\necho start\nclaude "$@"\n');
   const program = "process.stdin.on('data', (text) => { if (String(text).includes('bye')) process.exit(); });\n";
   script(path.join(dir, '@openai', 'codex', 'cli.js'), program);
@@ -48,7 +48,7 @@ async function shell(t: TestContext, look: Look) {
   const terminal = pty.spawn('bash', ['--noprofile', '--norc', '-i'], { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PS1: '$ ', [TERMINAL_ID_ENV]: dir } as Record<string, string> });
   t.after(() => { terminal.kill('SIGKILL'); rmSync(dir, { recursive: true, force: true }); });
   const until = async (is: SessionFront['is'], agent: SessionFront['agent'] = null, custom?: string) => {
-    const wanted = { is, agent };
+    const wanted: SessionFront = { is, agent };
     let seen: SessionFront | undefined;
     for (let waited = 0; waited < 5000; waited += 20) {
       seen = await look(terminal.pid, dir, custom ? [custom] : undefined);
@@ -147,6 +147,25 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     }
   });
 
+  test(`FR-MSG-004 AC-1 FR-TGS-002 AC-3: an editor or a pager that the agent opened on the terminal is in front of it, what it runs in the background is not (${way})`, LINUX, async (t) => {
+    const h = await shell(t, look);
+    h.type('claude');
+    await h.until('program', 'claude');
+    for (const [program, quit] of [['vim -u NONE claude', '\x1b:q!'], ['sh -c "less bin/claude; true"', 'q']]) {
+      h.type(`run ${program}`);
+      const front = await h.until('program');
+      assert.deepEqual(front, { is: 'program', agent: null, editor: true }, program);
+      assert.equal(isAgentSession({ ...REGISTERED, agentKind: 'claude', foregroundAppId: 'claude', front }), false, program);
+      h.type(quit);
+      await h.until('program', 'claude');
+    }
+    for (const line of ['sleep 2 | less > /dev/null &', 'node -e "setTimeout(() => {}, 2000)" &']) h.type(`run ${line}`);
+    for (let look = 0; look < 10; look += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await h.until('program', 'claude');
+    }
+  });
+
   test(`FR-TGS-002 AC-3 FR-SBOARD-001 AC-1: a custom agent is known by the program its command starts, also through a runner (${way})`, LINUX, async (t) => {
     const h = await shell(t, look);
     for (const [line, program] of [['cd bin; A=1 "$PWD/bin/reviewer" --fast', 'reviewer'], ['node @openai/../agent.js', 'agent'], ['node node_modules/@me/helper-cli/run.js', 'helper']] as const) {
@@ -179,6 +198,27 @@ test('FR-TGS-002 AC-3: only running distributions are read, each once, and one t
   assert.deepEqual(calls.map((args) => args.slice(0, 2)), [['-l', '--running'], ['-d', 'Ubuntu'], ['-d', 'Debian']]);
   assert.deepEqual(found, [[{ pid: 7, ppid: 1, name: 'bash', commandLine: '-bash', group: 7, groupInFront: 7, tty: 34816, startedAt: 77, terminalId: 'a' }]]);
   await assert.rejects(readWslProcesses(async (args) => { if (args[0] === '-l') return Buffer.from('Debian\n'); throw new Error('timed out'); }), /timed out/);
+});
+
+test('FR-TGS-002 AC-3: whether a process in WSL writes to a terminal is read with it', () => {
+  const stat = (pid: number) => `${pid} (less) S 1 7 7 34816 7 0 0 0 0 0 0 0 0 0 20 0 1 0 77 0`;
+  const rows = parseWslProcesses(`@env\n\n@stat\n${stat(7)}\n${stat(8)}\n${stat(9)}\n@cmd\n/proc/7/cmdline:less\0\n@out\n`
+    + 'l-wx------ 1 me me 64 Dec 24 10:00 /proc/7/fd/1 -> /dev/pts/3\nl-wx------ 1 me me 64 Dec 24 10:00 /proc/8/fd/1 -> pipe:[12]\n');
+  assert.deepEqual(rows.map(({ pid, onTerminal }) => [pid, onTerminal]), [[7, true], [8, undefined], [9, undefined]]);
+  assert.equal(rows[0].commandLine, 'less');
+});
+
+test('FR-MCP-002 AC-11: a question that is asked once is read at once, also right after another one', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe')];
+  h.reader.readForTyping(at);
+  await h.comes(4000);
+  assert.equal(h.reader.readForTyping(at)?.is, 'shell');
+  h.now += 5000;
+  h.reader.askAnew('a');
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  assert.deepEqual([h.asked.list, h.waits.length], [2, 0]);
 });
 
 test('FR-TGS-002 AC-3: the terminal id is let through to WSL once, beside what is let through already', () => {
@@ -222,6 +262,147 @@ test('FR-TGS-002 AC-3: on Windows the process list tells it, and a text waits fo
   assert.equal(h.reader.read(at), undefined, 'an agent may have started since');
 });
 
+test('FR-MCP-002 AC-11: on Windows an editor or a pager alone in front is known, beside another program it is not', async () => {
+  for (const [names, editor] of [[['vim.exe'], true], [['git.exe', 'less.exe'], true], [['git.exe'], undefined], [['aider.exe', 'less.exe'], undefined], [['gemini.exe'], undefined]] as const) {
+    const h = windows();
+    h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'conhost.exe'), ...names.map((name, index) => row(12 + index, 10, name))];
+    h.reader.readForTyping({ pid: 10, id: 'a', inWsl: false });
+    await h.comes();
+    const front = h.reader.readForTyping({ pid: 10, id: 'a', inWsl: false });
+    assert.deepEqual([front?.is, front?.agent, front?.editor], ['program', null, editor], names.join());
+  }
+});
+
+test('FR-MSG-004 AC-9: what is asked for the first time, or after a text was typed, is read at once, also while another one rests', async () => {
+  const h = windows();
+  const at = (id: string) => ({ pid: 10, id, inWsl: false });
+  h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'claude.exe')];
+  const look = async (id: string) => { assert.equal(h.reader.readForTyping(at(id))?.is, 'looking'); };
+  await look('held');
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at('held'))?.agent, 'claude');
+  h.now += 4000;
+  await look('held');
+  assert.deepEqual([h.asked.list, h.waits], [1, [14_000]]);
+  await look('new');
+  assert.equal(h.asked.list, 2, 'not held up by the rest');
+  await h.comes(6000);
+  assert.equal(h.looked, 2);
+  assert.equal(h.reader.readForTyping(at('new'))?.agent, 'claude');
+  h.reader.typed('new');
+  h.now += 4000;
+  await look('new');
+  assert.equal(h.asked.list, 3, 'the next text is a request of its own');
+  await h.comes(6000);
+  h.endWait();
+  await flush();
+  assert.equal(h.asked.list, 3, 'the rest that a read has ended starts none');
+});
+
+test('FR-MSG-004 AC-9: the read of the search for editors ends the wait of a text that rests', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe')];
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  h.reader.readForTyping(at);
+  h.now += 4000;
+  h.reader.readForTyping(at);
+  assert.equal(h.asked.list, 1);
+  void h.reader.listProcesses();
+  await h.comes(6000);
+  assert.deepEqual([h.looked, h.reader.readForTyping(at)?.is], [2, 'shell']);
+  void h.reader.listProcesses();
+  await h.comes(6000);
+  assert.equal(h.looked, 2, 'nobody waits');
+});
+
+test('FR-MSG-004 AC-6: where another program is in front, the list is read again only every minute, unless an agent may come soon', async () => {
+  for (const soon of [false, true]) {
+    const h = windows();
+    const at = { pid: 10, id: 'a', inWsl: false, soon };
+    h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'vim.exe')];
+    h.reader.readForTyping(at);
+    await h.comes(6000);
+    assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null, editor: true });
+    h.now += 4000;
+    assert.deepEqual(h.reader.readForTyping(at), soon ? { is: 'looking', agent: null } : { is: 'program', agent: null, editor: true });
+    assert.deepEqual([h.asked.list, h.waits], [1, [soon ? 14_000 : 56_000]]);
+    h.endWait();
+    await flush();
+    await h.comes(6000);
+    assert.deepEqual([h.asked.list, h.looked], [2, 2]);
+  }
+});
+
+test('FR-MSG-004 AC-1: after a text was typed only a read that started later tells what is in front, not the one before nor the one under way', async () => {
+  const claude = [row(10, 1, 'powershell.exe'), row(11, 10, 'claude.exe')];
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = claude;
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.agent, 'claude');
+  h.reader.typed('a');
+  assert.equal(h.reader.readForTyping({ ...at, id: 'b' })?.agent, 'claude', 'nothing was typed there');
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  assert.equal(h.asked.list, 2);
+  h.reader.typed('a');
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'it began before the last text');
+  assert.equal(h.asked.list, 3);
+  h.list = claude.slice(0, 1);
+  await h.comes(6000);
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'shell', agent: null });
+});
+
+test('FR-MSG-004 AC-1: the same holds inside WSL', async () => {
+  for (const [at, list] of [
+    [{ pid: 10, id: 'a', inWsl: true }, []],
+    [{ pid: 10, id: 'a', inWsl: false }, [row(10, 1, 'powershell.exe'), row(11, 10, 'wsl.exe')]],
+  ] as const) {
+    const h = windows();
+    h.list = [...list];
+    h.wsl = [[inWsl(20, 1, 'bash', { groupInFront: 21, terminalId: 'a' }), inWsl(21, 20, 'claude', { terminalId: 'a' })]];
+    const look = async () => { for (let read = 0; read < 3 && h.reader.readForTyping(at)?.is === 'looking'; read += 1) await h.comes(1000); return h.reader.readForTyping(at); };
+    assert.equal((await look())?.agent, 'claude');
+    h.reader.typed('a');
+    assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+    h.wsl = [[inWsl(20, 1, 'bash', { terminalId: 'a' })]];
+    assert.equal((await look())?.is, 'shell');
+  }
+});
+
+test('FR-MSG-004 AC-6: a newer list that shows no other program any more ends the minute', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'vim.exe')];
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.is, 'program');
+  h.list = [row(10, 1, 'powershell.exe'), row(12, 10, 'claude.exe')];
+  h.now += 10_000;
+  void h.reader.listProcesses();
+  await h.comes(6000);
+  h.now += 4000;
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'vim is gone, but an old list does not show that it is safe to type');
+  assert.equal(h.asked.list, 3, 'read at once');
+  await h.comes(6000);
+  assert.equal(h.reader.readForTyping(at)?.agent, 'claude');
+});
+
+test('FR-MSG-004 AC-1: the tree of one process list is built once, however many tabs ask', async () => {
+  const h = windows();
+  let passes = 0;
+  h.list = Array.from({ length: 200 }, (_, index) => row(index + 10, 1, 'powershell.exe'));
+  h.list[Symbol.iterator] = function (this: ProcessInfo[]) { passes += 1; return this.values(); };
+  void h.reader.listProcesses();
+  await h.comes();
+  for (let tab = 0; tab < 99; tab += 1) h.reader.read({ pid: tab + 10, id: String(tab), inWsl: false });
+  assert.equal(passes, 1);
+});
+
 test('FR-TGS-002 AC-3: one read serves all who ask, also the search for editors, and a slow one is followed by a pause', async () => {
   const h = windows();
   const at = { pid: 10, id: 'a', inWsl: false };
@@ -231,6 +412,7 @@ test('FR-TGS-002 AC-3: one read serves all who ask, also the search for editors,
   assert.equal(h.asked.list, 1);
   await h.comes(6000);
   assert.deepEqual([(await editors).length, h.looked], [1, 1]);
+  assert.equal(h.reader.readForTyping(at)?.is, 'shell');
   h.now += 4000;
   for (let ask = 0; ask < 5; ask += 1) assert.equal(h.reader.readForTyping(at)?.is, 'looking');
   assert.deepEqual([h.asked.list, h.waits], [1, [14_000]], 'three times as long as it took');
@@ -291,7 +473,7 @@ test('FR-TGS-002 AC-3: another program behind wsl is told as such, instead of lo
   await h.comes(6000);
   h.reader.readForTyping(at);
   await h.comes(6000);
-  assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null });
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null, editor: true });
 });
 
 test('FR-SBOARD-001 AC-2: the session board keeps seeing the agent of a WSL tab, by one read every 20 seconds, and reads nothing without such a tab', async () => {

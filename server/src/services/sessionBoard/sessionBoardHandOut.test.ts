@@ -39,7 +39,7 @@ function benchOf(cwd: string) {
   const started: string[] = [];
   const outcomes: Outcome[] = [];
   const stuck = new Map<string, Promise<void>>();
-  const terminal = { subagentShown: false, busy: false };
+  const terminal = { subagentShown: false, busy: false, agent: true };
   const ticks = new Map<number, () => void>();
   const gatewayLines = new GatewayLines();
   let enabled = false;
@@ -69,7 +69,8 @@ function benchOf(cwd: string) {
     scheduler: { every: (ms, tick) => { ticks.set(ms, tick); return { stop: () => { ticks.delete(ms); } }; } },
     agents: {
       ...QUIET_PORTS, roles: { leadSessionKey: () => 'L', coordinatorsOf: () => ['C'] },
-      holdReasons: () => (terminal.busy ? ['SESSION_BUSY'] : []), deliver: reportDelivery(deliver),
+      holdReasons: () => [...(terminal.busy ? ['SESSION_BUSY'] : []), ...(terminal.agent ? [] : ['AGENT_NOT_FOREGROUND'])],
+      agentForTyping: () => (terminal.agent ? 'here' : 'none'), deliver: reportDelivery(deliver),
     },
   });
   const agents = () => {
@@ -160,6 +161,40 @@ test('FR-SBOARD-024 AC-6 turned off while a waiting line is being typed, the fil
     assert.equal(seen(bench.typed), 'L NOTICE|L one|L WHOLE');
     await bench.follow(true);
     assert.equal(bench.unread('L'), '');
+  });
+});
+
+test('FR-SBOARD-024 AC-8 the reports left because no agent was there are told in one line once the board is on again and the agent is back, but for the read ones', async () => {
+  await withBoard(async (bench) => {
+    bench.terminal.agent = false;
+    for (const text of ['one', LONG, 'three', 'four']) await bench.send('L', text);
+    await bench.follow(false);
+    assert.equal(bench.typed.length, 0);
+    await bench.follow(true);
+    assert.equal(bench.unread('L'), 'R-1,R-2,R-3,R-4');
+    bench.flush();
+    await wait(2 * TYPING_MS);
+    assert.equal(bench.typed.length, 0, 'the agent is still away');
+    bench.agents().readReport('L', 4);
+    bench.terminal.agent = true;
+    for (let tick = 0; tick < 2; tick += 1) {
+      bench.flush();
+      await wait(2 * TYPING_MS);
+    }
+    assert.deepEqual(bench.typed, ['L [BuilderGate inbox] reports 3: 3 messages — R-1, R-2, R-3 — read with buildergate.session.inbox {"action":"list","status":"unread"}']);
+    assert.equal(bench.unread('L'), 'R-1,R-2,R-3');
+  });
+});
+
+test('FR-SBOARD-024 AC-8 a report that still waits when the board is turned off again is typed whole then', async () => {
+  await withBoard(async (bench) => {
+    bench.terminal.agent = false;
+    await bench.send('L', LONG);
+    await bench.follow(false);
+    await bench.follow(true);
+    bench.terminal.agent = true;
+    await bench.follow(false);
+    assert.equal(seen(bench.typed), 'L WHOLE');
   });
 });
 

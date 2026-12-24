@@ -119,15 +119,36 @@ function sameCwd(a: string | null | undefined, b: string | null | undefined): bo
   return normalizeCwdForCompare(a) === normalizeCwdForCompare(b);
 }
 
-/** Windows gives the number of an ended parent to a new process; a child older than its parent is not its child. */
-export function descendantsOf(rootPid: number, processes: readonly ProcessInfo[]): ProcessInfo[] {
-  const createdAt = new Map(processes.map((proc) => [proc.pid, proc.createdAtMs]));
+interface ProcessTree {
+  createdAt: ReadonlyMap<number, number | null | undefined>;
+  byParent: ReadonlyMap<number, readonly ProcessInfo[]>;
+}
+
+/** Many tabs ask about one list of thousands of processes. */
+const trees = new WeakMap<readonly ProcessInfo[], ProcessTree>();
+
+function treeOf(processes: readonly ProcessInfo[]): ProcessTree {
+  const known = trees.get(processes);
+  if (known) return known;
+  const createdAt = new Map<number, number | null | undefined>();
   const byParent = new Map<number, ProcessInfo[]>();
   for (const proc of processes) {
+    createdAt.set(proc.pid, proc.createdAtMs);
     const list = byParent.get(proc.ppid);
     if (list) list.push(proc);
     else byParent.set(proc.ppid, [proc]);
   }
+  const tree = { createdAt, byParent };
+  trees.set(processes, tree);
+  return tree;
+}
+
+/**
+ * Windows gives the number of an ended parent to a new process; a child older than its parent is not its child.
+ * `processes` must not be changed afterwards.
+ */
+export function descendantsOf(rootPid: number, processes: readonly ProcessInfo[]): ProcessInfo[] {
+  const { createdAt, byParent } = treeOf(processes);
   const out: ProcessInfo[] = [];
   const seen = new Set<number>([rootPid]);
   const queue = [rootPid];

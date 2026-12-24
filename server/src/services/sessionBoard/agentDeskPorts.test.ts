@@ -50,6 +50,7 @@ test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.
     'done: (sessionKey, line, outcome) => heldSessionLines().done(sessionKey, line, outcome),',
     'const heldSessionLines = (): HeldLines => sessionDesk?.agents.heldLines ?? sessionGatewayLines;',
     'deliver: reportDelivery(createMcpGatewayDelivery()),',
+    'agentForTyping: sessionAgentForTyping,',
     'sessionBoard: openAgentDesk,',
     'setClaudeCompactHook: (on) => usageSources.setClaudeCompactHook(on),',
   ]) assert.equal(index.includes(line), true, line);

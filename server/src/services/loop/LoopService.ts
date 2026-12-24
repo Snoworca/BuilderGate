@@ -7,6 +7,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import type { ShellType } from '../../types/index.js';
+import type { AgentPresence } from '../sessionBoard/agentPresence.js';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
 import { validateLoopInput, type LoopStep, type LoopTarget, type ValidLoopInput } from './loopDefinition.js';
 import { nextRunAfter } from './loopSchedule.js';
@@ -28,6 +29,10 @@ export interface LoopRuntimePort {
   directoryExists(cwd: string): Promise<boolean>;
   /** FR-LOOP-008: where a tab is now and what runs in it; null when the tab is gone. */
   inspectTab(tabId: string): LoopTabInfo | null;
+  /** @req FR-LOOP-008 AC-11: whether an agent is in the tab now. */
+  agentForTyping(tabId: string): AgentPresence;
+  /** @req FR-LOOP-008 AC-11: whether the program in the tab takes a paste, as an agent does once its input is ready. */
+  takesPaste(tabId: string): boolean;
   /** FR-LOOP-008 AC-7: every tab, in workspace screen order then tab order. */
   listTabs(): LoopTabInfo[];
 }
@@ -41,7 +46,7 @@ export interface LoopTabInfo {
   shell: string;
   /** The session running in the tab now; null when its shell has ended. */
   sessionId: string | null;
-  /** The AI agent detected in it (the messenger's detection), or null for a plain terminal. */
+  /** The AI agent to show for it, or null for a plain terminal. */
   agent: { kind: string; status: string } | null;
 }
 
@@ -59,6 +64,11 @@ const AGENT_WORKING = new Set(['busy', 'starting', 'running']);
  */
 export const LOOP_BUSY_CONFIRM_MS = 1500;
 const BUSY_CONFIRM_LOOKS = 2;
+/** @req FR-LOOP-008 AC-11: how long a run waits to learn whether the agent is there; on Windows one look takes up to about 16 s. */
+const AGENT_WAIT_MS = 60_000;
+const AGENT_LOOK_MS = 500;
+/** @req FR-LOOP-008 AC-11: how long the command before a prompt may take until the agent it starts is seen. */
+const AGENT_START_MS = 20_000;
 
 export interface LoopDefinition extends ValidLoopInput {
   id: string;
@@ -73,7 +83,7 @@ export type LoopRunResult = 'running' | 'success' | 'failed' | 'skipped' | 'abor
 /** Why a run did not succeed; the screen words it (FR-LOOP-006 AC-5). */
 export type LoopRunReason =
   | 'previousRunning' | 'tabCap' | 'directoryMissing' | 'cancelled' | 'tabClosed' | 'restart' | 'inputRejected' | 'error'
-  | 'sessionMissing' | 'sessionStopped' | 'agentBusy';
+  | 'sessionMissing' | 'sessionStopped' | 'agentBusy' | 'agentMissing' | 'agentUnknown';
 
 export interface LoopRun {
   id: string;
@@ -317,7 +327,7 @@ export class LoopService {
     return this.sendSteps(loop, record, opened.tabId, () => opened.sessionId);
   }
 
-  /** FR-LOOP-008 AC-3..5. */
+  /** FR-LOOP-008 AC-3..5, AC-11. */
   private async executeInSession(loop: LoopDefinition, target: Extract<LoopTarget, { kind: 'session' }>, record: LoopRun): Promise<LoopRun> {
     Object.assign(record, { workspaceName: target.label.workspaceName, tabId: target.tabId, tabName: target.label.tabName });
     const tab = this.runtime.inspectTab(target.tabId);
@@ -332,16 +342,33 @@ export class LoopService {
     }
     Object.assign(record, { workspaceId: tab.workspaceId, workspaceName: tab.workspaceName, tabName: tab.tabName });
     if (tab.sessionId === null) return this.finish(record, 'skipped', 'sessionStopped');
-    if (target.skipWhenBusy && (await this.agentWorking(target.tabId, tab))) return this.finish(record, 'skipped', 'agentBusy');
+    const missing = await this.agentMissing(loop.steps, loop.steps.findIndex((step) => step.kind !== 'delay'), target.tabId);
+    if (missing) return this.finish(record, 'skipped', missing);
+    if (target.skipWhenBusy && (await this.agentWorking(target.tabId))) return this.finish(record, 'skipped', 'agentBusy');
     await this.persist();
     // AC-3: found again for every step, so a restarted tab's new session is followed.
-    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null);
+    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null, (index) => this.agentMissing(loop.steps, index, target.tabId));
+  }
+
+  // @req FR-LOOP-008 AC-11
+  /** Why a step may not be typed: a prompt is for an agent, and the shell that one left would run it. Null when it may. */
+  private async agentMissing(steps: readonly LoopStep[], index: number, tabId: string): Promise<LoopRunReason | null> {
+    if (steps[index]?.kind !== 'prompt') return null;
+    // The command before it may just have started the agent, which is not seen at once and then not ready at once.
+    const mayBeStarting = steps.slice(0, index).filter((step) => step.kind !== 'delay').at(-1)?.kind === 'command';
+    for (let waited = 0; ; waited += AGENT_LOOK_MS) {
+      const presence = this.runtime.agentForTyping(tabId);
+      if (presence === 'none' && !(mayBeStarting && waited < AGENT_START_MS)) return 'agentMissing';
+      if (presence === 'here' && (!mayBeStarting || this.runtime.takesPaste(tabId))) return null;
+      if (waited >= AGENT_WAIT_MS) return 'agentUnknown';
+      await this.runtime.sleep(AGENT_LOOK_MS);
+    }
   }
 
   /** AC-5: working on the first look, or on any of the later looks across busyConfirmMs. */
-  private async agentWorking(tabId: string, first: LoopTabInfo): Promise<boolean> {
+  private async agentWorking(tabId: string): Promise<boolean> {
     const working = (tab: LoopTabInfo | null) => Boolean(tab?.agent && AGENT_WORKING.has(tab.agent.status));
-    if (working(first)) return true;
+    if (working(this.runtime.inspectTab(tabId))) return true;
     if (this.busyConfirmMs <= 0) return false;
     for (let look = 0; look < BUSY_CONFIRM_LOOKS; look += 1) {
       await this.runtime.sleep(this.busyConfirmMs / BUSY_CONFIRM_LOOKS);
@@ -350,10 +377,12 @@ export class LoopService {
     return false;
   }
 
-  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null): Promise<LoopRun> {
-    for (const step of loop.steps) {
+  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null, agentMissing: (index: number) => Promise<LoopRunReason | null> = async () => null): Promise<LoopRun> {
+    for (const [index, step] of loop.steps.entries()) {
+      const missing = await agentMissing(index);
       if (this.cancelled.has(loop.id)) return this.finish(record, 'aborted', 'cancelled');
       if (!this.runtime.tabExists(tabId)) return this.finish(record, 'aborted', 'tabClosed');
+      if (missing) return this.finish(record, record.stepsSent === 0 ? 'skipped' : 'aborted', missing);
       await this.send(step, tabId, sessionOf);
       record.stepsSent += 1;
     }

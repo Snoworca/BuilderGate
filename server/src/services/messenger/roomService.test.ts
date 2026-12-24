@@ -513,7 +513,7 @@ test('FR-MSG-002 AC-4: a receipt that could not reach the host is sent again aft
   assert.deepEqual(receiptsOf(await alice.svc.getRoom(roomId, {}), '재전송'), { targets: 3, delivered: 2, pasted: 3 });
   await bob.svc.tick();
   await net.idle();
-  assert.equal(net.calls.filter((c) => c.from === 'bob' && c.tool === 'buildergate.room.peer.receipt').length, 2);
+  assert.equal(net.calls.filter((c) => c.from === 'bob' && c.tool === 'buildergate.room.peer.receipt').length, 3, 'one lost for each of its two sessions, then both together, once');
 });
 
 test('FR-MSG-004 AC-2: joining with 「받은 메시지를 바로 입력」 off sets enter false on the joining sessions', async () => {

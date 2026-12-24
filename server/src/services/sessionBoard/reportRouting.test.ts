@@ -444,6 +444,35 @@ test('FR-SBOARD-024 AC-6 a waiting report the terminal refuses when turned off s
   });
 });
 
+test('FR-SBOARD-024 AC-6 FR-MSG-004 AC-1 turned off, a waiting report is not typed into the shell an ended agent left: it stays unread, and the log says so', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    bench.busy.add('LEAD');
+    send(bench);
+    bench.presence.set('LEAD', 'none');
+    await bench.desk.handOutReports();
+    assert.equal(bench.asked.length, 0);
+    assert.equal(bench.reports()[0].read_at, null);
+    assert.match(String(warned.mock.calls[0].arguments[0]), /no agent.*unread.*R-1/);
+  });
+});
+
+test('FR-SBOARD-024 AC-6 turned off while the agent is being looked for, the report is typed once it is seen', async () => {
+  await withTestDesk(async (bench) => {
+    bench.roles.lead = 'LEAD';
+    bench.busy.add('LEAD');
+    send(bench);
+    bench.presence.set('LEAD', 'awaited');
+    const turnedOff = bench.desk.handOutReports();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(bench.asked.length, 0);
+    bench.presence.set('LEAD', 'here');
+    await turnedOff;
+    assert.equal(bench.asked.join(), `${TAG} hello`);
+  });
+});
+
 for (const [name, prompts, whole] of [
   ['a short report', ['one'], []],
   ['a line that names the inbox', ['one', LONG], [`${TAG} one`, `${TAG} ${LONG}`]],

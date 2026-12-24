@@ -5,6 +5,7 @@ import { createRoomService, HOST_ANSWER_WAIT_MS, type RoomService } from './room
 import { callRoomPeerTool } from './roomPeerTools.js';
 import { createMemoryBlobFs, type MemoryBlobFs } from './blobFsMemory.js';
 import { createBlobStore, type BlobStore } from './blobStore.js';
+import type { AgentPresence } from '../sessionBoard/agentPresence.js';
 import type { RoomServiceDeps, RoomStoragePort } from './roomService.js';
 import { PEER_MAX_FRAME_BYTES } from '../peer/peerWsTransport.js';
 import { createFileGrants, type FileGrants } from './fileGrant.js';
@@ -21,6 +22,10 @@ export interface FakeServer {
   store: RoomStore;
   pastes: Array<{ sessionKey: string; text: string; submit: boolean }>;
   sessions: Array<{ sessionKey: string; name: string; agent: { kind: string; status: string } | null }>;
+  /** @req FR-MSG-004 AC-1 AC-6: what a fresh look says of a session; by default what `sessions` shows. */
+  presence: Map<string, AgentPresence>;
+  /** @req FR-MSG-004 AC-1: the sessions looked at for typing, in order. */
+  looks: string[];
   webhooks: string[];
   notes: Array<{ roomId?: string; reason: string }>;
   roomLinks: Array<{ hostNode: string; token: string }>;
@@ -156,7 +161,7 @@ export class FakeNetwork {
     options: { files?: boolean; agentFolders?: Record<string, string> } = {},
   ): Promise<FakeServer> {
     const server: FakeServer = {
-      name, store, pastes: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
+      name, store, pastes: [], presence: new Map(), looks: [], webhooks: [], notes: [], roomLinks: [], dropped: [], revoked: [], tickets: [],
       roomKeys: new Map(), failPaste: new Set(), refusePaste: new Map(), bracketed: new Set(), pasteMs: 0, sleeps: [], hostWaits: [], roomLinkResult: { ok: true }, lanOn: true, logs: [], beforePaste: null, clockSkewMs: 0,
       consents: new Set(), removed: [], participantAdds: [], codes: [], redeemed: [], redeemOutcome: 'connect', linkErrors: new Map(), withdrawn: [], participantAddRefusals: new Map(),
       sessions: sessions.map((s) => ({ agent: { kind: 'claude', status: 'ready' }, ...s })),
@@ -192,7 +197,13 @@ export class FakeNetwork {
           return JSON.parse(JSON.stringify(await callRoomPeerTool(target.svc, tool, JSON.parse(JSON.stringify(args)) as Rec, actor))) as Rec;
         },
       },
-      sessions: { list: () => server.sessions },
+      sessions: {
+        list: () => server.sessions,
+        agentForTyping: (sessionKey) => {
+          server.looks.push(sessionKey);
+          return server.presence.get(sessionKey) ?? (server.sessions.find((session) => session.sessionKey === sessionKey)?.agent ? 'here' : 'none');
+        },
+      },
       paster: {
         paste: async (sessionKey, text, submit) => {
           if (server.pasteMs > 0) await new Promise((resolve) => setTimeout(resolve, server.pasteMs));

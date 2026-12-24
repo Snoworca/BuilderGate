@@ -110,6 +110,8 @@ const SKIP_REASON_KEYS = {
   sessionMissing: 'loop.reasonShort.sessionMissing',
   sessionStopped: 'loop.reasonShort.sessionStopped',
   agentBusy: 'loop.reasonShort.agentBusy',
+  agentMissing: 'loop.reasonShort.agentMissing',
+  agentUnknown: 'loop.reasonShort.agentUnknown',
 } as const satisfies Partial<Record<NonNullable<LoopRun['reason']>, MessageKey>>;
 
 /** AC-9: the short why after 「건너뜀」 in the list's last-result column; null when there is none. */

@@ -3,6 +3,7 @@
 // here, in memory, until the screen shows the main conversation (DR-0060: no time limit). Everything
 // one session receives through this path runs one at a time, so two senders never press keys at once.
 import { nextReturnKey, readClaudeSubagentView } from './claudeSubagentView.js';
+import type { AgentAway } from './sessionBoard/sessionAgents.js';
 import { inputOutcomeOf, type InputOutcome } from './McpGatewayDeliveryResult.js';
 
 type Rec = Record<string, unknown>;
@@ -94,6 +95,8 @@ export type SessionExclusive = ReturnType<typeof createSessionLocks>;
 export interface HeldMessagesDeps {
   /** Whether the session still exists, and its screen. */
   probe: (sessionKey: string) => Promise<{ alive: boolean; screen: string | null }>;
+  /** @req FR-MCP-034 AC-4: whether an agent is in the session now: the screen of an ended one can still show its conversation. */
+  agentIsThere?: (sessionKey: string) => boolean;
   log: (line: string) => void;
   exclusive?: SessionExclusive;
 }
@@ -113,7 +116,7 @@ export function createHeldMessages(deps: HeldMessagesDeps) {
         queues.delete(sessionKey);
         return;
       }
-      if (readClaudeSubagentView(screen).view !== 'main') return;
+      if (readClaudeSubagentView(screen).view !== 'main' || deps.agentIsThere?.(sessionKey) === false) return;
       const deliver = queue[0];
       try {
         await deliver();
@@ -154,6 +157,9 @@ export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
 /** The sources whose submitted text is meant for the main conversation. */
 const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
+/** The sources whose text is for an agent only. */
+const AGENT_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'mcp-reply-to-leader']);
+export const AGENT_AWAY_CODE = 'AGENT_NOT_FOREGROUND';
 
 /** What the session board says about a line that was kept back; a line it does not know stays as it is. */
 export interface HeldLines {
@@ -168,6 +174,8 @@ export interface SubagentAwareDeliveryDeps {
   exclusive: SessionExclusive;
   /** The live session id behind a sessionKey, or '' when there is none. */
   sessionIdOf: (sessionKey: string) => string;
+  /** @req FR-MCP-002 AC-11: whether it is known that something else than an agent is in front. askedAt: when the message came. */
+  agentIsAway?: (sessionKey: string, askedAt: number) => Promise<false | AgentAway>;
   deliverNow: (delivery: Rec) => Promise<Rec>;
   heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
@@ -175,16 +183,27 @@ export interface SubagentAwareDeliveryDeps {
 
 /**
  * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5, IR-MCP-007 AC-1: a submitted message.send or external API prompt passes the gate first, one at a time per session;
- * behind a held message, or when the gate holds, it is held too. Every other delivery goes straight through.
+ * behind a held message, or when the gate holds, it is held too.
+ * @req FR-MCP-002 AC-11: any message for an agent goes in that order too. Every other delivery goes straight through.
  */
 export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (delivery: Rec) => Promise<Rec> {
   return async (delivery) => {
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
-    if (!GATED_SOURCES.has(delivery.source) || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
-      return deps.deliverNow(delivery);
-    }
+    const askedAt = Date.now();
+    const forAgent = AGENT_SOURCES.has(delivery.source);
+    const gated = GATED_SOURCES.has(delivery.source) && delivery.deliveryMode === 'submit' && prompt !== '';
+    if (sessionKey === '' || !(forAgent || gated)) return deps.deliverNow(delivery);
     return deps.exclusive(sessionKey, async () => {
+      // Before the keys of the gate: the screen of an ended agent can still show a subagent view.
+      const away = forAgent && (await deps.agentIsAway?.(sessionKey, askedAt));
+      if (away) {
+        return {
+          ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, ...(away === 'away' ? {} : { agentMayCome: away }),
+          message: 'Not delivered: no agent takes input in that terminal now; a shell, an editor or another program is in front.',
+        };
+      }
+      if (!gated) return deps.deliverNow(delivery);
       const sessionId = deps.sessionIdOf(sessionKey);
       if (sessionId === '') return deps.deliverNow(delivery);
       if (!deps.held.isHolding(sessionKey) && (await deps.gate.prepare(sessionId)) === 'ready') return deps.deliverNow(delivery);

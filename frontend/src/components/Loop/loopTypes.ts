@@ -48,7 +48,7 @@ export type LoopRunResult = 'running' | 'success' | 'failed' | 'skipped' | 'abor
 
 export type LoopRunReason =
   | 'previousRunning' | 'tabCap' | 'directoryMissing' | 'cancelled' | 'tabClosed' | 'restart' | 'inputRejected' | 'error'
-  | 'sessionMissing' | 'sessionStopped' | 'agentBusy';
+  | 'sessionMissing' | 'sessionStopped' | 'agentBusy' | 'agentMissing' | 'agentUnknown';
 
 export interface LoopRun {
   id: string;

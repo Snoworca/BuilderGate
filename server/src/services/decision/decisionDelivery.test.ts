@@ -270,7 +270,7 @@ test('FR-DEC-006 AC-3 a result waits at the shell an ended agent left, though it
   assert.equal(h.pasted.length, 1);
   const reader = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8').split('function readDecisionTerminal(')[1].split('\n}\n')[0];
   assert.match(reader, /agent: seen && presentAgent\(seen, activity\)/);
-  assert.match(reader, /agentSignalsOf\(tab, sessionId, .+, typing\)/, 'judged by what is in front now');
+  assert.match(reader, /sessionAgents\.signals\(tab, sessionId, typing\)/, 'judged by what is in front now');
 });
 
 test('FR-DEC-006 AC-8 only a change of awaitingInput to false names a session to retry', { timeout: 10_000 }, () => {

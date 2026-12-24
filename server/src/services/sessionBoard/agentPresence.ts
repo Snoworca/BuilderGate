@@ -45,6 +45,9 @@ export function presentAgent(seen: AgentSignals, activity: string | undefined): 
   return detectSessionAgent(seen, seen, activity) ?? { kind: 'unknown', status: activity ?? 'running' };
 }
 
+/** What else is known of the tab. */
+export type AgentHistory = AgentSignals & { lastSeenAt?: string; agentWasSeen?: boolean };
+
 /** How long an agent opened over MCP may take until it is seen. */
 const AGENT_START_MS = 2 * 60_000;
 
@@ -54,7 +57,7 @@ export const isAgentLookedFor = (seen: AgentSignals): boolean => seen.front?.is 
 
 // @req FR-TGS-002 AC-3
 /** None was seen yet, but one may be in a moment. Its status may stay so for good, so it counts only for a while. */
-export function isAgentStarting(seen: AgentSignals & { lastSeenAt?: string; agentWasSeen?: boolean }, now = Date.now()): boolean {
+export function isAgentStarting(seen: AgentHistory, now = Date.now()): boolean {
   // Opened with a first prompt it is ready at once; then what its command runs before it tells.
   const opened = seen.agentStatus === 'starting' || (seen.agentStatus === 'ready' && seen.front?.is === 'program');
   return opened && !seen.agentWasSeen && now - Date.parse(seen.lastSeenAt ?? '') < AGENT_START_MS;
@@ -63,3 +66,30 @@ export function isAgentStarting(seen: AgentSignals & { lastSeenAt?: string; agen
 // @req FR-TGS-002 AC-3
 /** An agent was registered and the shell is not known to be in front, but nothing shows that the agent is. */
 export const isAgentUnsure = (seen: AgentSignals): boolean => isRegistered(seen) && seen.front?.is !== 'shell' && seen.front?.is !== 'looking' && !isAgentSession(seen);
+
+/** A text may be typed only when it is 'here'. looking: asked of the operating system now. awaited: may be there in a moment, or cannot be told. */
+export type AgentPresence = 'here' | 'looking' | 'awaited' | 'none';
+
+// @req FR-MSG-004 AC-1 AC-6
+// @req FR-LOOP-008 AC-11
+/** mayReturn: a restart may still bring the agent back. */
+export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.now()): AgentPresence {
+  if (isAgentSession(seen)) return 'here';
+  if (isAgentLookedFor(seen)) return 'looking';
+  return mayReturn || isAgentStarting(seen, now) || isAgentUnsure(seen) ? 'awaited' : 'none';
+}
+
+// @req FR-MCP-002 AC-11
+/**
+ * What would take a message for an agent: an agent, a program that may be one nobody registered ('other'), or neither ('away').
+ * null: cannot be told, or not yet. detected: the agent on the screen counts too;
+ * right after a restart it does not, because the restore names it before it has started, nor once a look found a shell.
+ */
+export function messageTaker(seen: AgentSignals, detected: boolean): 'agent' | 'other' | 'away' | null {
+  if (seen.front?.editor) return 'away';
+  if (!detected && seen.front?.is === 'looking') return null;
+  if (isAgentSession(seen)) return 'agent';
+  if (seen.front?.is === 'shell') return 'away';
+  if (seen.front?.is !== 'program') return null;
+  return detected && seen.foregroundAppId ? 'agent' : 'other';
+}
