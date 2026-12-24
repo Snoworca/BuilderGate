@@ -510,6 +510,43 @@ test('stopDaemon uses shutdown token flow when process metadata is unavailable a
   assert.deepEqual(events, ['sentinel-exit', 'shutdown', 'health-nonresponse']);
 });
 
+test('stopDaemon finds a live darwin app without procfs and stops it through the shutdown token flow (#488)', async () => {
+  const paths = createFixturePaths('buildergate-stop-darwin-no-procfs-');
+  const state = createRunningState(paths, {
+    appPid: process.pid,
+    sentinelPid: process.pid,
+    heartbeatAt: '2026-04-27T00:00:00.000Z',
+  });
+  writeStateAtomic(paths.statePath, state);
+  const events = [];
+
+  const result = await stopDaemon(paths, {
+    now: new Date('2026-04-27T00:00:35.000Z'),
+    platform: 'darwin',
+    processExists: (pid) => pid === state.appPid,
+    killProcess: () => {
+      throw new Error('the test process must not be signalled');
+    },
+    waitForProcessExit: async () => {
+      events.push('sentinel-exit');
+      return { exited: true };
+    },
+    sendShutdownRequest: async ({ token }) => {
+      events.push('shutdown');
+      assert.equal(token, state.shutdownToken);
+      return { ok: true, statusCode: 200, body: createShutdownSuccessBody() };
+    },
+    waitForHealthNonresponse: async () => {
+      events.push('health-nonresponse');
+      return { stopped: true };
+    },
+  });
+
+  assert.equal(result.status, 'stopped', result.message);
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(events, ['sentinel-exit', 'shutdown', 'health-nonresponse']);
+});
+
 test('stopDaemon requires health nonresponse after internal shutdown response', async () => {
   const paths = createFixturePaths('buildergate-stop-health-required-');
   const state = createRunningState(paths);
