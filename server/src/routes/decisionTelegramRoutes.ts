@@ -1,7 +1,8 @@
-// IR-DEC-009: the settings of answering decision requests in Telegram, and the browsers' screen use reports.
+// IR-DEC-009, IR-TGS-001: the settings of answering decision requests and of working with sessions in Telegram, and the browsers' screen use reports.
 import { Router, type Response } from 'express';
 import type { ScreenActivity } from '../services/decision/telegram/screenActivity.js';
 import { TelegramSettingsError, type TelegramDecisionBridge } from '../services/decision/telegram/TelegramDecisionBridge.js';
+import type { TelegramSessionChat } from '../services/telegramSession/TelegramSessionChat.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 
 function handleError(res: Response, error: unknown): void {
@@ -17,6 +18,7 @@ function handleError(res: Response, error: unknown): void {
 // @req IR-DEC-009 AC-1 AC-2 AC-3
 export function createDecisionTelegramRoutes(
   bridge: Pick<TelegramDecisionBridge, 'getState' | 'updateSettings' | 'testMessage'>, activity: Pick<ScreenActivity, 'report'>,
+  sessionChat: Pick<TelegramSessionChat, 'getState' | 'updateSettings'>,
 ): Router {
   const router = Router();
 
@@ -45,6 +47,21 @@ export function createDecisionTelegramRoutes(
   router.post('/activity', (_req, res) => {
     activity.report();
     res.status(204).end();
+  });
+
+  // @req IR-TGS-001 AC-1 AC-2
+  // @req SEC-TGS-001 AC-5
+  router.get('/session-chat', (_req, res) => {
+    res.json(sessionChat.getState());
+  });
+
+  router.put('/session-chat', async (req, res) => {
+    try {
+      await sessionChat.updateSettings(req.body ?? {});
+      res.json(sessionChat.getState());
+    } catch (error) {
+      handleError(res, error);
+    }
   });
 
   return router;

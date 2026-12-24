@@ -12,7 +12,8 @@ import { DecisionService } from '../decision/DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from '../decision/telegram/TelegramDecisionBridge.js';
 import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.js';
 import { createSessionLocks } from '../mainConversationDelivery.js';
-import { TelegramSessionChat, type SessionChatTab } from './TelegramSessionChat.js';
+import { refOf } from './telegramSessionMessage.js';
+import { sessionChatTabs, TelegramSessionChat, type SessionChatTab } from './TelegramSessionChat.js';
 
 const TOKEN = '111222:SECRET-token-WXYZ';
 const MINUTE = 60_000;
@@ -732,4 +733,33 @@ test('FR-TGS-002 AC-2: the texts exist in English too', async (t) => {
   h.set('lead', READY);
   await h.advance(3000);
   assert.match(h.typed[0].text, /^\[BuilderGate · .*Telegram.*\]\nhello\n[\x20-\x7e]+$/);
+});
+
+test('IR-TGS-001 AC-2: tabs are in workspace and tab order, and a tab without a session key is left out', () => {
+  const entry = (id: string, workspaceId: string, sortOrder: number, sessionKey: string | undefined = 'k-' + id) => ({ id, workspaceId, sortOrder, sessionKey, sessionId: 's-' + id, name: id });
+  const state = {
+    workspaces: [{ id: 'w2', name: 'Two', sortOrder: 1 }, { id: 'w1', name: 'One', sortOrder: 0 }],
+    tabs: [entry('c', 'w2', 0), entry('b', 'w1', 1), { ...entry('a', 'w1', 0), currentSessionId: 'now-a' }, { ...entry('d', 'w1', 2), sessionKey: undefined }],
+  };
+  assert.deepEqual(sessionChatTabs(state as never).map(({ sessionKey, sessionId, workspaceName }) => [sessionKey, sessionId, workspaceName]), [['k-a', 'now-a', 'One'], ['k-b', 's-b', 'One'], ['k-c', 's-c', 'Two']]);
+});
+
+test('SEC-TGS-001 AC-5: nothing said or pressed in Telegram changes the switch or the permissions', async (t) => {
+  const h = await harness(t, { allowed: ['lead'] });
+  for (const words of ['/sessions', '/lead', '/start', '/allow git', '/enable', PICK]) await h.say(words);
+  const status = h.last().id;
+  for (const data of ['ts:allow:git', 'ts:enable', 'ts:pick:' + refOf('git'), 'ts:talk:' + refOf('git'), 'ts:to:1:' + refOf('git')]) {
+    h.telegram.press(data, status);
+    await h.settle();
+    assert.equal(h.callbackAnswer().show_alert, true, data);
+  }
+  assert.deepEqual([h.stored().enabled, h.stored().allowed, h.stored().chosen], [true, ['lead'], null]);
+});
+
+test('FR-TGS-002 AC-6 SEC-TGS-001 AC-5 AC-6 index.ts: one queue for both features, no text in the input audit, settings behind the login', () => {
+  const source = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
+  assert.match(source, /deliveryQueue: sessionTypingQueue,/);
+  assert.match(source, /queue: sessionTypingQueue,/);
+  assert.match(source, /paste: createTrustedPaster\('telegram-session', 'telegram', 'Telegram sessions', \{ preview: false \}\)/);
+  assert.match(source, /app\.use\('\/api\/decision-telegram', authMiddleware, createDecisionTelegramRoutes\(telegramDecisionBridge, screenActivity, telegramSessionChat\)\)/);
 });
