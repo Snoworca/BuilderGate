@@ -20,6 +20,8 @@ const CONSOLE_HOSTS: ReadonlySet<string> = new Set(['conhost', 'openconsole']);
 const TYPING_LIST_MS = 3_000;
 /** For showing; the search for waiting editors reads the list every 20 seconds. */
 const SHOWN_LIST_MS = 45_000;
+/** Nothing else reads WSL regularly, so showing a tab with WSL behind it does. */
+const SHOWN_WSL_EVERY_MS = 20_000;
 const GROUP_MAX = 100;
 const PAUSE_PER_READ = 3;
 
@@ -91,6 +93,11 @@ class SharedRead<T> {
     return this.last !== null && this.deps.now() - this.last.at <= TYPING_LIST_MS;
   }
 
+  /** Whether it was new when the other read began. */
+  wasNewFor(other: SharedRead<unknown>): boolean {
+    return this.last !== null && other.last !== null && this.last.at >= other.last.at - other.last.tookMs - TYPING_LIST_MS;
+  }
+
   /** undefined when it was not read lately, or could not be. */
   value(maxAgeMs: number): T | undefined {
     return this.last !== null && this.deps.now() - this.last.at <= maxAgeMs ? this.last.value ?? undefined : undefined;
@@ -121,10 +128,18 @@ class SharedRead<T> {
     const { last } = this;
     const pauseMs = last === null ? 0 : last.at + last.tookMs * PAUSE_PER_READ - this.deps.now();
     if (pauseMs > 0 && !this.running) await this.deps.wait(pauseMs);
-    await this.read().catch((error) => console.warn(`[SessionFront] ${this.deps.name} could not be read:`, error instanceof Error ? error.message : error));
+    await this.readOrWarn();
     this.wanted = false;
     this.deps.onLooked();
   }
+
+  /** Reads again when that was not done for this long. */
+  keepWithin(ageMs: number): void {
+    if (!this.running && !this.wanted && (this.last === null || this.deps.now() - this.last.at >= ageMs)) void this.readOrWarn();
+  }
+
+  private readonly readOrWarn = (): Promise<unknown> =>
+    this.read().catch((error) => console.warn(`[SessionFront] ${this.deps.name} could not be read:`, error instanceof Error ? error.message : error));
 }
 
 /** The terminal of a session. */
@@ -172,7 +187,9 @@ export class SessionFrontReader {
     if (this.platform === 'linux') return terminal.pid === null ? undefined : frontOnLinux(terminal.pid, terminal.programs ?? []);
     if (this.platform !== 'win32') return undefined;
     const inWsl = this.frontInWsl(terminal, SHOWN_LIST_MS);
-    const front = terminal.inWsl ? inWsl : this.frontInList(terminal, SHOWN_LIST_MS)?.front;
+    const listed = this.frontInList(terminal, SHOWN_LIST_MS);
+    const front = terminal.inWsl ? inWsl : listed?.front;
+    if (terminal.inWsl || (listed?.throughWsl && front?.is === 'relay')) this.wsl.keepWithin(SHOWN_WSL_EVERY_MS);
     const shown = front?.is === 'relay' ? inWsl ?? front : front;
     // An agent may have started since.
     return shown?.is === 'shell' && !(terminal.inWsl ? this.wsl : this.list).isNew() ? undefined : shown;
@@ -183,15 +200,14 @@ export class SessionFrontReader {
   readForTyping(terminal: TerminalRef): SessionFront | undefined {
     if (this.platform !== 'win32') return this.read(terminal);
     const inWsl = this.frontInWsl(terminal, TYPING_LIST_MS);
-    if (inWsl) return inWsl;
-    if (!terminal.inWsl) {
-      if (!this.list.isNew()) return this.look(this.list);
-      const seen = this.frontInList(terminal, TYPING_LIST_MS);
-      if (!seen?.throughWsl) return seen?.front;
-      if (!this.wsl.isNew()) return this.look(this.wsl);
-      return this.wsl.value(TYPING_LIST_MS) ? seen.front : undefined;
-    }
-    return this.wsl.isNew() ? undefined : this.look(this.wsl);
+    if (terminal.inWsl) return this.wsl.isNew() ? inWsl : this.look(this.wsl);
+    // An agent in Windows may have started a server with wsl, so WSL is asked only when the list shows none.
+    const listed = this.frontInList(terminal, SHOWN_LIST_MS);
+    const behindWsl = listed?.throughWsl === true && listed.front.agent === null;
+    if (!this.list.isNew() && !(behindWsl && this.wsl.isNew() && this.list.wasNewFor(this.wsl))) return this.look(this.list);
+    if (!behindWsl) return listed?.front;
+    if (!this.wsl.isNew()) return this.look(this.wsl);
+    return inWsl ?? (this.wsl.value(TYPING_LIST_MS) ? listed.front : undefined);
   }
 
   private look(source: SharedRead<unknown>): SessionFront {

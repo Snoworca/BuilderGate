@@ -5,7 +5,7 @@ import { exeName, type ProcessInfo } from './agentSessionResolver.js';
 export const SHELLS: ReadonlySet<string> = new Set(['bash', 'zsh', 'sh', 'dash', 'ash', 'fish', 'ksh', 'csh', 'tcsh', 'nu', 'login', 'pwsh', 'powershell', 'cmd']);
 /** They run the program that their arguments name. */
 export const RUNNERS: ReadonlySet<string> = new Set([...SHELLS, 'node', 'bun', 'deno', 'npm', 'npx', 'python', 'python3']);
-const PREFIXES: ReadonlySet<string> = new Set([...RUNNERS, 'env', 'exec', 'command', 'run', 'dlx', '&']);
+const PREFIXES: ReadonlySet<string> = new Set([...RUNNERS, 'env', 'exec', 'command', 'run', 'dlx', 'uvx', 'wsl', '&']);
 
 const PARTS = /(?:"[^"]*"|'[^']*'|[^&|;"'])+/g;
 const WORDS = /(?:"[^"]*"|'[^']*'|[^\s"'])+/g;

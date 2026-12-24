@@ -163,7 +163,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
 test('FR-TGS-002 AC-3: the program of a command line is what it starts last, behind assignments and runners', () => {
   for (const [line, program] of [
     ['reviewer', 'reviewer'], ['sleep 25; NAME=op1 /x/bin/claude', 'claude'], ['cd x && claude "a; b"', 'claude'], ['cd x && claude; exec bash', 'claude'],
-    ['npx -y @me/helper@1.2 --go', 'helper'], ['npm exec helper', 'helper'], ['env A=1 node C:\\x\\agent.js', 'agent'], ['"C:\\my tools\\Agent.EXE" -x', 'agent'], ['bash', null], ['', null],
+    ['npx -y @me/helper@1.2 --go', 'helper'], ['npm exec helper', 'helper'], ['uvx aider', 'aider'], ['wsl -- gemini', 'gemini'], ['env A=1 node C:\\x\\agent.js', 'agent'], ['"C:\\my tools\\Agent.EXE" -x', 'agent'], ['bash', null], ['', null],
   ] as const) assert.equal(programOf(line), program, line);
 });
 
@@ -266,6 +266,57 @@ test('FR-TGS-002 AC-3: an agent that a PowerShell started with wsl is seen insid
   assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'what is behind wsl is asked');
   await h.comes(6000);
   assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: 'claude' }, 'also when the Windows list is old by then');
+});
+
+test('FR-TGS-002 AC-3: an agent in a PowerShell counts although a server it started with wsl has a terminal inside WSL', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'claude.exe'), row(12, 11, 'wsl.exe', 'wsl.exe -e python3 server.py')];
+  h.wsl = [[inWsl(21, 1, 'python3', { terminalId: 'a' })]];
+  h.reader.readForTyping({ pid: 30, id: 'b', inWsl: true });
+  await h.comes();
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'the Windows list is asked first');
+  await h.comes();
+  assert.deepEqual([h.reader.readForTyping(at), h.asked], [{ is: 'program', agent: 'claude' }, { list: 1, wsl: 1 }]);
+  h.now += 4000;
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'it may have ended since');
+});
+
+test('FR-TGS-002 AC-3: another program behind wsl is told as such, instead of looking for ever', async () => {
+  const h = windows();
+  const at = { pid: 10, id: 'a', inWsl: false };
+  h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'wsl.exe', 'wsl')];
+  h.wsl = [[inWsl(21, 1, 'vim', { terminalId: 'a' })]];
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  h.reader.readForTyping(at);
+  await h.comes(6000);
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null });
+});
+
+test('FR-SBOARD-001 AC-2: the session board keeps seeing the agent of a WSL tab, by one read every 20 seconds, and reads nothing without such a tab', async () => {
+  for (const at of [{ pid: 10, id: 'a', inWsl: true, programs: ['gemini'] }, { pid: 10, id: 'a', inWsl: false, programs: ['gemini'] }]) {
+    const h = windows();
+    h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'wsl.exe', 'wsl'), row(30, 1, 'powershell.exe'), row(31, 30, 'ssh.exe')];
+    h.wsl = [[inWsl(21, 1, 'gemini', { terminalId: 'a' })]];
+    const list = h.reader.listProcesses();
+    await h.comes();
+    await list;
+    h.reader.read({ pid: 30, id: 'b', inWsl: false });
+    assert.equal(h.asked.wsl, 0);
+    h.reader.read(at);
+    h.reader.read(at);
+    h.reader.readForTyping({ ...at, inWsl: true });
+    assert.equal(h.asked.wsl, 1, 'shared with a delivery');
+    await h.comes(8000);
+    for (let tick = 1; tick <= 8; tick += 1) {
+      h.now += 15_000;
+      if (!at.inWsl) { const again = h.reader.listProcesses(); await h.comes(); await again; }
+      assert.deepEqual(h.reader.read(at), { is: 'program', agent: 'gemini' }, `${tick * 15} s later`);
+      if (tick % 2 === 0) await h.comes();
+      assert.equal(h.asked.wsl, 1 + Math.floor(tick / 2));
+    }
+  }
 });
 
 test('FR-TGS-002 AC-3: when WSL cannot be read the command line decides, and elsewhere nothing is asked', async () => {
