@@ -41,6 +41,8 @@ function frontOf(rows: readonly ProcessInfo[], own: readonly string[]): SessionF
   const agent = detectAgentFromProcesses(rows.filter(mayBeAgent))?.agent ?? own.find((program) => rows.some((row) => runsProgram(row, program)));
   if (agent) return { is: 'program', agent };
   const programs = rows.map(nameOf).filter((name) => !SHELLS.has(name) && !CONSOLE_HOSTS.has(name));
+  // On Windows nothing tells which of several programs has the terminal; git opens a pager for what it shows.
+  if (programs.some((name) => EDITORS.has(name)) && programs.every((name) => EDITORS.has(name) || name === 'git')) return { is: 'program', agent: null, editor: true };
   return { is: programs.length === 0 ? 'shell' : programs.some((name) => RELAYS.has(name)) ? 'relay' : 'program', agent: null };
 }
 

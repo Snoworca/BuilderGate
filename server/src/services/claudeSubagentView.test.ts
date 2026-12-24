@@ -380,6 +380,25 @@ test('FR-MCP-002 AC-11: a message to an agent that is not in front is refused be
   assert.equal(typed.length, 7);
 });
 
+test('FR-MCP-002 AC-11: messages sent at once arrive in their order, whatever way they go, and each look counts from when its message came', async () => {
+  const typed: string[] = [];
+  const askedAt: number[] = [];
+  const waits = [20, 1, 12, 1, 5];
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'ready' }, exclusive: createSessionLocks(), sessionIdOf: () => 's-1',
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: VIEW_INPUT }), log: () => undefined }),
+    agentIsAway: async (_sessionKey, at) => { askedAt.push(at); await new Promise((resolve) => setTimeout(resolve, waits.shift())); return false; },
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: true }; },
+  });
+  const sentAt = Date.now();
+  const ways = [['mcp-reply-to-leader', 'submit'], ['mcp-message-send', 'paste'], ['mcp-message-send', 'submit'], ['mcp-reply-to-leader', 'paste'], ['mcp-reply-to-leader', 'submit']];
+  const sent = ways.map(([source, deliveryMode], index) => deliver({ source, deliveryMode, sessionKey: 'K', prompt: String(index + 1) }));
+  const lastSentAt = Date.now();
+  await Promise.all(sent);
+  assert.deepEqual(typed, ['1', '2', '3', '4', '5']);
+  assert.ok(askedAt.length === 5 && askedAt.every((at) => at >= sentAt && at <= lastSentAt), askedAt.map((at) => at - sentAt).join());
+});
+
 test('IR-MCP-007 AC-1: an external API prompt waits for the main conversation like an agent message; its paste and keys do not', async () => {
   const typed: string[] = [];
   const exclusive = createSessionLocks();

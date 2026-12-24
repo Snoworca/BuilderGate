@@ -758,9 +758,9 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
   exclusive: mcpSessionExclusive,
   sessionIdOf: mcpCurrentSessionId,
   // @req FR-MCP-002 AC-11
-  agentIsAway: async (sessionKey) => {
+  agentIsAway: async (sessionKey, askedAt) => {
     const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
-    return tab !== undefined && sessionAgents.isAway(tab);
+    return tab !== undefined && sessionAgents.isAway(tab, askedAt);
   },
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
   // FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6

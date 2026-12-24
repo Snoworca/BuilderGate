@@ -262,6 +262,17 @@ test('FR-TGS-002 AC-3: on Windows the process list tells it, and a text waits fo
   assert.equal(h.reader.read(at), undefined, 'an agent may have started since');
 });
 
+test('FR-MCP-002 AC-11: on Windows an editor or a pager alone in front is known, beside another program it is not', async () => {
+  for (const [names, editor] of [[['vim.exe'], true], [['git.exe', 'less.exe'], true], [['git.exe'], undefined], [['aider.exe', 'less.exe'], undefined], [['gemini.exe'], undefined]] as const) {
+    const h = windows();
+    h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'conhost.exe'), ...names.map((name, index) => row(12 + index, 10, name))];
+    h.reader.readForTyping({ pid: 10, id: 'a', inWsl: false });
+    await h.comes();
+    const front = h.reader.readForTyping({ pid: 10, id: 'a', inWsl: false });
+    assert.deepEqual([front?.is, front?.agent, front?.editor], ['program', null, editor], names.join());
+  }
+});
+
 test('FR-MSG-004 AC-9: what is asked for the first time, or after a text was typed, is read at once, also while another one rests', async () => {
   const h = windows();
   const at = (id: string) => ({ pid: 10, id, inWsl: false });
@@ -313,9 +324,9 @@ test('FR-MSG-004 AC-6: where another program is in front, the list is read again
     h.list = [row(10, 1, 'powershell.exe'), row(11, 10, 'vim.exe')];
     h.reader.readForTyping(at);
     await h.comes(6000);
-    assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null });
+    assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null, editor: true });
     h.now += 4000;
-    assert.deepEqual(h.reader.readForTyping(at), soon ? { is: 'looking', agent: null } : { is: 'program', agent: null });
+    assert.deepEqual(h.reader.readForTyping(at), soon ? { is: 'looking', agent: null } : { is: 'program', agent: null, editor: true });
     assert.deepEqual([h.asked.list, h.waits], [1, [soon ? 14_000 : 56_000]]);
     h.endWait();
     await flush();
@@ -462,7 +473,7 @@ test('FR-TGS-002 AC-3: another program behind wsl is told as such, instead of lo
   await h.comes(6000);
   h.reader.readForTyping(at);
   await h.comes(6000);
-  assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null });
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: null, editor: true });
 });
 
 test('FR-SBOARD-001 AC-2: the session board keeps seeing the agent of a WSL tab, by one read every 20 seconds, and reads nothing without such a tab', async () => {

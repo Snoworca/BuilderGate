@@ -22,7 +22,7 @@ export interface SessionAgentsDeps {
 
 /** How long after the tabs were restored their agents may still be coming back. */
 const AGENT_RETURN_MS = 2 * 60_000;
-/** How long a message between agents waits for a look; on Windows one takes some seconds. */
+/** How long after it came a message between agents may wait for a look; on Windows one takes some seconds. */
 const LOOK_LIMIT_MS = 10_000;
 const LOOK_AGAIN_MS = 250;
 const WSL = /(?:^|[\\/])wsl(?:\.exe)?$/i;
@@ -108,14 +108,14 @@ export class SessionAgents {
   }
 
   // @req FR-MCP-002 AC-11
-  /** Whether a shell or another program would get a message for the agent of the tab. False when that cannot be told in time. */
-  async isAway(tab: AgentTab, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<boolean> {
+  /** Whether a shell, an editor or a pager would get a message for the agent of the tab. False when that cannot be told in time. */
+  async isAway(tab: AgentTab, askedAt: number, sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); })): Promise<boolean> {
     this.deps.front.askAnew(tab.currentSessionId ?? tab.sessionId);
-    for (let waited = 0; ; waited += LOOK_AGAIN_MS) {
+    for (;;) {
       const sessionId = tab.currentSessionId ?? tab.sessionId;
       if (!this.isAlive(tab, sessionId)) return false;
       const seen = this.signals(tab, sessionId, true);
-      if (!isAgentLookedFor(seen) || waited >= LOOK_LIMIT_MS) return isAgentAway(seen, this.mayReturn(), this.now());
+      if (!isAgentLookedFor(seen) || this.now() - askedAt >= LOOK_LIMIT_MS) return isAgentAway(seen, this.mayReturn(), this.now());
       await sleep(LOOK_AGAIN_MS);
     }
   }

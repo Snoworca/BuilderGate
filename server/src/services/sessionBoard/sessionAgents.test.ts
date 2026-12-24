@@ -65,12 +65,13 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   h.now += 3 * 60_000;
   const slept: number[] = [];
   let onSleep = () => {};
-  const isAway = (tab: AgentTab = TAB) => agents.isAway(tab, async (ms) => { slept.push(ms); onSleep(); });
+  const isAway = (tab: AgentTab = TAB, askedAt = h.now) => agents.isAway(tab, askedAt, async (ms) => { slept.push(ms); h.now += ms; onSleep(); });
   const other = { ...TAB, agentKind: undefined };
   assert.equal(await isAway(), true, 'the shell is in front');
   for (const [front, tab, away] of [
     [{ is: 'shell', agent: null }, { ...TAB, agentStatus: 'starting', lastSeenAt: new Date(h.now).toISOString() }, false],
-    [{ is: 'program', agent: null }, other, true],
+    [{ is: 'program', agent: null }, other, false],
+    [{ is: 'program', agent: null, editor: true }, other, true],
     [{ is: 'program', agent: null, editor: true }, TAB, true],
     [{ is: 'program', agent: null }, TAB, false],
     [{ is: 'program', agent: 'claude' }, TAB, false],
@@ -92,6 +93,9 @@ test('FR-MCP-002 AC-11: a message is kept out of a shell or another program only
   onSleep = () => {};
   assert.equal(await isAway(), false, 'the look did not end');
   assert.equal(slept.reduce((sum, ms) => sum + ms, 0), 10_000);
+  slept.length = 0;
+  assert.equal(await isAway(TAB, h.now - 9_500), false, 'the time runs from when the message came');
+  assert.equal(slept.reduce((sum, ms) => sum + ms, 0), 500);
   h.live = false;
   assert.equal(await isAway(), false, 'the gateway says that the session has ended');
   h.live = true;
@@ -128,6 +132,6 @@ test('FR-MSG-004 AC-1 FR-LOOP-008 AC-11 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4: room
   assert.match(index, /agentIsThere: \(sessionKey\) => sessionAgentForTyping\(sessionKey\) === 'here',/);
   assert.match(index, /return tab \? sessionAgents\.forTyping\(tab\) : 'none';\n    \},\n    takesPaste:/, 'loops');
   assert.match(index, /autoRestore\(\);\n    sessionAgents\.restored\(\);/);
-  assert.match(index, /agentIsAway: async \(sessionKey\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab\);/, 'messages between agents');
+  assert.match(index, /agentIsAway: async \(sessionKey, askedAt\) => \{\n    const tab = .*\n    return tab !== undefined && sessionAgents\.isAway\(tab, askedAt\);/, 'messages between agents');
   assert.equal(index.split('sessionFront.typed(').length, 5, 'pastes, MCP deliveries, loops and what a person enters');
 });

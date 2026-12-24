@@ -80,8 +80,7 @@ export function agentPresence(seen: AgentHistory, mayReturn = false, now = Date.
 }
 
 // @req FR-MCP-002 AC-11
-/** Whether it is known that something else than an agent takes what is typed; behind ssh or tmux nobody can tell. */
+/** Whether a shell, an editor or a pager takes what is typed. Any other program may be an agent that nobody registered. */
 export function isAgentAway(seen: AgentHistory, mayReturn = false, now = Date.now()): boolean {
-  if (seen.front?.editor) return true;
-  return (seen.front?.is === 'shell' || seen.front?.is === 'program') && agentPresence(seen, mayReturn, now) === 'none';
+  return seen.front?.editor === true || (seen.front?.is === 'shell' && agentPresence(seen, mayReturn, now) === 'none');
 }

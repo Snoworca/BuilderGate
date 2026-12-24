@@ -173,8 +173,8 @@ export interface SubagentAwareDeliveryDeps {
   exclusive: SessionExclusive;
   /** The live session id behind a sessionKey, or '' when there is none. */
   sessionIdOf: (sessionKey: string) => string;
-  /** @req FR-MCP-002 AC-11: whether it is known that a shell or another program is in front, not an agent. */
-  agentIsAway?: (sessionKey: string) => Promise<boolean>;
+  /** @req FR-MCP-002 AC-11: whether it is known that a shell, an editor or a pager is in front, not an agent. askedAt: when the message came. */
+  agentIsAway?: (sessionKey: string, askedAt: number) => Promise<boolean>;
   deliverNow: (delivery: Rec) => Promise<Rec>;
   heldLines?: HeldLines;
   onHeld?: (sessionKey: string) => void;
@@ -182,24 +182,23 @@ export interface SubagentAwareDeliveryDeps {
 
 /**
  * @req FR-MCP-034 AC-1 AC-3 AC-4 AC-5, IR-MCP-007 AC-1: a submitted message.send or external API prompt passes the gate first, one at a time per session;
- * behind a held message, or when the gate holds, it is held too. Every other delivery goes straight through.
+ * behind a held message, or when the gate holds, it is held too.
+ * @req FR-MCP-002 AC-11: any message for an agent goes in that order too. Every other delivery goes straight through.
  */
 export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (delivery: Rec) => Promise<Rec> {
-  // @req FR-MCP-002 AC-11
-  const refusal = async (delivery: Rec, sessionKey: string): Promise<Rec | null> =>
-    (AGENT_SOURCES.has(delivery.source) && (await deps.agentIsAway?.(sessionKey))
-      ? { ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, message: 'Not delivered: no agent takes input in that terminal now; a shell or another program, such as an editor, is in front.' }
-      : null);
   return async (delivery) => {
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
-    if (!GATED_SOURCES.has(delivery.source) || delivery.deliveryMode !== 'submit' || prompt === '' || sessionKey === '') {
-      return (await refusal(delivery, sessionKey)) ?? deps.deliverNow(delivery);
-    }
+    const askedAt = Date.now();
+    const forAgent = AGENT_SOURCES.has(delivery.source);
+    const gated = GATED_SOURCES.has(delivery.source) && delivery.deliveryMode === 'submit' && prompt !== '';
+    if (sessionKey === '' || !(forAgent || gated)) return deps.deliverNow(delivery);
     return deps.exclusive(sessionKey, async () => {
       // Before the keys of the gate: the screen of an ended agent can still show a subagent view.
-      const refused = await refusal(delivery, sessionKey);
-      if (refused) return refused;
+      if (forAgent && (await deps.agentIsAway?.(sessionKey, askedAt))) {
+        return { ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, message: 'Not delivered: no agent takes input in that terminal now; a shell, an editor or a pager is in front.' };
+      }
+      if (!gated) return deps.deliverNow(delivery);
       const sessionId = deps.sessionIdOf(sessionKey);
       if (sessionId === '') return deps.deliverNow(delivery);
       if (!deps.held.isHolding(sessionKey) && (await deps.gate.prepare(sessionId)) === 'ready') return deps.deliverNow(delivery);
