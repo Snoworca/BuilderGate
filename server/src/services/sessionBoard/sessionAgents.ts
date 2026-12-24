@@ -231,10 +231,6 @@ export class SessionAgents {
   kickoffPort(tabOf: (sessionKey: string) => AgentTab | undefined) {
     return {
       untilKickoff: (sessionKey: string, isReportedReady: () => boolean) => this.untilKickoff(() => tabOf(sessionKey), isReportedReady),
-      isOpen: (sessionKey: string): boolean => {
-        const tab = tabOf(sessionKey);
-        return tab !== undefined && this.isAlive(tab, tab.currentSessionId ?? tab.sessionId);
-      },
     };
   }
 

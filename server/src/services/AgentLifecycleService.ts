@@ -59,7 +59,6 @@ type AgentLifecycleDeps = {
   /** Tells when the agent of a session takes its first prompt; without it only the agent itself does (update_status). */
   agents?: {
     untilKickoff: (sessionKey: string, isReportedReady: () => boolean) => Promise<KickoffMoment>;
-    isOpen: (sessionKey: string) => boolean;
   };
   sleep?: (ms: number) => Promise<void>;
   registry?: {
@@ -83,6 +82,8 @@ type PendingKickoff = {
   isReportedReady: boolean;
   /** Somebody waits for the moment to type it, or types it. */
   isUnderWay: boolean;
+  /** No agent came in time: it goes in when one reports ready, and holds no message back until then. */
+  isLeft: boolean;
 };
 
 /** A terminal may refuse input for a moment, while its screen is replayed. */
@@ -225,7 +226,7 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
     kickoff.isUnderWay = true;
     void typeKickoffInTime(deps, pendingKickoffs, kickoff)
       .catch((error) => console.warn('[AgentLifecycle] The first prompt of an agent was not typed:', error instanceof Error ? error.message : error))
-      .finally(() => { kickoff.isUnderWay = false; });
+      .finally(() => { Object.assign(kickoff, { isUnderWay: false, isLeft: true }); });
   };
 
   const openAgent = async (request: unknown): Promise<StringRecord> => {
@@ -326,7 +327,7 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
         generatedConfigPath: configPath,
       };
       const kickoff: PendingKickoff | null = kickoffPrompt ? {
-        sessionKey, currentSessionId, leaderSessionKey, prompt: kickoffPrompt, actor, isReportedReady: false, isUnderWay: false,
+        sessionKey, currentSessionId, leaderSessionKey, prompt: kickoffPrompt, actor, isReportedReady: false, isUnderWay: false, isLeft: false,
       } : null;
       // Before the tab is there, so that no message gets in front of it.
       if (kickoff) pendingKickoffs.set(sessionKey, kickoff);
@@ -401,10 +402,7 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
   /** The first prompt of the agent is not in yet, so a message would get in front of it. */
   const isKickoffPending = (sessionKey: string): boolean => {
     const kickoff = pendingKickoffs.get(sessionKey);
-    if (!kickoff) return false;
-    if (kickoff.isUnderWay || !deps.agents || deps.agents.isOpen(sessionKey)) return true;
-    pendingKickoffs.delete(sessionKey);
-    return false;
+    return kickoff !== undefined && (kickoff.isUnderWay || !kickoff.isLeft);
   };
 
   const updateStatus = async (request: unknown): Promise<StringRecord> => {
@@ -434,7 +432,7 @@ export function createMcpAgentLifecycleService(deps: AgentLifecycleDeps = {}): S
       const pending = pendingKickoffs.get(sessionKey);
       if (pending) {
         pending.isReportedReady = true;
-        if (isKickoffPending(sessionKey)) kickOff(pending);
+        kickOff(pending);
       }
     }
 

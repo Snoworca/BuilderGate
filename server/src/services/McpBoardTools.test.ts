@@ -222,7 +222,7 @@ test('FR-SBOARD-009 AC-4 the kickoff is one input: the prompt, a blank line and 
     const service = createMcpAgentLifecycleService({
       profiles: { getProfile: () => ({ id: 'p', displayName: 'p', command: 'claude', enabled: true, kickoffPrompt, mcpClientConfigMode: 'manual' }) },
       inputGateway: { submitInput: async (request: unknown) => { inputs.push(request as Rec); return { accepted: true }; } },
-      agents: { untilKickoff: async () => 'ready', isOpen: () => true },
+      agents: { untilKickoff: async () => 'ready' },
     } as never) as { openAgent: (request: unknown) => Promise<Rec> };
     const answer = await service.openAgent({ profileId: 'p', workspaceId: 'w1', missionText: 'MISSION', leaderSessionKey: 'V', actor: { type: 'mcp', sessionKey: 'V', scopes: ['mcp:session.open'] } });
     assert.equal(answer.ok, true, String(answer.code));

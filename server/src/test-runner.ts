@@ -10937,7 +10937,7 @@ async function createAgentLifecycleHarness(options: Record<string, unknown> = {}
   };
   const service = asRecord(createService({
     now: () => '2026-07-09T04:00:00.000Z',
-    agents: options.readiness === 'timeout' ? undefined : { untilKickoff: async () => 'ready', isOpen: () => true },
+    agents: options.readiness === 'timeout' ? undefined : { untilKickoff: async () => 'ready' },
     failAt: options.failAt,
     profiles: {
       getProfile: (profileId: string) => ({

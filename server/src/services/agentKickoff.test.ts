@@ -17,7 +17,7 @@ const flush = async () => { for (let turn = 0; turn < 5; turn += 1) await new Pr
 
 function lifecycle({ kickoffPrompt = 'START', submit = async (): Promise<Rec> => ({ accepted: true }) } = {}) {
   const h = {
-    typed: [] as string[], updates: [] as Rec[], open: true, waits: [] as Array<{ isReported: () => boolean; end: (is: string) => void }>,
+    typed: [] as string[], updates: [] as Rec[], waits: [] as Array<{ isReported: () => boolean; end: (is: string) => void }>,
   };
   const service = createMcpAgentLifecycleService({
     profiles: { getProfile: () => ({ id: 'p', displayName: 'P', command: 'claude', kickoffPrompt, mcpClientConfigMode: 'manual' }) },
@@ -31,7 +31,6 @@ function lifecycle({ kickoffPrompt = 'START', submit = async (): Promise<Rec> =>
     sleep: async () => {},
     agents: {
       untilKickoff: (_key: string, isReported: () => boolean) => new Promise((resolve) => { h.waits.push({ isReported, end: resolve as (is: string) => void }); }),
-      isOpen: () => h.open,
     },
   } as never) as unknown as Service;
   const open = () => service.openAgent({ profileId: 'p', leaderSessionKey: 'L', actor: { type: 'mcp', sessionKey: 'L' } });
@@ -73,9 +72,9 @@ test('FR-MCP-003 AC-6: when no agent came it waits until one reports ready, and 
   await open();
   h.waits[0].end('absent');
   await flush();
-  assert.deepEqual([h.typed.length, service.isKickoffPending('K'), h.waits.length], [1, true, 1]);
+  assert.deepEqual([h.typed.length, service.isKickoffPending('K'), h.waits.length], [1, false, 1], 'it holds no message back any more');
   await ready();
-  assert.equal(h.waits.length, 2);
+  assert.deepEqual([h.waits.length, service.isKickoffPending('K')], [2, true], 'until it is in');
   h.waits[1].end('ready');
   await flush();
   assert.deepEqual(h.typed, ['claude', 'START']);
@@ -88,10 +87,11 @@ test('FR-MCP-003 AC-6: when no agent came it waits until one reports ready, and 
   await later.open();
   later.h.waits[0].end('absent');
   await flush();
-  later.h.open = false;
-  assert.equal(later.service.isKickoffPending('K'), false, 'closed after the wait');
   await later.ready();
-  assert.deepEqual([later.h.waits.length, later.h.typed.length], [1, 1]);
+  later.h.waits[1].end('closed');
+  await flush();
+  await later.ready();
+  assert.deepEqual([later.h.waits.length, later.h.typed.length], [2, 1], 'closed after the wait');
 });
 
 test('FR-MCP-003 AC-6: a terminal that refuses it is tried again, but a text that is in without its Enter is not typed twice', async () => {
@@ -126,7 +126,9 @@ async function openReal(t: TestContext, command: string, startup: string) {
   let output = '';
   let tab: (AgentTab & Rec) | undefined;
   t.after(() => { terminal?.kill('SIGKILL'); rmSync(dir, { recursive: true, force: true }); });
+  let shift = 0;
   const agents = new SessionAgents({
+    now: () => Date.now() + shift,
     front: new SessionFrontReader({ listProcesses: async () => [] }),
     sessions: {
       hasSession: () => terminal !== null, getSession: () => ({ status: 'idle' }), getCwdFilePath: () => null, getSessionLaunchCommand: () => 'bash',
@@ -156,10 +158,13 @@ async function openReal(t: TestContext, command: string, startup: string) {
   const key = String(answer.sessionKey);
   return {
     send: async (text: string) => {
-      const away = await agents.isAway(tab!, Date.now(), undefined, () => service.isKickoffPending(key));
+      const away = await agents.isAway(tab!, Date.now() + shift, undefined, () => service.isKickoffPending(key));
       if (!away) terminal!.write(text + '\r');
       return away;
     },
+    passTwoMinutes: async () => { shift = 121_000; await new Promise((resolve) => setTimeout(resolve, 600)); },
+    type: (line: string) => terminal!.write(line + '\r'),
+    ready: () => service.updateStatus({ actor: { sessionKey: key }, agentStatus: 'ready' }),
     pending: () => service.isKickoffPending(key), kickoffAt: () => kickoffAt, output: () => output,
     got: async () => { await new Promise((resolve) => setTimeout(resolve, 300)); return readFileSync(got, 'utf8').split('\n').filter(Boolean); },
   };
@@ -186,6 +191,23 @@ test('FR-MCP-003 AC-6 FR-MCP-002 AC-11: a real bash gets nothing of the first pr
       assert.ok(h.kickoffAt()! >= kickoffFrom, `${what}: ${h.kickoffAt()}`);
     }
   }));
+});
+
+test('FR-MCP-003 AC-6 FR-MCP-002 AC-11: two minutes after a failed command an agent started by hand gets the messages, and the first prompt only when it reports ready', { skip: process.platform === 'linux' ? false : 'reads /proc' }, async (t) => {
+  const h = await openReal(t, 'nosuchagent', '');
+  await h.passTwoMinutes();
+  assert.equal(await h.send('one'), 'away', 'the shell');
+  while (h.output().split('$ ').length < 3) await new Promise((resolve) => setTimeout(resolve, 50)); // the failed command is slow to say so
+  h.type('./soon/claude');
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(await h.send('two'), false);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.deepEqual([await h.got(), h.kickoffAt()], [['two'], null]);
+  await h.ready();
+  assert.equal(await h.send('three'), false);
+  await h.ready();
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.deepEqual(await h.got(), ['two', 'KICKOFF', 'three']);
 });
 
 test('FR-MCP-003 AC-6 FR-MCP-002 AC-11: index.ts hands the one rule to open_agent and to the messages', () => {
