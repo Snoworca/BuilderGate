@@ -226,6 +226,31 @@ test('IR-TGS-001 AC-4: the answer to a save shows at once, and a mark made while
   await form.unmount();
 });
 
+test('IR-TGS-001 AC-4: the connection shows while the switch is on and stored, unless the form above shows the same', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const line = () => form.get('telegram-session-connection')?.textContent ?? null;
+  const form = await render();
+  await form.click('telegram-session-enabled');
+  assert.equal(line(), null, 'not stored yet');
+  chat.connection = { state: 'connecting', error: null };
+  await form.click('telegram-session-save');
+  assert.equal(form.get('decision-telegram-connection').textContent, en['settings.decision.telegram.off']);
+  assert.equal(line(), en['settings.decision.telegram.connecting']);
+  chat.connection = { state: 'connected', error: null };
+  await act(async () => { t.mock.timers.tick(2_000); });
+  assert.equal(line(), en['settings.decision.telegram.connected']);
+  await form.click('telegram-session-enabled');
+  assert.equal(line(), null, 'switched off');
+  await form.click('telegram-session-enabled');
+
+  account.connection = { state: 'connected', error: null };
+  await form.type('decision-telegram-chat', '43');
+  await form.click('decision-telegram-save');
+  assert.equal(form.get('decision-telegram-connection').textContent, en['settings.decision.telegram.connected']);
+  assert.equal(line(), null, 'said once');
+  await form.unmount();
+});
+
 test('IR-TGS-001 AC-4: after a save the screen follows the server again', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   const form = await render();

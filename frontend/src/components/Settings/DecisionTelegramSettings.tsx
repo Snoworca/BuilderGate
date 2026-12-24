@@ -10,7 +10,7 @@ export function DecisionTelegramSettings() {
   return (
     <div className="settings-telegram">
       <DecisionTelegramForm onState={setAccount} />
-      <TelegramSessionChatForm botTokenSet={account?.botTokenSet} chatId={account?.chatId} />
+      <TelegramSessionChatForm botTokenSet={account?.botTokenSet} chatId={account?.chatId} shownConnection={account?.connection.state} />
     </div>
   );
 }

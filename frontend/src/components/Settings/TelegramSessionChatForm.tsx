@@ -4,7 +4,7 @@ import { Button, Checkbox, Chip, Switch, TextInput, type ChipTone } from '../ui'
 import { activeLanguage, t, tn } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
 import { decisionTelegramApi } from '../../services/api.ts';
-import { connectionPollMs, type TelegramChatSession, type TelegramSessionChatState } from './decisionTelegramTypes.ts';
+import { connectionPollMs, type TelegramChatSession, type TelegramConnection, type TelegramSessionChatState } from './decisionTelegramTypes.ts';
 import { normalizeSettingsQuery } from './settingsSearch.ts';
 import { TelegramConnectionLine } from './TelegramConnectionLine.tsx';
 import { useServerSettings } from './useServerSettings.ts';
@@ -37,10 +37,12 @@ interface Props {
   /** What the form above has stored; undefined until it is read. */
   botTokenSet: boolean | undefined;
   chatId: string | undefined;
+  /** The connection state the form above shows, which is not said twice. */
+  shownConnection: TelegramConnection['state'] | undefined;
 }
 
 // @req IR-TGS-001 AC-1 AC-2 AC-4 AC-5
-export function TelegramSessionChatForm({ botTokenSet, chatId }: Props) {
+export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }: Props) {
   /** What was changed here and not saved: laid over the server's state, so a refresh does not undo it. */
   const [switched, setSwitched] = useState<boolean | null>(null);
   const [marks, setMarks] = useState<ReadonlyMap<string, boolean>>(new Map());
@@ -100,7 +102,7 @@ export function TelegramSessionChatForm({ botTokenSet, chatId }: Props) {
           {allowed.length === 0 && <div className="usage-test-result settings-telegram-warn" role="status" data-testid="telegram-session-none">{t('settings.decision.telegramSession.noneAllowed')}</div>}
         </>
       )}
-      {state.enabled && state.connection.state === 'error' && <TelegramConnectionLine connection={state.connection} testId="telegram-session-connection" />}
+      {enabled && state.enabled && state.connection.state !== shownConnection && <TelegramConnectionLine connection={state.connection} testId="telegram-session-connection" />}
       {error !== null && <div className="usage-error" role="alert">{error}</div>}
       <div className="usage-actions">
         {saved && <span className="usage-saved" role="status">{t('usage.form.saved')}</span>}
