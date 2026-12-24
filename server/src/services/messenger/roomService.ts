@@ -8,6 +8,7 @@ import { BACKLOG_AGE_MS, entranceNotice, displayMember, hasInvalidNameChars, isF
 import { resolveMentions, resolveTargets, type MentionRoster } from './mentions.js';
 import { resumeRoom, sequenceMessage } from './sequencing.js';
 import { rebuildRoomFromLog, rebuiltRoomName } from './roomRebuild.js';
+import type { AgentPresence } from '../sessionBoard/agentPresence.js';
 import type { INPUT_GATEWAY_DENIAL_CODES } from '../SessionInputGateway.js';
 import type { AnswerLetter, Approval, DirectoryEntry, Invite, JoinedRoomOptions, PendingInvite, ReceiptEntry, RoomMeta, RoomRecord, RoomStore, Ticket } from './roomStore.js';
 import {
@@ -49,7 +50,7 @@ export interface RoomTransport {
 export interface LocalSession {
   sessionKey: string;
   name: string;
-  /** The AI agent detected in the session now, or null. Room messages are pasted only where there is one. */
+  /** The AI agent to show for the session, or null. Whether a message may be pasted is asked with agentForTyping. */
   agent: SessionAgent | null;
 }
 
@@ -97,7 +98,12 @@ export interface RoomKeysPort {
 export interface RoomServiceDeps {
   store: RoomStore;
   transport: RoomTransport;
-  sessions: { list(): LocalSession[] };
+  sessions: {
+    /** For showing, from what is known; read often. */
+    list(): LocalSession[];
+    /** @req FR-MSG-004 AC-1 AC-6: whether an agent is in the session now. May start a look at its processes; retryWaiting() follows it. */
+    agentForTyping(sessionKey: string): AgentPresence;
+  };
   /** true when written; false for a write error; { ok:false, code } for a refusal (AGENT_NOT_READY, PASTE_MULTILINE_UNSUPPORTED, an input gateway code). */
   paster: { paste(sessionKey: string, text: string, submit: boolean): Promise<boolean | { ok: false; code: string }> };
   notify: (change: { roomId?: string; reason: string; move?: MoveEvent }) => void;
@@ -512,7 +518,7 @@ export class RoomService {
   async tick(): Promise<void> {
     if (this.storageProblem) return;
     for (const record of this.records.values()) this.retryCopies(record);
-    for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
+    this.retryWaiting();
     // @req FR-MSG-024 AC-12: rooms side by side, so one unreachable keeping PC delays no other room.
     await Promise.allSettled([...this.records.values()].map((record) => this.tickRoom(record)));
     await this.flushApprovals();
@@ -520,6 +526,13 @@ export class RoomService {
     for (const invite of this.invites.filter((candidate) => candidate.accepting && !candidate.declined)) {
       if (this.deps.transport.isConnected(invite.room.hostNode)) await this.retryJoin(invite);
     }
+  }
+
+  // @req FR-MSG-004 AC-6
+  /** Tries the pastes again that wait for their session. */
+  retryWaiting(): void {
+    if (this.storageProblem) return;
+    for (const sessionKey of [...this.parked]) this.startDrain(sessionKey);
   }
 
   /** @req FR-MSG-024 AC-12: one room's share of tick(); skipped while the room's previous run is still going. */
@@ -3683,10 +3696,18 @@ export class RoomService {
    */
   private deliverLocally(record: RoomRecord, arrived: RoomMessage[], only?: ReadonlySet<string>): PasteJob[] {
     const self = this.self();
-    const agents = this.agentSessions();
     const takes = (sessionKey: string) => only === undefined || only.has(sessionKey);
-    const canPaste = (sessionKey: string) => takes(sessionKey) && agents.has(sessionKey);
-    this.greet(record, canPaste);
+    // The queue asks again before it writes; here one answer per session serves the whole plan.
+    const asked = new Map<string, boolean>();
+    const canPaste = (sessionKey: string) => {
+      if (!takes(sessionKey)) return false;
+      const known = asked.get(sessionKey) ?? this.deps.sessions.agentForTyping(sessionKey) !== 'none';
+      asked.set(sessionKey, known);
+      return known;
+    };
+    // Most calls bring no message, so then only what is shown decides whom to greet, and no terminal is looked at.
+    const shown = only === undefined && arrived.length === 0 ? this.shownAgents() : null;
+    this.greet(record, shown ? (sessionKey) => shown.has(sessionKey) : canPaste);
     const replanned = only === undefined && this.replanAfterStart.delete(record.room.id) ? this.recentUnsettled(record, arrived) : [];
     const messages = [...replanned, ...arrived];
     if (messages.length === 0) return [];
@@ -3744,8 +3765,7 @@ export class RoomService {
     }
   }
 
-  /** Security (FR-MSG-004 AC-1): only a session where an AI agent runs gets room text; in a shell it would run as a command. */
-  private agentSessions(): Set<string> {
+  private shownAgents(): Set<string> {
     return new Set(this.deps.sessions.list().filter((session) => session.agent !== null).map((session) => session.sessionKey));
   }
 
@@ -3761,12 +3781,12 @@ export class RoomService {
    * older than the backlog limit, with its last refusal. AC-1: checked before every write, the first one too — the room left or the session
    * removed ends it with NOT_IN_ROOM, no agent there any more with NO_AGENT.
    */
-  private endReason(sessionKey: string, job: QueuedPaste, agents: ReadonlySet<string>, now: number): string | null {
+  private endReason(job: QueuedPaste, presence: AgentPresence, now: number): string | null {
     if (job.refused !== null && now - job.since > BACKLOG_AGE_MS) return job.refused;
     const { roomId, sessionId } = job.target;
     const record = this.records.get(roomId);
     if (!record || record.meta.left || !record.room.sessions.some((session) => session.id === sessionId)) return 'NOT_IN_ROOM';
-    return agents.has(sessionKey) ? null : 'NO_AGENT';
+    return presence === 'none' ? 'NO_AGENT' : null;
   }
 
   /**
@@ -3877,9 +3897,10 @@ export class RoomService {
       await Promise.resolve(); // everything one delivery queues for this session comes in the same batch
       for (;;) {
         const queue = this.pasteQueues.get(sessionKey) ?? [];
-        const batch = this.dropEnded(sessionKey, queue.splice(0));
+        const presence = this.deps.sessions.agentForTyping(sessionKey);
+        const batch = this.dropEnded(sessionKey, queue.splice(0), presence);
         if (batch.length === 0) break;
-        const held = await this.pasteBatch(sessionKey, batch);
+        const held = presence === 'awaited' ? this.awaitAgent(sessionKey, batch) : await this.pasteBatch(sessionKey, batch);
         if (held.length === 0) continue;
         queue.unshift(...held);
         this.pasteQueues.set(sessionKey, queue);
@@ -3895,11 +3916,10 @@ export class RoomService {
   }
 
   /** The pastes of `batch` that may still be written; the others end here, unpasted, with their endReason. */
-  private dropEnded(sessionKey: string, batch: QueuedPaste[]): QueuedPaste[] {
-    const agents = this.agentSessions();
+  private dropEnded(sessionKey: string, batch: QueuedPaste[], presence: AgentPresence): QueuedPaste[] {
     const now = this.now().getTime();
     return batch.filter((job) => {
-      const reason = this.endReason(sessionKey, job, agents, now);
+      const reason = this.endReason(job, presence, now);
       if (reason === null) return true;
       this.finishPaste(sessionKey, job, reason);
       return false;
@@ -3916,11 +3936,13 @@ export class RoomService {
       if (together !== 'MULTILINE_UNSUPPORTED') return this.concludePastes(sessionKey, batch, together);
     }
     for (const [index, job] of batch.entries()) {
-      const ended = this.endReason(sessionKey, job, this.agentSessions(), this.now().getTime());
+      const presence = this.deps.sessions.agentForTyping(sessionKey);
+      const ended = this.endReason(job, presence, this.now().getTime());
       if (ended !== null) {
         this.finishPaste(sessionKey, job, ended);
         continue;
       }
+      if (presence === 'awaited') return this.awaitAgent(sessionKey, batch.slice(index));
       const reason = await this.pasteOnce(sessionKey, job.text, job.submit);
       if (TRANSIENT_REFUSALS.has(reason ?? '')) return this.concludePastes(sessionKey, batch.slice(index), reason);
       this.finishPaste(sessionKey, job, reason);
@@ -3967,6 +3989,18 @@ export class RoomService {
       }
       job.refused = reason;
     }
+    return jobs;
+  }
+
+  // @req FR-MSG-004 AC-6 AC-9
+  /** Keeps `jobs` until the agent is seen. A look takes a moment, so only a longer wait is answered as a refusal. */
+  private awaitAgent(sessionKey: string, jobs: QueuedPaste[]): QueuedPaste[] {
+    const now = this.now().getTime();
+    for (const job of jobs) {
+      job.awaitedFrom ??= now;
+      job.refused = 'AGENT_NOT_READY';
+    }
+    this.concludePastes(sessionKey, jobs.filter((job) => now - job.awaitedFrom! >= AGENT_LOOK_MS), 'AGENT_NOT_READY');
     return jobs;
   }
 
@@ -4490,7 +4524,12 @@ interface QueuedPaste {
   settled?: (reason: string | null, earlier: string | null) => void;
   reported: string | null;
   refused: string | null;
+  /** When its session was first found to need a look for the agent. */
+  awaitedFrom?: number;
 }
+
+/** FR-MSG-004 AC-9: a look for the agent may take this long without counting as a refusal; shorter than the sync interval. */
+const AGENT_LOOK_MS = 4_000;
 
 /** FR-MSG-004 AC-6: refusals that pass — the input gateway busy with a replay, the agent screen without bracketed paste. */
 const TRANSIENT_REFUSALS: ReadonlySet<string> = new Set(['AGENT_NOT_READY', 'INPUT_BUSY']);

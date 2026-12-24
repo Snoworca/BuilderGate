@@ -7,6 +7,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import type { ShellType } from '../../types/index.js';
+import type { AgentPresence } from '../sessionBoard/agentPresence.js';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
 import { validateLoopInput, type LoopStep, type LoopTarget, type ValidLoopInput } from './loopDefinition.js';
 import { nextRunAfter } from './loopSchedule.js';
@@ -28,6 +29,8 @@ export interface LoopRuntimePort {
   directoryExists(cwd: string): Promise<boolean>;
   /** FR-LOOP-008: where a tab is now and what runs in it; null when the tab is gone. */
   inspectTab(tabId: string): LoopTabInfo | null;
+  /** @req FR-LOOP-008 AC-5: whether the agent of a tab is there now; 'plainShell' for a tab that never had one. */
+  agentForTyping(tabId: string): AgentPresence | 'plainShell';
   /** FR-LOOP-008 AC-7: every tab, in workspace screen order then tab order. */
   listTabs(): LoopTabInfo[];
 }
@@ -41,7 +44,7 @@ export interface LoopTabInfo {
   shell: string;
   /** The session running in the tab now; null when its shell has ended. */
   sessionId: string | null;
-  /** The AI agent detected in it (the messenger's detection), or null for a plain terminal. */
+  /** The AI agent to show for it, or null for a plain terminal. */
   agent: { kind: string; status: string } | null;
 }
 
@@ -59,6 +62,9 @@ const AGENT_WORKING = new Set(['busy', 'starting', 'running']);
  */
 export const LOOP_BUSY_CONFIRM_MS = 1500;
 const BUSY_CONFIRM_LOOKS = 2;
+/** @req FR-LOOP-008 AC-5: how long a run waits to learn whether the agent is there. */
+const AGENT_WAIT_MS = 15_000;
+const AGENT_LOOK_MS = 500;
 
 export interface LoopDefinition extends ValidLoopInput {
   id: string;
@@ -73,7 +79,7 @@ export type LoopRunResult = 'running' | 'success' | 'failed' | 'skipped' | 'abor
 /** Why a run did not succeed; the screen words it (FR-LOOP-006 AC-5). */
 export type LoopRunReason =
   | 'previousRunning' | 'tabCap' | 'directoryMissing' | 'cancelled' | 'tabClosed' | 'restart' | 'inputRejected' | 'error'
-  | 'sessionMissing' | 'sessionStopped' | 'agentBusy';
+  | 'sessionMissing' | 'sessionStopped' | 'agentBusy' | 'agentMissing' | 'agentUnknown';
 
 export interface LoopRun {
   id: string;
@@ -332,16 +338,30 @@ export class LoopService {
     }
     Object.assign(record, { workspaceId: tab.workspaceId, workspaceName: tab.workspaceName, tabName: tab.tabName });
     if (tab.sessionId === null) return this.finish(record, 'skipped', 'sessionStopped');
-    if (target.skipWhenBusy && (await this.agentWorking(target.tabId, tab))) return this.finish(record, 'skipped', 'agentBusy');
+    const missing = await this.agentMissing(target.tabId);
+    if (missing) return this.finish(record, 'skipped', missing);
+    if (target.skipWhenBusy && (await this.agentWorking(target.tabId))) return this.finish(record, 'skipped', 'agentBusy');
     await this.persist();
     // AC-3: found again for every step, so a restarted tab's new session is followed.
-    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null);
+    return this.sendSteps(loop, record, target.tabId, () => this.runtime.inspectTab(target.tabId)?.sessionId ?? null, () => this.agentMissing(target.tabId));
+  }
+
+  // @req FR-LOOP-008 AC-5
+  /** Why nothing may be typed: the shell that an ended agent left would run it. Null when it may. */
+  private async agentMissing(tabId: string): Promise<LoopRunReason | null> {
+    for (let waited = 0; ; waited += AGENT_LOOK_MS) {
+      const presence = this.runtime.agentForTyping(tabId);
+      if (presence === 'none') return 'agentMissing';
+      if (presence !== 'awaited') return null;
+      if (waited >= AGENT_WAIT_MS) return 'agentUnknown';
+      await this.runtime.sleep(AGENT_LOOK_MS);
+    }
   }
 
   /** AC-5: working on the first look, or on any of the later looks across busyConfirmMs. */
-  private async agentWorking(tabId: string, first: LoopTabInfo): Promise<boolean> {
+  private async agentWorking(tabId: string): Promise<boolean> {
     const working = (tab: LoopTabInfo | null) => Boolean(tab?.agent && AGENT_WORKING.has(tab.agent.status));
-    if (working(first)) return true;
+    if (working(this.runtime.inspectTab(tabId))) return true;
     if (this.busyConfirmMs <= 0) return false;
     for (let look = 0; look < BUSY_CONFIRM_LOOKS; look += 1) {
       await this.runtime.sleep(this.busyConfirmMs / BUSY_CONFIRM_LOOKS);
@@ -350,10 +370,12 @@ export class LoopService {
     return false;
   }
 
-  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null): Promise<LoopRun> {
+  private async sendSteps(loop: LoopDefinition, record: LoopRun, tabId: string, sessionOf: () => string | null, agentMissing: () => Promise<LoopRunReason | null> = async () => null): Promise<LoopRun> {
     for (const step of loop.steps) {
+      const missing = step.kind === 'delay' ? null : await agentMissing();
       if (this.cancelled.has(loop.id)) return this.finish(record, 'aborted', 'cancelled');
       if (!this.runtime.tabExists(tabId)) return this.finish(record, 'aborted', 'tabClosed');
+      if (missing) return this.finish(record, record.stepsSent === 0 ? 'skipped' : 'aborted', missing);
       await this.send(step, tabId, sessionOf);
       record.stepsSent += 1;
     }

@@ -288,7 +288,7 @@ test('FR-MSG-035 AC-1 FR-MSG-028 AC-9: no stored file is counted unreferenced be
     references: { ready: () => svc.fileReferences().ready(), isReferenced: (blob) => svc.fileReferences().isReferenced(blob) } });
   const svc = createRoomService({
     store, transport: { nodeName: () => 'alice', isConnected: () => false, call: async () => ({ ok: false, code: 'PEER_NOT_FOUND' }) },
-    sessions: { list: () => [] }, paster: { paste: async () => true }, notify: () => undefined,
+    sessions: { list: () => [], agentForTyping: () => 'none' }, paster: { paste: async () => true }, notify: () => undefined,
     storage: { fs, dataDir: '/data', files, status: { state: 'ready', dirs: { filesDir: '/data/files', logsDir: '/data', roomsDir: '/data/rooms' } } },
     ...standaloneFileTransfer(() => 0),
   });

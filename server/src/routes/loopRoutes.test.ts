@@ -22,6 +22,7 @@ const runtime: LoopRuntimePort = {
   sleep: async () => undefined,
   directoryExists: async () => true,
   inspectTab: (tabId) => (liveTabs.has(tabId) ? userTab(tabId) : null),
+  agentForTyping: () => 'plainShell',
   listTabs: () => [...liveTabs].map(userTab),
 };
 

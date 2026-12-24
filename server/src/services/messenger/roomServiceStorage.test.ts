@@ -36,7 +36,7 @@ async function service(options: { store?: RoomStore; status?: StorageResolution;
   const svc = createRoomService({
     store,
     transport: { nodeName: () => 'alice', isConnected: () => false, call: async () => ({ ok: false, code: 'PEER_NOT_FOUND' }) },
-    sessions: { list: () => [] },
+    sessions: { list: () => [], agentForTyping: () => 'none' },
     paster: { paste: async () => true },
     notify: (change) => { notes.push({ reason: change.reason, view: svc.settingsView(), change: change as Rec }); },
     now: () => new Date(clock),

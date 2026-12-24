@@ -106,7 +106,7 @@ test('FR-LOOP-008 AC-1: the editor sends only the definition, the visible target
 
 test('FR-LOOP-008: every new reason has words on screen', () => {
   for (const reason of ['target', 'session', 'sessionMissing', 'endNotAllowed']) assert.ok(loopRejectionMessage(reason), reason);
-  for (const reason of ['sessionMissing', 'sessionStopped', 'agentBusy'] as const) assert.ok(RUN_REASON_KEYS[reason], reason);
+  for (const reason of ['sessionMissing', 'sessionStopped', 'agentBusy', 'agentMissing', 'agentUnknown'] as const) assert.ok(RUN_REASON_KEYS[reason], reason);
 });
 
 test('FR-LOOP-008 AC-9: 「탭 열기」 shows for any run whose tab is still open, new-session runs included', () => {
@@ -123,6 +123,8 @@ const run = (overrides: Record<string, unknown>) => ({
 
 test('FR-LOOP-008 AC-9: the last result names why a run was skipped', () => {
   assert.equal(lastResultReason(run({ reason: 'agentBusy' })), 'loop.reasonShort.agentBusy');
+  assert.equal(lastResultReason(run({ reason: 'agentMissing' })), 'loop.reasonShort.agentMissing');
+  assert.equal(lastResultReason(run({ reason: 'agentUnknown' })), 'loop.reasonShort.agentUnknown');
   assert.equal(lastResultReason(run({ reason: 'sessionMissing' })), 'loop.reasonShort.sessionMissing');
   assert.equal(lastResultReason(run({ reason: 'sessionStopped' })), 'loop.reasonShort.sessionStopped');
   assert.equal(lastResultReason(run({ reason: 'previousRunning' })), 'loop.reasonShort.previousRunning');

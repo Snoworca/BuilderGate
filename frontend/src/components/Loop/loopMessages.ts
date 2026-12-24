@@ -68,4 +68,6 @@ export const RUN_REASON_KEYS = {
   sessionMissing: 'loop.reason.sessionMissing',
   sessionStopped: 'loop.reason.sessionStopped',
   agentBusy: 'loop.reason.agentBusy',
+  agentMissing: 'loop.reason.agentMissing',
+  agentUnknown: 'loop.reason.agentUnknown',
 } as const satisfies Record<LoopRunReason, MessageKey>;

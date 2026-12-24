@@ -57,7 +57,7 @@ import { startDecisionFeature, type DecisionFeature } from './services/decision/
 import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } from './services/sessionBoard/sessionBoardFeature.js';
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
-import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from './services/sessionBoard/agentPresence.js';
+import { agentPresence, isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, isPlainShell, presentAgent, type AgentPresence, type AgentSignals } from './services/sessionBoard/agentPresence.js';
 import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
 import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
 import { createSessionBoardRoutes } from './routes/sessionBoardRoutes.js';
@@ -208,7 +208,6 @@ import { createMessengerRoutes } from './routes/messengerRoutes.js';
 import { createMessengerFileLinkRoutes, createMessengerFileRoutes } from './routes/messengerFileRoutes.js';
 import { createLabelStore, type LabelStore } from './services/messenger/labels.js';
 import { buildRoomPaste, ROOM_PASTE_SOURCE } from './services/messenger/pasteFrame.js';
-import { detectSessionAgent } from './services/messenger/agentDetection.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket, peerUpgradeAllowed } from './services/peer/peerWsTransport.js';
 import { createMcpFixedAccessKeyVault, type McpFixedAccessKeyVault } from './services/McpFixedAccessKeyVault.js';
 import { createMcpCallerSessionResolver, findClientPidFromOs } from './services/mcpCallerSession.js';
@@ -340,6 +339,7 @@ const sessionTypingQueue = new DecisionDeliveryQueue();
 /** FR-TGS-002 AC-7: until then an agent that is missing from its tab may still be coming back; null before the restore ran. */
 let agentsExpectedUntil: number | null = null;
 const AGENT_RETURN_MS = 2 * 60_000;
+const agentsMayReturn = (): boolean => agentsExpectedUntil === null || Date.now() < agentsExpectedUntil;
 const screenActivity = new ScreenActivity();
 /** FR-AITUI-019: the auto save switch, interval and manual save retention in force. */
 let sessionSaveSettings: SessionSaveSettings = sessionSaveSettingsOf(config);
@@ -661,6 +661,14 @@ function createLoopRuntime(): LoopRuntimePort {
       const tab = state.tabs.find((current) => current.id === tabId);
       return tab ? loopTabInfo(tab, state.workspaces) : null;
     },
+    agentForTyping: (tabId) => {
+      const tab = workspaceService.getState().tabs.find((current) => current.id === tabId);
+      if (!tab) return 'none';
+      const seen = signalsForTyping(tab);
+      const plain = isPlainShell(seen);
+      const presence = agentPresence(seen, agentsExpectedUntil === null || (!plain && agentsMayReturn()));
+      return plain && presence === 'none' ? 'plainShell' : presence;
+    },
     listTabs: () => {
       const { workspaces, tabs } = workspaceService.getState();
       const order = new Map(workspaces.map((workspace) => [workspace.id, workspace.sortOrder]));
@@ -683,7 +691,7 @@ function loopTabInfo(tab: WorkspaceTab, workspaces: readonly Workspace[]): LoopT
     cwd: (alive ? sessionManager.getAgentRuntimeInfo(sessionId)?.cwd : null) ?? tab.lastCwd ?? '',
     shell: tab.shellType,
     sessionId: alive ? sessionId : null,
-    agent: alive ? messengerAgentOf(tab as unknown as StringRecord) : null,
+    agent: shownAgentOf(tab),
   };
 }
 
@@ -818,19 +826,6 @@ async function deliverMcpGatewayNow(delivery: StringRecord): Promise<StringRecor
   return buildMcpGatewayDeliveryResponse(result);
 }
 
-// The AI agent in a session, or null for a plain terminal: foreground detection (the session save's
-// source, sees agents started by hand) plus the MCP registry's agentKind (services/messenger/agentDetection.ts).
-function messengerAgentOf(session: StringRecord): { kind: string; status: string } | null {
-  const sessionId = asString(session.currentSessionId) ?? asString(session.sessionId) ?? '';
-  const runtime = sessionId ? sessionManager.getAgentRuntimeInfo(sessionId) : null;
-  const activity = sessionId ? sessionManager.getSession(sessionId)?.status : undefined;
-  return detectSessionAgent(
-    { agentKind: asString(session.agentKind), agentStatus: asString(session.agentStatus) },
-    runtime ? { foregroundAppId: runtime.foregroundAppId } : null,
-    activity,
-  );
-}
-
 // FR-MSG-004 AC-2 (contract §6), FR-DEC-006 AC-1: pastes of a trusted local caller, the messenger or decision
 // delivery, each with its own gateway source — the MCP Enter policy is for agents — and multi-line text goes as a
 // bracketed paste, so line breaks never act as Enter. Enter is its own write, only when the caller asks for it.
@@ -895,6 +890,7 @@ const sessionFront = new SessionFrontReader({
   onLooked: () => {
     if (decisionFeature?.ok) decisionFeature.service.retryHeldDeliveries();
     void telegramSessionChat?.tick();
+    messengerRoomsRef?.retryWaiting();
   },
 });
 
@@ -918,6 +914,32 @@ function agentSignalsOf(tab: WorkspaceTab, sessionId: string, runtime: ReturnTyp
   };
   if (isAgentSession(seen)) sessionsWithAgent.add(sessionId);
   return seen;
+}
+
+const isTabAlive = (tab: WorkspaceTab, sessionId: string): boolean => tab.lifecycleState !== 'stopped' && sessionManager.hasSession(sessionId);
+
+// @req FR-MSG-004 AC-1 FR-LOOP-008 AC-7
+/** The agent a list shows for a tab, from what is known: it starts no look, so it does not tell whether to type. */
+function shownAgentOf(tab: WorkspaceTab): { kind: string; status: string } | null {
+  const sessionId = tab.currentSessionId ?? tab.sessionId;
+  if (!isTabAlive(tab, sessionId)) return null;
+  return presentAgent(agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId)), sessionManager.getSession(sessionId)?.status);
+}
+
+// @req FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-5
+/** What tells whether an agent is in a tab now, looked at afresh. */
+function signalsForTyping(tab: WorkspaceTab): Parameters<typeof agentPresence>[0] {
+  const sessionId = tab.currentSessionId ?? tab.sessionId;
+  const seen = isTabAlive(tab, sessionId)
+    ? agentSignalsOf(tab, sessionId, sessionManager.getAgentRuntimeInfo(sessionId), true)
+    : { foregroundAppId: null, agentKind: tab.agentKind, front: { is: 'shell', agent: null } as const };
+  return { ...seen, lastSeenAt: tab.lastSeenAt, agentWasSeen: sessionsWithAgent.has(sessionId) };
+}
+
+// @req FR-MSG-004 AC-1 AC-6
+function roomAgentForTyping(sessionKey: string): AgentPresence {
+  const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+  return tab ? agentPresence(signalsForTyping(tab), agentsMayReturn()) : 'none';
 }
 
 // FR-SBOARD-001 AC-1: what the session board judges each open tab by.
@@ -2054,7 +2076,7 @@ async function startServer(): Promise<void> {
       exclusive: mcpSessionExclusive,
       mainConversation: mcpMainConversationGate,
       paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false }),
-      restoring: () => agentsExpectedUntil === null || Date.now() < agentsExpectedUntil,
+      restoring: agentsMayReturn,
       link: () => telegramDecisionBridge,
     });
     await telegramSessionChat.initialize();
@@ -2427,12 +2449,16 @@ async function startServer(): Promise<void> {
         call: (node, tool, args) => peerLinkManager.call({ peer: findPeer(node)?.name ?? node, tool, arguments: args, scopes: ['mcp:room'] }),
       },
       sessions: {
-        list: () => workspaceService.listMcpSessions(undefined, true).map((session) => ({
-          sessionKey: asString(session.sessionKey) ?? '',
-          name: asString(session.alias) ?? asString(session.sessionKey) ?? '',
-          // Security: the registry's agent detection (what the session list shows); room text is pasted only there.
-          agent: messengerAgentOf(session),
-        })).filter((session) => session.sessionKey !== ''),
+        list: () => {
+          const tabs = new Map(workspaceService.getState().tabs.map((tab) => [tab.sessionKey, tab]));
+          return workspaceService.listMcpSessions(undefined, true).map((session) => {
+            const sessionKey = asString(session.sessionKey) ?? '';
+            const tab = tabs.get(sessionKey);
+            return { sessionKey, name: asString(session.alias) ?? sessionKey, agent: tab ? shownAgentOf(tab) : null };
+          }).filter((session) => session.sessionKey !== '');
+        },
+        // Security: room text is pasted only where an agent is now; a shell would run it.
+        agentForTyping: roomAgentForTyping,
       },
       // Contract §6: a trusted local caller of the MCP paste path; Enter only when the member asks for it.
       paster: { paste: createMessengerPaster() },

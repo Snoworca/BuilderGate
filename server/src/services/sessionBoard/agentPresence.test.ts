@@ -1,7 +1,7 @@
 // FR-SBOARD-001 AC-2 AC-4: when a tab counts as an agent session.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentSession, isAgentStarting, isAgentUnsure, presentAgent } from './agentPresence.js';
+import { agentPresence, isAgentSession, isAgentStarting, isAgentUnsure, isPlainShell, presentAgent } from './agentPresence.js';
 
 test('FR-SBOARD-001 AC-2 AC-4 an agent is there while it is seen in the foreground; a leftover registration is not one', () => {
   assert.equal(isAgentSession({ foregroundAppId: 'claude' }), true);
@@ -52,4 +52,29 @@ test('FR-TGS-002 AC-3: an agent counts as starting for two minutes after its tab
   assert.equal(isAgentStarting({ ...starting, agentStatus: 'ready' }, at), false);
   assert.equal(isAgentStarting({ ...starting, lastSeenAt: undefined }, at), false);
   assert.equal(isAgentStarting({ ...starting, agentWasSeen: true }, at + 1000), false, 'seen once, it has ended');
+});
+
+test('FR-MSG-004 AC-1 AC-6 FR-LOOP-008 AC-5: only an agent seen now may be typed to; looked for, starting or not known is awaited, a shell in front is none', () => {
+  const registered = { foregroundAppId: null, agentKind: 'npx', agentStatus: 'ready' };
+  const front = (is: 'shell' | 'program' | 'relay' | 'looking', agent: string | null = null) => ({ ...registered, front: { is, agent } });
+  assert.equal(agentPresence(front('program', 'npx')), 'here');
+  assert.equal(agentPresence(front('shell')), 'none');
+  assert.equal(agentPresence(front('looking')), 'awaited');
+  assert.equal(agentPresence(front('relay')), 'awaited');
+  assert.equal(agentPresence(registered), 'awaited', 'the front could not be read');
+  assert.equal(agentPresence({ ...front('shell'), agentStatus: 'starting', lastSeenAt: new Date().toISOString() }), 'awaited');
+  assert.equal(agentPresence({ foregroundAppId: null, front: { is: 'program', agent: null } }), 'none', 'an editor in a plain terminal');
+});
+
+test('FR-MSG-004 AC-6: an agent that a restart may still bring back is awaited, not missing', () => {
+  const shell = { foregroundAppId: 'claude', front: { is: 'shell', agent: null } } as const;
+  assert.deepEqual([agentPresence(shell), agentPresence(shell, true)], ['none', 'awaited']);
+});
+
+test('FR-LOOP-008 AC-5: a plain shell is a terminal in which no agent was registered or seen', () => {
+  assert.equal(isPlainShell({ foregroundAppId: null }), true);
+  assert.equal(isPlainShell({ foregroundAppId: null, agentKind: 'terminal' }), true);
+  assert.equal(isPlainShell({ foregroundAppId: null, agentKind: 'claude' }), false);
+  assert.equal(isPlainShell({ foregroundAppId: 'claude' }), false);
+  assert.equal(isPlainShell({ foregroundAppId: null, agentWasSeen: true }), false);
 });

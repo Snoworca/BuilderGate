@@ -13,6 +13,8 @@ interface FakeTab {
   /** FR-LOOP-008: the shell has ended (no live session). */
   stopped?: boolean;
   agent?: { kind: string; status: string } | null;
+  /** FR-LOOP-008 AC-5: what a fresh look says; by default what `agent` shows. */
+  presence?: ReturnType<LoopRuntimePort['agentForTyping']>;
 }
 
 function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failShell?: boolean; refuseClose?: Set<string> } = {}) {
@@ -57,6 +59,10 @@ function fakeRuntime(options: { maxTabs?: number; missingDirs?: string[]; failSh
       return holdSleeps ? new Promise<void>((resolve) => gates.push(resolve)) : Promise.resolve();
     },
     directoryExists: async (cwd) => !(options.missingDirs ?? []).includes(cwd),
+    agentForTyping: (tabId) => {
+      const tab = tabs.find((current) => current.id === tabId);
+      return tab?.presence ?? (tab?.agent ? 'here' : 'plainShell');
+    },
     inspectTab: (tabId) => {
       const tab = tabs.find((current) => current.id === tabId);
       return tab ? tabInfo(tab) : null;
@@ -662,6 +668,69 @@ test('FR-LOOP-008 AC-5: an agent that reads idle for a moment but working on a s
     assert.equal(run.reason, 'agentBusy');
     assert.equal(rt.log.filter((line) => line.startsWith('u1')).length, 0, 'nothing was typed');
   }, { busyConfirmMs: 1500 });
+});
+
+test('FR-LOOP-008 AC-5: nothing is typed into the shell an ended agent left; the run is skipped and the loop stays on', async () => {
+  for (const skipWhenBusy of [true, false]) {
+    const rt = fakeRuntime();
+    rt.tabs.push(userTab({ agent: { kind: 'claude', status: 'ready' }, presence: 'none' }));
+    await withService(rt, async (service) => {
+      const created = await service.create(sessionLoop({}, { skipWhenBusy }));
+      const run = await service.runNow(created.id);
+      assert.deepEqual([run.result, run.reason, run.stepsSent], ['skipped', 'agentMissing', 0]);
+      assert.deepEqual(rt.log, []);
+      assert.equal(service.get(created.id)?.enabled, true);
+    });
+  }
+});
+
+test('FR-LOOP-008 AC-5: a run waits while the agent is looked for, and is skipped when that cannot be told in time', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab({ presence: 'awaited' }));
+  const sleep = rt.port.sleep;
+  rt.port.sleep = (ms) => {
+    if (rt.log.length === 2) rt.tabs[0].presence = 'here';
+    return sleep(ms);
+  };
+  await withService(rt, async (service) => {
+    const created = await service.create(sessionLoop());
+    assert.equal((await service.runNow(created.id)).result, 'success');
+    assert.deepEqual(rt.log.filter((line) => line.startsWith('u1')), ['u1 진행 상황', 'u1 status']);
+    rt.port.sleep = sleep;
+    rt.tabs[0].presence = 'awaited';
+    rt.log.length = 0;
+    const run = await service.runNow(created.id);
+    assert.deepEqual([run.result, run.reason], ['skipped', 'agentUnknown']);
+    assert.equal(rt.log.some((line) => line.startsWith('u1')), false);
+    assert.equal(rt.log.reduce((sum, line) => sum + Number(line.replace('sleep ', '')), 0), 15_000);
+  });
+});
+
+test('FR-LOOP-008 AC-5: an agent that ends between two steps gets no more; cancelling while it is looked for types nothing', async () => {
+  const rt = fakeRuntime();
+  rt.tabs.push(userTab({ presence: 'here' }));
+  await withService(rt, async (service) => {
+    const created = await service.create(sessionLoop());
+    rt.hold();
+    const running = service.runNow(created.id);
+    await until(() => rt.log.includes('sleep 500'));
+    rt.tabs[0].presence = 'none';
+    rt.release();
+    const run = await running;
+    assert.deepEqual([run.result, run.reason, run.stepsSent], ['aborted', 'agentMissing', 2]);
+    assert.deepEqual(rt.log, ['u1 진행 상황', 'sleep 500']);
+    rt.log.length = 0;
+    rt.tabs[0].presence = 'awaited';
+    rt.hold();
+    const second = service.runNow(created.id);
+    await until(() => rt.log.length === 1);
+    const { target, ...rest } = sessionLoop({ enabled: false });
+    await service.update(created.id, { ...rest, target });
+    rt.tabs[0].presence = 'here';
+    rt.release();
+    assert.equal((await second).reason, 'cancelled');
+    assert.equal(rt.log.some((line) => line.startsWith('u1')), false);
+  });
 });
 
 test('FR-LOOP-008 AC-5: an agent idle on every look gets the steps; with skipWhenBusy off nobody waits', async () => {
