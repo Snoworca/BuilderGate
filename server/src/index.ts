@@ -70,6 +70,7 @@ import { ScreenActivity } from './services/decision/telegram/screenActivity.js';
 import { createTelegramBotApi } from './services/decision/telegram/telegramBotApi.js';
 import { TelegramDecisionBridge } from './services/decision/telegram/TelegramDecisionBridge.js';
 import { sessionChatTabs, TelegramSessionChat } from './services/telegramSession/TelegramSessionChat.js';
+import { createTelegramSessionFiles } from './services/telegramSession/telegramSessionFiles.js';
 import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
   createDecisionPaster,
@@ -889,6 +890,8 @@ function createMessengerAgentFiles(): AgentFileHost {
     realCwd: (sessionId) => fileService.realCwd(sessionId),
     resolveDownload: (sessionId, filePath) => fileService.resolveDownload(sessionId, filePath),
     blockedPaths: () => fileService.blockRules.blockedPaths,
+    // On Windows every shell of this family is started by wsl.exe.
+    inWsl: (sessionId) => process.platform === 'win32' && ['wsl', 'bash', 'zsh', 'sh'].includes(sessionManager.getResolvedShellType(sessionId) ?? ''),
   });
 }
 
@@ -2046,6 +2049,7 @@ async function startServer(): Promise<void> {
       exclusive: mcpSessionExclusive,
       mainConversation: mcpMainConversationGate,
       paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false }),
+      files: createTelegramSessionFiles({ fs: createNodeBlobFs(), host: createMessengerAgentFiles() }),
       restoring: sessionAgents.mayReturn,
       link: () => telegramDecisionBridge,
     });

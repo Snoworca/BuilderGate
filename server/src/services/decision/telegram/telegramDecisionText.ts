@@ -63,6 +63,7 @@ export interface TelegramDecisionText {
   tooMany: (max: number) => string;
   refused: Readonly<Record<string, string>>;
   refusedOther: string;
+  wordsOnly: string;
   test: string;
 }
 
@@ -146,6 +147,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
       DECISION_STATE_CONFLICT: 'This request is already closed.',
     },
     refusedOther: 'It could not be saved. Please try again in the BuilderGate decision window.',
+    wordsOnly: 'A decision request can only be answered with words. Please reply to the input message with text.',
     test: 'BuilderGate: decision requests will arrive in this chat.',
   },
   ko: {
@@ -227,6 +229,7 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
       DECISION_STATE_CONFLICT: '이미 닫힌 결정 요청입니다.',
     },
     refusedOther: '저장하지 못했습니다. BuilderGate 결정 창에서 다시 시도해 주세요.',
+    wordsOnly: '결정 요청에는 글로만 답할 수 있습니다. 입력 메시지에 글로 답장해 주세요.',
     test: 'BuilderGate 결정 요청이 이 대화로 옵니다.',
   },
 };

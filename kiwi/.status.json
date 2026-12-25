@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-24T10:41:31.668Z",
+  "generatedAt": "2026-12-25T07:39:17.696Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "67c3fecead7eb95d7fff5e1d7c0b77655d75f565a2215d3020a59e0b52b2f9a0",
+    "value": "71345f711e3a296a3aca747720c513542c6da0e134d632e17bbf2115ec362a39",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -34,7 +34,7 @@
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
         "sha256": "a998c1954eb5ca7a0ce63740f397bc355368ef371f37a087c6b9667bf87293a0",
         "size": 326143,
-        "mtimeMs": 1798108890582.4663
+        "mtimeMs": 1798109349493.6548
       },
       {
         "path": "docs/spec/41.markdown-editor.srs.md",
@@ -140,9 +140,9 @@
       },
       {
         "path": "docs/spec/58.telegram-session.srs.md",
-        "sha256": "c17ca6b79b3b9ed4ce0bb370b4c7e669dfc1d9e3be064127d689602b03ef5478",
-        "size": 53395,
-        "mtimeMs": 1798101976290.8743
+        "sha256": "36528aafa6ed2d2a3fb941f8ef7ebf2decb55a545f32ae67d7da7cf0dce32c6d",
+        "size": 79551,
+        "mtimeMs": 1798184357385.347
       },
       {
         "path": "docs/spec/90.appendix.md",
@@ -174,7 +174,7 @@
       "DEC": 28,
       "WG": 3,
       "SBOARD": 24,
-      "TGS": 5
+      "TGS": 7
     },
     "constraint": {
       "ARCH": 1,

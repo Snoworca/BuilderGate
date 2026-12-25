@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bareNodeLookup, nodeCommandFrom, uncToLinuxPath } from './usageSources.js';
+import { uncToLinuxPath } from '../../utils/wslPaths.js';
+import { bareNodeLookup, nodeCommandFrom } from './usageSources.js';
 
 test('FR-USAGE-003: a WSL folder reached over \\\\wsl.localhost is written into the command as its Linux path', () => {
   assert.equal(uncToLinuxPath('\\\\wsl.localhost\\Ubuntu\\home\\beom\\.claude'), '/home/beom/.claude');
