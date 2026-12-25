@@ -326,13 +326,16 @@ export class TelegramDecisionBridge implements TelegramLink {
   }
 
   private port(run: Run): TelegramChatPort {
+    const whileWanted = <T>(wanted: (() => boolean) | undefined, call: () => Promise<TelegramResult<T>>): Promise<TelegramResult<T>> =>
+      this.unhurried(run, async (): Promise<TelegramResult<T>> => {
+        if (run.abort.signal.aborted) return { ok: false, status: 0, error: 'disconnected' };
+        if (wanted?.() === false) return { ok: false, status: 0, error: 'not wanted any more' };
+        return call();
+      });
     return {
+      download: (filePath, { signal, wanted } = {}) => whileWanted(wanted, () => run.api.download(filePath, { signal })),
       call: async <T>(method: string, body: Record<string, unknown>, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> => {
-        const result = await this.unhurried(run, async (): Promise<TelegramResult<T>> => {
-          if (run.abort.signal.aborted) return { ok: false, status: 0, error: 'disconnected' };
-          if (wanted?.() === false) return { ok: false, status: 0, error: 'not wanted any more' };
-          return run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal, timeoutMs: SEND_TIMEOUT_MS });
-        });
+        const result = await whileWanted(wanted, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal, timeoutMs: SEND_TIMEOUT_MS }));
         this.noteSending(result);
         const messageId = result.ok ? (result.result as { message_id?: unknown } | null)?.message_id : undefined;
         if (typeof messageId === 'number') this.sawMessage(messageId);

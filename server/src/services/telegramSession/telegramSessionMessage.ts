@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { sanitizeTerminalText } from '../decision/decisionTerminalText.js';
 import { defuseSenderTag } from '../senderTag.js';
+import { MB, RECEIVED_FILE_MAX, type FileRefusal, type SessionFile } from './telegramSessionFiles.js';
 import type { SessionText } from './telegramSessionStore.js';
 import type { ChatSessionState, SessionTextFailure, TelegramSessionTexts } from './telegramSessionText.js';
 
@@ -143,11 +144,19 @@ export function renderSessionList(
 }
 
 /** Failures after which the same session may still take the text. */
-const RETRYABLE: ReadonlySet<SessionTextFailure> = new Set(['NO_AGENT', 'AGENT_UNSURE', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY', 'UNKNOWN']);
+const RETRYABLE: ReadonlySet<SessionTextFailure> = new Set(['NO_AGENT', 'AGENT_UNSURE', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY', 'FILES_OFF', 'FILES_REFUSED', 'UNKNOWN']);
+/** Failures after which there is nothing left to send. */
+const USED_UP: ReadonlySet<SessionTextFailure> = new Set(['OFF', 'ENTER_NOT_PRESSED']);
+type Sendable = Pick<SessionText, 'state' | 'failure' | 'files'>;
+/** A file over the limit of Telegram is over it for every session and every time. */
+const holdsTooLarge = ({ files }: Pick<SessionText, 'files'>): boolean => files.some(({ refused }) => refused === 'TOO_LARGE');
 /** Sends it to the session it was meant for, as it is now. */
-export const canRetry = ({ state, failure }: Pick<SessionText, 'state' | 'failure'>): boolean => state === 'stale' || (state === 'failed' && failure !== null && RETRYABLE.has(failure));
+export const canRetry = (text: Sendable): boolean => text.state === 'stale' || (text.state === 'failed' && text.failure !== null && RETRYABLE.has(text.failure) && !holdsTooLarge(text));
 /** Sends it to another session. */
-export const canMove = ({ state, failure, text }: Pick<SessionText, 'state' | 'failure' | 'text'>): boolean => state === 'asking' || (state === 'failed' && failure !== 'OFF' && text !== '');
+export const canMove = (text: Sendable): boolean => text.state === 'asking' || (text.state === 'failed' && text.failure !== null && !USED_UP.has(text.failure) && !holdsTooLarge(text));
+// @req FR-TGS-006 AC-4
+/** The files of an album that can go in without the refused ones; none when nothing was refused. */
+export const receivedOnly = ({ state, failure, files }: Sendable): SessionFile[] => (state === 'failed' && failure === 'FILES_REFUSED' ? files.filter(({ refused }) => refused === null) : []);
 
 /** The sessions a text can be sent to instead. */
 export const otherSessions = (text: Pick<SessionText, 'sessionKey'>, sessions: readonly ChatSession[]): ChatSession[] =>
@@ -166,11 +175,34 @@ function choiceButtons(text: SessionText, sessions: readonly ChatSession[], text
 export function failureReason(text: SessionText, texts: TelegramSessionTexts): string {
   if (text.failure === 'SESSION_GONE' && text.waited) return texts.goneWhileWaiting;
   if (text.failure === 'SESSION_GONE' && text.viaReply) return texts.goneNotRedirected;
+  if (text.failure === 'FILES_REFUSED') return filesRefused(text.files, texts);
+  if (text.failure === 'FILES_OFF') return filesAreOff(text.text !== '', texts);
   return texts.failure[text.failure ?? 'UNKNOWN'];
+}
+
+// @req FR-TGS-006 AC-5
+export const filesAreOff = (hasCaption: boolean, texts: TelegramSessionTexts): string => `${texts.failure.FILES_OFF}${hasCaption ? ` ${texts.captionNotSent}` : ''}`;
+
+// @req FR-TGS-006 AC-4
+/** Which files, and why; files refused for the same reason stand together. */
+function filesRefused(files: readonly SessionFile[], texts: TelegramSessionTexts): string {
+  const refused = files.filter((file) => file.refused !== null);
+  const reasons = [...new Set(refused.map((file) => file.refused as FileRefusal))];
+  const nameLine = ({ name, size, refused: why }: SessionFile) => nameOf(name) + (why === 'TOO_LARGE' && size !== null && size > RECEIVED_FILE_MAX ? ` · ${Math.ceil(size / MB)} MB` : '');
+  return [
+    ...(files.length > 1 ? [texts.albumRefused(refused.length, files.length)] : []),
+    ...reasons.flatMap((reason) => [...refused.filter((file) => file.refused === reason).map(nameLine), texts.fileRefusal[reason]]),
+  ].join('\n');
+}
+
+function countOf(files: readonly SessionFile[], texts: TelegramSessionTexts): string {
+  const photos = files.filter(({ kind }) => kind === 'photo').length;
+  return texts.filesCount(photos, files.length - photos);
 }
 
 // @req FR-TGS-002 AC-1 AC-2 AC-3 AC-5
 // @req FR-TGS-001 AC-2 AC-3 AC-4 AC-5 AC-7
+// @req FR-TGS-006 AC-1 AC-3 AC-4
 /** The status message of one text. */
 export function renderSessionText(text: SessionText, view: { sessions: readonly ChatSession[]; chosen: string | null; now: number }, texts: TelegramSessionTexts): PlainMessage {
   const chosen = view.sessions.find(({ sessionKey }) => sessionKey === view.chosen);
@@ -178,26 +210,37 @@ export function renderSessionText(text: SessionText, view: { sessions: readonly 
     text.viaReply && chosen && chosen.sessionKey !== text.sessionKey ? texts.repliedHere(shortName(chosen)) : '',
     text.notAnswerOf === null ? '' : texts.notAnswerOf(text.notAnswerOf),
   ];
+  const hasFiles = text.files.length > 0;
+  const count = countOf(text.files, texts);
+  const withCount = (words: string): string => (hasFiles ? `${count} · ${words}` : words);
   if (text.state === 'asking') {
     const none = allowedOf(view.sessions).length === 0;
-    return compose([{ text: texts.notSentYet, as: 'bold' }, none ? texts.noneAllowed : text.viaReply ? texts.replyUnknown : texts.noLead, notes[1]],
+    return compose([{ text: texts.notSentYet, as: 'bold' }, count, none ? texts.noneAllowed : whichSession(text.viaReply, hasFiles, texts), notes[1]],
       [...choiceButtons(text, view.sessions, texts), [button(texts.dontSend, 'no', text.id)]]);
   }
   if (text.state === 'stale') {
-    return compose([texts.receivedAgo(Math.floor((view.now - text.sentAt) / 60_000)), { text: text.label, as: 'bold' }, texts.staleQuestion, notes[1]], [[button(texts.insertNow, 'retry', text.id), button(texts.dontInsert, 'no', text.id)]]);
+    return compose([texts.receivedAgo(Math.floor((view.now - text.sentAt) / 60_000), hasFiles), { text: text.label, as: 'bold' }, count, texts.staleQuestion, notes[1]], [[button(texts.insertNow, 'retry', text.id), button(texts.dontInsert, 'no', text.id)]]);
   }
   const label: Line = { text: text.label, as: 'bold' };
-  if (text.state === 'delivered') return compose([texts.delivered, label, ...notes]);
+  if (text.state === 'delivered') return compose([texts.delivered, label, hasFiles ? withCount(texts.filesSaved) : '', ...notes]);
   if (text.state === 'cancelled') return compose([texts.cancelled, label]);
-  if (text.state !== 'failed') return compose([texts.waiting, label, texts.hold[text.hold ?? 'SESSION_BUSY'], ...notes], [[button(texts.dontSend, 'no', text.id)]]);
+  if (text.state !== 'failed') return compose([texts.waiting, label, withCount(texts.hold[text.hold ?? 'SESSION_BUSY']), ...notes], [[button(texts.dontSend, 'no', text.id)]]);
   const lead = text.failure === 'SESSION_GONE' && text.viaReply && otherSessions(text, view.sessions).some(({ role }) => role === 'lead');
+  const received = receivedOnly(text).length;
+  const without = received > 0 ? [[button(texts.onlyReceived(received), 'only', text.id), button(texts.dontSend, 'no', text.id)]] : [];
   const ways = [
     ...(canRetry(text) ? [button(texts.retry, 'retry', text.id)] : []),
     ...(lead ? [button(texts.toLead, 'lead', text.id)] : []),
     ...(canMove(text) ? [button(texts.toOther, 'other', text.id)] : []),
   ];
-  return compose([texts.failed, label, failureReason(text, texts), ...notes], text.choosing !== null ? choiceButtons(text, view.sessions, texts) : ways.length > 0 ? [ways] : []);
+  return compose([texts.failed, label, failureReason(text, texts), ...notes], text.choosing !== null ? choiceButtons(text, view.sessions, texts) : [...without, ...(ways.length > 0 ? [ways] : [])]);
 }
+
+const whichSession = (viaReply: boolean, hasFiles: boolean, texts: TelegramSessionTexts): string =>
+  (viaReply ? (hasFiles ? texts.replyUnknownForFile : texts.replyUnknown) : hasFiles ? texts.noLeadForFile : texts.noLead);
+
+/** For a message that is not taken at all; label names the session that would have got it. */
+export const renderNotTaken = (label: string, reason: string, texts: TelegramSessionTexts): PlainMessage => compose([texts.failed, { text: label, as: 'bold' }, reason]);
 
 // @req FR-TGS-003 AC-4
 /** The buttons under the input field and its hint, which say who gets the next text. */
@@ -257,8 +300,14 @@ export function renderReport(session: ChatSession, source: string, texts: Telegr
 }
 
 // @req FR-TGS-002 AC-8
+// @req FR-TGS-006 AC-2
 /** The text as it is typed; the line above it also keeps a leading ! or / from acting as a command. Null when nothing is left. */
-export function typedText(source: string, replyTo: number, texts: TelegramSessionTexts): string | null {
-  const body = defuseSenderTag(plain(source).trim());
-  return body === '' ? null : [texts.typedHead, body, texts.typedFoot(TELEGRAM_REPORT_TOOL, String(replyTo))].join('\n');
+export function typedText({ text, id, files }: Pick<SessionText, 'text' | 'id' | 'files'>, texts: TelegramSessionTexts): string | null {
+  const body = defuseSenderTag(plain(text).trim());
+  const paths = files.flatMap(({ path }) => (path === null ? [] : [plain(path)]));
+  if (body === '' && paths.length === 0) return null;
+  return [
+    paths.length > 0 ? texts.typedFilesHead : texts.typedHead, ...(body === '' ? [] : [body]), ...(paths.length > 0 ? [texts.typedPaths, ...paths] : []),
+    texts.typedFoot(TELEGRAM_REPORT_TOOL, String(id)),
+  ].join('\n');
 }

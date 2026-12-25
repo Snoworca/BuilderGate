@@ -2,7 +2,7 @@
 // DecisionService with a Telegram that answers from memory, a hand-set clock, hand-set terminals and temporary files.
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
@@ -11,8 +11,10 @@ import { DecisionDeliveryQueue, decisionTerminalSignals, type DecisionTerminalSi
 import { DecisionService } from '../decision/DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from '../decision/telegram/TelegramDecisionBridge.js';
 import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.fixture.js';
+import { createNodeBlobFs } from '../messenger/blobFs.js';
 import { createMainConversationGate, createSessionLocks } from '../mainConversationDelivery.js';
 import { isAgentStarting, isAgentUnsure, presentAgent, type AgentSignals } from '../sessionBoard/agentPresence.js';
+import { createTelegramSessionFiles } from './telegramSessionFiles.js';
 import { refOf } from './telegramSessionMessage.js';
 import { sessionChatTabs, TelegramSessionChat, type SessionChatTab } from './TelegramSessionChat.js';
 
@@ -52,6 +54,7 @@ async function harness(t: TestContext, options: Options = {}) {
   const logs: string[] = [];
   const telegram = fakeTelegram(() => now);
   const queue = new DecisionDeliveryQueue();
+  const exclusive = createSessionLocks();
   const paste = async (key: string, text: string) => {
     typed.push({ key, text });
     hooks.beforePaste?.();
@@ -74,10 +77,20 @@ async function harness(t: TestContext, options: Options = {}) {
     sessions: { isOpen: (key) => tabs?.some((entry) => entry.sessionKey === key) ?? false },
     terminal: { read },
   });
+  const folderOf = (key: string) => path.join(dir, 'work', key);
+  for (const { sessionKey } of tabs ?? []) mkdirSync(folderOf(sessionKey), { recursive: true });
+  const files = createTelegramSessionFiles({
+    fs: createNodeBlobFs(),
+    host: {
+      folderOf: async (key) => (tabs?.some(({ sessionKey }) => sessionKey === key) ? folderOf(key) : null),
+      resolveFile: async (key, given) => { const full = path.resolve(folderOf(key), given); return existsSync(full) ? { ok: true, path: full } : { ok: false, code: 'PATH_NOT_FOUND' }; },
+      isBlockedFolder: () => false,
+    },
+  });
   const make = async () => {
     chat = new TelegramSessionChat({
       file: path.join(dir, 'telegram-session.json'), tabs: () => tabs, roleOf: (key) => roles.get(key) ?? null, terminal: { read }, queue,
-      exclusive: createSessionLocks(), mainConversation, paste, restoring: () => restoring,
+      exclusive, mainConversation, paste, restoring: () => restoring, files,
       link: () => bridge, now: () => now, log: (message) => { logs.push(message); }, tickMs: null,
     });
     await chat.initialize();
@@ -93,7 +106,7 @@ async function harness(t: TestContext, options: Options = {}) {
       await new Promise((resolve) => setTimeout(resolve, 2));
       if (!gate.on) await service.deliveriesSettled();
       await bridge.settled();
-      if (!gate.on) await chat.settled();
+      if (!gate.on && !telegram.holding()) await chat.settled();
     }
   };
   await bridge!.updateSettings({ enabled: options.decisions === true, botToken: TOKEN, chatId: CHAT, lang: 'ko' });
@@ -109,6 +122,9 @@ async function harness(t: TestContext, options: Options = {}) {
     await settle();
   };
   return {
+    folderOf, exclusive,
+    /** What was saved for a session, by name. */
+    saved: (key: string): Record<string, string> => { const at = path.join(folderOf(key), 'downloads'); return Object.fromEntries((existsSync(at) ? readdirSync(at) : []).map((name) => [name, readFileSync(path.join(at, name), 'utf8')])); },
     telegram, typed, keys, logs, dir, queue, service, roles, hooks, gate, pasteAnswers, settle, last, buttons, press,
     get chat() { return chat; }, get bridge() { return bridge; },
     labels: (id: number) => buttons(id).map(({ text }) => text),
@@ -1059,4 +1075,332 @@ test('FR-TGS-002 AC-6 SEC-TGS-001 AC-5 AC-6 index.ts: one queue for both feature
   assert.match(source, /queue: sessionTypingQueue,/);
   assert.match(source, /paste: createTrustedPaster\('telegram-session', 'telegram', 'Telegram sessions', \{ preview: false \}\)/);
   assert.match(source, /app\.use\('\/api\/decision-telegram', authMiddleware, createDecisionTelegramRoutes\(telegramDecisionBridge, screenActivity, telegramSessionChat\)\)/);
+});
+
+// ---- files from the user
+
+const withFiles = async (t: TestContext, options: Options = {}) => {
+  const h = await harness(t, options);
+  await h.chat.updateSettings({ receiveFiles: true });
+  await h.settle();
+  return h;
+};
+const documentOf = (h: Harness, name: string, content: string | Uint8Array = name + ' content', size?: number) => {
+  h.telegram.file('id-' + name, content);
+  return { document: { file_id: 'id-' + name, file_name: name, file_size: size ?? content.length } };
+};
+const sendDocument = (h: Harness, name: string, extra: Record<string, unknown> = {}, options: { replyTo?: number; sentAt?: number } = {}) =>
+  h.say('', { ...options, media: { ...documentOf(h, name), ...extra } });
+const album = async (h: Harness, names: string[], caption?: string) => {
+  for (const [index, name] of names.entries()) h.telegram.say('', { media: { ...documentOf(h, name), media_group_id: 'g', ...(index === 0 && caption ? { caption } : {}) } });
+  await h.settle();
+};
+
+test('IR-TGS-001 AC-6 SEC-TGS-001 AC-7: receiving files starts off, also with settings of an earlier version, and applies at once', async (t) => {
+  const h = await harness(t);
+  assert.equal(h.chat.getState().receiveFiles, false);
+  await h.restart(() => {
+    const old = h.stored();
+    delete old.receiveFiles;
+    old.texts = { 1: { id: 1, userMessageId: 5, text: 'old', sentAt: h.clock(), state: 'waiting', sessionKey: 'lead', sessionId: null, label: 'x', hold: null, failure: null, viaReply: false, notAnswerOf: null, messageId: null, dirty: true, waited: false, told: false, choosing: null } };
+    writeFileSync(path.join(h.dir, 'telegram-session.json'), JSON.stringify(old));
+  });
+  assert.equal(h.chat.getState().receiveFiles, false);
+  assert.match(h.typed[0].text, /old/, 'a text of the earlier version still goes in');
+  await h.chat.updateSettings({ receiveFiles: 'yes' });
+  assert.equal(h.chat.getState().receiveFiles, false);
+  await h.chat.updateSettings({ receiveFiles: true });
+  assert.deepEqual([h.chat.getState().receiveFiles, h.stored().receiveFiles], [true, true]);
+  await sendDocument(h, 'a.txt');
+  assert.equal(h.typed.length, 2);
+  await h.chat.updateSettings({ allowed: ['lead'] });
+  assert.equal(h.chat.getState().receiveFiles, true, 'another setting leaves it');
+});
+
+test('FR-TGS-006 AC-1 AC-2: the largest photo is saved in the folder of the lead, and the caption goes in with its path', async (t) => {
+  const h = await withFiles(t);
+  h.telegram.file('small', 'small');
+  h.telegram.file('large', 'large');
+  await h.say('', { media: { caption: '버튼이 안 보여', photo: [{ file_id: 'small', width: 90, height: 60 }, { file_id: 'large', width: 1280, height: 853 }, { file_id: 'middle', width: 320, height: 213 }] } });
+  const at = new Date(h.clock());
+  const two = (value: number) => String(value).padStart(2, '0');
+  const name = `telegram-${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.jpg`;
+  assert.deepEqual(h.saved('lead'), { [name]: 'large' });
+  assert.equal(h.typed.length, 1);
+  assert.equal(h.typed[0].key, 'lead');
+  assert.match(h.typed[0].text, /^\[BuilderGate · 사용자가 Telegram 에서 보낸 글과 파일\]\n버튼이 안 보여\n저장한 파일:\n/);
+  assert.ok(h.typed[0].text.includes('\n' + path.join(h.folderOf('lead'), 'downloads', name) + '\n'));
+  assert.match(h.typed[0].text, /replyTo: "\d+"/);
+  assert.equal(h.last().text, '✅ 전달함\nBuilderGate / 총괄 👑\n사진 1장 · 작업 폴더의 downloads 에 저장했습니다.');
+  h.telegram.file('png', Buffer.from('89504e470d0a1a0a' + '00'.repeat(20), 'hex'));
+  await h.say('', { media: { photo: [{ file_id: 'png', width: 10, height: 10 }] } });
+  assert.ok(Object.keys(h.saved('lead')).includes(name.replace('.jpg', '.png')), 'the ending is that of the bytes');
+});
+
+test('FR-TGS-006 AC-1: documents, videos and music go in without a caption, and a reply decides the session', async (t) => {
+  const h = await withFiles(t);
+  await h.chat.report('api', { text: '보고' });
+  const report = h.last().id;
+  await sendDocument(h, 'plan.pdf', {}, { replyTo: report });
+  assert.equal(h.typed[0].key, 'api');
+  assert.deepEqual(Object.keys(h.saved('api')), ['plan.pdf']);
+  assert.match(h.typed[0].text, /\]\n저장한 파일:\n/);
+  for (const [kind, file_name] of [['video', 'clip.mp4'], ['audio', undefined]] as const) {
+    h.telegram.file(kind, kind);
+    await h.say('', { media: { [kind]: { file_id: kind, file_name } } });
+  }
+  assert.deepEqual(Object.values(h.saved('lead')).sort(), ['audio', 'video']);
+});
+
+test('FR-TGS-006 AC-2: a name cannot leave the folder, and a file that is there stays', async (t) => {
+  const h = await withFiles(t);
+  mkdirSync(path.join(h.folderOf('lead'), 'downloads'));
+  writeFileSync(path.join(h.folderOf('lead'), 'downloads', 'log.txt'), 'mine');
+  await sendDocument(h, 'log.txt');
+  await sendDocument(h, '../../\u202eevil\n.txt');
+  assert.deepEqual(h.saved('lead'), { 'log.txt': 'mine', 'log (2).txt': 'log.txt content', '....evil.txt': '../../\u202eevil\n.txt content' });
+  assert.ok(h.typed[0].text.includes('log (2).txt'));
+});
+
+test('FR-TGS-006 AC-1 AC-2: nothing is downloaded while the text has to wait, and one download is enough', async (t) => {
+  const h = await withFiles(t);
+  h.set('lead', { busy: true });
+  await sendDocument(h, 'a.txt', { caption: '봐 줘' });
+  assert.deepEqual([h.telegram.downloads, h.saved('lead')], [[], {}]);
+  assert.match(h.last().text, /^⏳ 기다리는 중\nBuilderGate \/ 총괄 👑\n파일 1개 · 에이전트가 하던 일을 마치면/);
+  const open = h.telegram.holdDownloads();
+  h.set('lead', READY);
+  await h.advance(3000);
+  assert.match(h.last().text, /파일 1개 · 파일을 내려받고 있습니다/);
+  h.set('lead', { busy: true });
+  open();
+  await h.settle();
+  assert.equal(h.typed.length, 0, 'the session is looked at again after the download');
+  assert.match(h.last().text, /하던 일을 마치면/);
+  h.set('lead', READY);
+  await h.advance(3000);
+  assert.deepEqual([h.typed.length, h.telegram.downloads.length, h.saved('lead')], [1, 1, { 'a.txt': 'a.txt content' }]);
+});
+
+test('FR-TGS-006 AC-1 FR-TGS-002 AC-5: sent to another session, the file is in the folder of that one only', async (t) => {
+  const h = await withFiles(t);
+  h.pasteAnswers.push({ ok: false, code: 'SOMETHING' });
+  await sendDocument(h, 'a.txt');
+  assert.match(h.last().text, /^❌/);
+  assert.deepEqual(Object.keys(h.saved('lead')), ['a.txt']);
+  await h.press(h.last().id, '다시 보내기');
+  assert.equal(h.telegram.downloads.length, 1, 'the saved file is used again');
+  h.pasteAnswers.push({ ok: false, code: 'SOMETHING' });
+  await sendDocument(h, 'b.txt');
+  await h.press(h.last().id, '다른 세션에 보내기');
+  await h.press(h.last().id, 'git 뷰어');
+  assert.deepEqual([Object.keys(h.saved('lead')), Object.keys(h.saved('git'))], [['a.txt'], ['b.txt']]);
+  assert.ok(h.typed.at(-1)?.text.includes(path.join(h.folderOf('git'), 'downloads', 'b.txt')));
+});
+
+test('FR-TGS-006 AC-1: a file older than ten minutes is asked about first', async (t) => {
+  const h = await withFiles(t);
+  await h.advance(60 * MINUTE);
+  await sendDocument(h, 'late.txt', {}, { sentAt: h.clock() - 20 * MINUTE });
+  assert.match(h.last().text, /^20분 전에 받은 파일입니다\.\n.*\n파일 1개\n.*지금 넣을까요\?/);
+  assert.deepEqual(h.telegram.downloads, []);
+  await h.press(h.last().id, '지금 넣기');
+  assert.equal(h.typed.length, 1);
+});
+
+test('FR-TGS-006 AC-3: an album is one status message and goes in at once, in order, with its caption', async (t) => {
+  const h = await withFiles(t);
+  const before = h.telegram.of('sendMessage').length;
+  await album(h, ['1.png', '2.png', '3.png'], '세 화면 비교');
+  assert.equal(h.telegram.of('sendMessage').length, before, 'more of it may still come');
+  await h.advance(2000);
+  assert.equal(h.typed.length, 1);
+  assert.match(h.typed[0].text, /\n세 화면 비교\n저장한 파일:\n.*1\.png\n.*2\.png\n.*3\.png\n/);
+  assert.equal(h.telegram.of('sendMessage').length, before + 1);
+  assert.match(h.last().text, /^✅ 전달함\n.*\n파일 3개 · /);
+});
+
+test('FR-TGS-006 AC-3 FR-TGS-002 AC-7: an album that was coming in when the server ended is not lost', async (t) => {
+  const h = await withFiles(t);
+  await album(h, ['1.png', '2.png']);
+  await h.restart(() => { h.telegram.say('', { media: { ...documentOf(h, '3.png'), media_group_id: 'g' } }); });
+  assert.equal(h.typed.length, 0);
+  await h.advance(2000);
+  assert.equal(h.typed.length, 1);
+  assert.match(h.typed[0].text, /1\.png\n.*2\.png\n.*3\.png/);
+  await album(h, ['late.png']);
+  await h.advance(2000);
+  assert.equal(h.typed.length, 2, 'one that comes after the rest is a message of its own');
+  await album(h, ['4.png']);
+  await h.chat.updateSettings({ enabled: false });
+  assert.equal(Object.values<{ state: string }>(h.stored().texts).filter(({ state }) => state === 'collecting').length, 0);
+});
+
+test('FR-TGS-006 AC-4: a file over 20 MB is refused by its size, and also when the size said less', async (t) => {
+  const h = await withFiles(t);
+  await h.say('', { media: documentOf(h, 'movie.mp4', 'x', 21 * 1024 * 1024) });
+  assert.deepEqual(h.telegram.downloads, []);
+  assert.match(h.last().text, /^❌ 넣지 못함\n.*\nmovie\.mp4 · 21 MB\n20 MB 를 넘어/);
+  assert.deepEqual(h.labels(h.last().id), []);
+  const large = new Uint8Array(20 * 1024 * 1024 + 1);
+  h.telegram.file('id-liar', large);
+  h.telegram.api.call = ((call) => async (method: string, body?: Record<string, any>, options?: { signal?: AbortSignal }) =>
+    (method === 'getFile' ? { ok: true as const, result: { file_path: 'documents/id-liar' } } : call(method, body, options)))(h.telegram.api.call);
+  await h.say('', { media: { document: { file_id: 'id-liar', file_name: 'liar.bin' } } });
+  assert.match(h.last().text, /liar\.bin\n20 MB 를 넘/);
+  assert.deepEqual([h.typed.length, h.saved('lead')], [0, {}]);
+});
+
+test('FR-TGS-006 AC-4: when one file of an album fails nothing goes in, the file is named, and only it is downloaded again', async (t) => {
+  const h = await withFiles(t);
+  await album(h, ['1.png', '2.png']);
+  h.telegram.api.download = ((download) => async (at: string, options?: { signal?: AbortSignal }) => {
+    if (at.endsWith('2.png')) { h.telegram.api.download = download; h.telegram.fail('download-body', { ok: false, status: 0, error: '' }); }
+    return download(at, options);
+  })(h.telegram.api.download);
+  await h.advance(2000);
+  assert.match(h.last().text, /^❌ 넣지 못함\n.*\n2개 중 1개를 받을 수 없어 모두 넣지 않았습니다\.\n2\.png\n.*내려받지 못/);
+  assert.deepEqual([h.typed.length, Object.keys(h.saved('lead'))], [0, ['1.png']], 'no half of a file is left');
+  assert.deepEqual(h.labels(h.last().id), ['받은 1개만 넣기', '보내지 않기', '다시 보내기', '다른 세션에 보내기']);
+  await h.press(h.last().id, '다시 보내기');
+  assert.deepEqual([h.typed.length, Object.keys(h.saved('lead')), h.telegram.downloads.length], [1, ['1.png', '2.png'], 3]);
+});
+
+test('FR-TGS-006 AC-4: the received files of an album go in with the caption when told to, or are given up', async (t) => {
+  const h = await withFiles(t);
+  const send = async () => {
+    h.telegram.say('', { media: { ...documentOf(h, '1.png'), media_group_id: 'g', caption: '비교해 줘' } });
+    h.telegram.say('', { media: { ...documentOf(h, 'long.mp4', 'x', 34 * 1024 * 1024), media_group_id: 'g' } });
+    h.telegram.say('', { media: { ...documentOf(h, '3.png'), media_group_id: 'g' } });
+    await h.settle();
+    await h.advance(2000);
+  };
+  await send();
+  assert.match(h.last().text, /3개 중 1개를 받을 수 없어 모두 넣지 않았습니다\.\nlong\.mp4 · 34 MB\n20 MB 를 넘어/);
+  assert.deepEqual([h.typed.length, h.labels(h.last().id)], [0, ['받은 2개만 넣기', '보내지 않기']]);
+  await h.press(h.last().id, '받은 2개만 넣기');
+  assert.match(h.typed[0].text, /\n비교해 줘\n저장한 파일:\n.*1\.png\n.*3\.png\n/);
+  assert.match(h.last().text, /^✅ 전달함\n.*\n파일 2개 · /);
+  await send();
+  await h.press(h.last().id, '보내지 않기');
+  assert.match(h.last().text, /보내지 않음/);
+  assert.equal(h.typed.length, 1);
+  h.telegram.fail('download', { ok: false, status: 404, error: 'Not Found' });
+  await album(h, ['7.png', '8.png']);
+  await h.advance(2000);
+  assert.ok('8.png' in h.saved('lead'));
+  await h.press(h.last().id, '보내지 않기');
+  assert.ok(!('8.png' in h.saved('lead')), 'what was given up does not stay');
+});
+
+test('FR-TGS-006 AC-4: a file that cannot be saved or that Telegram does not give is told', async (t) => {
+  const h = await withFiles(t);
+  writeFileSync(path.join(h.folderOf('lead'), 'downloads'), 'a file where the folder should be');
+  await sendDocument(h, 'a.txt');
+  assert.match(h.last().text, /a\.txt\n.*저장하지 못/);
+  h.telegram.fail('getFile', { ok: false, status: 400, error: 'Bad Request: file is too big' });
+  await sendDocument(h, 'b.txt');
+  assert.match(h.last().text, /b\.txt\n20 MB 를 넘/);
+  h.telegram.fail('download', { ok: false, status: 404, error: 'Not Found' });
+  await choose(h, 'git 뷰어');
+  await sendDocument(h, 'c.txt');
+  assert.match(h.last().text, /c\.txt\n.*내려받지 못/);
+  assert.deepEqual([h.typed, h.saved('git')], [[], {}]);
+});
+
+test('FR-TGS-006 AC-5: a voice message, a sticker and a place are not sent; with files off the settings are named', async (t) => {
+  const h = await withFiles(t);
+  for (const media of [{ voice: { file_id: 'v' } }, { sticker: { file_id: 's' } }, { location: {} }]) {
+    await h.say('', { media });
+    assert.match(h.last().text, /^❌ 넣지 못함\nBuilderGate \/ 총괄 👑\n음성, 스티커, 위치는 세션에 보낼 수 없습니다/);
+  }
+  await h.chat.updateSettings({ receiveFiles: false });
+  await sendDocument(h, 'a.txt');
+  assert.match(h.last().text, /^❌ 넣지 못함\nBuilderGate \/ 총괄 👑\n사진과 파일 받기가 꺼져 있습니다\. BuilderGate 설정의 「결정 요청」에서 켤 수 있습니다/);
+  await sendDocument(h, 'a.txt', { caption: '봐 줘' });
+  assert.match(h.last().text, /붙인 글도 보내지 않았습니다/);
+  assert.deepEqual([h.typed, h.telegram.downloads], [[], []]);
+});
+
+test('FR-TGS-006 AC-2 FR-TGS-002 AC-6: a download holds up no other session and no other delivery, but texts of its session keep their order', async (t) => {
+  const h = await withFiles(t);
+  const open = h.telegram.holdDownloads();
+  await sendDocument(h, 'big.zip');
+  assert.equal(h.telegram.downloads.length, 1);
+  await h.queue.run('lead', async () => {});
+  await h.exclusive('lead', async () => {});
+  await h.say('둘째 글');
+  await h.chat.report('api', { text: 'x' });
+  await h.say('다른 세션 글', { replyTo: h.last().id });
+  assert.deepEqual(h.typed.map(({ key }) => key), ['api']);
+  open();
+  await h.settle();
+  h.chat.sessionReady('lead');
+  await h.settle();
+  assert.match(h.typed[1].text, /big\.zip/);
+  assert.match(h.typed[2].text, /둘째 글/);
+});
+
+test('FR-TGS-006 AC-2 SEC-TGS-001 AC-3: taken back or no longer allowed during the download, nothing goes in and nothing is left', async (t) => {
+  const h = await withFiles(t);
+  let open = h.telegram.holdDownloads();
+  await sendDocument(h, 'a.txt');
+  await new Promise((resolve) => setTimeout(resolve, 2600));
+  await h.settle();
+  await h.press(h.last().id, '보내지 않기');
+  assert.match(h.last().text, /보내지 않음/);
+  open();
+  await h.settle();
+  assert.deepEqual([h.typed, h.saved('lead')], [[], {}]);
+  for (const change of [{ receiveFiles: false }, { receiveFiles: true, allowed: ['git'] }]) {
+    await h.chat.updateSettings({ receiveFiles: true, allowed: ['lead'] });
+    open = h.telegram.holdDownloads();
+    await sendDocument(h, 'b.txt');
+    await h.chat.updateSettings(change);
+    const told = () => h.texts().some((text) => text.startsWith('❌'));
+    for (let round = 0; round < 100 && !told(); round += 1) await h.settle();
+    assert.ok(told(), 'told before the download is over');
+    h.telegram.messages.clear();
+    open();
+    await h.settle();
+    assert.deepEqual([h.typed, h.saved('lead')], [[], {}]);
+  }
+});
+
+test('FR-TGS-006 AC-1 FR-TGS-002 AC-7: a download cut off by the end of the server is done again after the start, once', async (t) => {
+  const h = await withFiles(t);
+  const open = h.telegram.holdDownloads();
+  await sendDocument(h, 'a.txt');
+  await h.restart(open);
+  assert.deepEqual([h.typed.length, h.saved('lead')], [1, { 'a.txt': 'a.txt content' }]);
+});
+
+test('SEC-TGS-001 AC-8: the log of a received file holds the session, the count, the size and the result, never its name', async (t) => {
+  const h = await withFiles(t);
+  await sendDocument(h, 'NAME-SECRET.txt', { caption: 'CAPTION-SECRET' });
+  h.telegram.fail('download', { ok: false, status: 404, error: 'Not Found' });
+  await sendDocument(h, 'NAME-SECRET-2.txt');
+  assert.ok(h.logs.some((line) => /lead.*1 file, 23 bytes, saved/.test(line)), h.logs.join('\n'));
+  assert.ok(h.logs.some((line) => /lead.*not downloaded/.test(line)));
+  assert.doesNotMatch(h.logs.join('\n'), /SECRET/);
+});
+
+test('IR-TGS-001 AC-7: turning receiving on tells once to send small print as a file, and turning it off is told', async (t) => {
+  const h = await harness(t);
+  const told = (words: RegExp) => h.texts().filter((text) => words.test(text)).length;
+  const hint = /^이제 사진과 파일도 보낼 수 있습니다\. 작은 글자가 있는 화면은 「파일」로 보내면 또렷합니다\.$/;
+  assert.equal(told(hint), 0);
+  await h.chat.updateSettings({ receiveFiles: true });
+  await h.chat.updateSettings({ receiveFiles: true });
+  await h.restart();
+  assert.equal(told(hint), 1);
+  await h.chat.updateSettings({ receiveFiles: false });
+  await h.settle();
+  assert.equal(told(/^사진과 파일 받기를 껐습니다\.$/), 1);
+  await h.chat.updateSettings({ enabled: false, receiveFiles: true });
+  await h.settle();
+  assert.equal(told(hint), 1, 'not while the whole is off');
+  await h.chat.updateSettings({ enabled: true });
+  await h.settle();
+  assert.equal(told(hint), 2);
 });

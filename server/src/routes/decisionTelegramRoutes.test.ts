@@ -21,7 +21,7 @@ async function withRoutes(run: (req: (method: string, path: string, body?: unkno
     },
     testMessage: async (typed) => { calls.push(typed); return { ok: false, error: 'chat not found' }; },
   }, activity, {
-    getState: () => ({ enabled: false, connection: { state: 'off', error: null }, ready: true, sessions: [] }),
+    getState: () => ({ enabled: false, receiveFiles: false, connection: { state: 'off', error: null }, ready: true, sessions: [] }),
     updateSettings: async (input) => {
       calls.push(input);
       if (input.enabled === true) throw new TelegramSettingsError('botToken');
@@ -65,10 +65,10 @@ test('FR-DEC-024 AC-1 AC-2: a report says that a screen is in use for two minute
 
 test('IR-TGS-001 AC-1 AC-2: the session chat has its own settings, and a missing token is named', async () => {
   await withRoutes(async (req, calls) => {
-    const state = { enabled: false, connection: { state: 'off', error: null }, ready: true, sessions: [] };
+    const state = { enabled: false, receiveFiles: false, connection: { state: 'off', error: null }, ready: true, sessions: [] };
     assert.deepEqual((await req('GET', '/session-chat')).json, state);
-    const saved = await req('PUT', '/session-chat', { allowed: ['a'], lang: 'ko' });
-    assert.deepEqual([saved.status, saved.json, calls], [200, state, [{ allowed: ['a'], lang: 'ko' }]]);
+    const saved = await req('PUT', '/session-chat', { allowed: ['a'], lang: 'ko', receiveFiles: true });
+    assert.deepEqual([saved.status, saved.json, calls], [200, state, [{ allowed: ['a'], lang: 'ko', receiveFiles: true }]]);
     const refused = await req('PUT', '/session-chat', { enabled: true });
     assert.deepEqual([refused.status, refused.json.error.code, refused.json.error.details.field], [400, 'INVALID_INPUT', 'botToken']);
   });

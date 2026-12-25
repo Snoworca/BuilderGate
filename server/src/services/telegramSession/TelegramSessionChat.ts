@@ -13,10 +13,11 @@ import type { TelegramButtonAnswer, TelegramChatPort, TelegramCommand, TelegramC
 import { messageOf } from '../decision/telegram/telegramStateFile.js';
 import type { MainConversationGate, SessionExclusive } from '../mainConversationDelivery.js';
 import {
-  BUTTON_PREFIX, canMove, canRetry, failureReason, inputKeyboard, otherSessions, refOf, renderNotice, renderReceiver, renderReport, renderSessionList, renderSessionText, sessionLabel,
+  BUTTON_PREFIX, canMove, canRetry, failureReason, filesAreOff, inputKeyboard, otherSessions, receivedOnly, refOf, renderNotice, renderNotTaken, renderReceiver, renderReport, renderSessionList, renderSessionText, sessionLabel,
   stateAndRole, typedText, whyNotLead,
   type ChatSession, type PlainMessage, type TextReceiver,
 } from './telegramSessionMessage.js';
+import { heardFile, photoEnding, RECEIVED_FILE_MAX, type FileRefusal, type SessionFile, type TelegramSessionFiles } from './telegramSessionFiles.js';
 import { TelegramSessionStore, type SessionText } from './telegramSessionStore.js';
 import { TELEGRAM_SESSION_TEXT, type ChatSessionState, type SessionTextFailure, type SessionTextHold, type TelegramSessionTexts } from './telegramSessionText.js';
 
@@ -25,6 +26,8 @@ const TICK_MS = 2_000;
 const STALE_AFTER_MS = 10 * 60_000;
 /** The clock of Telegram may be behind the one here; a text sent right after the switch is not lost for that. */
 const CLOCK_DIFFERENCE_MS = 30_000;
+/** The files of an album come one by one, and nothing says which is the last. */
+const ALBUM_QUIET_MS = 1_500;
 const REPORTS_PER_WINDOW = 10;
 const REPORT_WINDOW_MS = 60_000;
 const RECENT_KEPT = 5;
@@ -66,6 +69,7 @@ export interface TelegramSessionChatDeps {
   exclusive: SessionExclusive;
   mainConversation: MainConversationGate;
   paste: TrustedPaste;
+  files: TelegramSessionFiles;
   /** The server just started, and agents may still come back in their tabs. */
   restoring: () => boolean;
   link: () => TelegramLink;
@@ -75,10 +79,11 @@ export interface TelegramSessionChatDeps {
   tickMs?: number | null;
 }
 
-export interface TelegramSessionChatInput { enabled?: unknown; allowed?: unknown; lang?: unknown }
+export interface TelegramSessionChatInput { enabled?: unknown; allowed?: unknown; lang?: unknown; receiveFiles?: unknown }
 
 export interface TelegramSessionChatSettings {
   enabled: boolean;
+  receiveFiles: boolean;
   connection: TelegramConnection;
   /** The bot token and the chat id are stored. */
   ready: boolean;
@@ -114,7 +119,10 @@ export class TelegramSessionChat implements TelegramSideChat {
   private changing: Promise<void> = Promise.resolve();
   /** Ends calls whose answer does not come when the connection ends. */
   private leaving = new AbortController();
+  /** Work that is not over: looks at waiting texts, and downloads. */
   private readonly pumps = new Set<Promise<void>>();
+  /** What ends the download of a text, by id. */
+  private readonly downloads = new Map<number, AbortController>();
   /** Sessions whose subagent screen could not be left; from then on only the screen is read. */
   private readonly inSubagentView = new Set<string>();
   /** Statuses that got no answer, by text. */
@@ -149,11 +157,11 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   // ---- settings
 
-  // @req IR-TGS-001 AC-1 AC-2
+  // @req IR-TGS-001 AC-1 AC-2 AC-6
   getState(): TelegramSessionChatSettings {
-    const { enabled } = this.store.state;
+    const { enabled, receiveFiles } = this.store.state;
     const link = this.deps.link();
-    return { enabled, connection: enabled ? link.connection() : { state: 'off', error: null }, ready: link.missing() === null, sessions: this.sessions() };
+    return { enabled, receiveFiles, connection: enabled ? link.connection() : { state: 'off', error: null }, ready: link.missing() === null, sessions: this.sessions() };
   }
 
   /** One change at a time. */
@@ -163,7 +171,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     return turn;
   }
 
-  // @req IR-TGS-001 AC-1 AC-3 AC-4
+  // @req IR-TGS-001 AC-1 AC-3 AC-4 AC-6
   // @req SEC-TGS-001 AC-1 AC-3
   private async applySettings(input: TelegramSessionChatInput): Promise<void> {
     const { state } = this.store;
@@ -171,8 +179,9 @@ export class TelegramSessionChat implements TelegramSideChat {
     const switched = enabled !== state.enabled;
     const missing = enabled && switched ? this.deps.link().missing() : null;
     if (missing) throw new TelegramSettingsError(missing);
-    const before = { enabled: state.enabled, enabledAt: state.enabledAt, lang: state.lang, allowed: state.allowed };
+    const before = { enabled: state.enabled, receiveFiles: state.receiveFiles, enabledAt: state.enabledAt, lang: state.lang, allowed: state.allowed };
     state.enabled = enabled;
+    if (input.receiveFiles !== undefined) state.receiveFiles = input.receiveFiles === true;
     state.lang = frameLangOf(input.lang) ?? state.lang;
     if (Array.isArray(input.allowed)) {
       const known = new Set([...(this.deps.tabs()?.map(({ sessionKey }) => sessionKey) ?? state.allowed)]);
@@ -190,12 +199,29 @@ export class TelegramSessionChat implements TelegramSideChat {
     await this.store.keep();
     if (!enabled && switched) await this.sayGoodbye();
     if (switched) await this.deps.link().reconnect();
-    else this.pumpAll();
+    else {
+      this.tellFiles();
+      this.pumpAll();
+    }
+  }
+
+  // @req IR-TGS-001 AC-7
+  /** Told once each time it is turned on or off. */
+  private tellFiles(): void {
+    const { state } = this.store;
+    const { receiveFiles } = state;
+    if (this.port === null || receiveFiles === state.filesTold) return;
+    state.filesTold = receiveFiles;
+    this.say(async () => {
+      const { filesOn, filesOff } = this.texts();
+      if (!(await this.send(renderNotice('', receiveFiles ? filesOn : filesOff))).ok) state.filesTold = !receiveFiles;
+      await this.store.keep();
+    });
   }
 
   private async sayGoodbye(): Promise<void> {
-    for (const text of Object.values(this.store.state.texts)) if (text.state === 'waiting') this.fail(text, 'OFF');
-    Object.assign(this.store.state, { greeted: false, keyboard: null });
+    for (const text of Object.values(this.store.state.texts)) if (text.state === 'waiting' || text.state === 'collecting') this.fail(text, 'OFF');
+    Object.assign(this.store.state, { greeted: false, filesTold: false, keyboard: null });
     // Not waited for while Telegram is out of reach; the statuses go out when it is on again.
     if (!this.deps.link().receiving()) return;
     this.flush();
@@ -231,6 +257,9 @@ export class TelegramSessionChat implements TelegramSideChat {
         this.store.state.greeted = (await this.notice(turnedOn, this.store.state.allowed.length === 0 ? noneAllowed : '')).ok;
       });
     }
+    this.tellFiles();
+    // The rest of an album may still be on its way after a time without connection.
+    for (const text of Object.values(this.store.state.texts)) if (text.state === 'collecting') text.albumAt = this.now();
     this.pumpAll();
   }
 
@@ -248,7 +277,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   // @req FR-TGS-002 AC-7
   /** The permissions belong to the tabs and stay. */
   async forgetChat(): Promise<void> {
-    Object.assign(this.store.state, { texts: {}, targets: {}, picker: null, chosen: null, greeted: false, keyboard: null });
+    Object.assign(this.store.state, { texts: {}, targets: {}, picker: null, chosen: null, greeted: false, filesTold: false, keyboard: null });
     await this.store.keep();
   }
 
@@ -269,6 +298,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.dropLostTabs();
     this.letGoOfChosen();
     this.tellNewLead();
+    this.closeAlbums();
     this.pumpAll();
     await this.store.keep();
   }
@@ -362,6 +392,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   // ---- hearing
 
   // @req FR-TGS-001 AC-1 AC-2 AC-3 AC-6
+  // @req FR-TGS-006 AC-1 AC-5
   // @req SEC-TGS-001 AC-1
   async hear(message: TelegramHeard, openPrompt: string | null): Promise<void> {
     const { state } = this.store;
@@ -369,36 +400,69 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (sentAt + CLOCK_DIFFERENCE_MS < state.enabledAt) return;
     const words = isFilledText(message.text) ? message.text.trim() : null;
     if (words === null) {
-      if (message.media_group_id !== undefined && message.media_group_id === this.album) return;
-      this.album = message.media_group_id ?? null;
-      this.say(async () => { await this.send(renderNotice(this.texts().textOnly), { replyTo: message.message_id }); });
-      return;
+      const file = heardFile(message, sentAt);
+      const caption = message.caption?.trim() ?? '';
+      if (!file || !state.receiveFiles) return this.sayNotTaken(message, file !== undefined, caption !== '');
+      this.take(message, caption, file, sentAt, openPrompt);
+      return this.store.keep();
     }
     const command = COMMAND.exec(words)?.[1].toLowerCase();
     if (command === 'sessions' || command === 'start' || saysButton(words, 'pickButton')) return this.showList(null, null);
     if (command === 'lead' || saysButton(words, 'leadButton')) return this.talkToLead();
     if (command === 'pending') return this.say(async () => { await this.send(renderNotice(this.texts().pendingOff)); });
-    this.take(message, words, sentAt, openPrompt);
+    this.take(message, words, null, sentAt, openPrompt);
     await this.store.keep();
   }
 
+  // @req FR-TGS-001 AC-6
+  // @req FR-TGS-006 AC-5
+  /** Why a message that is not text goes to no session; an album is answered once. */
+  private sayNotTaken(message: TelegramHeard, isFile: boolean, hasCaption: boolean): void {
+    if (message.media_group_id !== undefined && message.media_group_id === this.album) return;
+    this.album = message.media_group_id ?? null;
+    const texts = this.texts();
+    const reason = isFile ? filesAreOff(hasCaption, texts) : this.store.state.receiveFiles ? texts.notAFile : texts.textOnly;
+    const to = this.receiverOf(message);
+    this.say(async () => { await this.send(renderNotTaken(to ? this.labelOf(to) : '', reason, texts), { replyTo: message.message_id }); });
+  }
+
   // @req FR-TGS-001 AC-4 AC-5
-  private take(message: TelegramHeard, words: string, sentAt: number, openPrompt: string | null): void {
+  // @req FR-TGS-006 AC-1 AC-3
+  private take(message: TelegramHeard, words: string, file: SessionFile | null, sentAt: number, openPrompt: string | null): void {
     const { state } = this.store;
-    const repliedTo = message.reply_to_message?.message_id;
-    const isReply = repliedTo !== undefined;
+    const album = file && message.media_group_id !== undefined ? message.media_group_id : null;
+    const begun = Object.values(state.texts).find((text) => text.state === 'collecting' && text.album === album);
+    if (file && begun) {
+      begun.files.push(file);
+      Object.assign(begun, { albumAt: this.now(), text: [begun.text, words].filter(Boolean).join('\n') });
+      return;
+    }
+    const isReply = message.reply_to_message !== undefined;
+    const to = this.receiverOf(message);
     const text: SessionText = {
-      id: state.nextId, userMessageId: message.message_id, text: words, sentAt, state: 'asking', sessionKey: null, sessionId: null, label: '', hold: null, failure: null,
-      viaReply: isReply, notAnswerOf: isReply ? null : openPrompt, messageId: null, dirty: true, waited: false, told: false, choosing: null,
+      id: state.nextId, userMessageId: message.message_id, text: words, files: file ? [file] : [], album, albumAt: this.now(), sentAt, state: 'collecting',
+      sessionKey: to?.sessionKey ?? null, sessionId: null, label: to ? this.labelOf(to) : '', hold: null, failure: null,
+      viaReply: isReply, notAnswerOf: isReply ? null : openPrompt, messageId: null, dirty: false, waited: false, told: false, choosing: null,
     };
     state.nextId += 1;
     state.texts[text.id] = text;
-    // Which session a reply means is never guessed: a report may have arrived though its send got no answer.
-    const to = isReply ? state.targets[repliedTo] : this.receiverKey();
-    if (!to) return this.flush();
-    if (this.now() - sentAt <= STALE_AFTER_MS) return this.accept(text, to);
-    Object.assign(text, { state: 'stale', sessionKey: to.sessionKey, label: this.labelOf(to) });
-    this.flush();
+    if (album === null) this.begin(text);
+  }
+
+  private begin(text: SessionText): void {
+    const { sessionKey, label } = text;
+    if (sessionKey !== null && this.now() - text.sentAt <= STALE_AFTER_MS) return this.accept(text, { sessionKey, label });
+    this.show(text, { state: sessionKey === null ? 'asking' : 'stale' });
+  }
+
+  // @req FR-TGS-006 AC-3
+  private closeAlbums(): void {
+    for (const text of Object.values(this.store.state.texts)) if (text.state === 'collecting' && this.now() - text.albumAt >= ALBUM_QUIET_MS) this.begin(text);
+  }
+
+  /** Which session a reply means is never guessed: a report may have arrived though its send got no answer. */
+  private receiverOf({ reply_to_message: repliedTo }: TelegramHeard): { sessionKey: string; label: string } | undefined {
+    return repliedTo ? this.store.state.targets[repliedTo.message_id] : this.receiverKey();
   }
 
   private receiverKey(): { sessionKey: string; label: string } | undefined {
@@ -416,10 +480,16 @@ export class TelegramSessionChat implements TelegramSideChat {
   /** The text waits for its session from now on, and is typed at once when the session is ready. */
   private accept(text: SessionText, to: { sessionKey: string; label: string }): void {
     const tab = this.deps.tabs()?.find(({ sessionKey }) => sessionKey === to.sessionKey);
+    if (text.sessionKey !== to.sessionKey) this.dropFiles(text);
     Object.assign(text, {
       state: 'waiting', sessionKey: to.sessionKey, sessionId: this.deps.restoring() ? null : tab?.sessionId ?? null, label: this.labelOf(to),
       hold: null, failure: null, dirty: true, waited: false, told: false, choosing: null,
     });
+    for (const file of text.files) file.refused = (file.size ?? 0) > RECEIVED_FILE_MAX ? 'TOO_LARGE' : null;
+    if (text.files.some(({ refused }) => refused !== null)) {
+      this.fail(text, 'FILES_REFUSED');
+      return this.flush();
+    }
     this.beginFirstTry(text.id);
     this.pump(to.sessionKey);
   }
@@ -481,8 +551,16 @@ export class TelegramSessionChat implements TelegramSideChat {
     const texts = this.texts();
     if (action === 'no') {
       if (text.state === 'typing') return texts.beingTyped;
-      if (!['asking', 'stale', 'waiting'].includes(text.state)) return texts.unusable;
+      if (!['asking', 'stale', 'waiting'].includes(text.state) && receivedOnly(text).length === 0) return texts.unusable;
+      this.dropFiles(text);
       return this.show(text, { state: 'cancelled', text: '' });
+    }
+    // @req FR-TGS-006 AC-4
+    if (action === 'only') {
+      const received = receivedOnly(text);
+      if (received.length === 0 || text.sessionKey === null) return texts.unusable;
+      text.files = received;
+      return this.accept(text, { sessionKey: text.sessionKey, label: text.label }), null;
     }
     if (action === 'retry') {
       if (!canRetry(text) || text.sessionKey === null) return texts.unusable;
@@ -579,10 +657,16 @@ export class TelegramSessionChat implements TelegramSideChat {
     }).catch((error) => this.log(`a text could not be delivered: ${messageOf(error)}`)).finally(() => {
       this.pumps.delete(pump);
       // While it is being read what is in front, the first try is not over; its time limit ends it.
-      for (const { id, state, hold } of tried) if (state !== 'waiting' || hold !== 'AGENT_LOOKED_FOR') this.firstTries.get(id)?.end();
+      for (const { id, state, hold } of tried) if (state !== 'waiting' || hold === null || !STILL_TRYING.has(hold)) this.firstTries.get(id)?.end();
       this.flush();
     });
     this.pumps.add(pump);
+  }
+
+  /** Counted among the work that is waited for when the connection ends. */
+  private track(work: Promise<void>): void {
+    const tracked = work.catch((error) => this.log(`files could not be handled: ${messageOf(error)}`)).finally(() => { this.pumps.delete(tracked); });
+    this.pumps.add(tracked);
   }
 
   /** Types the first waiting text that can go; the ones behind it wait, as the session is busy with it then. */
@@ -590,9 +674,105 @@ export class TelegramSessionChat implements TelegramSideChat {
     for (;;) {
       const text = Object.values(this.store.state.texts).find((waiting) => waiting.state === 'waiting' && waiting.sessionKey === sessionKey);
       if (!text) this.inSubagentView.delete(sessionKey);
-      if (!text || (this.isReady(text) && await this.deps.exclusive(sessionKey, () => this.type(text, sessionKey)))) return;
+      if (!text || (this.downloads.has(text.id) && this.mayStillGo(text))) return;
+      if (text.state === 'waiting' && this.isReady(text)) {
+        if (text.files.some(({ path }) => path === null)) return this.download(text, sessionKey);
+        if (await this.deps.exclusive(sessionKey, () => this.type(text, sessionKey))) return;
+      }
       if (text.state === 'waiting') return;
     }
+  }
+
+  // ---- files of a text
+
+  /** While its files are downloaded only a refusal matters; the texts behind it wait for it. */
+  private mayStillGo(text: SessionText): boolean {
+    const readiness = this.readiness(text);
+    if (readiness.is === 'refused') this.fail(text, readiness.failure);
+    else this.holdBehind(text);
+    return readiness.is !== 'refused';
+  }
+
+  private holdBehind({ id, sessionKey }: SessionText): void {
+    for (const text of Object.values(this.store.state.texts)) if (text.id > id && text.state === 'waiting' && text.sessionKey === sessionKey) this.hold(text, 'BEHIND_FILES');
+  }
+
+  // @req FR-TGS-006 AC-2 AC-4
+  /** Beside the queue and the lock of the session, which are not held for as long as a download takes. The session is looked at again afterwards. */
+  private download(text: SessionText, sessionKey: string): void {
+    const stop = new AbortController();
+    this.downloads.set(text.id, stop);
+    this.hold(text, 'DOWNLOADING');
+    this.holdBehind(text);
+    this.track(this.saveFiles(text, sessionKey, stop.signal).finally(() => {
+      if (this.downloads.get(text.id) === stop) this.downloads.delete(text.id);
+      this.pump(sessionKey);
+    }));
+  }
+
+  /** Every file is tried, so the user can choose to send those that came. What is saved already is not downloaded again. */
+  private async saveFiles(text: SessionText, sessionKey: string, stopped: AbortSignal): Promise<void> {
+    const signal = AbortSignal.any([stopped, this.leaving.signal]);
+    for (const file of text.files.filter(({ path }) => path === null)) {
+      const saved = await this.saveFile(file, sessionKey, signal);
+      if (stopped.aborted && typeof saved !== 'string') await this.deps.files.remove(saved.path);
+      // When the connection ends the text still waits, and the rest is downloaded later.
+      if (stopped.aborted || (signal.aborted && typeof saved === 'string')) return;
+      Object.assign(file, typeof saved === 'string' ? { refused: saved } : { path: saved.path, size: saved.size });
+      await this.store.keep();
+    }
+    const refused = text.files.filter((file) => file.refused !== null);
+    const bytes = text.files.reduce((sum, { path, size }) => sum + (path === null ? 0 : size ?? 0), 0);
+    this.logFiles(`for session ${sessionKey}`, text.files.length, bytes, refused.length === 0 ? 'saved' : refused.map((file) => String(file.refused).toLowerCase().replace('_', ' ')).join(', '));
+    if (refused.length > 0 && text.state === 'waiting') this.fail(text, 'FILES_REFUSED');
+  }
+
+  private async saveFile({ fileId, kind, name }: SessionFile, sessionKey: string, signal: AbortSignal): Promise<{ path: string; size: number } | FileRefusal> {
+    const { port } = this;
+    const found = await this.call<{ file_path?: string }>('getFile', { file_id: fileId }, () => !signal.aborted);
+    if (!found.ok && /too big/i.test(found.error)) return 'TOO_LARGE';
+    if (!found.ok || !found.result.file_path) return 'NOT_DOWNLOADED';
+    const opened = await port?.download(found.result.file_path, { signal, wanted: () => !signal.aborted });
+    if (!opened?.ok) return 'NOT_DOWNLOADED';
+    const bytes = opened.result[Symbol.asyncIterator]();
+    let refusal: FileRefusal = 'NOT_SAVED';
+    // Undefined when the bytes stop before the end.
+    const next = () => bytes.next().catch(() => { refusal = 'NOT_DOWNLOADED'; return undefined; });
+    const first = await next();
+    if (!first) return refusal;
+    const read = async function* (): AsyncGenerator<Uint8Array> {
+      let size = 0;
+      for (let part: typeof first | undefined = first; !part?.done; part = await next()) {
+        if (part) size += part.value.length;
+        // Whatever size Telegram named.
+        if (size > RECEIVED_FILE_MAX) refusal = 'TOO_LARGE';
+        if (!part || size > RECEIVED_FILE_MAX) throw new Error('the file did not come whole');
+        yield part.value;
+      }
+    };
+    const saved = await this.deps.files.save(sessionKey, kind === 'photo' ? name + photoEnding(first.done ? new Uint8Array() : first.value) : name, read).catch((error) => {
+      this.log(`a file could not be saved: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}`);
+      return null;
+    });
+    if (saved === null) await bytes.return?.().catch(() => {});
+    return saved ?? refusal;
+  }
+
+  /** Files that no session was told of do not stay in a folder. */
+  private dropFiles(text: SessionText): void {
+    this.downloads.get(text.id)?.abort();
+    this.downloads.delete(text.id);
+    for (const file of text.files) {
+      const { path } = file;
+      file.path = null;
+      // It may have been typed after all.
+      if (path !== null && text.failure !== 'UNKNOWN') this.track(this.deps.files.remove(path));
+    }
+  }
+
+  // @req SEC-TGS-001 AC-8
+  private logFiles(where: string, count: number, bytes: number, result: string): void {
+    this.log(`${where}: ${count} ${count === 1 ? 'file' : 'files'}, ${bytes} bytes, ${result}`);
   }
 
   // @req FR-TGS-002 AC-2 AC-7
@@ -603,7 +783,7 @@ export class TelegramSessionChat implements TelegramSideChat {
       if (text.state === 'waiting') this.hold(text, 'SUBAGENT_VIEW');
       return false;
     }
-    const words = typedText(text.text, text.id, this.texts());
+    const words = typedText(text, this.texts());
     if (text.state !== 'waiting' || !this.isReady(text)) return false;
     if (words === null) {
       this.fail(text, 'PASTE_NOT_ACCEPTED');
@@ -676,6 +856,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (!tab || !signals.open) return { is: 'refused', failure: 'SESSION_GONE' };
     if (!state.allowed.includes(key)) return { is: 'refused', failure: 'NOT_ALLOWED' };
     if (text.sessionId !== null && text.sessionId !== tab.sessionId) return { is: 'refused', failure: 'SESSION_CHANGED' };
+    if (text.files.length > 0 && !state.receiveFiles) return { is: 'refused', failure: 'FILES_OFF' };
     if (signals.agentLookedFor) return { is: 'held', hold: 'AGENT_LOOKED_FOR' };
     if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: signals.agentUnsure ? 'AGENT_UNSURE' : 'NO_AGENT' };
     text.sessionId = tab.sessionId;
@@ -691,6 +872,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   /** A text that is in the input field already, or that was turned off, is of no more use. */
   private fail(text: SessionText, failure: SessionTextFailure): void {
     Object.assign(text, { state: 'failed', failure, dirty: true, ...(failure === 'ENTER_NOT_PRESSED' || failure === 'OFF' ? { text: '' } : {}) });
+    if (LEAVES_NO_FILES.has(failure)) this.dropFiles(text);
   }
 
   // ---- reports
@@ -830,7 +1012,11 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeo
 /** The session that gets a text when none is picked. */
 const leadKeyOf = ({ lead }: TextReceiver): string | null => (lead?.allowed ? lead.sessionKey : null);
 /** The buttons of a status that type its text. */
-const RESENDS: ReadonlySet<string> = new Set(['retry', 'lead', 'to']);
+const RESENDS: ReadonlySet<string> = new Set(['retry', 'only', 'lead', 'to']);
+/** What a first try may pass through; nothing is said about these before its time is over. */
+const STILL_TRYING: ReadonlySet<SessionTextHold> = new Set(['AGENT_LOOKED_FOR', 'DOWNLOADING', 'BEHIND_FILES']);
+/** Failures after which the session never gets the files saved for it. */
+const LEAVES_NO_FILES: ReadonlySet<SessionTextFailure> = new Set(['OFF', 'SESSION_GONE', 'SESSION_CHANGED', 'NOT_ALLOWED', 'FILES_OFF']);
 const isOnItsWay = (state: SessionText['state']): boolean => state === 'waiting' || state === 'typing';
 const warning = (text: string | null): TelegramButtonAnswer | null => (text === null ? null : { text, alert: true });
 const refusal = (code: TelegramReportRefusal): TelegramReportResult => ({ ok: false, code });

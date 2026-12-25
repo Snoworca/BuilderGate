@@ -19,3 +19,24 @@ test('SEC-DEC-005 AC-5: an error never carries the token', async () => {
   assert.equal(result.ok, false);
   assert.ok(!JSON.stringify(result).includes('SECRET'), JSON.stringify(result));
 });
+
+const textOf = async (stream: AsyncIterable<Uint8Array>) => { const parts: Uint8Array[] = []; for await (const part of stream) parts.push(part); return Buffer.concat(parts).toString(); };
+
+test('FR-TGS-006 AC-2: a file is read from the file address of the bot, and an answer that refuses it is read like any other', async () => {
+  const asked: string[] = [];
+  const serving = (async (url: string) => { asked.push(url); return new Response('the bytes'); }) as unknown as typeof fetch;
+  const got = await createTelegramBotApi(TOKEN, serving).download('documents/a b#1.pdf');
+  assert.ok(got.ok);
+  assert.equal(await textOf(got.result), 'the bytes');
+  assert.deepEqual(asked, [`https://api.telegram.org/file/bot${TOKEN}/documents/a%20b%231.pdf`]);
+  assert.deepEqual(await createTelegramBotApi(TOKEN, answering(429, { ok: false, description: 'Too Many Requests', parameters: { retry_after: 3 } })).download('x'),
+    { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 3000 });
+  assert.deepEqual(await createTelegramBotApi(TOKEN, answering(404, 'gone')).download('x'), { ok: false, status: 404, error: 'HTTP 404' });
+});
+
+test('SEC-TGS-001 AC-8: a failed download carries neither the token nor the address of the file', async () => {
+  const failing = (async (url: string) => { throw new Error(`connect failed: ${url}`); }) as unknown as typeof fetch;
+  const result = await createTelegramBotApi(TOKEN, failing).download('documents/plan.pdf');
+  assert.equal(result.ok, false);
+  assert.doesNotMatch(JSON.stringify(result), /SECRET|plan\.pdf/);
+});

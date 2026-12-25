@@ -1,15 +1,21 @@
 // FR-TGS-002 AC-7, IR-TGS-001 AC-3: data/telegram-session.json, the switch, the permissions and the texts on their way.
 import { TelegramStateFile } from '../decision/telegram/telegramStateFile.js';
+import type { SessionFile } from './telegramSessionFiles.js';
 import type { SessionTextFailure, SessionTextHold } from './telegramSessionText.js';
 
-/** asking: no session to send it to yet. stale: received long after it was sent. typing: whether it went in is not known yet. */
-export type SessionTextState = 'asking' | 'stale' | 'waiting' | 'typing' | 'delivered' | 'failed' | 'cancelled';
+/** collecting: more files of the same album may come. asking: no session to send it to yet. stale: received long after it was sent. typing: whether it went in is not known yet. */
+export type SessionTextState = 'collecting' | 'asking' | 'stale' | 'waiting' | 'typing' | 'delivered' | 'failed' | 'cancelled';
 
 export interface SessionText {
   id: number;
   userMessageId: number;
   /** Emptied once it is of no more use. */
   text: string;
+  /** What was sent with it; the text is its caption then. */
+  files: SessionFile[];
+  /** The album the files came in, and when the last of them came. */
+  album: string | null;
+  albumAt: number;
   sentAt: number;
   state: SessionTextState;
   sessionKey: string | null;
@@ -37,6 +43,9 @@ export interface SessionText {
 export interface TelegramSessionState {
   version: 1;
   enabled: boolean;
+  receiveFiles: boolean;
+  /** The chat was told that files are received, or no longer. */
+  filesTold: boolean;
   /** Texts sent before this are not taken. */
   enabledAt: number;
   lang: string | null;
@@ -60,7 +69,7 @@ export interface TelegramSessionState {
 }
 
 const EMPTY: TelegramSessionState = {
-  version: 1, enabled: false, enabledAt: 0, lang: null, allowed: [], chosen: null, chosenLabel: '', recent: [], nextId: 1, texts: {}, targets: {}, picker: null, greeted: false, keyboard: null, receiverTold: null,
+  version: 1, enabled: false, receiveFiles: false, filesTold: false, enabledAt: 0, lang: null, allowed: [], chosen: null, chosenLabel: '', recent: [], nextId: 1, texts: {}, targets: {}, picker: null, greeted: false, keyboard: null, receiverTold: null,
 };
 
 const TEXTS_KEPT = 300;
@@ -71,10 +80,16 @@ export class TelegramSessionStore extends TelegramStateFile<TelegramSessionState
     super(file, EMPTY, log);
   }
 
+  /** Texts stored by a version without files have none. */
+  override async load(): Promise<void> {
+    await super.load();
+    for (const [id, text] of Object.entries(this.state.texts)) this.state.texts[id] = { ...text, files: text.files ?? [], album: text.album ?? null, albumAt: text.albumAt ?? 0 };
+  }
+
   /** The numbers count up, and an object lists them in that order. */
   protected override forgetOldest(): void {
     const { texts, targets } = this.state;
-    const done = Object.values(texts).filter(({ state }) => state !== 'waiting' && state !== 'typing');
+    const done = Object.values(texts).filter(({ state }) => state !== 'collecting' && state !== 'waiting' && state !== 'typing');
     for (const { id } of done.slice(0, Math.max(0, done.length - TEXTS_KEPT))) delete texts[id];
     const messages = Object.keys(targets);
     for (const id of messages.slice(0, Math.max(0, messages.length - TARGETS_KEPT))) delete targets[id];
