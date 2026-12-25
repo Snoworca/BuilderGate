@@ -20,7 +20,7 @@ import type { BlobFs } from './blobFs.js';
 import { BLOB_ID, type BlobOpenResult, type BlobReferences, type BlobStore } from './blobStore.js';
 import { ATTACHMENTS_MAX, PEER_FILE_BYTES_MAX, SNIFF_BYTES, parseAttachments, sniffImageType, type Attachment } from './attachments.js';
 import { createRoomFiles, type RoomFileFetched, type RoomFileState, type RoomFiles } from './roomFiles.js';
-import { agentReadableFile, downloadDirectory, downloadName, saveAgentFile, type AgentFileHost } from './agentFiles.js';
+import { agentReadableFile, downloadDirectory, downloadName, pathForSession, saveAgentFile, type AgentFileHost } from './agentFiles.js';
 import { createFileFetcher, FILE_CHUNK_BYTES, FILE_PEER_TOOLS, type FileFetchCode, type FileFetcher, type FileFetchResult } from './fileFetch.js';
 import type { FileGrants } from './fileGrant.js';
 import { ROOM_FILE_PATH, type FileHttpGet } from './fileHttp.js';
@@ -1798,7 +1798,8 @@ export class RoomService {
     const opened = storage.files.open(attachment.id);
     if (!opened.ok) return fail('FILE_UNAVAILABLE');
     try {
-      return await saveAgentFile({ fs: storage.fs }, { dir: target.dir, name: downloadName(attachment.name), read: () => opened.read() });
+      const saved = await saveAgentFile({ fs: storage.fs }, { dir: target.dir, name: downloadName(attachment.name), read: () => opened.read() });
+      return saved.ok ? { ...saved, path: pathForSession(host, sessionKey, folder, saved.path) } : saved;
     } finally {
       opened.release();
     }

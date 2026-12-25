@@ -33,6 +33,8 @@ const DEFAULT_TABS = [tab('lead', '총괄'), tab('git', 'git 뷰어'), tab('api'
 interface Options { enabled?: boolean; decisions?: boolean; allowed?: string[]; tabs?: SessionChatTab[]; lang?: string;
   /** What the terminal of every tab shows; the signals set by the test when not given. */
   read?: () => DecisionTerminalSignals;
+  /** The sessions run in WSL on a Windows server. */
+  wsl?: boolean;
   /** The screen the real main conversation gate reads; the keys it presses are kept. */
   screen?: () => string }
 
@@ -85,6 +87,7 @@ async function harness(t: TestContext, options: Options = {}) {
       folderOf: async (key) => (tabs?.some(({ sessionKey }) => sessionKey === key) ? folderOf(key) : null),
       resolveFile: async (key, given) => { const full = path.resolve(folderOf(key), given); return existsSync(full) ? { ok: true, path: full } : { ok: false, code: 'PATH_NOT_FOUND' }; },
       isBlockedFolder: () => false,
+      inWsl: () => options.wsl === true,
     },
   });
   const make = async () => {
@@ -1135,6 +1138,20 @@ test('FR-TGS-006 AC-1 AC-2: the largest photo is saved in the folder of the lead
   h.telegram.file('png', Buffer.from('89504e470d0a1a0a' + '00'.repeat(20), 'hex'));
   await h.say('', { media: { photo: [{ file_id: 'png', width: 10, height: 10 }] } });
   assert.ok(Object.keys(h.saved('lead')).includes(name.replace('.jpg', '.png')), 'the ending is that of the bytes');
+});
+
+test('FR-TGS-006 AC-2: a session in WSL is told a path it can open, and a file it does not get is still removed', async (t) => {
+  const h = await harness(t, { wsl: true });
+  await h.chat.updateSettings({ receiveFiles: true });
+  h.telegram.file('a', 'a');
+  await h.say('', { media: { document: { file_id: 'a', file_name: 'a.txt', file_size: 1 } } });
+  assert.match(h.typed[0].text, /저장한 파일:\ndownloads\/a\.txt\n/);
+  h.pasteAnswers.push({ ok: false, code: 'SOMETHING' });
+  h.telegram.file('b', 'b');
+  await h.say('', { media: { document: { file_id: 'b', file_name: 'b.txt', file_size: 1 } } });
+  await h.press(h.last().id, '다른 세션에 보내기');
+  await h.press(h.last().id, 'git 뷰어');
+  assert.deepEqual([h.saved('lead'), h.saved('git')], [{ 'a.txt': 'a' }, { 'b.txt': 'b' }]);
 });
 
 test('FR-TGS-006 AC-1: documents, videos and music go in without a caption, and a reply decides the session', async (t) => {

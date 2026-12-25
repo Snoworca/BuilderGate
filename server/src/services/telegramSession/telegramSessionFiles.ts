@@ -5,7 +5,7 @@ import fs, { constants, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import type { BlobFs } from '../messenger/blobFs.js';
 import { sniffImageType } from '../messenger/attachments.js';
-import { agentReadableFile, downloadDirectory, downloadName, saveAgentFile, type AgentFileHost } from '../messenger/agentFiles.js';
+import { agentReadableFile, downloadDirectory, downloadName, pathForSession, saveAgentFile, type AgentFileHost } from '../messenger/agentFiles.js';
 import type { TelegramHeard, TelegramHeardFile } from '../decision/telegram/telegramSideChat.js';
 
 export const MB = 1024 * 1024;
@@ -27,6 +27,8 @@ export interface SessionFile {
   size: number | null;
   /** Where it was saved for the session of its text. */
   path: string | null;
+  /** The same as its session names it. */
+  shown?: string;
   refused: FileRefusal | null;
 }
 
@@ -100,11 +102,14 @@ async function readUpTo(handle: FileHandle, size: number): Promise<Buffer> {
   return bytes.subarray(0, at);
 }
 
+/** shown: the path as the shell of its session names it. */
+export interface SavedFile { path: string; shown: string; size: number }
+
 export interface TelegramSessionFiles {
   /** A file of the session folder that may be sent, by a path the agent gave; the caller closes it. */
   open(sessionKey: string, given: string): Promise<{ ok: true; file: SentFile } | { ok: false; reason: SentFileRefusal }>;
   /** Saves under a free name in the downloads folder of the session; null when it could not, and then no part of it stays. */
-  save(sessionKey: string, name: string, read: () => AsyncIterable<Uint8Array>): Promise<{ path: string; size: number } | null>;
+  save(sessionKey: string, name: string, read: () => AsyncIterable<Uint8Array>): Promise<SavedFile | null>;
   remove(path: string): Promise<void>;
 }
 
@@ -155,7 +160,7 @@ export function createTelegramSessionFiles(deps: { fs: BlobFs; host: AgentFileHo
       const target = await downloadDirectory(deps, { folder });
       if (!target.ok) return null;
       const saved = await saveAgentFile(deps, { dir: target.dir, name: downloadName(name), read });
-      return saved.ok ? { path: saved.path, size: saved.size } : null;
+      return saved.ok ? { path: saved.path, shown: pathForSession(deps.host, sessionKey, folder, saved.path), size: saved.size } : null;
     },
     remove: (path) => deps.fs.unlink(path),
   };

@@ -29,6 +29,7 @@ function hostOn(fs: MemoryBlobFs): AgentFileHost {
   return {
     folderOf: async (sessionKey) => (sessionKey === 'a1' ? FOLDER : null),
     isBlockedFolder: (folder) => isPathBlocked(folder, BLOCKED_PATHS),
+    inWsl: () => false,
     resolveFile: async (_sessionKey, filePath) => {
       const real = await fs.realpath(path.resolve(FOLDER, filePath));
       return real === null ? { ok: false, code: 'PATH_NOT_FOUND' } : { ok: true, path: real };

@@ -40,6 +40,7 @@ async function bound(t: TestContext) {
     realCwd: (sessionId) => service.realCwd(sessionId),
     resolveDownload: (sessionId, filePath) => service.resolveDownload(sessionId, filePath),
     blockedPaths: () => service.blockRules.blockedPaths,
+    inWsl: (sessionId) => sessionId === GONE_ID,
   });
   return { root, folder, host };
 }
@@ -83,6 +84,7 @@ test('FR-MSG-038 AC-5: a save folder on the FileService blocked list is PATH_BLO
   const { folder, host } = await bound(t);
   assert.equal(host.isBlockedFolder(path.join(folder, '.ssh')), true);
   assert.equal(host.isBlockedFolder(path.join(folder, 'inbox')), false);
+  assert.deepEqual(['a1', 'gone', 'no tab'].map((key) => host.inWsl(key)), [false, true, false]);
   const saved = await downloadDirectory({ fs: createNodeBlobFs(), host }, { folder, dir: '.ssh' });
   assert.deepEqual(saved, { ok: false, code: 'PATH_BLOCKED', dir: '.ssh' });
   await assert.rejects(fs.lstat(path.join(folder, '.ssh')), { code: 'ENOENT' });
@@ -94,6 +96,7 @@ test('FR-MSG-037 AC-2: an error that is not a FileService refusal is not hidden'
     realCwd: async () => { throw new Error('disk gone'); },
     resolveDownload: async () => { throw new Error('disk gone'); },
     blockedPaths: () => [],
+    inWsl: () => false,
   });
   await assert.rejects(host.folderOf('a1'), /disk gone/u);
   await assert.rejects(host.resolveFile('a1', 'plan.txt'), /disk gone/u);

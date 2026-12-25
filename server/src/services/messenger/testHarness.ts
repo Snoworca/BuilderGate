@@ -88,6 +88,8 @@ export interface FakeServer {
   storageLimitBytes: number;
   /** @req FR-MSG-037 FR-MSG-038: session key → working folder on this server's memory disk (servers added with { files: true }). */
   agentFolders: Map<string, string>;
+  /** @req FR-MSG-038 AC-1: sessions that run in WSL while the server runs on Windows. */
+  wslSessions: Set<string>;
 }
 
 /** @req SEC-MSG-002 AC-2 IR-MSG-001 AC-4: the file grants and HTTP getter of a test server that reaches no other server. */
@@ -169,6 +171,7 @@ export class FakeNetwork {
       grants: createFileGrants({ secret: () => Buffer.alloc(32, name.length + 1), now: () => this.clock }),
       lanProtocol: 'https', storageLimitBytes: 1_073_741_824,
       agentFolders: new Map(Object.entries(options.agentFolders ?? {}).map(([key, folder]) => [key, path.resolve(folder)])),
+      wslSessions: new Set(),
     };
     let ids = 0;
     const storage = options.files ? await this.fileStorage(name, server) : undefined;
@@ -312,6 +315,7 @@ export class FakeNetwork {
       folderOf: async (sessionKey) => server.agentFolders.get(sessionKey) ?? null,
       // FR-MSG-038 AC-5: FileService's default blockedPaths (configTemplate).
       isBlockedFolder: (folder) => isPathBlocked(folder, ['.ssh', '.gnupg', '.aws']),
+      inWsl: (sessionKey) => server.wslSessions.has(sessionKey),
       resolveFile: async (sessionKey, filePath) => {
         const folder = server.agentFolders.get(sessionKey);
         if (!folder) return { ok: false, code: 'SESSION_NOT_FOUND' };

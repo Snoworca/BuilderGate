@@ -17,7 +17,7 @@ import {
   stateAndRole, typedText, whyNotLead,
   type ChatSession, type PlainMessage, type TextReceiver,
 } from './telegramSessionMessage.js';
-import { heardFile, photoEnding, RECEIVED_FILE_MAX, type FileRefusal, type SentFile, type SentFileRefusal, type SessionFile, type TelegramSessionFiles } from './telegramSessionFiles.js';
+import { heardFile, photoEnding, RECEIVED_FILE_MAX, type FileRefusal, type SavedFile, type SentFile, type SentFileRefusal, type SessionFile, type TelegramSessionFiles } from './telegramSessionFiles.js';
 import { TelegramSessionStore, type SessionText } from './telegramSessionStore.js';
 import { TELEGRAM_SESSION_TEXT, type ChatSessionState, type SessionTextFailure, type SessionTextHold, type TelegramSessionTexts } from './telegramSessionText.js';
 
@@ -726,7 +726,7 @@ export class TelegramSessionChat implements TelegramSideChat {
       if (stopped.aborted && typeof saved !== 'string') await this.deps.files.remove(saved.path);
       // When the connection ends the text still waits, and the rest is downloaded later.
       if (stopped.aborted || (signal.aborted && typeof saved === 'string')) return;
-      Object.assign(file, typeof saved === 'string' ? { refused: saved } : { path: saved.path, size: saved.size });
+      Object.assign(file, typeof saved === 'string' ? { refused: saved } : saved);
       await this.store.keep();
     }
     const refused = text.files.filter((file) => file.refused !== null);
@@ -735,7 +735,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (refused.length > 0 && text.state === 'waiting') this.fail(text, 'FILES_REFUSED');
   }
 
-  private async saveFile({ fileId, kind, name }: SessionFile, sessionKey: string, signal: AbortSignal): Promise<{ path: string; size: number } | FileRefusal> {
+  private async saveFile({ fileId, kind, name }: SessionFile, sessionKey: string, signal: AbortSignal): Promise<SavedFile | FileRefusal> {
     const { port } = this;
     const found = await this.call<{ file_path?: string }>('getFile', { file_id: fileId }, () => !signal.aborted);
     if (!found.ok && /too big/i.test(found.error)) return 'TOO_LARGE';

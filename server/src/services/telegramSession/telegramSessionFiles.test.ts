@@ -21,7 +21,7 @@ function bound(t: TestContext) {
     fs: createNodeBlobFs(),
     host: fileServiceAgentHost({
       sessionIdOf: (key) => (key === 'a' ? 's' : undefined), realCwd: (id) => service.realCwd(id),
-      resolveDownload: (id, given) => service.resolveDownload(id, given), blockedPaths: () => service.blockRules.blockedPaths,
+      resolveDownload: (id, given) => service.resolveDownload(id, given), blockedPaths: () => service.blockRules.blockedPaths, inWsl: () => false,
     }),
   });
   const put = (name: string, content: string | Uint8Array = 'x') => { mkdirSync(path.dirname(path.join(folder, name)), { recursive: true }); writeFileSync(path.join(folder, name), content); };

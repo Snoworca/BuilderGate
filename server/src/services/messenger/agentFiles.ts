@@ -10,6 +10,7 @@ import { cleanDisplayName } from './attachments.js';
 import { validateUploadRelativePath } from '../upload/uploadTemp.js';
 import { isPathBlocked } from '../../utils/pathValidator.js';
 import { AppError, ErrorCode } from '../../utils/errors.js';
+import { pathInWsl } from '../../utils/wslPaths.js';
 
 export type AgentFileFail = { ok: false; code: string; [key: string]: unknown };
 
@@ -21,6 +22,8 @@ export interface AgentFileHost {
   resolveFile(sessionKey: string, filePath: string): Promise<{ ok: true; path: string } | AgentFileFail>;
   /** @req FR-MSG-038 AC-5: true when a save folder (an absolute path) is on the FileService block list (blockedPaths). */
   isBlockedFolder(folder: string): boolean;
+  /** @req FR-MSG-038 AC-1: the session runs in WSL while this server runs on Windows. */
+  inWsl(sessionKey: string): boolean;
 }
 
 /**
@@ -33,6 +36,7 @@ export function fileServiceAgentHost(deps: {
   realCwd: (sessionId: string) => Promise<string>;
   resolveDownload: (sessionId: string, filePath: string) => Promise<{ path: string }>;
   blockedPaths: () => readonly string[];
+  inWsl: (sessionId: string) => boolean;
 }): AgentFileHost {
   return {
     folderOf: async (sessionKey) => {
@@ -49,7 +53,16 @@ export function fileServiceAgentHost(deps: {
       return found.code === ErrorCode.PATH_TRAVERSAL ? refuse('OUTSIDE_SESSION_FOLDER') : found;
     },
     isBlockedFolder: (folder) => isPathBlocked(folder, deps.blockedPaths()),
+    inWsl: (sessionKey) => {
+      const sessionId = deps.sessionIdOf(sessionKey);
+      return sessionId !== undefined && deps.inWsl(sessionId);
+    },
   };
+}
+
+/** @req FR-MSG-038 AC-1 FR-TGS-006 AC-2: where a file was saved, as the shell of the session names it. */
+export function pathForSession(host: Pick<AgentFileHost, 'inWsl'>, sessionKey: string, folder: string, savedPath: string): string {
+  return host.inWsl(sessionKey) ? pathInWsl(savedPath, folder) : savedPath;
 }
 
 /** FileService answers a refusal by throwing an AppError; here it becomes {ok: false, code}. */

@@ -890,6 +890,8 @@ function createMessengerAgentFiles(): AgentFileHost {
     realCwd: (sessionId) => fileService.realCwd(sessionId),
     resolveDownload: (sessionId, filePath) => fileService.resolveDownload(sessionId, filePath),
     blockedPaths: () => fileService.blockRules.blockedPaths,
+    // On Windows every shell of this family is started by wsl.exe.
+    inWsl: (sessionId) => process.platform === 'win32' && ['wsl', 'bash', 'zsh', 'sh'].includes(sessionManager.getResolvedShellType(sessionId) ?? ''),
   });
 }
 

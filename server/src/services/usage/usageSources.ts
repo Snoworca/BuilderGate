@@ -8,15 +8,10 @@ import { agentRootsForCwd, defaultAgentRoots } from '../agentSession/agentRoots.
 import type { AgentRoots } from '../agentSession/agentSessionResolver.js';
 import { CLAUDE_RELAY_STATE_FILE, CLAUDE_USAGE_FILE, installClaudeRelay, readClaudeUsage, relayStatus, uninstallClaudeRelay, type ClaudeConfigRef } from './claudeUsageRelay.js';
 import { createCodexUsageReader, type CodexHomeRef } from './codexUsageReader.js';
+import { uncToLinuxPath, wslDistroOf } from '../../utils/wslPaths.js';
 import { installClaudeCompactHook, uninstallClaudeCompactHook } from '../sessionBoard/claudeCompactHook.js';
 import type { ClaudeCollectionDirStatus, ClaudeCompactHookDirStatus } from './UsageLimitsService.js';
 import type { UsageReading, UsageSource } from './usageModel.js';
-
-/** `\\wsl.localhost\<distro>\home\dev\.claude` → `/home/dev/.claude`; null for a Windows path. */
-export function uncToLinuxPath(uncPath: string): string | null {
-  const match = /^\\\\wsl(?:\.localhost|\$)\\[^\\]+(\\.*)$/iu.exec(uncPath);
-  return match ? match[1].replace(/\\/g, '/') : null;
-}
 
 /** The node an existing statusline command runs with, so the relay runs where it did. */
 export function nodeCommandFrom(command: string | null | undefined): string {
@@ -164,11 +159,6 @@ export const pollFileByStat: PollFile = (file, intervalMs, onChange, canRead) =>
   tick(); // the baseline, so a write before the first interval is a change
   return () => clearInterval(timer);
 };
-
-/** `\\\\wsl.localhost\\Ubuntu\\home\\dev\\.claude` → `Ubuntu`; null for a Windows path. */
-function wslDistroOf(configDir: string): string | null {
-  return /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/iu.exec(configDir)?.[1] ?? null;
-}
 
 const isWslCommand = (command: string) => /(^|[\\/])wsl(\.exe)?$/iu.test(command.replace(/^['"]|['"]$/g, ''));
 

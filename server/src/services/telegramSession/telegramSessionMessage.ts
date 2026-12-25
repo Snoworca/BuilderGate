@@ -313,7 +313,7 @@ export function fileCaption(session: ChatSession): Record<string, unknown> {
 /** The text as it is typed; the line above it also keeps a leading ! or / from acting as a command. Null when nothing is left. */
 export function typedText({ text, id, files, answersFile }: Pick<SessionText, 'text' | 'id' | 'files' | 'answersFile'>, texts: TelegramSessionTexts): string | null {
   const body = defuseSenderTag(plain(text).trim());
-  const paths = files.flatMap(({ path }) => (path === null ? [] : [plain(path)]));
+  const paths = files.flatMap(({ path, shown }) => (path === null ? [] : [plain(shown ?? path)]));
   if (body === '' && paths.length === 0) return null;
   return [
     paths.length > 0 ? texts.typedFilesHead : texts.typedHead, ...(answersFile === null ? [] : [texts.typedAnswersFile(nameOf(answersFile, FILE_NAME_MAX))]), ...(body === '' ? [] : [body]), ...(paths.length > 0 ? [texts.typedPaths, ...paths] : []),

@@ -302,6 +302,14 @@ test('FR-MSG-038 AC-1 AC-4: room.file.save copies a file into downloads under th
   assert.equal((await call('buildergate.room.file.save', { room: 'team', seq: 999, file: 'plan.txt' })).code, 'MESSAGE_NOT_FOUND');
 });
 
+test('FR-MSG-038 AC-1: a session in WSL is told a path it can open', async () => {
+  const { call, alice } = await filesSetup();
+  alice.wslSessions.add('a1');
+  await call('buildergate.room.send', { room: 'team', text: 'here', files: ['plan.txt'] });
+  const { seq } = await lastMessage(call);
+  assert.deepEqual(await call('buildergate.room.file.save', { room: 'team', seq, file: 'plan.txt' }), { ok: true, path: 'downloads/plan.txt', size: 8 });
+});
+
 test('FR-MSG-038 AC-2: with the PC that has the bytes off, room.file.save answers FILE_UNAVAILABLE at once', async () => {
   const { call, callBob, net, bob } = await filesSetup();
   await call('buildergate.room.send', { room: 'team', text: 'here', files: ['plan.txt'] });
