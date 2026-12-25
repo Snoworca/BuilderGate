@@ -80,6 +80,7 @@ test('FR-TGS-007 AC-4 AC-5: a refusal names the file and what to do, and a part 
   assert.match(String((await harness({ ok: false, code: 'TELEGRAM_FILES_OFF' }).call({ text: 'x', files: ['a.pdf'] })).message), /off\. Nothing was sent/);
   const part = await harness({ ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: ['a.pdf'], notSent: ['b.pdf'] }).call({ text: 'x', files: ['a.pdf', 'b.pdf'] });
   assert.match(String(part.message), /Sent: the text, a\.pdf\. Not sent: b\.pdf\./);
+  assert.match(String((await harness({ ok: false, code: 'TELEGRAM_SEND_UNSURE' }).call({ text: 'x' })).message), /text may have arrived[\s\S]*Ask the user before you send it again/);
   const unsure = await harness({ ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: [], notSent: ['c.pdf'], unsure: ['b.pdf'] }).call({ text: 'x', files: ['b.pdf', 'c.pdf'] });
   assert.match(String(unsure.message), /Not sent: c\.pdf\. No answer, so it may have arrived: b\.pdf; ask the user before you send it again\./);
 });

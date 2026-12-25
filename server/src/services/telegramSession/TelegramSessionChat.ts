@@ -96,7 +96,7 @@ export interface TelegramSessionChatSettings {
 }
 
 export type TelegramReportRefusal =
-  'TELEGRAM_SESSION_CHAT_OFF' | 'TELEGRAM_SESSION_NOT_ALLOWED' | 'TELEGRAM_NOT_CONNECTED' | 'TELEGRAM_RATE_LIMITED' | 'TELEGRAM_TEXT_EMPTY' | 'TELEGRAM_SEND_FAILED' | 'TELEGRAM_FILES_OFF';
+  'TELEGRAM_SESSION_CHAT_OFF' | 'TELEGRAM_SESSION_NOT_ALLOWED' | 'TELEGRAM_NOT_CONNECTED' | 'TELEGRAM_RATE_LIMITED' | 'TELEGRAM_TEXT_EMPTY' | 'TELEGRAM_SEND_FAILED' | 'TELEGRAM_SEND_UNSURE' | 'TELEGRAM_FILES_OFF';
 export type TelegramReportResult =
   | { ok: true; sent: true; shortened: boolean; replied: boolean; files?: string[] }
   | { ok: false; code: TelegramReportRefusal }
@@ -923,10 +923,16 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.reports.set(sessionKey, [...sentLately, ...Array.from({ length: count }, () => this.now())]);
     const asked = state.texts[replyTo ?? ''];
     const answers = asked?.sessionKey === sessionKey ? asked.userMessageId : undefined;
-    const wanted = () => !limit.aborted && this.whyNoReport(sessionKey) === null;
+    // Whether the last try was made at all.
+    let tried = false;
+    const wanted = () => {
+      tried = !limit.aborted && this.whyNoReport(sessionKey) === null;
+      return tried;
+    };
     const said = this.say(() => this.send(report.message, { replyTo: answers, rings: true, wanted, signal: limit }));
     // Other messages may still be on their way before it.
     const sent = await Promise.race([said, aborted(limit)]);
+    if (!sent?.ok && tried && mayHaveArrived(sent?.status ?? 0)) return refusal('TELEGRAM_SEND_UNSURE');
     if (!sent?.ok) return refusal(this.whyNoReport(sessionKey) ?? 'TELEGRAM_SEND_FAILED');
     state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session) };
     await this.store.keep();
@@ -965,7 +971,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     // Refused as a photo, for its shape or its size; without an answer it may have arrived.
     if (file.photo && !sent.ok && (sent.status === 400 || sent.status === 413)) sent = await asDocument();
     this.logFiles(`from session ${sessionKey}`, 1, size, sent.ok ? 'sent' : `not sent (${sent.status})`);
-    if (!sent.ok) return tried && sent.status === 0 ? 'unsure' : 'notSent';
+    if (!sent.ok) return tried && mayHaveArrived(sent.status) ? 'unsure' : 'notSent';
     this.store.state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session), file: name };
     await this.store.keep();
     return 'sent';
@@ -1100,6 +1106,8 @@ const LEAVES_NO_FILES: ReadonlySet<SessionTextFailure> = new Set(['OFF', 'SESSIO
 const isOnItsWay = (state: SessionText['state']): boolean => state === 'waiting' || state === 'typing';
 const warning = (text: string | null): TelegramButtonAnswer | null => (text === null ? null : { text, alert: true });
 const refusal = (code: TelegramReportRefusal): TelegramReportResult => ({ ok: false, code });
+/** What failed without a clear answer: none came, it broke off after a 200, or Telegram had a fault. */
+const mayHaveArrived = (status: number): boolean => status === 0 || status === 200 || status >= 500;
 /** No answer, or a fault of Telegram itself. */
 const mayWorkLater = (result: TelegramResult<unknown>): boolean => !result.ok && (result.status === 0 || result.status >= 500);
 

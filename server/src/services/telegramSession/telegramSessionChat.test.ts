@@ -1512,12 +1512,23 @@ test('FR-TGS-007 AC-4: one refused file stops the text and all files, and is nam
 test('FR-TGS-007 AC-4: when a file fails on the way, what went and what did not is told', async (t) => {
   const { h, uploads } = await sending(t, { 'a.pdf': 'a', 'b.pdf': 'b', 'c.pdf': 'c' });
   const { upload } = h.telegram.api;
-  h.telegram.api.upload = async (method, body, sent, options) => (sent.name === 'b.pdf' ? { ok: false, status: 500, error: 'Internal Server Error' } : upload(method, body, sent, options));
+  h.telegram.api.upload = async (method, body, sent, options) => (sent.name === 'b.pdf' ? { ok: false, status: 400, error: 'Bad Request' } : upload(method, body, sent, options));
   assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['a.pdf', 'b.pdf', 'c.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: ['a.pdf', 'c.pdf'], notSent: ['b.pdf'] });
   assert.equal(uploads().length, 2);
   h.telegram.fail('sendMessage', { ok: false, status: 400, error: 'Bad Request' });
   assert.equal((await h.chat.report('api', { text: 'x', files: ['a.pdf'] }) as { code: string }).code, 'TELEGRAM_SEND_FAILED');
   assert.equal(uploads().length, 2, 'no file without its text');
+});
+
+test('FR-TGS-007 AC-4 FR-TGS-005 AC-6: without a clear answer a file or a text may have arrived, and is told as unsure', async (t) => {
+  const { h, uploads } = await sending(t, { 'a.pdf': 'a' });
+  for (const [status, error] of [[0, 'terminated'], [200, 'HTTP 200'], [502, 'Bad Gateway']] as const) {
+    h.telegram.fail('sendDocument', { ok: false, status, error });
+    assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['a.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: [], notSent: [], unsure: ['a.pdf'] }, String(status));
+    h.telegram.fail('sendMessage', { ok: false, status, error });
+    assert.deepEqual(await h.chat.report('api', { text: 'x' }), { ok: false, code: 'TELEGRAM_SEND_UNSURE' }, String(status));
+  }
+  assert.equal(uploads().length, 3);
 });
 
 test('FR-TGS-007 AC-4: when the time of a report is over it answers what went, what may have and what did not', async (t) => {

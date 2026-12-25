@@ -38,7 +38,8 @@ const REFUSALS: Readonly<Record<TelegramReportRefusal, string>> = {
   TELEGRAM_NOT_CONNECTED: 'Telegram is not connected right now. Nothing was sent.',
   TELEGRAM_RATE_LIMITED: 'At most 10 texts and files can be sent in a minute. Nothing was sent; put what is left into one message later.',
   TELEGRAM_TEXT_EMPTY: 'The text is empty. Nothing was sent.',
-  TELEGRAM_SEND_FAILED: 'Telegram did not take the message, or did not answer. Do not send it again and again.',
+  TELEGRAM_SEND_FAILED: 'Telegram did not take the message. Nothing was sent. Do not send it again and again.',
+  TELEGRAM_SEND_UNSURE: 'Telegram gave no clear answer, so the text may have arrived; files were not sent. Ask the user before you send it again.',
   TELEGRAM_FILES_OFF: 'Sending files is off. Nothing was sent. Send the text without files, and say where the files are.',
 };
 
