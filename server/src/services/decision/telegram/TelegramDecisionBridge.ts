@@ -326,12 +326,12 @@ export class TelegramDecisionBridge implements TelegramLink {
   }
 
   private port(run: Run): TelegramChatPort {
-    const whileWanted = <T>(wanted: (() => boolean) | undefined, call: () => Promise<TelegramResult<T>>): Promise<TelegramResult<T>> =>
+    const whileWanted = <T>({ signal, wanted }: TelegramCallOptions, call: () => Promise<TelegramResult<T>>): Promise<TelegramResult<T>> =>
       this.unhurried(run, async (): Promise<TelegramResult<T>> => {
         if (run.abort.signal.aborted) return { ok: false, status: 0, error: 'disconnected' };
         if (wanted?.() === false) return { ok: false, status: 0, error: 'not wanted any more' };
         return call();
-      });
+      }, signal);
     const noted = <T>(result: TelegramResult<T>): TelegramResult<T> => {
       this.noteSending(result);
       const messageId = result.ok ? (result.result as { message_id?: unknown } | null)?.message_id : undefined;
@@ -339,11 +339,11 @@ export class TelegramDecisionBridge implements TelegramLink {
       return result;
     };
     return {
-      call: async <T>(method: string, body: Record<string, unknown>, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> =>
-        noted(await whileWanted(wanted, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal, timeoutMs: SEND_TIMEOUT_MS }))),
-      upload: async <T>(method: string, body: Record<string, unknown>, file: TelegramUpload, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> =>
-        noted(await whileWanted(wanted, () => run.api.upload<T>(method, { chat_id: run.chatId, ...body }, file, { signal }))),
-      download: (filePath, { signal, wanted } = {}) => whileWanted(wanted, () => run.api.download(filePath, { signal })),
+      call: async <T>(method: string, body: Record<string, unknown>, options: TelegramCallOptions = {}): Promise<TelegramResult<T>> =>
+        noted(await whileWanted(options, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal: options.signal, timeoutMs: SEND_TIMEOUT_MS }))),
+      upload: async <T>(method: string, body: Record<string, unknown>, file: TelegramUpload, options: TelegramCallOptions = {}): Promise<TelegramResult<T>> =>
+        noted(await whileWanted(options, () => run.api.upload<T>(method, { chat_id: run.chatId, ...body }, file, { signal: options.signal }))),
+      download: (filePath, options = {}) => whileWanted(options, () => run.api.download(filePath, { signal: options.signal })),
     };
   }
 
@@ -706,11 +706,12 @@ export class TelegramDecisionBridge implements TelegramLink {
 
   // @req FR-DEC-024 AC-7
   /** The call, made again after the time Telegram asks to wait. */
-  private async unhurried<T>(run: Run, call: () => Promise<TelegramResult<T>>): Promise<TelegramResult<T>> {
+  private async unhurried<T>(run: Run, call: () => Promise<TelegramResult<T>>, given?: AbortSignal): Promise<TelegramResult<T>> {
+    const signal = given ? AbortSignal.any([run.abort.signal, given]) : run.abort.signal;
     for (;;) {
       const result = await call();
-      if (result.ok || result.retryAfterMs === undefined || run.abort.signal.aborted) return result;
-      await this.sleep(result.retryAfterMs, run.abort.signal);
+      if (result.ok || result.retryAfterMs === undefined || signal.aborted) return result;
+      await this.sleep(result.retryAfterMs, signal);
     }
   }
 

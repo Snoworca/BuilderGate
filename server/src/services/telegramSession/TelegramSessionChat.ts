@@ -29,6 +29,8 @@ const CLOCK_DIFFERENCE_MS = 30_000;
 /** The files of an album come one by one, and nothing says which is the last. */
 const ALBUM_QUIET_MS = 1_500;
 const REPORTS_PER_WINDOW = 10;
+/** Less than the 60 seconds after which usual MCP clients give up on a tool call. */
+const REPORT_MAX_MS = 50_000;
 const REPORT_WINDOW_MS = 60_000;
 const RECENT_KEPT = 5;
 /** A status whose send got no answer may have arrived, so it is sent again only so often, after a pause that grows. */
@@ -77,6 +79,8 @@ export interface TelegramSessionChatDeps {
   log?: (message: string) => void;
   /** Null: the caller ticks. */
   tickMs?: number | null;
+  /** Aborts when the time of one report is over. */
+  reportLimit?: () => AbortSignal;
 }
 
 export interface TelegramSessionChatInput { enabled?: unknown; allowed?: unknown; lang?: unknown; receiveFiles?: unknown; sendFiles?: unknown }
@@ -98,8 +102,8 @@ export type TelegramReportResult =
   | { ok: false; code: TelegramReportRefusal }
   /** Nothing was sent, for this file. */
   | { ok: false; code: 'TELEGRAM_FILE_REFUSED'; file: string; reason: SentFileRefusal }
-  /** The text was sent, and these of the files. */
-  | { ok: false; code: 'TELEGRAM_FILES_NOT_SENT'; sent: string[]; notSent: string[] };
+  /** The text was sent, and these of the files; an unsure one got no answer, so it may have arrived. */
+  | { ok: false; code: 'TELEGRAM_FILES_NOT_SENT'; sent: string[]; notSent: string[]; unsure?: string[] };
 
 type Readiness = { is: 'ready' } | { is: 'held'; hold: SessionTextHold } | { is: 'refused'; failure: SessionTextFailure };
 
@@ -889,6 +893,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   // @req FR-TGS-007 AC-1 AC-3 AC-4 AC-5
   /** files: paths in the folder of the session. All are checked before anything is sent. */
   async report(sessionKey: string, { text, replyTo, files = [] }: { text: string; replyTo?: string; files?: readonly string[] }): Promise<TelegramReportResult> {
+    const limit = this.deps.reportLimit?.() ?? AbortSignal.timeout(REPORT_MAX_MS);
     const opened: Array<{ given: string; file: SentFile }> = [];
     try {
       const forbidden = this.whyNoReport(sessionKey, files.length > 0);
@@ -898,13 +903,13 @@ export class TelegramSessionChat implements TelegramSideChat {
         if (!found.ok) return { ok: false, code: 'TELEGRAM_FILE_REFUSED', file: given, reason: found.reason };
         opened.push({ given, file: found.file });
       }
-      return await this.reportWith(sessionKey, text, replyTo, opened);
+      return await this.reportWith(sessionKey, text, replyTo, opened, limit);
     } finally {
       for (const { file } of opened) await file.close();
     }
   }
 
-  private async reportWith(sessionKey: string, text: string, replyTo: string | undefined, files: ReadonlyArray<{ given: string; file: SentFile }>): Promise<TelegramReportResult> {
+  private async reportWith(sessionKey: string, text: string, replyTo: string | undefined, files: ReadonlyArray<{ given: string; file: SentFile }>, limit: AbortSignal): Promise<TelegramReportResult> {
     const { state } = this.store;
     const forbidden = this.whyNoReport(sessionKey);
     const session = this.sessionOf(sessionKey);
@@ -918,44 +923,52 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.reports.set(sessionKey, [...sentLately, ...Array.from({ length: count }, () => this.now())]);
     const asked = state.texts[replyTo ?? ''];
     const answers = asked?.sessionKey === sessionKey ? asked.userMessageId : undefined;
-    const sent = await this.say(() => this.send(report.message, { replyTo: answers, rings: true, wanted: () => this.whyNoReport(sessionKey) === null }));
+    const wanted = () => !limit.aborted && this.whyNoReport(sessionKey) === null;
+    const said = this.say(() => this.send(report.message, { replyTo: answers, rings: true, wanted, signal: limit }));
+    // Other messages may still be on their way before it.
+    const sent = await Promise.race([said, aborted(limit)]);
     if (!sent?.ok) return refusal(this.whyNoReport(sessionKey) ?? 'TELEGRAM_SEND_FAILED');
     state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session) };
     await this.store.keep();
-    const went: string[] = [];
+    const outcome: Record<FileSending, string[]> = { sent: [], notSent: [], unsure: [] };
     for (const { given, file } of files) {
-      const going = this.sendFile(session, file, sent.result.message_id);
+      const going = this.sendFile(session, file, sent.result.message_id, limit);
       // So the end of the connection waits a little for it, and then breaks it off.
       this.track(going.then(() => {}));
-      if (await going) went.push(given);
+      outcome[await going].push(given);
     }
-    const notSent = files.map(({ given }) => given).filter((given) => !went.includes(given));
-    if (notSent.length > 0) return { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: went, notSent };
+    const { sent: went, notSent, unsure } = outcome;
+    if (went.length < files.length) return { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: went, notSent, ...(unsure.length > 0 ? { unsure } : {}) };
     return { ok: true, sent: true, shortened: report.shortened, replied: answers !== undefined, ...(files.length > 0 ? { files: went } : {}) };
   }
 
   // @req FR-TGS-007 AC-1 AC-2
   // @req SEC-TGS-001 AC-3 AC-8
   /** Beside the outbox, so a large file holds up no other message. */
-  private async sendFile(session: ChatSession, file: SentFile, reportId: number): Promise<boolean> {
+  private async sendFile(session: ChatSession, file: SentFile, reportId: number, limit: AbortSignal): Promise<FileSending> {
     const { sessionKey } = session;
     const { port } = this;
-    const wanted = () => this.port === port && this.whyNoReport(sessionKey, true) === null;
-    if (!port || !wanted()) return false;
+    // Whether the last try was made at all.
+    let tried = false;
+    const wanted = () => {
+      tried = !limit.aborted && this.port === port && this.whyNoReport(sessionKey, true) === null;
+      return tried;
+    };
+    if (!port || !wanted()) return 'notSent';
     const { name, type, size } = file;
     const body = { ...fileCaption(session), disable_notification: true, reply_parameters: { message_id: reportId, allow_sending_without_reply: true } };
-    const options = { signal: this.leaving.signal, wanted };
+    const options = { signal: AbortSignal.any([this.leaving.signal, limit]), wanted };
     const bytes = await file.read().catch(() => null);
-    if (bytes === null) return false;
+    if (bytes === null) return 'notSent';
     const asDocument = () => port.upload<{ message_id: number }>('sendDocument', { ...body, disable_content_type_detection: true }, { field: 'document', name, type, bytes }, options);
     let sent = file.photo ? await port.upload<{ message_id: number }>('sendPhoto', body, { field: 'photo', name, type, bytes }, options) : await asDocument();
     // Refused as a photo, for its shape or its size; without an answer it may have arrived.
     if (file.photo && !sent.ok && (sent.status === 400 || sent.status === 413)) sent = await asDocument();
     this.logFiles(`from session ${sessionKey}`, 1, size, sent.ok ? 'sent' : `not sent (${sent.status})`);
-    if (!sent.ok) return false;
+    if (!sent.ok) return tried && sent.status === 0 ? 'unsure' : 'notSent';
     this.store.state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session), file: name };
     await this.store.keep();
-    return true;
+    return 'sent';
   }
 
   // @req SEC-TGS-001 AC-3
@@ -1034,7 +1047,7 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   // @req FR-TGS-003 AC-4
   /** A message without buttons of its own brings the buttons under the input field when they changed; it is never edited later. */
-  private async send(message: PlainMessage, options: { replyTo?: number; rings?: boolean; markup?: Record<string, unknown>; wanted?: () => boolean } = {}): Promise<TelegramResult<{ message_id: number }>> {
+  private async send(message: PlainMessage, options: { replyTo?: number; rings?: boolean; markup?: Record<string, unknown>; wanted?: () => boolean; signal?: AbortSignal } = {}): Promise<TelegramResult<{ message_id: number }>> {
     const { state } = this.store;
     const receiver = this.receiver();
     const current = inputKeyboard(receiver, this.texts());
@@ -1044,7 +1057,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     const sent = await this.call<{ message_id: number }>('sendMessage', {
       ...bodyOf(message), ...(markup ? { reply_markup: markup } : {}), ...(options.rings ? {} : { disable_notification: true }),
       ...(options.replyTo === undefined ? {} : { reply_parameters: { message_id: options.replyTo, allow_sending_without_reply: true } }),
-    }, options.wanted);
+    }, options.wanted, options.signal);
     if (sent.ok && brings) Object.assign(state, { keyboard, receiverTold: leadKeyOf(receiver) });
     return sent;
   }
@@ -1059,8 +1072,9 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   // @req SEC-TGS-001 AC-6
   /** The log names the call and the answer of Telegram, never the text; the same failure is told once. */
-  private async call<T>(method: string, body: Record<string, unknown>, wanted?: () => boolean): Promise<TelegramResult<T>> {
-    const result: TelegramResult<T> = await this.port?.call<T>(method, body, { signal: this.leaving.signal, wanted }) ?? { ok: false, status: 0, error: 'disconnected' };
+  private async call<T>(method: string, body: Record<string, unknown>, wanted?: () => boolean, limit?: AbortSignal): Promise<TelegramResult<T>> {
+    const signal = limit ? AbortSignal.any([this.leaving.signal, limit]) : this.leaving.signal;
+    const result: TelegramResult<T> = await this.port?.call<T>(method, body, { signal, wanted }) ?? { ok: false, status: 0, error: 'disconnected' };
     if (!result.ok && isUnchanged(result.error)) return { ok: true, result: undefined as T };
     const failure = result.ok ? '' : `${method}: ${result.error}`;
     if (failure !== '' && failure !== this.sendFailure) this.log(`a message could not be sent; ${failure}`);
@@ -1069,6 +1083,11 @@ export class TelegramSessionChat implements TelegramSideChat {
   }
 }
 
+type FileSending = 'sent' | 'notSent' | 'unsure';
+const aborted = (signal: AbortSignal): Promise<undefined> => new Promise((resolve) => {
+  if (signal.aborted) resolve(undefined);
+  signal.addEventListener('abort', () => resolve(undefined), { once: true });
+});
 const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
 /** The session that gets a text when none is picked. */
 const leadKeyOf = ({ lead }: TextReceiver): string | null => (lead?.allowed ? lead.sessionKey : null);

@@ -71,7 +71,7 @@ test('FR-TGS-007 AC-3: a file over 50 MB, an empty one and a text with a private
   put('empty.txt', '');
   assert.equal(await reason('empty.txt'), 'EMPTY');
   const header = (kind: string) => ['-----BEGIN', `${kind}PRIVATE`, 'KEY-----'].join(' ');
-  for (const [name, content] of [['a.md', header('')], ['a.html', '<pre>' + header('OPENSSH ')], ['a.csv', 'x'.repeat(100_000) + header('RSA ')], ['wide.txt', Buffer.from(header('EC '), 'utf16le')]] as const) {
+  for (const [name, content] of [['a.md', header('')], ['a.html', '<pre>' + header('OPENSSH ')], ['a.csv', 'x'.repeat(100_000) + header('RSA ')], ['wide.txt', Buffer.from(header('EC '), 'utf16le')], ['putty.txt', ['PuTTY-User', 'Key', 'File-3: ssh-ed25519'].join('-')]] as const) {
     put(name, content);
     assert.equal(await reason(name), 'PRIVATE_KEY', name);
   }

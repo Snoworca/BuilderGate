@@ -28,6 +28,8 @@ export const MCP_TELEGRAM_SEND_SCHEMA: Rec = {
 export const MCP_TELEGRAM_SEND_DESCRIPTION = 'Send a message from your session to the user\'s phone (Telegram). Use it to answer a text that came from Telegram, or when the user asked to be told there. '
   + 'Keep it short, and put no secrets, personal data or source code in it: it passes through Telegram\'s servers. '
   + 'It can carry files. Make HTML one single file with its pictures and styles inside, or it does not show on a phone. Put no secrets, personal data or source code in it. '
+  + 'The inside of a PDF or an Office file is not checked, so look for them yourself. '
+  + 'All together it takes at most 50 seconds. If your call got no answer in time, the text and the files may have arrived: do not call again before you ask the user what did. '
   + 'Works only when the user turned it on and allowed your session in BuilderGate; at most 10 texts and files a minute.';
 
 const REFUSALS: Readonly<Record<TelegramReportRefusal, string>> = {
@@ -53,7 +55,13 @@ const FILE_REFUSALS: Readonly<Record<SentFileRefusal, string>> = {
 function whyNot(result: Extract<TelegramReportResult, { ok: false }>): string {
   if (result.code === 'TELEGRAM_FILE_REFUSED') return `${result.file}: ${FILE_REFUSALS[result.reason]}`;
   if (result.code !== 'TELEGRAM_FILES_NOT_SENT') return REFUSALS[result.code];
-  return `Sent: ${['the text', ...result.sent].join(', ')}. Not sent: ${result.notSent.join(', ')}. Do not send again what was sent; try the rest once more later, with a short text.`;
+  const { sent, notSent, unsure = [] } = result;
+  return [
+    `Sent: ${['the text', ...sent].join(', ')}.`,
+    ...(notSent.length > 0 ? [`Not sent: ${notSent.join(', ')}.`] : []),
+    ...(unsure.length > 0 ? [`No answer, so it may have arrived: ${unsure.join(', ')}; ask the user before you send it again.`] : []),
+    'Do not send again what was sent; try the rest once more later, with a short text.',
+  ].join(' ');
 }
 
 // @req FR-TGS-005 AC-1 AC-2 AC-3 AC-4 AC-6

@@ -33,6 +33,8 @@ const DEFAULT_TABS = [tab('lead', '총괄'), tab('git', 'git 뷰어'), tab('api'
 interface Options { enabled?: boolean; decisions?: boolean; allowed?: string[]; tabs?: SessionChatTab[]; lang?: string;
   /** What the terminal of every tab shows; the signals set by the test when not given. */
   read?: () => DecisionTerminalSignals;
+  /** Ends the time a report has. */
+  reportLimit?: AbortSignal;
   /** The sessions run in WSL on a Windows server. */
   wsl?: boolean;
   /** The screen the real main conversation gate reads; the keys it presses are kept. */
@@ -52,7 +54,7 @@ async function harness(t: TestContext, options: Options = {}) {
   const typed: Array<{ key: string; text: string }> = [];
   const pasteAnswers: Array<boolean | { ok: false; code: string } | 'throw'> = [];
   const gate: { on: boolean; waiting: Array<() => void> } = { on: false, waiting: [] };
-  const hooks: { beforePaste?: () => void; whilePreparing?: () => void } = {};
+  const hooks: { beforePaste?: () => void; whilePreparing?: () => void; sleep?: (signal: AbortSignal) => Promise<void> } = {};
   const logs: string[] = [];
   const telegram = fakeTelegram(() => now);
   const queue = new DecisionDeliveryQueue();
@@ -93,13 +95,13 @@ async function harness(t: TestContext, options: Options = {}) {
   const make = async () => {
     chat = new TelegramSessionChat({
       file: path.join(dir, 'telegram-session.json'), tabs: () => tabs, roleOf: (key) => roles.get(key) ?? null, terminal: { read }, queue,
-      exclusive, mainConversation, paste, restoring: () => restoring, files,
+      exclusive, mainConversation, paste, restoring: () => restoring, files, ...(options.reportLimit ? { reportLimit: () => options.reportLimit! } : {}),
       link: () => bridge, now: () => now, log: (message) => { logs.push(message); }, tickMs: null,
     });
     await chat.initialize();
     bridge = new TelegramDecisionBridge({
       service: () => service, file: path.join(dir, 'decision-telegram.json'), cipher, now: () => now, watching: () => false, tickMs: null,
-      createApi: () => telegram.api, sleep: async () => { await new Promise((resolve) => setImmediate(resolve)); }, log: (message) => { logs.push(message); }, sideChat: chat,
+      createApi: () => telegram.api, sleep: async (_ms, signal) => { await (hooks.sleep?.(signal) ?? new Promise((resolve) => setImmediate(resolve))); }, log: (message) => { logs.push(message); }, sideChat: chat,
     });
     await bridge.initialize();
   };
@@ -1424,8 +1426,8 @@ test('IR-TGS-001 AC-7: turning receiving on tells once to send small print as a 
 
 // ---- files from a session
 
-const sending = async (t: TestContext, names: Record<string, string | Uint8Array> = {}) => {
-  const h = await harness(t);
+const sending = async (t: TestContext, names: Record<string, string | Uint8Array> = {}, options: Options = {}) => {
+  const h = await harness(t, options);
   await h.chat.updateSettings({ sendFiles: true });
   for (const [name, content] of Object.entries(names)) writeFileSync(path.join(h.folderOf('api'), name), content);
   const uploads = () => h.telegram.calls.filter(({ method }) => method === 'sendPhoto' || method === 'sendDocument');
@@ -1497,6 +1499,32 @@ test('FR-TGS-007 AC-4: when a file fails on the way, what went and what did not 
   h.telegram.fail('sendMessage', { ok: false, status: 400, error: 'Bad Request' });
   assert.equal((await h.chat.report('api', { text: 'x', files: ['a.pdf'] }) as { code: string }).code, 'TELEGRAM_SEND_FAILED');
   assert.equal(uploads().length, 2, 'no file without its text');
+});
+
+test('FR-TGS-007 AC-4: when the time of a report is over it answers what went, what may have and what did not', async (t) => {
+  const limit = new AbortController();
+  const { h, uploads } = await sending(t, { 'a.pdf': 'a', 'b.pdf': 'b', 'c.pdf': 'c' }, { reportLimit: limit.signal });
+  const { upload } = h.telegram.api;
+  h.telegram.api.upload = async (method, body, sent, options) => {
+    if (sent.name !== 'b.pdf') return upload(method, body, sent, options);
+    setImmediate(() => limit.abort());
+    return new Promise((resolve) => { options?.signal?.addEventListener('abort', () => resolve({ ok: false, status: 0, error: 'aborted' })); });
+  };
+  assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['a.pdf', 'b.pdf', 'c.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: ['a.pdf'], notSent: ['c.pdf'], unsure: ['b.pdf'] });
+  assert.equal(uploads().length, 1);
+});
+
+test('FR-TGS-007 AC-4: a wait Telegram asks for does not outlast the time of a report, and nothing goes out after it', async (t) => {
+  const limit = new AbortController();
+  const { h, uploads } = await sending(t, { 'a.pdf': 'a' }, { reportLimit: limit.signal });
+  h.hooks.sleep = async (signal) => { setImmediate(() => limit.abort()); await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve())); };
+  h.telegram.fail('sendDocument', { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 600_000 });
+  assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['a.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: [], notSent: ['a.pdf'] });
+  assert.equal(uploads().length, 1);
+  const said = h.telegram.of('sendMessage').length;
+  assert.deepEqual(await h.chat.report('api', { text: 'too late' }), { ok: false, code: 'TELEGRAM_SEND_FAILED' });
+  await h.settle();
+  assert.equal(h.telegram.of('sendMessage').length, said);
 });
 
 test('FR-TGS-007 AC-5: texts and files together are at most ten a minute, and a refused call counts for nothing', async (t) => {

@@ -80,9 +80,13 @@ test('FR-TGS-007 AC-4 AC-5: a refusal names the file and what to do, and a part 
   assert.match(String((await harness({ ok: false, code: 'TELEGRAM_FILES_OFF' }).call({ text: 'x', files: ['a.pdf'] })).message), /off\. Nothing was sent/);
   const part = await harness({ ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: ['a.pdf'], notSent: ['b.pdf'] }).call({ text: 'x', files: ['a.pdf', 'b.pdf'] });
   assert.match(String(part.message), /Sent: the text, a\.pdf\. Not sent: b\.pdf\./);
+  const unsure = await harness({ ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: [], notSent: ['c.pdf'], unsure: ['b.pdf'] }).call({ text: 'x', files: ['b.pdf', 'c.pdf'] });
+  assert.match(String(unsure.message), /Not sent: c\.pdf\. No answer, so it may have arrived: b\.pdf; ask the user before you send it again\./);
 });
 
 test('FR-TGS-007 AC-6: the tool says how a page must be made to show on a phone, and what must not be sent', () => {
   const tool = harness().tools.listTools().tools.find(({ name }) => name === TOOL);
   assert.match(String(tool?.description), /HTML one single file with its pictures and styles inside[\s\S]*no secrets, personal data or source code/);
+  assert.match(String(tool?.description), /inside of a PDF or an Office file is not checked/);
+  assert.match(String(tool?.description), /got no answer in time[\s\S]*may have arrived[\s\S]*ask the user/i);
 });

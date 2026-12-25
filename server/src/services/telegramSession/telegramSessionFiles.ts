@@ -73,7 +73,7 @@ const SENT_TYPES: Readonly<Record<string, { type: string; is?: 'photo' | 'text' 
   '.xlsx': { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   '.pptx': { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
 };
-const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/;
+const PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY|PuTTY-User-Key-File-/;
 /** Without the zeros of UTF-16, so a key is found in that too. */
 const holdsPrivateKey = (bytes: Buffer): boolean => PRIVATE_KEY.test(bytes.toString('latin1').replaceAll('\0', ''));
 
