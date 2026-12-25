@@ -1,5 +1,5 @@
 // IR-TGS-001, SEC-TGS-001: giving work to sessions from Telegram, under the form that stores the bot and the chat.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Checkbox, Chip, Switch, TextInput, type ChipTone } from '../ui';
 import { activeLanguage, t, tn } from '../../i18n/i18n.ts';
 import type { MessageKey } from '../../i18n/i18n.ts';
@@ -16,6 +16,9 @@ const STATE_CHIPS = {
   idle: { tone: 'ok', label: 'settings.decision.telegramSession.stateIdle' },
   no_agent: { tone: 'neutral', label: 'settings.decision.telegramSession.stateNoAgent' },
 } as const satisfies Record<TelegramChatSession['state'], { tone: ChipTone; label: MessageKey }>;
+
+const SWITCHES = ['enabled', 'receiveFiles', 'sendFiles'] as const;
+type SwitchName = typeof SWITCHES[number];
 
 function missingAccountKey(botTokenSet: boolean | undefined, chatId: string | undefined): MessageKey {
   if (botTokenSet && !chatId) return 'settings.decision.telegramSession.missingChat';
@@ -41,41 +44,44 @@ interface Props {
   shownConnection: TelegramConnection['state'] | undefined;
 }
 
-// @req IR-TGS-001 AC-1 AC-2 AC-4 AC-5
+// @req IR-TGS-001 AC-1 AC-2 AC-4 AC-5 AC-6
 export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }: Props) {
   /** What was changed here and not saved: laid over the server's state, so a refresh does not undo it. */
-  const [switched, setSwitched] = useState<boolean | null>(null);
+  const [switched, setSwitched] = useState<Partial<Record<SwitchName, boolean>>>({});
   const [marks, setMarks] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [query, setQuery] = useState('');
-  const isOn = (state: TelegramSessionChatState) => switched ?? state.enabled;
+  const isOn = (state: TelegramSessionChatState, name: SwitchName) => switched[name] ?? state[name] ?? false;
   const { state, error, busy, saved, markChanged, refresh, write } = useServerSettings(
     decisionTelegramApi.getSessionChat,
-    (current) => (isOn(current) ? connectionPollMs(current.connection) : null),
+    (current) => (isOn(current, 'enabled') ? connectionPollMs(current.connection) : null),
   );
 
   useEffect(() => { if (chatId !== undefined) refresh(); }, [refresh, botTokenSet, chatId]);
 
   if (!state) return <div>{error !== null ? <div className="usage-error" role="alert">{error}</div> : t('usage.form.loading')}</div>;
 
-  const enabled = isOn(state);
+  const enabled = isOn(state, 'enabled');
+  const receiveFiles = isOn(state, 'receiveFiles');
+  const sendFiles = isOn(state, 'sendFiles');
   const isAllowed = (session: TelegramChatSession) => marks.get(session.sessionKey) ?? session.allowed;
   const allowed = state.sessions.filter(isAllowed).map((session) => session.sessionKey);
 
-  const toggle = (on: boolean) => { markChanged(); setSwitched(on); if (on) refresh(); };
+  const toggle = (name: SwitchName, on: boolean) => { markChanged(); setSwitched((current) => ({ ...current, [name]: on })); };
   const mark = (sessionKey: string, on: boolean) => { markChanged(); setMarks((current) => new Map(current).set(sessionKey, on)); };
   const save = async () => {
-    const answer = await write(() => decisionTelegramApi.saveSessionChat({ enabled, allowed, lang: activeLanguage() }));
+    const answer = await write(() => decisionTelegramApi.saveSessionChat({ enabled, receiveFiles, sendFiles, allowed, lang: activeLanguage() }));
     if (!answer) return;
     // Only what was changed while the save ran is still unsaved.
     const stored = new Map(answer.sessions.map((session) => [session.sessionKey, session.allowed]));
     setMarks((current) => new Map([...current].filter(([key, on]) => stored.has(key) && stored.get(key) !== on)));
-    setSwitched((current) => (current === answer.enabled ? null : current));
+    setSwitched((current) => Object.fromEntries(SWITCHES.filter((name) => name in current && current[name] !== (answer[name] ?? false)).map((name) => [name, current[name]])));
   };
 
   return (
     <div className="usage-channel" data-testid="telegram-session-form">
       <div className="usage-channel-head">
-        <Switch data-testid="telegram-session-enabled" checked={enabled} onChange={(e) => toggle(e.target.checked)}>{t('settings.decision.telegramSession.switch')}</Switch>
+        <Switch data-testid="telegram-session-enabled" checked={enabled} onChange={(e) => { toggle('enabled', e.target.checked); if (e.target.checked) refresh(); }}>{t('settings.decision.telegramSession.switch')}</Switch>
+        <SwitchState on={enabled} testId="telegram-session-enabled-state" />
       </div>
       <p className="usage-help">{t('settings.decision.telegramSession.help')}</p>
       {/* @req SEC-TGS-001 AC-4 */}
@@ -88,6 +94,26 @@ export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }
         </ul>
       </div>
       {!state.ready && <div className="usage-test-result settings-telegram-warn" role="status" data-testid="telegram-session-missing">{t(missingAccountKey(botTokenSet, chatId))}</div>}
+      {/* @req SEC-TGS-001 AC-7 */}
+      <div className="settings-telegram-files">
+        {!enabled && <p className="settings-telegram-files-need" data-testid="telegram-session-files-need">{t('settings.decision.telegramSession.filesNeedSwitch')}</p>}
+        <FileSwitch testId="telegram-session-receive-files" label={t('settings.decision.telegramSession.receiveFiles')} on={receiveFiles} disabled={!enabled} onToggle={(on) => toggle('receiveFiles', on)}>
+          <p className="usage-help">{t('settings.decision.telegramSession.receiveFilesHelp')}</p>
+          {/* @req IR-TGS-001 AC-7 */}
+          <p className="usage-help">{t('settings.decision.telegramSession.receiveFilesTip')}</p>
+        </FileSwitch>
+        <FileSwitch testId="telegram-session-send-files" label={t('settings.decision.telegramSession.sendFiles')} on={sendFiles} disabled={!enabled} onToggle={(on) => toggle('sendFiles', on)}>
+          <p className="usage-help">{t('settings.decision.telegramSession.sendFilesHelp')}</p>
+          <div className="settings-telegram-notice" data-testid="telegram-session-send-files-notice">
+            <b>{t('settings.decision.telegramSession.noticeTitle')}</b>
+            <ul>
+              <li>{t('settings.decision.telegramSession.sendFilesLeave')}</li>
+              <li>{t('settings.decision.telegramSession.sendFilesTypes')}</li>
+              <li>{t('settings.decision.telegramSession.sendFilesSource')}</li>
+            </ul>
+          </div>
+        </FileSwitch>
+      </div>
       {enabled && (
         <>
           <div className="settings-telegram-list-head">
@@ -106,6 +132,33 @@ export function TelegramSessionChatForm({ botTokenSet, chatId, shownConnection }
         {saved && <span className="usage-saved" role="status">{t('usage.form.saved')}</span>}
         <Button variant="primary" size="md" data-testid="telegram-session-save" disabled={busy || (enabled && !state.ready)} onClick={() => void save()}>{t('common.save')}</Button>
       </div>
+    </div>
+  );
+}
+
+/** The state as a word beside the switch; the switch itself says it to a screen reader. */
+function SwitchState({ on, testId }: { on: boolean; testId: string }) {
+  return <span aria-hidden="true" data-testid={testId}><Chip tone={on ? 'ok' : 'neutral'}>{on ? t('settings.decision.telegramSession.switchOn') : t('settings.decision.telegramSession.switchOff')}</Chip></span>;
+}
+
+interface FileSwitchProps {
+  testId: string;
+  label: string;
+  on: boolean;
+  disabled: boolean;
+  onToggle: (on: boolean) => void;
+  children: ReactNode;
+}
+
+// @req IR-TGS-001 AC-6
+function FileSwitch({ testId, label, on, disabled, onToggle, children }: FileSwitchProps) {
+  return (
+    <div className="settings-telegram-file">
+      <div className="usage-channel-head">
+        <Switch data-testid={testId} checked={on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)}>{label}</Switch>
+        <SwitchState on={on} testId={`${testId}-state`} />
+      </div>
+      {children}
     </div>
   );
 }

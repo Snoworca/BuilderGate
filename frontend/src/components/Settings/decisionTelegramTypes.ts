@@ -36,6 +36,9 @@ export interface TelegramChatSession {
 
 export interface TelegramSessionChatState {
   enabled: boolean;
+  /** Missing in the answer of a server from before #494 and #495, where both are off. */
+  receiveFiles?: boolean;
+  sendFiles?: boolean;
   connection: TelegramConnection;
   /** A bot token and a chat id are stored. */
   ready: boolean;
@@ -45,6 +48,8 @@ export interface TelegramSessionChatState {
 
 export interface TelegramSessionChatUpdate {
   enabled?: boolean;
+  receiveFiles?: boolean;
+  sendFiles?: boolean;
   /** The full list of the allowed session keys. */
   allowed?: string[];
   lang?: string;

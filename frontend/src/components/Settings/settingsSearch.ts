@@ -99,7 +99,7 @@ export const SETTINGS_CARD_SEARCH_KEYS = {
   // @req FR-DEC-021 AC-7
   // @req IR-DEC-009 AC-4
   // @req IR-TGS-001 AC-2
-  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts', 'settings.decision.display', 'settings.decision.openIn', 'settings.decision.telegram.switch', 'settings.decision.telegramSession.switch'] },
+  decision: { title: 'settings.decision.title', labels: ['settings.decision.htmlScripts', 'settings.decision.display', 'settings.decision.openIn', 'settings.decision.telegram.switch', 'settings.decision.telegramSession.switch', 'settings.decision.telegramSession.receiveFiles', 'settings.decision.telegramSession.sendFiles'] },
 } as const satisfies Record<string, CardSearchKeys>;
 
 export type SettingsSearchCardId = keyof typeof SETTINGS_CARD_SEARCH_KEYS;

@@ -661,6 +661,10 @@
 .settings-telegram-notice b { color: var(--warn-text); }
 .settings-telegram-notice ul { margin: var(--sp-1) 0 0; padding-left: 18px; }
 .settings-telegram-warn { color: var(--warn-text); }
+.settings-telegram-files { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-surface); }
+.settings-telegram-files-need { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.settings-telegram-file { display: flex; flex-direction: column; gap: var(--sp-2); padding: 10px var(--sp-3); }
+.settings-telegram-file + .settings-telegram-file { border-top: 1px solid var(--line); }
 .settings-telegram-list-head { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); }
 .settings-telegram-list-head span { flex-shrink: 0; color: var(--fg-muted); }
 .settings-telegram-list-help { margin: 0; }

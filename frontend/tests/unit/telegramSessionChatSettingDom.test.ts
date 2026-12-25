@@ -33,11 +33,11 @@ mock.module('../../src/services/api.ts', {
         return structuredClone(account);
       },
       getSessionChat: async () => structuredClone(chat),
-      saveSessionChat: async (update: { enabled: boolean; allowed: string[]; lang: string }) => {
+      saveSessionChat: async (update: { enabled: boolean; receiveFiles: boolean; sendFiles: boolean; allowed: string[]; lang: string }) => {
         saved.push(update);
         await gate;
         if (refuse) throw refuse;
-        chat = { ...chat, enabled: update.enabled, sessions: chat.sessions.map((session) => ({ ...session, allowed: update.allowed.includes(session.sessionKey) })) };
+        chat = { ...chat, enabled: update.enabled, receiveFiles: update.receiveFiles, sendFiles: update.sendFiles, sessions: chat.sessions.map((session) => ({ ...session, allowed: update.allowed.includes(session.sessionKey) })) };
         return structuredClone(chat);
       },
     },
@@ -115,7 +115,7 @@ test('IR-TGS-001 AC-1: it is turned on by itself while answering decision reques
   assert.equal(form.keys().length, 0, 'the list comes with the switch');
   await form.click('telegram-session-enabled');
   await form.click('telegram-session-save');
-  assert.deepEqual(saved, [{ enabled: true, allowed: [], lang: 'en' }]);
+  assert.deepEqual(saved, [{ enabled: true, receiveFiles: false, sendFiles: false, allowed: [], lang: 'en' }]);
   assert.deepEqual(accountSaved, []);
   assert.equal(form.get<HTMLInputElement>('decision-telegram-enabled').checked, false);
   await form.unmount();
@@ -175,7 +175,7 @@ test('IR-TGS-001 AC-2: check boxes choose the allowed sessions, and the count an
   assert.equal(form.get('telegram-session-count').textContent, '2 allowed');
   assert.equal(form.get('telegram-session-none'), null);
   await form.click('telegram-session-save');
-  assert.deepEqual(saved.at(-1), { enabled: true, allowed: ['k1', 'k3'], lang: 'en' });
+  assert.deepEqual(saved.at(-1), { enabled: true, receiveFiles: false, sendFiles: false, allowed: ['k1', 'k3'], lang: 'en' });
   await form.unmount();
 });
 
@@ -296,6 +296,97 @@ test('IR-TGS-001 AC-5: the words are Korean and English, and on a phone every co
   for (const part of ['input', 'button', 'switch', 'checkbox']) {
     assert.match(css, new RegExp(`\\.settings-page-mobile \\.settings-telegram \\.ui-${part}[^{]*\\{[^}]*height:\\s*var\\(--ctl-touch\\)`), part);
   }
+});
+
+test('SEC-TGS-001 AC-7: both file switches start off, also with an answer that lacks them, and say what leaves the company before they are on', async () => {
+  for (const [lang, words] of [['en', en], ['ko', ko]] as const) {
+    const form = await render({ lang });
+    for (const id of ['telegram-session-receive-files', 'telegram-session-send-files']) {
+      assert.equal(form.get<HTMLInputElement>(id).checked, false, id);
+      assert.equal(form.get(`${id}-state`).textContent, words['settings.decision.telegramSession.switchOff'], id);
+    }
+    for (const line of [words['settings.decision.telegramSession.receiveFilesHelp'], words['settings.decision.telegramSession.sendFilesHelp']]) assert.ok(line && form.text().includes(line), `${lang}: ${line}`);
+    const notice = form.get('telegram-session-send-files-notice').textContent ?? '';
+    for (const line of [
+      words['settings.decision.telegramSession.sendFilesLeave'],
+      words['settings.decision.telegramSession.sendFilesTypes'],
+      words['settings.decision.telegramSession.sendFilesSource'],
+    ]) assert.ok(line && notice.includes(line), `${lang}: ${line}`);
+    await form.unmount();
+  }
+  assert.match(ko['settings.decision.telegramSession.receiveFilesHelp'], /텔레그램 서버/);
+  assert.match(ko['settings.decision.telegramSession.sendFilesLeave'], /작업 폴더의 파일.*텔레그램 서버.*회사 밖/);
+});
+
+test('IR-TGS-001 AC-6: the file switches work only while the main switch is on, and each is saved by itself', async () => {
+  const form = await render();
+  const receive = () => form.get<HTMLInputElement>('telegram-session-receive-files');
+  const send = () => form.get<HTMLInputElement>('telegram-session-send-files');
+  assert.deepEqual([receive().disabled, send().disabled], [true, true]);
+  assert.equal(form.get('telegram-session-files-need').textContent, en['settings.decision.telegramSession.filesNeedSwitch']);
+
+  await form.click('telegram-session-enabled');
+  assert.deepEqual([receive().disabled, send().disabled], [false, false]);
+  assert.equal(form.get('telegram-session-files-need'), null);
+  await form.click('telegram-session-receive-files');
+  assert.equal(form.get('telegram-session-receive-files-state').textContent, en['settings.decision.telegramSession.switchOn']);
+  await form.click('telegram-session-save');
+  assert.deepEqual(saved.at(-1), { enabled: true, receiveFiles: true, sendFiles: false, allowed: [], lang: 'en' });
+
+  await form.click('telegram-session-receive-files');
+  await form.click('telegram-session-send-files');
+  await form.click('telegram-session-save');
+  assert.deepEqual(saved.at(-1), { enabled: true, receiveFiles: false, sendFiles: true, allowed: [], lang: 'en' });
+  await form.unmount();
+});
+
+test('IR-TGS-001 AC-6: turning the main switch off keeps the stored file switches, and they cannot be changed', async () => {
+  const form = await render({ enabled: true, receiveFiles: true, sendFiles: true });
+  await form.click('telegram-session-enabled');
+  await form.click('telegram-session-send-files');
+  await form.click('telegram-session-save');
+  assert.deepEqual(saved, [{ enabled: false, receiveFiles: true, sendFiles: true, allowed: [], lang: 'en' }]);
+  await form.unmount();
+});
+
+test('IR-TGS-001 AC-6: a refresh keeps an unsaved file switch, a change made while saving stays unsaved, and then the server is followed', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const form = await render({ enabled: true });
+  const checked = () => ['receive', 'send'].map((kind) => form.get<HTMLInputElement>(`telegram-session-${kind}-files`).checked);
+  await form.click('telegram-session-receive-files');
+  await act(async () => { t.mock.timers.tick(10_000); });
+  assert.deepEqual(checked(), [true, false]);
+  let release = () => {};
+  gate = new Promise((resolve) => { release = resolve; });
+  await form.click('telegram-session-save');
+  await form.click('telegram-session-send-files');
+  await act(async () => { release(); });
+  assert.deepEqual(checked(), [true, true]);
+  gate = null;
+  await form.click('telegram-session-save');
+  assert.deepEqual(saved.map((update) => [update.receiveFiles, update.sendFiles]), [[true, false], [true, true]]);
+  chat = { ...chat, receiveFiles: false, sendFiles: false };
+  await act(async () => { t.mock.timers.tick(10_000); });
+  assert.deepEqual(checked(), [false, false], 'a change made on another screen shows');
+  await form.unmount();
+});
+
+test('IR-TGS-001 AC-7: receiving files says to send a screen with small text as a file', async () => {
+  for (const [lang, words] of [['en', en], ['ko', ko]] as const) {
+    const form = await render({ lang });
+    const tip = words['settings.decision.telegramSession.receiveFilesTip'];
+    assert.ok(tip);
+    assert.equal(form.text().split(tip).length - 1, 1, lang);
+    await form.unmount();
+  }
+  assert.match(ko['settings.decision.telegramSession.receiveFilesTip'], /작은 글자.*「파일」/);
+});
+
+test('IR-TGS-001 AC-6: the settings search finds the file switches', async () => {
+  const { SETTINGS_CARD_SEARCH_KEYS } = await import('../../src/components/Settings/settingsSearch.ts');
+  const labels = SETTINGS_CARD_SEARCH_KEYS.decision.labels as readonly string[];
+  assert.ok(labels.includes('settings.decision.telegramSession.receiveFiles'));
+  assert.ok(labels.includes('settings.decision.telegramSession.sendFiles'));
 });
 
 test('IR-TGS-001 AC-2: the settings search finds the switch', async () => {
