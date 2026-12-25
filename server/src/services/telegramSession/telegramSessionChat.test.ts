@@ -247,6 +247,25 @@ test('FR-TGS-001 AC-3: with an input prompt open only a reply to it answers the 
   assert.deepEqual([draft(), h.typed.length], ['전부 즉시', 1], 'as before while it is off');
 });
 
+test('FR-TGS-001 AC-3 FR-TGS-006 AC-5: a photo as the reply to an input prompt is answered once, goes nowhere and leaves the prompt open', async (t) => {
+  const h = await harness(t, { decisions: true });
+  await h.chat.updateSettings({ receiveFiles: true });
+  const { id, message } = await h.ask();
+  h.telegram.press(id + ':w:1', message);
+  await h.settle();
+  const prompt = h.last().id;
+  const words = '결정 요청에는 글로만 답할 수 있습니다. 입력 메시지에 글로 답장해 주세요.';
+  const said = () => h.texts().filter((text) => text === words).length;
+  h.telegram.file('p', 'p');
+  await h.say('', { replyTo: prompt, media: { caption: '이걸로', photo: [{ file_id: 'p', width: 9, height: 9 }] } });
+  assert.deepEqual([said(), h.typed, h.telegram.downloads, h.texts().filter((text) => /알 수 없습니다/.test(text))], [1, [], [], []]);
+  for (const _ of [1, 2]) await h.say('', { replyTo: prompt, media: { media_group_id: 'g', photo: [{ file_id: 'p', width: 9, height: 9 }] } });
+  assert.equal(said(), 2, 'an album is answered once');
+  await h.say('만 원 미만만', { replyTo: prompt });
+  const got = h.service.get(id);
+  assert.equal(got.ok && got.decision.draft[0]?.otherText, '만 원 미만만');
+});
+
 test('FR-TGS-001 AC-4: with nowhere to send it asks with buttons, sends the kept text and picks that session', async (t) => {
   const h = await harness(t);
   h.roles.clear();

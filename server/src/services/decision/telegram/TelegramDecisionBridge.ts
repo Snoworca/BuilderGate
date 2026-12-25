@@ -102,6 +102,8 @@ export class TelegramDecisionBridge implements TelegramLink {
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   private readonly log: (message: string) => void;
   private run: Run | null = null;
+  /** The album last answered, whose other files need no answer. */
+  private album: string | null = null;
   private receiveError: string | null = null;
   private sendError: string | null = null;
   private sendFailure = '';
@@ -655,6 +657,14 @@ export class TelegramDecisionBridge implements TelegramLink {
     }
     const prompt = this.deciding() ? this.store.state.prompt : null;
     const repliedTo = heard.reply_to_message?.message_id;
+    // @req FR-TGS-006 AC-5
+    if (prompt && words === null && repliedTo === prompt.messageId) {
+      const answered = heard.media_group_id !== undefined && heard.media_group_id === this.album;
+      this.album = heard.media_group_id ?? null;
+      const about = this.store.state.messages[prompt.id];
+      if (!answered && about) await this.notify(run, about, this.texts().wordsOnly);
+      return;
+    }
     // @req FR-TGS-001 AC-3
     const sideChat = this.sideChat();
     if (sideChat && (words === null || !prompt || repliedTo !== prompt.messageId)) {
