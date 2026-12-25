@@ -26,6 +26,8 @@ export interface SessionText {
   hold: SessionTextHold | null;
   failure: SessionTextFailure | null;
   viaReply: boolean;
+  /** The name of the file it is a reply to. */
+  answersFile: string | null;
   /** The request it did not answer though its input prompt was open. */
   notAnswerOf: string | null;
   /** The status message. */
@@ -44,6 +46,7 @@ export interface TelegramSessionState {
   version: 1;
   enabled: boolean;
   receiveFiles: boolean;
+  sendFiles: boolean;
   /** The chat was told that files are received, or no longer. */
   filesTold: boolean;
   /** Texts sent before this are not taken. */
@@ -56,8 +59,8 @@ export interface TelegramSessionState {
   recent: string[];
   nextId: number;
   texts: Record<string, SessionText>;
-  /** The session a message is about, for replies. */
-  targets: Record<string, { sessionKey: string; label: string }>;
+  /** The session a message is about, for replies, and the name of the file it holds. */
+  targets: Record<string, { sessionKey: string; label: string; file?: string }>;
   /** The message with the session list. */
   picker: number | null;
   /** The buttons under the input field are in the chat. */
@@ -69,7 +72,7 @@ export interface TelegramSessionState {
 }
 
 const EMPTY: TelegramSessionState = {
-  version: 1, enabled: false, receiveFiles: false, filesTold: false, enabledAt: 0, lang: null, allowed: [], chosen: null, chosenLabel: '', recent: [], nextId: 1, texts: {}, targets: {}, picker: null, greeted: false, keyboard: null, receiverTold: null,
+  version: 1, enabled: false, receiveFiles: false, sendFiles: false, filesTold: false, enabledAt: 0, lang: null, allowed: [], chosen: null, chosenLabel: '', recent: [], nextId: 1, texts: {}, targets: {}, picker: null, greeted: false, keyboard: null, receiverTold: null,
 };
 
 const TEXTS_KEPT = 300;
@@ -83,7 +86,7 @@ export class TelegramSessionStore extends TelegramStateFile<TelegramSessionState
   /** Texts stored by a version without files have none. */
   override async load(): Promise<void> {
     await super.load();
-    for (const [id, text] of Object.entries(this.state.texts)) this.state.texts[id] = { ...text, files: text.files ?? [], album: text.album ?? null, albumAt: text.albumAt ?? 0 };
+    for (const [id, text] of Object.entries(this.state.texts)) this.state.texts[id] = { ...text, files: text.files ?? [], album: text.album ?? null, albumAt: text.albumAt ?? 0, answersFile: text.answersFile ?? null };
   }
 
   /** The numbers count up, and an object lists them in that order. */

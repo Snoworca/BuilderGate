@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTelegramBotApi } from './telegramBotApi.js';
+import { CHAT, fakeTelegram } from './telegramTestBot.fixture.js';
 
 const TOKEN = '1:SECRET';
 const answering = (status: number, body: unknown) => (async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })) as typeof fetch;
@@ -39,4 +40,23 @@ test('SEC-TGS-001 AC-8: a failed download carries neither the token nor the addr
   const result = await createTelegramBotApi(TOKEN, failing).download('documents/plan.pdf');
   assert.equal(result.ok, false);
   assert.doesNotMatch(JSON.stringify(result), /SECRET|plan\.pdf/);
+});
+
+test('FR-TGS-007 AC-1: a file goes out as a form with its name and type, beside the fields of the message', async () => {
+  const telegram = fakeTelegram();
+  telegram.file('f', 'held by Telegram');
+  const api = createTelegramBotApi(TOKEN, telegram.fetch);
+  const sent = await api.upload<{ message_id: number }>('sendDocument', { chat_id: CHAT, caption: '이름', disable_notification: true, reply_parameters: { message_id: 7 } },
+    { field: 'document', name: '성능 "보고서".html', type: 'text/html', bytes: Buffer.from('<h1>한글</h1>') });
+  assert.ok(sent.ok && sent.result.message_id > 0);
+  const { body } = telegram.of('sendDocument')[0];
+  assert.deepEqual([body.caption, body.disable_notification, body.reply_parameters], ['이름', true, { message_id: 7 }]);
+  assert.deepEqual([body.file.field, body.file.name, body.file.type, body.file.bytes.toString()], ['document', '성능 "보고서".html', 'text/html', '<h1>한글</h1>']);
+  const found = await api.call<{ file_path: string }>('getFile', { file_id: 'f' });
+  assert.ok(found.ok);
+  const got = await api.download(found.result.file_path);
+  assert.ok(got.ok);
+  assert.equal(await textOf(got.result), 'held by Telegram');
+  assert.deepEqual(await createTelegramBotApi(TOKEN, answering(429, { ok: false, description: 'Too Many Requests', parameters: { retry_after: 2 } })).upload('sendPhoto', {}, { field: 'photo', name: 'a', type: 'b', bytes: new Uint8Array(1) }),
+    { ok: false, status: 429, error: 'Too Many Requests', retryAfterMs: 2000 });
 });

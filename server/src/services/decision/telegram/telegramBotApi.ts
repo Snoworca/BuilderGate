@@ -6,13 +6,19 @@ export type TelegramResult<T> =
 
 interface CallOptions { signal?: AbortSignal; timeoutMs?: number }
 
+export interface TelegramUpload { field: 'photo' | 'document'; name: string; type: string; bytes: Uint8Array }
+
 export interface TelegramBotApi {
   call<T = unknown>(method: string, body?: Record<string, unknown>, options?: CallOptions): Promise<TelegramResult<T>>;
+  /** A call that carries a file. */
+  upload<T = unknown>(method: string, body: Record<string, unknown>, file: TelegramUpload, options?: CallOptions): Promise<TelegramResult<T>>;
   /** The bytes of the file getFile named; reading them throws when they do not come to the end. */
   download(filePath: string, options?: CallOptions): Promise<TelegramResult<AsyncIterable<Uint8Array>>>;
 }
 
 const TIMEOUT_MS = 15_000;
+/** Up to 50 MB over a slow line. */
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 /** Up to 20 MB over a slow line. */
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 
@@ -40,20 +46,25 @@ export function createTelegramBotApi(token: string, fetchFn: typeof fetch = fetc
     };
   };
   const answerOf = (response: Response) => response.json().catch(() => null) as Promise<Answer | null>;
+  const post = async <T>(method: string, request: RequestInit): Promise<TelegramResult<T>> => {
+    try {
+      const response = await fetchFn(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', ...request });
+      const answer = await answerOf(response);
+      return response.ok && answer?.ok === true ? { ok: true, result: answer.result as T } : refused(response, answer);
+    } catch (error) {
+      return { ok: false, status: 0, error: redact(error instanceof Error ? error.message : String(error)) };
+    }
+  };
   return {
-    async call<T>(method: string, body: Record<string, unknown> = {}, options: CallOptions = {}): Promise<TelegramResult<T>> {
-      try {
-        const response = await fetchFn(`https://api.telegram.org/bot${token}/${method}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-          body: JSON.stringify(body),
-          signal: until(options, TIMEOUT_MS),
-        });
-        const answer = await answerOf(response);
-        return response.ok && answer?.ok === true ? { ok: true, result: answer.result as T } : refused(response, answer);
-      } catch (error) {
-        return { ok: false, status: 0, error: redact(error instanceof Error ? error.message : String(error)) };
-      }
+    call: (method, body = {}, options = {}) =>
+      post(method, { headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(body), signal: until(options, TIMEOUT_MS) }),
+
+    // @req FR-TGS-007 AC-1
+    upload(method, body, { field, name, type, bytes }, options = {}) {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(body)) form.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+      form.set(field, new Blob([bytes as Uint8Array<ArrayBuffer>], { type }), name);
+      return post(method, { body: form, signal: until(options, UPLOAD_TIMEOUT_MS) });
     },
 
     // @req FR-TGS-006 AC-2

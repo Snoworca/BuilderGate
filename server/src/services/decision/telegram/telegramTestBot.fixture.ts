@@ -1,5 +1,6 @@
 // A Telegram that answers from memory, for the tests of both features that share the bot.
-import type { TelegramBotApi, TelegramResult } from './telegramBotApi.js';
+import { Readable } from 'node:stream';
+import type { TelegramBotApi, TelegramResult, TelegramUpload } from './telegramBotApi.js';
 
 export const CHAT = '4242';
 
@@ -29,7 +30,7 @@ export function fakeTelegram(now: () => number = Date.now) {
     return found >= 0 ? failures.splice(found, 1)[0].result : undefined;
   };
   const push = (update: Record<string, unknown>) => { updates.push({ update_id: nextUpdate++, ...update }); wake?.(); };
-  return {
+  const telegram = {
     calls, messages, keyboards, of, updates,
     /** The reply_markup a message was sent with, buttons under the input field included. */
     markups: reply,
@@ -102,6 +103,14 @@ export function fakeTelegram(now: () => number = Date.now) {
         if (method === 'deleteMessage') messages.delete(request.message_id);
         return { ok: true, result: true };
       },
+      upload: async (method: string, request: Record<string, any>, file: TelegramUpload, _options?: { signal?: AbortSignal }): Promise<TelegramResult<any>> => {
+        calls.push({ method, body: { ...request, file: { ...file, bytes: Buffer.from(file.bytes) } } });
+        const failure = failureOf(method);
+        if (failure) return failure;
+        const id = nextMessage++;
+        messages.set(id, request.caption ?? '');
+        return { ok: true, result: { message_id: id } };
+      },
       download: async (filePath: string, options: { signal?: AbortSignal } = {}): Promise<TelegramResult<AsyncIterable<Uint8Array>>> => {
         downloads.push(filePath);
         const failure = failureOf('download');
@@ -123,5 +132,30 @@ export function fakeTelegram(now: () => number = Date.now) {
         };
       },
     } satisfies TelegramBotApi,
+    /**
+     * The same over the addresses of Telegram, for createTelegramBotApi. An app check can serve it: a local HTTP server hands
+     * every request to it, with the host changed to api.telegram.org.
+     */
+    fetch: (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      const answer = (result: TelegramResult<unknown>) => Response.json(result.ok ? result
+        : { ok: false, description: result.error, ...(result.retryAfterMs === undefined ? {} : { parameters: { retry_after: result.retryAfterMs / 1000 } }) }, { status: result.ok ? 200 : result.status || 500 });
+      const [, held] = /^\/file\/bot[^/]+\/(.+)$/.exec(pathname) ?? [];
+      if (held) {
+        const got = await telegram.api.download(held.split('/').map(decodeURIComponent).join('/'), { signal: request.signal });
+        return got.ok ? new Response(Readable.toWeb(Readable.from(got.result)) as ReadableStream) : answer(got);
+      }
+      const method = pathname.split('/').at(-1) ?? '';
+      if (!request.headers.get('content-type')?.startsWith('multipart/')) return answer(await telegram.api.call(method, await request.json(), { signal: request.signal }));
+      const fields: Record<string, unknown> = {};
+      let sent: TelegramUpload | undefined;
+      for (const [key, value] of await request.formData()) {
+        if (typeof value === 'string') fields[key] = /^(true|false|[[{])/.test(value) ? JSON.parse(value) : value;
+        else sent = { field: key as TelegramUpload['field'], name: value.name, type: value.type, bytes: new Uint8Array(await value.arrayBuffer()) };
+      }
+      return answer(sent ? await telegram.api.upload(method, fields, sent) : { ok: false, status: 400, error: 'Bad Request: there is no file in the request' });
+    }) as typeof fetch,
   };
+  return telegram;
 }

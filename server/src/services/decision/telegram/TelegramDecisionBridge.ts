@@ -6,7 +6,7 @@ import type { DecisionAnswerInput } from '../decisionDatabase.js';
 import { isFilledText, textOf } from '../decisionRequestText.js';
 import type { DecisionExplanationView, DecisionRecord, DecisionService } from '../DecisionService.js';
 import { decisionTerminalLang, frameLangOf } from '../decisionTerminalText.js';
-import { isMessageLost, isRefusedText, isUnchanged, type TelegramBotApi, type TelegramResult } from './telegramBotApi.js';
+import { isMessageLost, isRefusedText, isUnchanged, type TelegramBotApi, type TelegramResult, type TelegramUpload } from './telegramBotApi.js';
 import {
   renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
@@ -332,15 +332,18 @@ export class TelegramDecisionBridge implements TelegramLink {
         if (wanted?.() === false) return { ok: false, status: 0, error: 'not wanted any more' };
         return call();
       });
+    const noted = <T>(result: TelegramResult<T>): TelegramResult<T> => {
+      this.noteSending(result);
+      const messageId = result.ok ? (result.result as { message_id?: unknown } | null)?.message_id : undefined;
+      if (typeof messageId === 'number') this.sawMessage(messageId);
+      return result;
+    };
     return {
+      call: async <T>(method: string, body: Record<string, unknown>, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> =>
+        noted(await whileWanted(wanted, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal, timeoutMs: SEND_TIMEOUT_MS }))),
+      upload: async <T>(method: string, body: Record<string, unknown>, file: TelegramUpload, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> =>
+        noted(await whileWanted(wanted, () => run.api.upload<T>(method, { chat_id: run.chatId, ...body }, file, { signal }))),
       download: (filePath, { signal, wanted } = {}) => whileWanted(wanted, () => run.api.download(filePath, { signal })),
-      call: async <T>(method: string, body: Record<string, unknown>, { signal, wanted }: TelegramCallOptions = {}): Promise<TelegramResult<T>> => {
-        const result = await whileWanted(wanted, () => run.api.call<T>(method, { chat_id: run.chatId, ...body }, { signal, timeoutMs: SEND_TIMEOUT_MS }));
-        this.noteSending(result);
-        const messageId = result.ok ? (result.result as { message_id?: unknown } | null)?.message_id : undefined;
-        if (typeof messageId === 'number') this.sawMessage(messageId);
-        return result;
-      },
     };
   }
 

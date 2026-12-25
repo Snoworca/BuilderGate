@@ -13,11 +13,11 @@ import type { TelegramButtonAnswer, TelegramChatPort, TelegramCommand, TelegramC
 import { messageOf } from '../decision/telegram/telegramStateFile.js';
 import type { MainConversationGate, SessionExclusive } from '../mainConversationDelivery.js';
 import {
-  BUTTON_PREFIX, canMove, canRetry, failureReason, filesAreOff, inputKeyboard, otherSessions, receivedOnly, refOf, renderNotice, renderNotTaken, renderReceiver, renderReport, renderSessionList, renderSessionText, sessionLabel,
+  BUTTON_PREFIX, canMove, canRetry, failureReason, fileCaption, filesAreOff, inputKeyboard, otherSessions, receivedOnly, refOf, renderNotice, renderNotTaken, renderReceiver, renderReport, renderSessionList, renderSessionText, sessionLabel,
   stateAndRole, typedText, whyNotLead,
   type ChatSession, type PlainMessage, type TextReceiver,
 } from './telegramSessionMessage.js';
-import { heardFile, photoEnding, RECEIVED_FILE_MAX, type FileRefusal, type SessionFile, type TelegramSessionFiles } from './telegramSessionFiles.js';
+import { heardFile, photoEnding, RECEIVED_FILE_MAX, type FileRefusal, type SentFile, type SentFileRefusal, type SessionFile, type TelegramSessionFiles } from './telegramSessionFiles.js';
 import { TelegramSessionStore, type SessionText } from './telegramSessionStore.js';
 import { TELEGRAM_SESSION_TEXT, type ChatSessionState, type SessionTextFailure, type SessionTextHold, type TelegramSessionTexts } from './telegramSessionText.js';
 
@@ -79,11 +79,12 @@ export interface TelegramSessionChatDeps {
   tickMs?: number | null;
 }
 
-export interface TelegramSessionChatInput { enabled?: unknown; allowed?: unknown; lang?: unknown; receiveFiles?: unknown }
+export interface TelegramSessionChatInput { enabled?: unknown; allowed?: unknown; lang?: unknown; receiveFiles?: unknown; sendFiles?: unknown }
 
 export interface TelegramSessionChatSettings {
   enabled: boolean;
   receiveFiles: boolean;
+  sendFiles: boolean;
   connection: TelegramConnection;
   /** The bot token and the chat id are stored. */
   ready: boolean;
@@ -91,8 +92,14 @@ export interface TelegramSessionChatSettings {
 }
 
 export type TelegramReportRefusal =
-  'TELEGRAM_SESSION_CHAT_OFF' | 'TELEGRAM_SESSION_NOT_ALLOWED' | 'TELEGRAM_NOT_CONNECTED' | 'TELEGRAM_RATE_LIMITED' | 'TELEGRAM_TEXT_EMPTY' | 'TELEGRAM_SEND_FAILED';
-export type TelegramReportResult = { ok: true; sent: true; shortened: boolean; replied: boolean } | { ok: false; code: TelegramReportRefusal };
+  'TELEGRAM_SESSION_CHAT_OFF' | 'TELEGRAM_SESSION_NOT_ALLOWED' | 'TELEGRAM_NOT_CONNECTED' | 'TELEGRAM_RATE_LIMITED' | 'TELEGRAM_TEXT_EMPTY' | 'TELEGRAM_SEND_FAILED' | 'TELEGRAM_FILES_OFF';
+export type TelegramReportResult =
+  | { ok: true; sent: true; shortened: boolean; replied: boolean; files?: string[] }
+  | { ok: false; code: TelegramReportRefusal }
+  /** Nothing was sent, for this file. */
+  | { ok: false; code: 'TELEGRAM_FILE_REFUSED'; file: string; reason: SentFileRefusal }
+  /** The text was sent, and these of the files. */
+  | { ok: false; code: 'TELEGRAM_FILES_NOT_SENT'; sent: string[]; notSent: string[] };
 
 type Readiness = { is: 'ready' } | { is: 'held'; hold: SessionTextHold } | { is: 'refused'; failure: SessionTextFailure };
 
@@ -159,9 +166,9 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   // @req IR-TGS-001 AC-1 AC-2 AC-6
   getState(): TelegramSessionChatSettings {
-    const { enabled, receiveFiles } = this.store.state;
+    const { enabled, receiveFiles, sendFiles } = this.store.state;
     const link = this.deps.link();
-    return { enabled, receiveFiles, connection: enabled ? link.connection() : { state: 'off', error: null }, ready: link.missing() === null, sessions: this.sessions() };
+    return { enabled, receiveFiles, sendFiles, connection: enabled ? link.connection() : { state: 'off', error: null }, ready: link.missing() === null, sessions: this.sessions() };
   }
 
   /** One change at a time. */
@@ -179,9 +186,10 @@ export class TelegramSessionChat implements TelegramSideChat {
     const switched = enabled !== state.enabled;
     const missing = enabled && switched ? this.deps.link().missing() : null;
     if (missing) throw new TelegramSettingsError(missing);
-    const before = { enabled: state.enabled, receiveFiles: state.receiveFiles, enabledAt: state.enabledAt, lang: state.lang, allowed: state.allowed };
+    const before = { enabled: state.enabled, receiveFiles: state.receiveFiles, sendFiles: state.sendFiles, enabledAt: state.enabledAt, lang: state.lang, allowed: state.allowed };
     state.enabled = enabled;
     if (input.receiveFiles !== undefined) state.receiveFiles = input.receiveFiles === true;
+    if (input.sendFiles !== undefined) state.sendFiles = input.sendFiles === true;
     state.lang = frameLangOf(input.lang) ?? state.lang;
     if (Array.isArray(input.allowed)) {
       const known = new Set([...(this.deps.tabs()?.map(({ sessionKey }) => sessionKey) ?? state.allowed)]);
@@ -442,7 +450,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     const text: SessionText = {
       id: state.nextId, userMessageId: message.message_id, text: words, files: file ? [file] : [], album, albumAt: this.now(), sentAt, state: 'collecting',
       sessionKey: to?.sessionKey ?? null, sessionId: null, label: to ? this.labelOf(to) : '', hold: null, failure: null,
-      viaReply: isReply, notAnswerOf: isReply ? null : openPrompt, messageId: null, dirty: false, waited: false, told: false, choosing: null,
+      viaReply: isReply, answersFile: to?.file ?? null, notAnswerOf: isReply ? null : openPrompt, messageId: null, dirty: false, waited: false, told: false, choosing: null,
     };
     state.nextId += 1;
     state.texts[text.id] = text;
@@ -461,7 +469,7 @@ export class TelegramSessionChat implements TelegramSideChat {
   }
 
   /** Which session a reply means is never guessed: a report may have arrived though its send got no answer. */
-  private receiverOf({ reply_to_message: repliedTo }: TelegramHeard): { sessionKey: string; label: string } | undefined {
+  private receiverOf({ reply_to_message: repliedTo }: TelegramHeard): { sessionKey: string; label: string; file?: string } | undefined {
     return repliedTo ? this.store.state.targets[repliedTo.message_id] : this.receiverKey();
   }
 
@@ -878,7 +886,25 @@ export class TelegramSessionChat implements TelegramSideChat {
   // ---- reports
 
   // @req FR-TGS-005 AC-1 AC-2 AC-3 AC-4 AC-6
-  async report(sessionKey: string, { text, replyTo }: { text: string; replyTo?: string }): Promise<TelegramReportResult> {
+  // @req FR-TGS-007 AC-1 AC-3 AC-4 AC-5
+  /** files: paths in the folder of the session. All are checked before anything is sent. */
+  async report(sessionKey: string, { text, replyTo, files = [] }: { text: string; replyTo?: string; files?: readonly string[] }): Promise<TelegramReportResult> {
+    const opened: Array<{ given: string; file: SentFile }> = [];
+    try {
+      const forbidden = this.whyNoReport(sessionKey, files.length > 0);
+      if (forbidden) return refusal(forbidden);
+      for (const given of files) {
+        const found = await this.deps.files.open(sessionKey, given);
+        if (!found.ok) return { ok: false, code: 'TELEGRAM_FILE_REFUSED', file: given, reason: found.reason };
+        opened.push({ given, file: found.file });
+      }
+      return await this.reportWith(sessionKey, text, replyTo, opened);
+    } finally {
+      for (const { file } of opened) await file.close();
+    }
+  }
+
+  private async reportWith(sessionKey: string, text: string, replyTo: string | undefined, files: ReadonlyArray<{ given: string; file: SentFile }>): Promise<TelegramReportResult> {
     const { state } = this.store;
     const forbidden = this.whyNoReport(sessionKey);
     const session = this.sessionOf(sessionKey);
@@ -887,22 +913,57 @@ export class TelegramSessionChat implements TelegramSideChat {
     const report = renderReport(session, text, this.texts());
     if (!report) return refusal('TELEGRAM_TEXT_EMPTY');
     const sentLately = (this.reports.get(sessionKey) ?? []).filter((at) => this.now() - at < REPORT_WINDOW_MS);
-    if (sentLately.length >= REPORTS_PER_WINDOW) return refusal('TELEGRAM_RATE_LIMITED');
-    this.reports.set(sessionKey, [...sentLately, this.now()]);
+    const count = 1 + files.length;
+    if (sentLately.length + count > REPORTS_PER_WINDOW) return refusal('TELEGRAM_RATE_LIMITED');
+    this.reports.set(sessionKey, [...sentLately, ...Array.from({ length: count }, () => this.now())]);
     const asked = state.texts[replyTo ?? ''];
     const answers = asked?.sessionKey === sessionKey ? asked.userMessageId : undefined;
     const sent = await this.say(() => this.send(report.message, { replyTo: answers, rings: true, wanted: () => this.whyNoReport(sessionKey) === null }));
     if (!sent?.ok) return refusal(this.whyNoReport(sessionKey) ?? 'TELEGRAM_SEND_FAILED');
     state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session) };
     await this.store.keep();
-    return { ok: true, sent: true, shortened: report.shortened, replied: answers !== undefined };
+    const went: string[] = [];
+    for (const { given, file } of files) {
+      const going = this.sendFile(session, file, sent.result.message_id);
+      // So the end of the connection waits a little for it, and then breaks it off.
+      this.track(going.then(() => {}));
+      if (await going) went.push(given);
+    }
+    const notSent = files.map(({ given }) => given).filter((given) => !went.includes(given));
+    if (notSent.length > 0) return { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: went, notSent };
+    return { ok: true, sent: true, shortened: report.shortened, replied: answers !== undefined, ...(files.length > 0 ? { files: went } : {}) };
+  }
+
+  // @req FR-TGS-007 AC-1 AC-2
+  // @req SEC-TGS-001 AC-3 AC-8
+  /** Beside the outbox, so a large file holds up no other message. */
+  private async sendFile(session: ChatSession, file: SentFile, reportId: number): Promise<boolean> {
+    const { sessionKey } = session;
+    const { port } = this;
+    const wanted = () => this.port === port && this.whyNoReport(sessionKey, true) === null;
+    if (!port || !wanted()) return false;
+    const { name, type, size } = file;
+    const body = { ...fileCaption(session), disable_notification: true, reply_parameters: { message_id: reportId, allow_sending_without_reply: true } };
+    const options = { signal: this.leaving.signal, wanted };
+    const bytes = await file.read().catch(() => null);
+    if (bytes === null) return false;
+    const asDocument = () => port.upload<{ message_id: number }>('sendDocument', { ...body, disable_content_type_detection: true }, { field: 'document', name, type, bytes }, options);
+    let sent = file.photo ? await port.upload<{ message_id: number }>('sendPhoto', body, { field: 'photo', name, type, bytes }, options) : await asDocument();
+    // Refused as a photo, for its shape or its size; without an answer it may have arrived.
+    if (file.photo && !sent.ok && (sent.status === 400 || sent.status === 413)) sent = await asDocument();
+    this.logFiles(`from session ${sessionKey}`, 1, size, sent.ok ? 'sent' : `not sent (${sent.status})`);
+    if (!sent.ok) return false;
+    this.store.state.targets[sent.result.message_id] = { sessionKey, label: sessionLabel(session), file: name };
+    await this.store.keep();
+    return true;
   }
 
   // @req SEC-TGS-001 AC-3
-  private whyNoReport(sessionKey: string): TelegramReportRefusal | null {
-    const { enabled, allowed } = this.store.state;
+  private whyNoReport(sessionKey: string, withFiles = false): TelegramReportRefusal | null {
+    const { enabled, allowed, sendFiles } = this.store.state;
     if (!enabled) return 'TELEGRAM_SESSION_CHAT_OFF';
-    return allowed.includes(sessionKey) ? null : 'TELEGRAM_SESSION_NOT_ALLOWED';
+    if (!allowed.includes(sessionKey)) return 'TELEGRAM_SESSION_NOT_ALLOWED';
+    return withFiles && !sendFiles ? 'TELEGRAM_FILES_OFF' : null;
   }
 
   // ---- saying

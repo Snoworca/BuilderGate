@@ -81,6 +81,7 @@ export interface TelegramSessionTexts {
   typedHead: string;
   typedFilesHead: string;
   typedPaths: string;
+  typedAnswersFile: (name: string) => string;
   typedFoot: (tool: string, replyTo: string) => string;
 }
 
@@ -186,6 +187,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     typedHead: '[BuilderGate · the user sent this from Telegram]',
     typedFilesHead: '[BuilderGate · the user sent this text and these files from Telegram]',
     typedPaths: 'Saved files:',
+    typedAnswersFile: (name) => `The user replied to this file: ${name}`,
     typedFoot: (tool, replyTo) => `(The user reads on a phone. Answer with the MCP tool ${tool} and replyTo: "${replyTo}"; keep it short, with no secrets or source code.)`,
   },
   ko: {
@@ -286,6 +288,7 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
     typedHead: '[BuilderGate · 사용자가 Telegram 에서 보낸 글]',
     typedFilesHead: '[BuilderGate · 사용자가 Telegram 에서 보낸 글과 파일]',
     typedPaths: '저장한 파일:',
+    typedAnswersFile: (name) => `사용자가 이 파일에 답장했습니다: ${name}`,
     typedFoot: (tool, replyTo) => `(사용자는 휴대폰으로 읽습니다. MCP 도구 ${tool} 에 replyTo: "${replyTo}" 를 넣어 짧게 답하고, 비밀값과 소스 코드는 넣지 마세요.)`,
   },
 };

@@ -1,6 +1,6 @@
 // FR-TGS-001: a bot has one receiver, so the bridge that owns it hands what is not about decision requests to a second
 // feature of the same chat. The bridge knows only these interfaces.
-import type { TelegramResult } from './telegramBotApi.js';
+import type { TelegramResult, TelegramUpload } from './telegramBotApi.js';
 
 export interface TelegramHeard {
   message_id: number;
@@ -37,6 +37,8 @@ export interface TelegramCallOptions {
 /** The connected chat; the chat number is filled in, and a call waits when Telegram asks to. */
 export interface TelegramChatPort {
   call<T>(method: string, body: Record<string, unknown>, options?: TelegramCallOptions): Promise<TelegramResult<T>>;
+  /** A call that carries a file. */
+  upload<T>(method: string, body: Record<string, unknown>, file: TelegramUpload, options?: TelegramCallOptions): Promise<TelegramResult<T>>;
   /** The bytes of the file getFile named; reading them throws when they do not come to the end. */
   download(filePath: string, options?: TelegramCallOptions): Promise<TelegramResult<AsyncIterable<Uint8Array>>>;
 }

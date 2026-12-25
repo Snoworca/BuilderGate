@@ -1404,3 +1404,102 @@ test('IR-TGS-001 AC-7: turning receiving on tells once to send small print as a 
   await h.settle();
   assert.equal(told(hint), 2);
 });
+
+// ---- files from a session
+
+const sending = async (t: TestContext, names: Record<string, string | Uint8Array> = {}) => {
+  const h = await harness(t);
+  await h.chat.updateSettings({ sendFiles: true });
+  for (const [name, content] of Object.entries(names)) writeFileSync(path.join(h.folderOf('api'), name), content);
+  const uploads = () => h.telegram.calls.filter(({ method }) => method === 'sendPhoto' || method === 'sendDocument');
+  return { h, uploads };
+};
+
+test('IR-TGS-001 AC-6 SEC-TGS-001 AC-7: sending files starts off, has a switch of its own and applies at once', async (t) => {
+  const h = await harness(t);
+  writeFileSync(path.join(h.folderOf('api'), 'a.pdf'), 'pdf');
+  await h.chat.updateSettings({ receiveFiles: true });
+  assert.equal(h.chat.getState().sendFiles, false);
+  const before = h.telegram.of('sendMessage').length;
+  assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['a.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_OFF' });
+  assert.equal(h.telegram.of('sendMessage').length, before);
+  assert.equal((await h.chat.report('api', { text: 'only words' })).ok, true);
+  await h.chat.updateSettings({ sendFiles: true, receiveFiles: false });
+  assert.deepEqual([h.chat.getState().sendFiles, h.chat.getState().receiveFiles, h.stored().sendFiles], [true, false, true]);
+  assert.equal((await h.chat.report('api', { text: 'x', files: ['a.pdf'] })).ok, true);
+});
+
+test('FR-TGS-007 AC-1 AC-2: the text goes first and rings; the files answer it without a sound, under the name the server knows', async (t) => {
+  const { h, uploads } = await sending(t, { '성능 보고서.html': '<h1>x</h1>', 'r.pdf': 'pdf', 'graph.png': 'png' });
+  assert.deepEqual(await h.chat.report('api', { text: '보고서입니다', files: ['성능 보고서.html', 'r.pdf', 'graph.png'] }),
+    { ok: true, sent: true, shortened: false, replied: false, files: ['성능 보고서.html', 'r.pdf', 'graph.png'] });
+  const text = h.telegram.of('sendMessage').at(-1)!;
+  assert.equal(text.body.disable_notification, undefined);
+  const textId = [...h.telegram.messages].find(([, words]) => words.includes('보고서입니다'))![0];
+  assert.deepEqual(uploads().map(({ method, body }) => [method, body.file.name, body.file.type, body.file.bytes.toString()]), [
+    ['sendDocument', '성능 보고서.html', 'text/html', '<h1>x</h1>'], ['sendDocument', 'r.pdf', 'application/pdf', 'pdf'], ['sendPhoto', 'graph.png', 'image/png', 'png'],
+  ]);
+  for (const { body } of uploads()) assert.deepEqual([body.caption, body.disable_notification, body.reply_parameters.message_id], ['결제 서비스 / API 리팩터링', true, textId]);
+});
+
+test('FR-TGS-007 AC-2: a reply to a file goes to its session and names the file, also after a restart', async (t) => {
+  const { h } = await sending(t, { 'r.pdf': 'pdf' });
+  await h.chat.report('api', { text: 'x', files: ['r.pdf'] });
+  const sent = h.last().id;
+  await h.restart();
+  await h.say('2쪽 표를 크게', { replyTo: sent });
+  assert.equal(h.typed[0].key, 'api');
+  assert.match(h.typed[0].text, /\]\n사용자가 이 파일에 답장했습니다: r\.pdf\n2쪽 표를 크게\n/);
+  await h.say('그냥 글');
+  assert.doesNotMatch(h.typed[1].text, /답장했습니다/);
+});
+
+test('FR-TGS-007 AC-1: a picture Telegram does not take as a photo goes as a document; one that got no answer is not sent twice', async (t) => {
+  const { h, uploads } = await sending(t, { 'wide.png': 'png', 'huge.jpg': new Uint8Array(10 * 1024 * 1024 + 1) });
+  h.telegram.fail('sendPhoto', { ok: false, status: 400, error: 'Bad Request: PHOTO_INVALID_DIMENSIONS' });
+  assert.equal((await h.chat.report('api', { text: 'x', files: ['wide.png', 'huge.jpg'] })).ok, true);
+  assert.deepEqual(uploads().map(({ method, body }) => [method, body.file.name]), [['sendPhoto', 'wide.png'], ['sendDocument', 'wide.png'], ['sendDocument', 'huge.jpg']]);
+  h.telegram.fail('sendPhoto', { ok: false, status: 0, error: 'timed out' });
+  assert.equal((await h.chat.report('api', { text: 'x', files: ['wide.png'] })).ok, false);
+  assert.equal(uploads().length, 4);
+});
+
+test('FR-TGS-007 AC-4: one refused file stops the text and all files, and is named', async (t) => {
+  const { h, uploads } = await sending(t, { 'r.pdf': 'pdf', 'app.ts': 'code' });
+  const before = h.telegram.of('sendMessage').length;
+  assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['r.pdf', 'app.ts'] }), { ok: false, code: 'TELEGRAM_FILE_REFUSED', file: 'app.ts', reason: 'TYPE' });
+  assert.deepEqual([h.telegram.of('sendMessage').length, uploads()], [before, []]);
+});
+
+test('FR-TGS-007 AC-4: when a file fails on the way, what went and what did not is told', async (t) => {
+  const { h, uploads } = await sending(t, { 'a.pdf': 'a', 'b.pdf': 'b', 'c.pdf': 'c' });
+  const { upload } = h.telegram.api;
+  h.telegram.api.upload = async (method, body, sent, options) => (sent.name === 'b.pdf' ? { ok: false, status: 500, error: 'Internal Server Error' } : upload(method, body, sent, options));
+  assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['a.pdf', 'b.pdf', 'c.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: ['a.pdf', 'c.pdf'], notSent: ['b.pdf'] });
+  assert.equal(uploads().length, 2);
+  h.telegram.fail('sendMessage', { ok: false, status: 400, error: 'Bad Request' });
+  assert.equal((await h.chat.report('api', { text: 'x', files: ['a.pdf'] }) as { code: string }).code, 'TELEGRAM_SEND_FAILED');
+  assert.equal(uploads().length, 2, 'no file without its text');
+});
+
+test('FR-TGS-007 AC-5: texts and files together are at most ten a minute, and a refused call counts for nothing', async (t) => {
+  const { h } = await sending(t, { 'a.pdf': 'a', 'x.zip': 'z' });
+  const five = Array.from({ length: 5 }, () => 'a.pdf');
+  assert.equal((await h.chat.report('api', { text: '1', files: ['x.zip'] })).ok, false);
+  assert.equal((await h.chat.report('api', { text: '1', files: five })).ok, true);
+  assert.deepEqual(await h.chat.report('api', { text: '2', files: five }), { ok: false, code: 'TELEGRAM_RATE_LIMITED' });
+  assert.equal((await h.chat.report('api', { text: '2', files: five.slice(1, 4) })).ok, true);
+  assert.equal((await h.chat.report('api', { text: '3' })).ok, false);
+  await h.advance(MINUTE);
+  assert.equal((await h.chat.report('api', { text: '3' })).ok, true);
+});
+
+test('SEC-TGS-001 AC-3 AC-8: a switch turned off stops the files still to go, and no name is logged', async (t) => {
+  const { h, uploads } = await sending(t, { 'NAME-SECRET-1.pdf': 'BODY-SECRET', 'NAME-SECRET-2.pdf': 'b' });
+  const { upload } = h.telegram.api;
+  h.telegram.api.upload = async (...args) => { const sent = await upload(...args); await h.chat.updateSettings({ sendFiles: false }); return sent; };
+  assert.deepEqual(await h.chat.report('api', { text: 'x', files: ['NAME-SECRET-1.pdf', 'NAME-SECRET-2.pdf'] }), { ok: false, code: 'TELEGRAM_FILES_NOT_SENT', sent: ['NAME-SECRET-1.pdf'], notSent: ['NAME-SECRET-2.pdf'] });
+  assert.equal(uploads().length, 1);
+  assert.ok(h.logs.some((line) => /api: 1 file, 11 bytes, sent/.test(line)), h.logs.join('\n'));
+  assert.doesNotMatch(h.logs.join('\n'), /SECRET/);
+});

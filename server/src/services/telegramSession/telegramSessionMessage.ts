@@ -14,6 +14,7 @@ export const TELEGRAM_TEXT_MAX = 4096;
 export const SESSIONS_AT_ONCE = 8;
 const NAME_MAX = 48;
 const BUTTON_NAME_MAX = 32;
+const FILE_NAME_MAX = 200;
 const PLACEHOLDER_MAX = 64;
 const WORKSPACES_MAX = 80;
 const LIST_MAX = 3500;
@@ -299,15 +300,23 @@ export function renderReport(session: ChatSession, source: string, texts: Telegr
   return { message, shortened };
 }
 
+// @req FR-TGS-007 AC-2
+/** What stands under a file: the name the server knows its session by. */
+export function fileCaption(session: ChatSession): Record<string, unknown> {
+  const name = sessionPath(session);
+  return { caption: name, caption_entities: [{ type: 'bold', offset: 0, length: name.length }] };
+}
+
 // @req FR-TGS-002 AC-8
 // @req FR-TGS-006 AC-2
+// @req FR-TGS-007 AC-2
 /** The text as it is typed; the line above it also keeps a leading ! or / from acting as a command. Null when nothing is left. */
-export function typedText({ text, id, files }: Pick<SessionText, 'text' | 'id' | 'files'>, texts: TelegramSessionTexts): string | null {
+export function typedText({ text, id, files, answersFile }: Pick<SessionText, 'text' | 'id' | 'files' | 'answersFile'>, texts: TelegramSessionTexts): string | null {
   const body = defuseSenderTag(plain(text).trim());
   const paths = files.flatMap(({ path }) => (path === null ? [] : [plain(path)]));
   if (body === '' && paths.length === 0) return null;
   return [
-    paths.length > 0 ? texts.typedFilesHead : texts.typedHead, ...(body === '' ? [] : [body]), ...(paths.length > 0 ? [texts.typedPaths, ...paths] : []),
+    paths.length > 0 ? texts.typedFilesHead : texts.typedHead, ...(answersFile === null ? [] : [texts.typedAnswersFile(nameOf(answersFile, FILE_NAME_MAX))]), ...(body === '' ? [] : [body]), ...(paths.length > 0 ? [texts.typedPaths, ...paths] : []),
     texts.typedFoot(TELEGRAM_REPORT_TOOL, String(id)),
   ].join('\n');
 }
