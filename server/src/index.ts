@@ -212,7 +212,7 @@ import { createLabelStore, type LabelStore } from './services/messenger/labels.j
 import { buildRoomPaste, ROOM_PASTE_SOURCE } from './services/messenger/pasteFrame.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket, peerUpgradeAllowed } from './services/peer/peerWsTransport.js';
 import { createMcpFixedAccessKeyVault, type McpFixedAccessKeyVault } from './services/McpFixedAccessKeyVault.js';
-import { createMcpCallerSessionResolver, findClientPidFromOs } from './services/mcpCallerSession.js';
+import { createMcpCallerProcessResolver, createMcpCallerSessionResolver, findClientPidFromOs } from './services/mcpCallerSession.js';
 import { createSystemStatsSampler } from './services/systemStats/systemStats.js';
 import { createOsSystemStatsDeps } from './services/systemStats/osSystemStats.js';
 import {
@@ -2856,6 +2856,7 @@ async function startServer(): Promise<void> {
       service: mcpToolService,
       listenerController: mcpListenerController,
       // FR-MCP-026: an agent started in a BuilderGate terminal acts as that terminal's session.
+      resolveCallerProcess: createMcpCallerProcessResolver({ findClientPid: findClientPidFromOs, listProcesses }),
       resolveCallerSession: createMcpCallerSessionResolver({
         findClientPid: findClientPidFromOs,
         listProcesses,
