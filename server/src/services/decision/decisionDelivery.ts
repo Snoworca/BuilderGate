@@ -89,6 +89,16 @@ export function decisionHoldReasons(signals: DecisionTerminalSignals, unanswered
   return DECISION_HOLD_REASONS.filter((reason) => held[reason]);
 }
 
+/** Holds only a report between agents waits out; a text of the user goes in, and the agent reads it when it can. */
+const HOLDS_NOT_FOR_USER_TEXTS: ReadonlySet<DecisionHoldReason> = new Set(['SESSION_BUSY', 'EXPLANATION_UNANSWERED']);
+
+// @req FR-DEC-006 AC-3
+// @req FR-TGS-002 AC-2
+/** Why a text of the user, a decision or one from Telegram, cannot be typed now. */
+export function typingHoldReasons(signals: DecisionTerminalSignals): DecisionHoldReason[] {
+  return decisionHoldReasons(signals).filter((reason) => !HOLDS_NOT_FOR_USER_TEXTS.has(reason));
+}
+
 // @req FR-DEC-006 AC-3
 /** The facts index.ts reads about a target session; sessionId is null while the session is not live. */
 export interface DecisionTerminalFacts {
@@ -244,6 +254,9 @@ const PASTER_FAILURES: ReadonlyMap<string, DecisionDeliveryFailure> = new Map<st
   ...Object.entries(GATEWAY_FAILURES),
 ]);
 export const NOT_READY_CODE = 'AGENT_NOT_READY';
+// @req FR-DEC-006 AC-16 FR-TGS-002 AC-10
+/** A choice prompt was on the screen right before the text: Enter would pick an option. Nothing was typed. */
+export const CHOICE_SHOWN_CODE = 'AGENT_CHOICE_SHOWN';
 
 // @req FR-DEC-006 AC-9
 export function failureOf(reason: string): DecisionDeliveryFailure {

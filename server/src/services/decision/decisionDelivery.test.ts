@@ -14,6 +14,7 @@ import {
   DecisionDeliveryQueue,
   createDecisionPaster,
   decisionHoldReasons,
+  typingHoldReasons,
   decisionTerminalSignals,
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
@@ -619,4 +620,13 @@ test('FR-DEC-007 AC-1 the delivery view of a pending request carries the server-
   assert.equal(view.text, resultTextOf(h, id), 'the preview is the one formatter output for the draft');
   assert.ok(String(view.text).includes('Cookie'), String(view.text));
   assert.equal(h.pasted.length, 0, 'nothing is typed for a preview');
+});
+
+test('FR-DEC-006 AC-3 FR-TGS-002 AC-2: a working agent holds no text of the user, all else still does; reports keep every reason', () => {
+  const ready = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true }), []);
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true, awaitingInput: true }), ['AWAITING_INPUT']);
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true, agentForeground: false }), ['AGENT_NOT_FOREGROUND']);
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true, agentForeground: false, agentLookedFor: true }), ['AGENT_LOOKED_FOR']);
+  assert.deepEqual(decisionHoldReasons({ ...ready, busy: true }), ['SESSION_BUSY']);
 });
