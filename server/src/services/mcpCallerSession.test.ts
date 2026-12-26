@@ -2,9 +2,14 @@
 // own -- the server finds the client process behind the MCP connection and walks up to the PTY shell.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect, createServer, type AddressInfo } from 'node:net';
 import {
+  createMcpCallerProcessResolver,
   createMcpCallerSessionResolver,
+  findClientPidFromOs,
   findShellAncestor,
+  parseLsofClientPid,
   parseNetstatClientPid,
   parseSsClientPid,
 } from './mcpCallerSession.js';
@@ -36,6 +41,44 @@ test('FR-MCP-026 AC-1: ss names the process on the client end of the connection'
   assert.equal(parseSsClientPid(ss, { listenerPort: 3333, clientPort: 52344 }), 4242);
   assert.equal(parseSsClientPid(ss, { listenerPort: 3333, clientPort: 61000 }), 5151);
   assert.equal(parseSsClientPid(ss, { listenerPort: 3333, clientPort: 1 }), undefined);
+});
+
+test('FR-MCP-026 AC-1: lsof names the process on the client end of the connection, IPv4 and IPv6', () => {
+  const lsof = [
+    'p900', 'f29', 'n127.0.0.1:3333->127.0.0.1:52344', 'f30', 'n[::1]:3333->[::1]:61000',
+    'p4242', 'f3', 'n10.0.0.2:52344->10.0.0.9:443', 'f21', 'n127.0.0.1:52344->127.0.0.1:3333',
+    'p5151', 'f9', 'n[::1]:61000->[::1]:3333',
+    'p7777', 'f5', 'n127.0.0.1:52345->127.0.0.1:4444', '',
+  ].join('\n');
+  assert.equal(parseLsofClientPid(lsof, { listenerPort: 3333, clientPort: 52344 }), 4242);
+  assert.equal(parseLsofClientPid(lsof, { listenerPort: 3333, clientPort: 61000 }), 5151);
+  assert.equal(parseLsofClientPid(lsof, { listenerPort: 3333, clientPort: 52345 }), undefined);
+  assert.equal(parseLsofClientPid('', { listenerPort: 3333, clientPort: 52344 }), undefined);
+});
+
+test('FR-MCP-026 AC-3: a connection to the same ports of another machine names no client', () => {
+  const lsof = ['p4242', 'f3', 'n10.0.0.2:52344->10.0.0.9:3333', ''].join('\n');
+  assert.equal(parseLsofClientPid(lsof, { listenerPort: 3333, clientPort: 52344 }), undefined);
+});
+
+test('FR-MCP-026 AC-1: macOS itself names the process of a real connection, also one newer than the shared read', { skip: process.platform !== 'darwin' }, async () => {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const listenerPort = (server.address() as AddressInfo).port;
+  const sockets = [];
+  try {
+    for (let i = 0; i < 2; i += 1) {
+      const socket = connect(listenerPort, '127.0.0.1');
+      sockets.push(socket);
+      await once(socket, 'connect');
+      assert.equal(await findClientPidFromOs({ listenerPort, clientPort: socket.localPort! }), process.pid);
+    }
+    assert.equal(await findClientPidFromOs({ listenerPort, clientPort: 1 }), undefined);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  }
 });
 
 const proc = (pid: number, ppid: number, name = 'x', extra: Partial<ProcessInfo> = {}): ProcessInfo => ({ pid, ppid, name, ...extra });
@@ -139,4 +182,16 @@ test('FR-MCP-026 AC-8: a client newer than the shared process listing is found b
   const fresh = await resolve({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 2 });
   assert.deepEqual(fresh, { sessionKey: 'key-1', sessionId: 's-1', agent: true });
   assert.equal(listings, 2);
+});
+
+test('FR-MCP-025 AC-7: only an agent CLI on this machine is a process a claim can be bound to', async () => {
+  const processes = [proc(40, 1, 'claude', { createdAtMs: 5_000 }), proc(41, 1, 'ssh', { commandLine: 'ssh -R 9000:127.0.0.1:3333 host' })];
+  const resolve = createMcpCallerProcessResolver({ findClientPid: async ({ clientPort }) => clientPort, listProcesses: async () => processes });
+  const from = (clientPort: number, remoteAddress = '127.0.0.1') => resolve({ remoteAddress, listenerPort: 3333, clientPort });
+  assert.deepEqual(await from(40), { pid: 40, startedAtMs: 5_000 });
+  assert.equal(await from(41), undefined, 'a tunnel speaks for others');
+  assert.equal(await from(42), undefined);
+  assert.equal(await from(40, '10.0.0.9'), undefined);
+  const failing = createMcpCallerProcessResolver({ findClientPid: async () => { throw new Error('lsof missing'); }, listProcesses: async () => processes });
+  assert.equal(await failing({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 40 }), undefined);
 });
