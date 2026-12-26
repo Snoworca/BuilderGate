@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SqliteDatabase } from '../../utils/nodeSqlite.js';
 import { openDecisionDatabase } from '../decision/decisionDatabase.js';
-import { DecisionDeliveryQueue, decisionTerminalSignals, type DecisionTerminalSignals } from '../decision/decisionDelivery.js';
+import { CHOICE_SHOWN_CODE, DecisionDeliveryQueue, decisionTerminalSignals, type DecisionTerminalSignals } from '../decision/decisionDelivery.js';
 import { DecisionService } from '../decision/DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from '../decision/telegram/TelegramDecisionBridge.js';
 import { CHAT, fakeTelegram } from '../decision/telegram/telegramTestBot.fixture.js';
@@ -328,7 +328,7 @@ test('FR-TGS-001 AC-7: a lead or a replied session that is not allowed gets noth
 
 test('FR-TGS-002 AC-2: a held text shows why in one message, can be taken back, and goes in when the session is ready', async (t) => {
   const h = await harness(t);
-  for (const [change, reason] of [[{ busy: true }, /하던 일을 마치면/], [{ awaitingInput: true }, /다른 입력을 기다리고/], [{ replayPending: true }, /화면을 복구/]] as const) {
+  for (const [change, reason] of [[{ awaitingInput: true }, /선택지 창이 떠 있습니다/], [{ replayPending: true }, /화면을 복구/]] as const) {
     h.set('lead', { ...READY, ...change });
     await h.say('기다릴 글');
     const status = h.last();
@@ -344,13 +344,76 @@ test('FR-TGS-002 AC-2: a held text shows why in one message, can be taken back, 
     assert.match(h.telegram.messages.get(status.id) ?? '', /^✅ 전달함/);
     assert.deepEqual([h.telegram.of('sendMessage').length, h.labels(status.id)], [sent, []], 'the same message');
   }
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.say('취소할 글');
   await h.press(h.last().id, '보내지 않기');
   h.set('lead', READY);
   await h.advance(MINUTE);
-  assert.equal(h.typed.length, 3);
+  assert.equal(h.typed.length, 2);
   assert.match(h.last().text, /보내지 않음/);
+});
+
+test('FR-TGS-002 AC-1 AC-2 AC-6: a working agent gets the texts at once, one after another, and the status says it may read them later', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { busy: true });
+  await h.say('로그도 봐 줘');
+  assert.equal(h.typed.length, 1);
+  assert.match(h.last().text, /^✅ 전달함\nBuilderGate \/ 총괄 👑\n에이전트가 작업 중입니다\. 하던 일 때문에 조금 뒤에 읽을 수 있습니다\.$/);
+  assert.deepEqual(h.labels(h.last().id), []);
+  h.set('lead', { awaitingInput: true, busy: true });
+  await h.say('하나');
+  await h.say('둘');
+  h.set('lead', { awaitingInput: false, busy: false });
+  h.chat.sessionReady('lead');
+  await h.settle();
+  assert.deepEqual(h.typed.slice(1).map(({ text }) => /하나|둘/.exec(text)?.[0]), ['하나', '둘'], 'both without another tick');
+  await h.say('쉬는 중에');
+  assert.match(h.last().text, /^✅ 전달함\nBuilderGate \/ 총괄 👑$/);
+});
+
+test('FR-TGS-002 AC-3: a shell behind a session that still prints gets nothing', async (t) => {
+  const h = await harness(t);
+  h.set('lead', { busy: true, agentForeground: false });
+  await h.say('rm 이야기');
+  assert.equal(h.typed.length, 0);
+  assert.match(h.last().text, /셸에는 글을 넣지 않습니다/);
+});
+
+test('FR-TGS-002 AC-10: a choice prompt seen right before the text holds it; one seen before its Enter leaves it in the input field', async (t) => {
+  const h = await harness(t);
+  h.pasteAnswers.push({ ok: false, code: CHOICE_SHOWN_CODE });
+  await h.say('배포 준비해 줘');
+  assert.match(h.last().text, /^⏳[^]*선택지 창이 떠 있습니다/);
+  await h.advance(2000);
+  assert.match(h.last().text, /^✅ 전달함/);
+  h.pasteAnswers.push(false);
+  await h.say('하나 더');
+  assert.match(h.last().text, /^❌[^]*입력란에[^]*Enter 는 누르지 않았습니다/);
+  const { length } = h.typed;
+  await h.advance(MINUTE);
+  assert.equal(h.typed.length, length, 'never typed again by itself');
+});
+
+test('FR-TGS-002 AC-11: a session that is not ready within 30 seconds fails the text, which can be sent again; a choice prompt has no limit', async (t) => {
+  const h = await harness(t);
+  for (const change of [{ replayPending: true }, { bracketedPaste: false }, { agentForeground: false, agentLookedFor: true }]) {
+    h.set('lead', { ...READY, agentLookedFor: false, ...change });
+    await h.say('상태 알려 줘');
+    await h.advance(28_000);
+    assert.doesNotMatch(h.last().text, /^❌/);
+    await h.advance(3_000);
+    const failed = [...h.telegram.messages].filter(([, text]) => /^❌[^]*아직 준비되지 않아/.test(text)).at(-1);
+    assert.ok(failed, JSON.stringify(change));
+    const [status] = [...h.telegram.messages].filter(([id]) => h.labels(id).includes('다시 보내기')).at(-1) ?? [0];
+    const { length } = h.typed;
+    h.set('lead', { ...READY, agentLookedFor: false });
+    await h.press(status, '다시 보내기');
+    assert.equal(h.typed.length, length + 1);
+  }
+  h.set('lead', { awaitingInput: true });
+  await h.say('기다릴 글');
+  await h.advance(10 * MINUTE);
+  assert.match(h.last().text, /^⏳/);
 });
 
 test('FR-TGS-002 AC-2: a Claude subagent screen that cannot be left holds the text too', async (t) => {
@@ -372,7 +435,7 @@ test('FR-TGS-002 AC-2: the keys back to the main conversation are pressed once; 
   await h.say('본 대화로');
   const { length } = h.keys;
   assert.ok(length > 0);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.advance(2000);
   h.set('lead', READY);
   for (let tick = 0; tick < 5; tick += 1) await h.advance(2000);
@@ -494,8 +557,8 @@ test('FR-TGS-002 AC-1: an idle session is not said to wait first; only a try tha
 test('FR-TGS-002 AC-4: a tab closed or its session replaced while waiting fails the text, with one new message', async (t) => {
   const h = await harness(t);
   await choose(h, 'API 리팩터링');
-  h.set('api', { busy: true });
-  h.set('lead', { busy: true });
+  h.set('api', { awaitingInput: true });
+  h.set('lead', { awaitingInput: true });
   const first = await h.say('끝나면 커밋해 줘');
   const status = h.last().id;
   await h.close('api');
@@ -531,7 +594,7 @@ test('FR-TGS-002 AC-5: a refused paste offers both buttons, and another session 
 
 test('FR-TGS-002 AC-6: texts of one session go in as sent, and never while a decision result is being typed', async (t) => {
   const h = await harness(t, { decisions: true });
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.say('하나');
   await h.say('둘');
   h.set('lead', READY);
@@ -557,7 +620,7 @@ test('FR-TGS-002 AC-7: after a restart waiting texts and the picked session go o
   const h = await harness(t);
   await choose(h, 'API 리팩터링');
   await h.say('먼저 간 글');
-  h.set('api', { busy: true });
+  h.set('api', { awaitingInput: true });
   await h.say('기다린 글');
   h.setRestoring(true);
   h.set('api', { ...READY, agentForeground: false });
@@ -604,7 +667,7 @@ test('FR-TGS-002 AC-7: the text is stored as being typed before it is typed', as
 
 test('FR-TGS-002 AC-7: a text is not typed while it cannot be stored that it is, and goes in once after that', async (t) => {
   const h = await harness(t);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.say('배포해');
   chmodSync(h.dir, 0o500);
   h.set('lead', READY);
@@ -619,7 +682,7 @@ test('FR-TGS-002 AC-7: a text is not typed while it cannot be stored that it is,
 
 test('FR-TGS-002 AC-1: a status whose send got no answer is sent again after growing pauses and only a few times', async (t) => {
   const h = await harness(t);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   const { api } = h.telegram;
   const { call } = api;
   let unanswered = true;
@@ -642,7 +705,7 @@ test('FR-TGS-002 AC-1: a status whose send got no answer is sent again after gro
 
 test('FR-TGS-002 AC-1: a status that used up its tries is sent when Telegram can be reached again', async (t) => {
   const h = await harness(t);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   const { api } = h.telegram;
   const { call } = api;
   let reachable = true;
@@ -1014,7 +1077,7 @@ test('SEC-TGS-001 AC-3: permission taken back or the switch turned off just befo
   assert.match(h.last().text, /허용하지 않은 세션/);
   h.hooks.whilePreparing = undefined;
   await h.chat.updateSettings({ allowed: ['lead'] });
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.say('기다리다 꺼진 글');
   await h.chat.updateSettings({ enabled: false });
   h.set('lead', READY);
@@ -1039,7 +1102,7 @@ test('SEC-TGS-001 AC-6: logs hold no text, no report and no token', async (t) =>
 
 test('FR-TGS-002 AC-7: another chat forgets the messages and the texts of the one before, and keeps the permissions', async (t) => {
   const h = await harness(t);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.say('옛 대화의 글');
   await h.bridge.updateSettings({ chatId: '777' });
   h.set('lead', READY);
@@ -1064,7 +1127,7 @@ test('SEC-TGS-001 AC-2: an old button and a button of a closed session are answe
 
 test('FR-TGS-002 AC-2: the texts exist in English too', async (t) => {
   const h = await harness(t, { lang: 'en' });
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await h.say('hello');
   assert.match(h.last().text, /^⏳ Waiting\nBuilderGate \/ 총괄 👑\n[A-Za-z ,.]+$/);
   h.set('lead', READY);
@@ -1097,7 +1160,7 @@ test('FR-TGS-002 AC-6 SEC-TGS-001 AC-5 AC-6 index.ts: one queue for both feature
   const source = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
   assert.match(source, /deliveryQueue: sessionTypingQueue,/);
   assert.match(source, /queue: sessionTypingQueue,/);
-  assert.match(source, /paste: createTrustedPaster\('telegram-session', 'telegram', 'Telegram sessions', \{ preview: false \}\)/);
+  assert.match(source, /paste: createTrustedPaster\('telegram-session', 'telegram', 'Telegram sessions', \{ preview: false, avoidChoices: true \}\)/);
   assert.match(source, /app\.use\('\/api\/decision-telegram', authMiddleware, createDecisionTelegramRoutes\(telegramDecisionBridge, screenActivity, telegramSessionChat\)\)/);
 });
 
@@ -1202,19 +1265,19 @@ test('FR-TGS-006 AC-2: a name cannot leave the folder, and a file that is there 
 
 test('FR-TGS-006 AC-1 AC-2: nothing is downloaded while the text has to wait, and one download is enough', async (t) => {
   const h = await withFiles(t);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   await sendDocument(h, 'a.txt', { caption: '봐 줘' });
   assert.deepEqual([h.telegram.downloads, h.saved('lead')], [[], {}]);
-  assert.match(h.last().text, /^⏳ 기다리는 중\nBuilderGate \/ 총괄 👑\n파일 1개 · 에이전트가 하던 일을 마치면/);
+  assert.match(h.last().text, /^⏳ 기다리는 중\nBuilderGate \/ 총괄 👑\n파일 1개 · 세션에 선택지 창이/);
   const open = h.telegram.holdDownloads();
   h.set('lead', READY);
   await h.advance(3000);
   assert.match(h.last().text, /파일 1개 · 파일을 내려받고 있습니다/);
-  h.set('lead', { busy: true });
+  h.set('lead', { awaitingInput: true });
   open();
   await h.settle();
   assert.equal(h.typed.length, 0, 'the session is looked at again after the download');
-  assert.match(h.last().text, /하던 일을 마치면/);
+  assert.match(h.last().text, /선택지 창이 떠 있습니다/);
   h.set('lead', READY);
   await h.advance(3000);
   assert.deepEqual([h.typed.length, h.telegram.downloads.length, h.saved('lead')], [1, 1, { 'a.txt': 'a.txt content' }]);

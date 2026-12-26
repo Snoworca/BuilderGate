@@ -3,12 +3,16 @@ import type { DecisionHoldReason } from '../decision/decisionDelivery.js';
 import type { DecisionTerminalLang } from '../decision/decisionTerminalText.js';
 import type { FileRefusal } from './telegramSessionFiles.js';
 
-export type SessionTextHold = Exclude<DecisionHoldReason, 'AGENT_NOT_FOREGROUND' | 'EXPLANATION_UNANSWERED'> | 'SUBAGENT_VIEW' | 'NOT_STORED' | 'DOWNLOADING' | 'BEHIND_FILES';
-export type SessionTextFailure = 'OFF' | 'SESSION_GONE' | 'SESSION_CHANGED' | 'NOT_ALLOWED' | 'NO_AGENT' | 'AGENT_UNSURE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY' | 'ENTER_NOT_PRESSED' | 'FILES_OFF' | 'FILES_REFUSED' | 'UNKNOWN';
+export type SessionTextHold = Exclude<DecisionHoldReason, 'AGENT_NOT_FOREGROUND' | 'EXPLANATION_UNANSWERED' | 'SESSION_BUSY' | 'SUBAGENT_VIEW'> | 'SUBAGENT_VIEW' | 'NOT_STORED' | 'DOWNLOADING' | 'BEHIND_FILES';
+export type SessionTextFailure = 'OFF' | 'SESSION_GONE' | 'SESSION_CHANGED' | 'NOT_ALLOWED' | 'NO_AGENT' | 'AGENT_UNSURE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY' | 'NOT_READY' | 'ENTER_NOT_PRESSED' | 'FILES_OFF' | 'FILES_REFUSED' | 'UNKNOWN';
 export type ChatSessionState = 'working' | 'awaiting_input' | 'idle' | 'no_agent';
 
 export interface TelegramSessionTexts {
   delivered: string;
+  /** Under delivered, when the agent was working. */
+  readsLater: string;
+  /** Waiting for its turn, with nothing that holds it. */
+  goingIn: string;
   waiting: string;
   failed: string;
   cancelled: string;
@@ -91,15 +95,16 @@ const counted = (parts: ReadonlyArray<readonly [number, string]>): string => par
 export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, TelegramSessionTexts>> = {
   en: {
     delivered: '✅ Delivered',
+    readsLater: 'The agent is working, so it may read this a little later.',
+    goingIn: 'It goes in shortly.',
     waiting: '⏳ Waiting',
     failed: '❌ Not delivered',
     cancelled: '🚫 Not sent',
     hold: {
       AGENT_LOOKED_FOR: 'Checking whether an agent is running in the session.',
       BRACKETED_PASTE_OFF: 'The session input is not ready yet.',
-      AWAITING_INPUT: 'The session is waiting for another input. Choose in BuilderGate, and the text goes in after that.',
+      AWAITING_INPUT: 'The session shows a choice prompt. Typing now could pick a wrong option, so the text goes in as soon as the prompt is closed.',
       REPLAY_PENDING: 'The session screen is being restored.',
-      SESSION_BUSY: 'It goes in when the agent is done with its work.',
       SUBAGENT_VIEW: 'The session shows a subagent. It goes in when the main conversation is back.',
       NOT_STORED: 'BuilderGate could not store the text, so it is not sent yet. Please check the disk of the computer.',
       DOWNLOADING: 'Downloading the file.',
@@ -114,7 +119,8 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       AGENT_UNSURE: 'Nothing shows that the agent is in front: it may have ended, or another program is open. A shell or that program would have taken the text, so it was not typed.',
       PASTE_NOT_ACCEPTED: 'The terminal did not take the input.',
       INPUT_BUSY: 'The terminal input was busy.',
-      ENTER_NOT_PRESSED: 'The text is in the input field, but Enter could not be pressed. Please press it in BuilderGate.',
+      NOT_READY: 'The session was not ready for the text. Please send it again in a moment.',
+      ENTER_NOT_PRESSED: 'The text is in the input field, but Enter was not pressed. A choice prompt may have opened meanwhile. Please check in BuilderGate.',
       FILES_OFF: 'Receiving photos and files is off. You can turn it on in BuilderGate, Settings, "Decision requests".',
       UNKNOWN: 'It is not known whether the text went in. Please check in BuilderGate before you send it again.',
     },
@@ -192,15 +198,16 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
   },
   ko: {
     delivered: '✅ 전달함',
+    readsLater: '에이전트가 작업 중입니다. 하던 일 때문에 조금 뒤에 읽을 수 있습니다.',
+    goingIn: '곧 넣습니다.',
     waiting: '⏳ 기다리는 중',
     failed: '❌ 넣지 못함',
     cancelled: '🚫 보내지 않음',
     hold: {
       AGENT_LOOKED_FOR: '세션에 에이전트가 떠 있는지 확인하고 있습니다.',
       BRACKETED_PASTE_OFF: '세션 입력란이 아직 준비되지 않았습니다.',
-      AWAITING_INPUT: '세션이 다른 입력을 기다리고 있습니다. BuilderGate 에서 고르면 이어서 넣습니다.',
+      AWAITING_INPUT: '세션에 선택지 창이 떠 있습니다. 지금 넣으면 엉뚱한 선택지가 눌릴 수 있어, 창이 닫히면 바로 넣습니다.',
       REPLAY_PENDING: '세션 화면을 복구하고 있습니다.',
-      SESSION_BUSY: '에이전트가 하던 일을 마치면 넣습니다.',
       SUBAGENT_VIEW: '세션에 보조 에이전트 화면이 열려 있습니다. 본 대화로 돌아오면 넣습니다.',
       NOT_STORED: 'BuilderGate 가 글을 저장하지 못해 아직 넣지 않았습니다. PC 의 디스크를 확인해 주세요.',
       DOWNLOADING: '파일을 내려받고 있습니다.',
@@ -215,7 +222,8 @@ export const TELEGRAM_SESSION_TEXT: Readonly<Record<DecisionTerminalLang, Telegr
       AGENT_UNSURE: '에이전트가 앞에 떠 있는지 확인할 수 없습니다. 에이전트가 끝났거나 다른 프로그램이 열려 있을 수 있습니다. 셸이나 그 프로그램에 글이 들어갈 수 있어 넣지 않았습니다.',
       PASTE_NOT_ACCEPTED: '터미널이 입력을 받지 않았습니다.',
       INPUT_BUSY: '터미널 입력이 바빴습니다.',
-      ENTER_NOT_PRESSED: '글은 입력란에 있지만 Enter 를 누르지 못했습니다. BuilderGate 에서 눌러 주세요.',
+      NOT_READY: '세션이 아직 준비되지 않아 넣지 못했습니다. 잠시 뒤 다시 보내 주세요.',
+      ENTER_NOT_PRESSED: '글은 입력란에 있지만 Enter 는 누르지 않았습니다. 그사이 선택지 창이 떴을 수 있습니다. BuilderGate 에서 확인해 주세요.',
       FILES_OFF: '사진과 파일 받기가 꺼져 있습니다. BuilderGate 설정의 「결정 요청」에서 켤 수 있습니다.',
       UNKNOWN: '글이 들어갔는지 알 수 없습니다. 다시 보내기 전에 BuilderGate 에서 확인해 주세요.',
     },
