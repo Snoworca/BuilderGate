@@ -2,13 +2,13 @@
 // and turns its buttons and the user's texts into calls of DecisionService. Two loops: one receives updates in order,
 // one brings messages up to date, a changed request at a time.
 import { createHash } from 'node:crypto';
-import type { DecisionAnswerInput } from '../decisionDatabase.js';
+import { DECISION_FROM_TELEGRAM, type DecisionAnswerInput } from '../decisionDatabase.js';
 import { isFilledText, textOf } from '../decisionRequestText.js';
 import type { DecisionExplanationView, DecisionRecord, DecisionService } from '../DecisionService.js';
 import { decisionTerminalLang, frameLangOf } from '../decisionTerminalText.js';
 import { isMessageLost, isRefusedText, isUnchanged, type TelegramBotApi, type TelegramResult, type TelegramUpload } from './telegramBotApi.js';
 import {
-  renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
+  isDeliveryOver, renderShortestTelegramDecision, renderTelegramDecision, renderTelegramWaitingList, telegramAnsweredCount, telegramAnswerText, telegramDecisionKeyboard, telegramItemAnswered, telegramItems, telegramItemUntouched, type TelegramDecisionView, type TelegramItem,
 } from './telegramDecisionMessage.js';
 import { TelegramDecisionStore, type TelegramSentMessage } from './telegramDecisionStore.js';
 import type { TelegramButtonAnswer, TelegramCallOptions, TelegramChatPort, TelegramConnection, TelegramHeard, TelegramLink, TelegramSideChat } from './telegramSideChat.js';
@@ -88,7 +88,6 @@ interface Target { id: string; record: DecisionRecord; message: TelegramSentMess
 
 const BUTTON = /^(DR-\d+):(p(\d+)|[wqrsgv]):(\d+)(?::(\d+))?$/;
 const LIST_COMMAND = /^\/pending(@\w+)?\s*$/i;
-const FINAL_DELIVERIES = ['delivered', 'recorded'];
 
 const abortableSleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve) => {
   if (signal.aborted) { resolve(); return; }
@@ -599,12 +598,13 @@ export class TelegramDecisionBridge implements TelegramLink {
     return saved?.ok ? null : this.refusal(target.text, saved?.code);
   }
 
+  // @req FR-DEC-005 AC-2
   // @req FR-DEC-023 AC-7 AC-8
   // @req FR-DEC-024 AC-11
   private submit(target: Target): string | null {
     const missing = target.items.flatMap((item, index) => (telegramItemAnswered(item, this.draftOf(target, index + 1)) ? [] : [index + 1]));
     if (missing.length > 0) return target.text.missing(missing);
-    const submitted = this.deps.service()?.submit(target.id, { requestVersion: target.message.requestVersion, pressEnter: true, uiLang: this.store.state.lang });
+    const submitted = this.deps.service()?.submit(target.id, { requestVersion: target.message.requestVersion, pressEnter: true, uiLang: this.store.state.lang }, DECISION_FROM_TELEGRAM);
     if (!submitted?.ok) return this.refusal(target.text, submitted?.code);
     target.message.answeredRevision = submitted.decision.revision;
     return null;
@@ -684,7 +684,7 @@ export class TelegramDecisionBridge implements TelegramLink {
   }
 
   private askQuestion(target: Target, itemNo: number, question: string): string | null {
-    const asked = this.deps.service()?.ask(target.id, itemNo, { question, uiLang: this.store.state.lang });
+    const asked = this.deps.service()?.ask(target.id, itemNo, { question, uiLang: this.store.state.lang }, DECISION_FROM_TELEGRAM);
     if (!asked?.ok) return this.refusal(target.text, asked?.code);
     target.message.asked.push(asked.questionId);
     return null;
@@ -849,7 +849,7 @@ export class TelegramDecisionBridge implements TelegramLink {
     message.createdAt = record.createdAt;
     this.noteExplanations(message, explanations);
     message.closed = message.lost || (record.status !== 'pending' && !message.pinned
-      && (record.status !== 'decided' || FINAL_DELIVERIES.includes(delivery.state) || this.now() - Date.parse(message.sentAt) > FOLLOW_FAILED_MS));
+      && (record.status !== 'decided' || isDeliveryOver(delivery) || this.now() - Date.parse(message.sentAt) > FOLLOW_FAILED_MS));
     if (record.status === 'pending' && !message.lost) await this.announce(run, id, record, message, arrived);
     await this.store.keep();
   }
@@ -970,7 +970,7 @@ export class TelegramDecisionBridge implements TelegramLink {
     return result;
   }
 
-  private view(id: string, record: DecisionRecord, delivery: { state: string; reasons: readonly string[]; failure: string | null },
+  private view(id: string, record: DecisionRecord, delivery: NonNullable<TelegramDecisionView['delivery']>,
     explanations: readonly DecisionExplanationView[], message: TelegramSentMessage): TelegramDecisionView {
     const { status } = record;
     return {
@@ -980,7 +980,7 @@ export class TelegramDecisionBridge implements TelegramLink {
       explanations: explanations.map((explanation) => ({ ...explanation, answers: explanation.answers.map((answer) => answer.body) })),
       touched: message.touched, freshest: message.freshest, 
       answeredIn: status !== 'decided' ? null : message.answeredRevision === record.revision ? 'telegram' : 'web',
-      delivery: status === 'decided' ? { state: delivery.state, reasons: delivery.reasons, failure: delivery.failure } : null,
+      delivery: status === 'decided' ? { state: delivery.state, reasons: delivery.reasons, failure: delivery.failure, enterNotPressed: delivery.enterNotPressed } : null,
       replacedBy: record.replacedBy, version: record.requestVersion,
     };
   }

@@ -225,9 +225,9 @@ test('FR-DEC-005 AC-2 the uiLang sent with POST submit frames the result of a re
   });
 });
 
-test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery and drive Insert now, Retry, Choose another session, Record only and Cancel and edit', async () => {
+test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery and drive Retry, Choose another session, Record only and Cancel and edit', async () => {
   const cwd = mkdtempSync(path.join(os.tmpdir(), 'bg-decision-delivery-routes-'));
-  const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+  const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: true, replayPending: false, busy: false };
   const pasted: string[] = [];
   const feature = await startDecisionFeature({
     cwd,
@@ -252,14 +252,12 @@ test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery an
       const held = await call('GET', '/api/decisions/DR-0001/delivery');
       assert.equal(held.status, 200, JSON.stringify(held.json));
       assert.equal(held.json.delivery.state, 'waiting');
-      assert.equal(held.json.delivery.reason, 'SESSION_BUSY');
+      assert.equal(held.json.delivery.reason, 'AWAITING_INPUT');
       assert.equal(typeof held.json.delivery.elapsedMs, 'number');
-      assert.ok(held.json.delivery.actions.includes('insert-now'));
+      assert.deepEqual(held.json.delivery.actions, ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit']);
       assert.equal(held.json.decision.id, 'DR-0001');
-      const inserted = await call('POST', '/api/decisions/DR-0001/delivery', { action: 'insert-now' });
-      assert.equal(inserted.status, 200, JSON.stringify(inserted.json));
-      assert.equal(inserted.json.delivery.state, 'delivered');
-      assert.deepEqual(pasted, ['A']);
+      const retired = await call('POST', '/api/decisions/DR-0001/delivery', { action: 'insert-now' });
+      assert.deepEqual([retired.status, retired.json.error.code], [409, 'DECISION_STATE_CONFLICT'], 'FR-DEC-006 AC-4: Insert now is not offered any more');
       const moved = await call('POST', '/api/decisions/DR-0002/delivery', { action: 'choose-session', sessionKey: 'nowhere' });
       assert.equal(moved.status, 400, JSON.stringify(moved.json));
       const recorded = await call('POST', '/api/decisions/DR-0002/delivery', { action: 'record-only' });
@@ -268,6 +266,11 @@ test('FR-DEC-006 AC-3 AC-4 AC-9 AC-10 the delivery routes report the delivery an
       const retry = await call('POST', '/api/decisions/DR-0002/delivery', { action: 'retry' });
       assert.equal(retry.status, 409, 'nothing to retry');
       assert.equal(retry.json.decision.deliveryState, 'recorded');
+      signals.awaitingInput = false;
+      ready.service.retryHeldDeliveries();
+      await ready.service.deliveriesSettled();
+      signals.awaitingInput = true;
+      assert.deepEqual(pasted, ['A']);
       const losing = await call('DELETE', '/api/decisions/DR-0001/delivery');
       assert.equal(losing.status, 409, 'a delivered result cannot be cancelled');
       assert.equal(losing.json.decision.deliveryState, 'delivered', 'the losing cancel receives the current state');

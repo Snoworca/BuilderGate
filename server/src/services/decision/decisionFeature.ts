@@ -3,7 +3,8 @@
 // (decisions:changed). A store that cannot be opened turns off only this feature.
 import type { WorkspaceState } from '../../types/workspace.types.js';
 import { countStaleDecisionSearchParts, decisionDataPaths, openDecisionDatabase } from './decisionDatabase.js';
-import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionDeliveryQueue, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';
+import { DECISION_DELIVERY_BACKSTOP_MS, type DecisionDeliveryQueue, type DecisionPrepare, type DecisionScheduler, type DecisionTerminal } from './decisionDelivery.js';
+import type { SessionExclusive } from '../mainConversationDelivery.js';
 import { DecisionService, type DecisionPaster } from './DecisionService.js';
 import type { DecisionSearchIndexFactory } from './decisionSearch.js';
 
@@ -33,6 +34,10 @@ export interface DecisionFeatureDeps {
   terminal?: DecisionTerminal;
   /** FR-TGS-002 AC-6: the queue shared with other texts typed into sessions. */
   deliveryQueue?: DecisionDeliveryQueue;
+  /** FR-DEC-006 AC-3: leaves a subagent screen right before typing (createDecisionPrepare). */
+  prepare?: DecisionPrepare;
+  /** The lock of a session shared with what else presses keys in it. */
+  exclusive?: SessionExclusive;
   /** Runs the backstop tick; setInterval when not given. */
   scheduler?: DecisionScheduler;
   /** FR-DEC-027 AC-5 AC-7: the search index over decisions.db; without it search answers by substring. */
@@ -85,13 +90,15 @@ export async function startDecisionFeature(deps: DecisionFeatureDeps): Promise<D
     sessions: { isOpen: (sessionKey) => deps.workspaces.getState().tabs.some((tab) => tab.sessionKey === sessionKey) },
     terminal: deps.terminal,
     deliveryQueue: deps.deliveryQueue,
+    prepare: deps.prepare,
+    exclusive: deps.exclusive,
     ...(searchIndex ? { searchIndex } : {}),
   });
   // @req FR-MEM-019 AC-9
   // After the service wrote the parts of requests stored without them, so those count too.
   searchIndex?.boot((analyzerId) => countStaleDecisionSearchParts(db, analyzerId));
   deps.workspaces.onTabsRemoved((sessionKeys) => service.requestersGone(sessionKeys));
-  // Deliveries left waiting by the last run resume from their stored columns, and a slow tick retries held ones.
+  // Deliveries left waiting by the last run resume from their stored columns, and a tick retries held ones.
   const backstop = deps.terminal ? (deps.scheduler ?? INTERVAL_SCHEDULER).every(DECISION_DELIVERY_BACKSTOP_MS, () => service.retryHeldDeliveries()) : undefined;
   if (deps.terminal) service.retryHeldDeliveries();
   return {

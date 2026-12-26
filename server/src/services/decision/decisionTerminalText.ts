@@ -12,10 +12,12 @@ export const DECISION_NOTE_CUT_CHARS = 300;
 export const DECISION_TERMINAL_LANGS = ['en', 'ko'] as const;
 export type DecisionTerminalLang = (typeof DECISION_TERMINAL_LANGS)[number];
 
+// @req FR-DEC-005 AC-2
+/** fromTelegram: the user answered or asked there, not in the window. */
 export interface DecisionTerminalFrame {
-  header(id: string, title: string, decided: number, total: number): string;
+  header(id: string, title: string, decided: number, total: number, fromTelegram?: boolean): string;
   /** FR-DEC-013 AC-3: the header of a correction, which replaces the decision typed before it. */
-  correctionHeader(id: string, title: string, decided: number, total: number): string;
+  correctionHeader(id: string, title: string, decided: number, total: number, fromTelegram?: boolean): string;
   /** FR-DEC-013 AC-3: the item numbers whose answer the correction changed; empty when none did. */
   changedItems(itemNos: readonly number[]): string;
   noAnswer: string;
@@ -52,7 +54,7 @@ export interface DecisionTerminalFrame {
 
 /** FR-DEC-012 AC-3: the frame of the explanation prompt typed into the agent terminal. */
 export interface DecisionPromptFrame {
-  header(id: string, questionId: string, title: string, itemNo: number): string;
+  header(id: string, questionId: string, title: string, itemNo: number, fromTelegram?: boolean): string;
   item(itemNo: number, title: string): string;
   options: string;
   recommended: string;
@@ -67,9 +69,10 @@ export interface DecisionPromptFrame {
 /** Every header starts with "[BuilderGate", so no result text can start with the server-only sender mark "[from:". */
 export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, DecisionTerminalFrame>> = {
   en: {
-    header: (id, title, decided, total) => `[BuilderGate decision request ${id} answer] ${title} — the user decided ${decided} of ${total} items.`,
-    correctionHeader: (id, title, decided, total) =>
-      `[BuilderGate decision request ${id} correction] ${title} — the user changed the earlier decision; this answer replaces it. The user decided ${decided} of ${total} items.`,
+    header: (id, title, decided, total, fromTelegram) =>
+      `[BuilderGate decision request ${id} answer] ${title} — the user decided ${decided} of ${total} items${fromTelegram ? ' from Telegram' : ''}.`,
+    correctionHeader: (id, title, decided, total, fromTelegram) =>
+      `[BuilderGate decision request ${id} correction] ${title} — the user changed the earlier decision${fromTelegram ? ' from Telegram' : ''}; this answer replaces it. The user decided ${decided} of ${total} items.`,
     changedItems: (itemNos) => (itemNos.length === 0 ? 'Changed items: none' : `Changed ${itemNos.length === 1 ? 'item' : 'items'}: ${itemNos.join(', ')}`),
     noAnswer: '(no answer)',
     deferred: 'Undecided — do not act on this item; raise a new decision request if needed',
@@ -93,8 +96,8 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
       `Based on a result from ${name} (name written in the file, not verified; handed in through MCP by agent session ${agent}), changed by ${importer}.`,
     importer: 'the user of this BuilderGate',
     prompt: {
-      header: (id, questionId, title, itemNo) =>
-        `[BuilderGate decision request ${id} explanation request ${questionId}] ${title} — before deciding, the user asked for an explanation of item ${itemNo}.`,
+      header: (id, questionId, title, itemNo, fromTelegram) =>
+        `[BuilderGate decision request ${id} explanation request ${questionId}] ${title} — before deciding, the user asked${fromTelegram ? ' from Telegram' : ''} for an explanation of item ${itemNo}.`,
       item: (itemNo, title) => `Item ${itemNo}: ${title}`,
       options: 'Options: ',
       recommended: '[recommended]',
@@ -106,9 +109,10 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     },
   },
   ko: {
-    header: (id, title, decided, total) => `[BuilderGate 결정 요청 ${id} 답변] ${title} — 사용자가 ${total}개 항목 중 ${decided}개를 결정했습니다.`,
-    correctionHeader: (id, title, decided, total) =>
-      `[BuilderGate 결정 요청 ${id} 정정] ${title} — 사용자가 앞의 결정을 바꿨습니다. 이 답이 앞의 답을 대신합니다. 사용자가 ${total}개 항목 중 ${decided}개를 결정했습니다.`,
+    header: (id, title, decided, total, fromTelegram) =>
+      `[BuilderGate 결정 요청 ${id} 답변] ${title} — 사용자가 ${fromTelegram ? 'Telegram 에서 ' : ''}${total}개 항목 중 ${decided}개를 결정했습니다.`,
+    correctionHeader: (id, title, decided, total, fromTelegram) =>
+      `[BuilderGate 결정 요청 ${id} 정정] ${title} — 사용자가 ${fromTelegram ? 'Telegram 에서 ' : ''}앞의 결정을 바꿨습니다. 이 답이 앞의 답을 대신합니다. 사용자가 ${total}개 항목 중 ${decided}개를 결정했습니다.`,
     changedItems: (itemNos) => `바뀐 항목: ${itemNos.length === 0 ? '없음' : itemNos.join(', ')}`,
     noAnswer: '(답 없음)',
     deferred: '미정 — 이 항목은 진행하지 말고, 필요하면 결정 요청을 다시 올릴 것',
@@ -130,7 +134,8 @@ export const DECISION_TERMINAL_FRAME: Readonly<Record<DecisionTerminalLang, Deci
     basedOnAgent: (name, agent, importer) => `바탕이 된 결과를 쓴 사람: ${name} (파일에 적힌 이름이며 확인되지 않음. MCP 로 올린 곳: 에이전트 세션 ${agent}), 바꾼 사람: ${importer}`,
     importer: '이 BuilderGate 의 사용자',
     prompt: {
-      header: (id, questionId, title, itemNo) => `[BuilderGate 결정 요청 ${id} 설명 요청 ${questionId}] ${title} — 사용자가 결정하기 전에 항목 ${itemNo}의 설명을 요청했습니다.`,
+      header: (id, questionId, title, itemNo, fromTelegram) =>
+        `[BuilderGate 결정 요청 ${id} 설명 요청 ${questionId}] ${title} — 사용자가 ${fromTelegram ? 'Telegram 에서 ' : ''}결정하기 전에 항목 ${itemNo}의 설명을 요청했습니다.`,
       item: (itemNo, title) => `항목 ${itemNo}: ${title}`,
       options: '선택지: ',
       recommended: '[권장]',
@@ -156,6 +161,8 @@ export interface DecisionResultSource {
   explanationItems: readonly number[];
   /** The UI language the client sent with the draft or submit call. */
   uiLang?: unknown;
+  /** FR-DEC-005 AC-2: decided in Telegram. */
+  fromTelegram?: boolean;
   /** FR-DEC-013 AC-3: the answers of the revision a correction replaces; absent when the text is no correction. */
   previousAnswers?: readonly DecisionResultAnswer[];
   /** FR-DEC-012 AC-11: the questions delivered before deciding that deciding withdrew. */
@@ -319,8 +326,8 @@ export function formatDecisionResult(source: DecisionResultSource): string {
   const title = sanitizeTerminalText(textOf(request.title));
   const previous = source.previousAnswers;
   const opening = previous === undefined
-    ? [frame.header(id, title, decided, items.length)]
-    : [frame.correctionHeader(id, title, decided, items.length), frame.changedItems(changedItemNos(items.length, previous, source.answers))];
+    ? [frame.header(id, title, decided, items.length, source.fromTelegram)]
+    : [frame.correctionHeader(id, title, decided, items.length, source.fromTelegram), frame.changedItems(changedItemNos(items.length, previous, source.answers))];
   // @req FR-DEC-005 AC-7 AC-8 AC-9 AC-10
   const decider = source.decidedBy === undefined ? [] : [deciderLine(source.decidedBy, frame)];
   const closing = closingLines(request, source, frame, id);
@@ -349,6 +356,8 @@ export interface DecisionExplanationPromptSource {
   question: string;
   /** The UI language the client sent with the question. */
   uiLang?: unknown;
+  /** Asked in Telegram. */
+  fromTelegram?: boolean;
 }
 
 // @req FR-DEC-012 AC-3
@@ -367,7 +376,7 @@ export function formatExplanationPrompt(source: DecisionExplanationPromptSource)
     .map(sanitizeTerminalText).filter((part) => part !== '').join(' ')) ?? [];
   const question = sanitizeTerminalText(source.question).trim();
   return [
-    frame.header(id, questionId, sanitizeTerminalText(textOf(request.title)), source.itemNo),
+    frame.header(id, questionId, sanitizeTerminalText(textOf(request.title)), source.itemNo, source.fromTelegram),
     frame.item(source.itemNo, sanitizeTerminalText(item?.title ?? '')),
     ...(options.length > 0 ? [`${frame.options}${options.join(' / ')}`] : []),
     `${frame.question}${question === '' ? frame.noQuestion : question}`,

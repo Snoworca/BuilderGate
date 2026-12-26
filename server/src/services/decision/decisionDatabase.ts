@@ -8,7 +8,7 @@ import { DECISION_ITEM_TYPES, textOrNull } from './decisionRequestText.js';
 
 // @req DR-DEC-001 AC-2 AC-3
 // @req FR-DEC-025 AC-1
-export const DECISION_SCHEMA_VERSION = 7;
+export const DECISION_SCHEMA_VERSION = 8;
 
 export const DECISION_STORE_UNAVAILABLE = 'DECISION_STORE_UNAVAILABLE';
 
@@ -195,6 +195,31 @@ CREATE TABLE decision_search_parts (
 CREATE INDEX decision_search_parts_by_request ON decision_search_parts (request_id, locator);
 `;
 
+// @req FR-DEC-005 AC-2
+// @req FR-DEC-006 AC-8 AC-15
+// @req FR-DEC-012 AC-3
+/**
+ * Where a decision or a question came from when not from the window ('telegram'), which its text says when it is typed;
+ * why a typed question is not over (ENTER_NOT_PRESSED); and what still waits to be typed, which is asked for every two seconds.
+ */
+const SCHEMA_V8_STEP = `
+ALTER TABLE decision_requests ADD COLUMN decided_from TEXT;
+ALTER TABLE decision_explanations ADD COLUMN asked_from TEXT;
+ALTER TABLE decision_explanations ADD COLUMN delivery_failure_code TEXT;
+CREATE INDEX decision_requests_to_type ON decision_requests (delivery_target_session_key) WHERE delivery_state = 'waiting';
+CREATE INDEX decision_explanations_to_type ON decision_explanations (delivered_session_key) WHERE state = 'asked' AND delivery_state = 'waiting';
+`;
+
+/** The one origin kept; everything else is the window. */
+export const DECISION_FROM_TELEGRAM = 'telegram';
+export type DecisionOrigin = typeof DECISION_FROM_TELEGRAM;
+
+// @req FR-DEC-005 AC-2
+export function wasDecidedFromTelegram(db: SqliteDatabase, id: string): boolean {
+  const row = db.prepare('SELECT decided_from FROM decision_requests WHERE id = ?').get(id) as Row | undefined;
+  return row?.decided_from === DECISION_FROM_TELEGRAM;
+}
+
 // @req FR-DEC-025 AC-7
 /** WHERE condition of a decided request the agent has not marked applied. */
 const UNAPPLIED = "status = 'decided' AND applied_at IS NULL";
@@ -276,6 +301,7 @@ function prepareSchema(db: SqliteDatabase): string | undefined {
       if (version < 6) db.exec(SCHEMA_V6_STEP);
       // @req DR-DEC-001 AC-16
       if (version < 7) db.exec(SCHEMA_V7_STEP);
+      if (version < 8) db.exec(SCHEMA_V8_STEP);
       db.exec(`PRAGMA user_version = ${DECISION_SCHEMA_VERSION}`);
     });
   }

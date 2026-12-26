@@ -1,20 +1,18 @@
 // IR-DEC-008: Send all. One batch types the waiting results of many decision requests: the results of different target
-// sessions at once, the results of one session one at a time in decided order, through the same Insert now and Retry
-// actions as one request. Batches live in memory only; a restart ends them and their results stay waiting as before.
+// sessions at once, the results of one session one after another in decided order, through the same Retry action as one
+// request. Batches live in memory only; a restart ends them and their results stay waiting as before.
 import type { DecisionDeliveryState } from './decisionDatabase.js';
 import type { DecisionDeliveryAction, DecisionHoldReason } from './decisionDelivery.js';
 
-export const DECISION_BATCH_MODES = ['after-previous', 'right-away'] as const;
-export type DecisionBatchMode = (typeof DECISION_BATCH_MODES)[number];
-
-export type DecisionBatchAction = Extract<DecisionDeliveryAction, 'insert-now' | 'retry'>;
+export type DecisionBatchAction = Extract<DecisionDeliveryAction, 'retry'>;
 
 // @req IR-DEC-008 AC-1 AC-3
 /**
  * Why a waiting or failed result is not sent: it is typed on its own soon, a person must copy it, open it beside its
- * agent or choose a session, a running batch is sending it already, or it no longer waits.
+ * agent, answer the choice prompt, leave the subagent screen or choose a session, a running batch is sending it already,
+ * or it no longer waits.
  */
-export const DECISION_BATCH_EXCLUSIONS = ['TYPING_SOON', 'BRACKETED_PASTE_OFF', 'AGENT_NOT_FOREGROUND', 'SESSION_GONE', 'ALREADY_SENDING', 'NOT_WAITING'] as const;
+export const DECISION_BATCH_EXCLUSIONS = ['TYPING_SOON', 'BRACKETED_PASTE_OFF', 'AGENT_NOT_FOREGROUND', 'AWAITING_INPUT', 'SUBAGENT_VIEW', 'SESSION_GONE', 'ALREADY_SENDING', 'NOT_WAITING'] as const;
 export type DecisionBatchExclusion = (typeof DECISION_BATCH_EXCLUSIONS)[number];
 
 export const DECISION_BATCH_ITEM_STATUSES = ['queued', 'typing', 'delivered', 'failed', 'other-screen', 'left-waiting'] as const;
@@ -22,23 +20,13 @@ export type DecisionBatchItemStatus = (typeof DECISION_BATCH_ITEM_STATUSES)[numb
 
 // @req IR-DEC-008 AC-4 AC-5 AC-6 AC-7
 /** Why a result of a batch was left waiting. */
-export const DECISION_BATCH_NOTES = ['STOPPED', 'WAIT_LIMIT', 'AFTER_EARLIER', 'HELD', 'AGENT_AWAY', 'NO_ENTER', 'READ_FAILED'] as const;
+export const DECISION_BATCH_NOTES = ['STOPPED', 'AFTER_EARLIER', 'HELD', 'NO_ENTER', 'READ_FAILED'] as const;
 export type DecisionBatchNote = (typeof DECISION_BATCH_NOTES)[number];
 
-// @req IR-DEC-008 AC-4
-/** After a result is typed, the agent is given this long to show it is busy before the batch reads its holds. */
-export const DECISION_BATCH_GAP_MS = 3_000;
-/** How often the holds of a session are read while the batch waits for its agent. */
+/** How often a session is read while it is not known what is in front of it. */
 export const DECISION_BATCH_POLL_MS = 1_000;
-/** How long the batch waits for an agent to finish the result before; past it, the rest of the session stays waiting. */
-export const DECISION_BATCH_WAIT_LIMIT_MS = 10 * 60_000;
-/** The holds that mean the agent is still working on what it was given; the others say nothing about the result before. */
-export const DECISION_BATCH_SETTLE_HOLDS: readonly DecisionHoldReason[] = ['AGENT_LOOKED_FOR', 'AWAITING_INPUT', 'REPLAY_PENDING', 'SESSION_BUSY', 'EXPLANATION_UNANSWERED'];
 /** How long a result waits until it is known what is in front of its session; reading it takes seconds on Windows. */
 export const DECISION_BATCH_LOOK_LIMIT_MS = 60_000;
-/** The hold that ends the wait at once: with no agent in front, Insert now would type into the shell. */
-export const DECISION_BATCH_AGENT_AWAY: DecisionHoldReason = 'AGENT_NOT_FOREGROUND';
-
 /** The delivery of one request as the batch reads it. */
 export interface DecisionBatchDeliveryFacts {
   state: DecisionDeliveryState;
@@ -97,8 +85,11 @@ export interface DecisionBatchView {
 
 export type DecisionBatchStart = { ok: true; batch: DecisionBatchView } | { ok: false; reason: string };
 
+/** The holds a person must see to, the first found named; the others are over by themselves within seconds. */
+const EXCLUDING_HOLDS = ['BRACKETED_PASTE_OFF', 'AGENT_NOT_FOREGROUND', 'AWAITING_INPUT', 'SUBAGENT_VIEW'] as const satisfies readonly (DecisionBatchExclusion & DecisionHoldReason)[];
+
 // @req IR-DEC-008 AC-1 AC-3
-/** Insert now for a held result, Retry for a failed one; the rest is excluded with the reason a person must see. */
+/** Retry for a failed result; the rest goes in by itself or is excluded with the reason a person must see. */
 export function decisionBatchChoice(delivery: Pick<DecisionBatchDeliveryFacts, 'state' | 'reasons' | 'actions' | 'failure'>):
   { action: DecisionBatchAction } | { exclusion: DecisionBatchExclusion } {
   if (delivery.state === 'failed') {
@@ -106,10 +97,7 @@ export function decisionBatchChoice(delivery: Pick<DecisionBatchDeliveryFacts, '
     return delivery.actions.includes('retry') ? { action: 'retry' } : { exclusion: 'NOT_WAITING' };
   }
   if (delivery.state !== 'waiting') return { exclusion: 'NOT_WAITING' };
-  if (delivery.reasons.length === 0) return { exclusion: 'TYPING_SOON' };
-  if (delivery.reasons.includes('BRACKETED_PASTE_OFF')) return { exclusion: 'BRACKETED_PASTE_OFF' };
-  if (delivery.reasons.includes(DECISION_BATCH_AGENT_AWAY)) return { exclusion: 'AGENT_NOT_FOREGROUND' };
-  return delivery.actions.includes('insert-now') ? { action: 'insert-now' } : { exclusion: 'NOT_WAITING' };
+  return { exclusion: EXCLUDING_HOLDS.find((hold) => delivery.reasons.includes(hold)) ?? 'TYPING_SOON' };
 }
 
 /** The batch limit of one call: more ids than this is refused rather than queued. */
@@ -124,24 +112,12 @@ interface Batch {
   done: boolean;
   items: DecisionBatchItemView[];
   excluded: DecisionBatchView['excluded'];
-  modes: ReadonlyMap<string, DecisionBatchMode>;
   run: Promise<void>;
   /** Results whose act or attempt was called: a later throw leaves their outcome unknown. */
   acted: Set<string>;
 }
 
 const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry !== '');
-
-function modesOf(value: unknown): Map<string, DecisionBatchMode> | null {
-  if (value === undefined || value === null) return new Map();
-  if (typeof value !== 'object' || Array.isArray(value)) return null;
-  const modes = new Map<string, DecisionBatchMode>();
-  for (const [sessionKey, mode] of Object.entries(value)) {
-    if (!DECISION_BATCH_MODES.includes(mode as DecisionBatchMode)) return null;
-    modes.set(sessionKey, mode as DecisionBatchMode);
-  }
-  return modes;
-}
 
 const byDecided = (a: { decidedAt: string | null; id: string }, b: { decidedAt: string | null; id: string }): number =>
   (a.decidedAt ?? '').localeCompare(b.decidedAt ?? '') || a.id.localeCompare(b.id);
@@ -154,13 +130,11 @@ export class DecisionBatches {
 
   // @req IR-DEC-008 AC-3
   /** Answers at once; the batch runs on. Every id batch delivery does not include is listed as excluded and never typed. */
-  start(input: { ids?: unknown; modes?: unknown }): DecisionBatchStart {
+  start(input: { ids?: unknown }): DecisionBatchStart {
     const { ids } = input;
     if (!isStringArray(ids) || ids.length === 0 || ids.length > MAX_BATCH_IDS) {
       return { ok: false, reason: 'ids must be a non-empty array of up to ' + MAX_BATCH_IDS + ' request ids' };
     }
-    const modes = modesOf(input.modes);
-    if (modes === null) return { ok: false, reason: 'modes must map session keys to one of ' + DECISION_BATCH_MODES.join(', ') };
     const included: Array<{ id: string; sessionKey: string; decidedAt: string | null; action: DecisionBatchAction }> = [];
     const excluded: DecisionBatchView['excluded'] = [];
     for (const id of new Set(ids)) {
@@ -183,7 +157,7 @@ export class DecisionBatches {
       note: null, failure: null, reason: null, deliveredAt: null,
     })));
     const batch: Batch = {
-      id: this.deps.newId(), startedAt: this.deps.clock.now().toISOString(), stopped: false, done: items.length === 0, items, excluded, modes, run: Promise.resolve(), acted: new Set(),
+      id: this.deps.newId(), startedAt: this.deps.clock.now().toISOString(), stopped: false, done: items.length === 0, items, excluded, run: Promise.resolve(), acted: new Set(),
     };
     this.keep(batch);
     // @req IR-DEC-008 AC-10
@@ -285,16 +259,8 @@ export class DecisionBatches {
 
   // @req IR-DEC-008 AC-4 AC-5 AC-7
   private async typeSession(batch: Batch, sessionKey: string): Promise<void> {
-    const mode = batch.modes.get(sessionKey) ?? 'after-previous';
     const ids = batch.items.filter((item) => item.sessionKey === sessionKey).map((item) => item.id);
-    for (const [index, id] of ids.entries()) {
-      if (index > 0 && mode === 'after-previous') {
-        const waited = await this.waitForAgent(batch, sessionKey);
-        if (waited !== null) {
-          this.leaveRest(batch, sessionKey, waited);
-          return;
-        }
-      }
+    for (const id of ids) {
       if (batch.stopped) {
         this.leaveRest(batch, sessionKey, 'STOPPED');
         return;
@@ -305,23 +271,6 @@ export class DecisionBatches {
         this.leaveRest(batch, sessionKey, rest);
         return;
       }
-    }
-  }
-
-  // @req IR-DEC-008 AC-4
-  /** null once the agent finished the result before; else why the rest of the session stays waiting. */
-  private async waitForAgent(batch: Batch, sessionKey: string): Promise<DecisionBatchNote | null> {
-    const { clock, sleep, port } = this.deps;
-    const begin = clock.now().getTime();
-    await sleep(DECISION_BATCH_GAP_MS);
-    for (;;) {
-      if (batch.stopped) return 'STOPPED';
-      const holds = port.sessionHolds(sessionKey);
-      if (holds?.includes(DECISION_BATCH_AGENT_AWAY)) return 'AGENT_AWAY';
-      // A session that cannot be read is left to the attempt, which records it as failed or held.
-      if (holds === null || !holds.some((hold) => DECISION_BATCH_SETTLE_HOLDS.includes(hold))) return null;
-      if (clock.now().getTime() - begin >= DECISION_BATCH_WAIT_LIMIT_MS) return 'WAIT_LIMIT';
-      await sleep(DECISION_BATCH_POLL_MS);
     }
   }
 
@@ -350,12 +299,6 @@ export class DecisionBatches {
       const choice = decisionBatchChoice(before);
       if (before.targetSessionKey !== null && !await this.lookedAt(before.targetSessionKey)) {
         this.set(batch, id, { status: 'left-waiting', note: 'HELD', reason: 'AGENT_LOOKED_FOR' });
-        return 'AFTER_EARLIER';
-      }
-      // Insert now types past the holds; with no agent in front it would type into the shell (the plan read an older hold).
-      if ('action' in choice && choice.action === 'insert-now' && before.targetSessionKey !== null
-        && port.sessionHolds(before.targetSessionKey)?.includes(DECISION_BATCH_AGENT_AWAY)) {
-        this.set(batch, id, { status: 'left-waiting', note: 'AGENT_AWAY', reason: DECISION_BATCH_AGENT_AWAY });
         return 'AFTER_EARLIER';
       }
       try {

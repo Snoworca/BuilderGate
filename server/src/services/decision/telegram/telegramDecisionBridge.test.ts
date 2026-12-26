@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { SqliteDatabase } from '../../../utils/nodeSqlite.js';
 import { openDecisionDatabase } from '../decisionDatabase.js';
+import type { DecisionPaster } from '../decisionDelivery.js';
 import { DecisionService } from '../DecisionService.js';
 import { TelegramDecisionBridge, TelegramSettingsError } from './TelegramDecisionBridge.js';
 import { CHAT, fakeTelegram } from './telegramTestBot.fixture.js';
@@ -34,7 +35,8 @@ async function harness(t: TestContext, options: { enabled?: boolean; file?: stri
   let now = Date.parse('2026-12-22T00:00:00.000Z');
   let watching = false;
   let alive = true;
-  let agentBusy = false;
+  let choiceShown = false;
+  const pastes: Array<Awaited<ReturnType<DecisionPaster['paste']>>> = [];
   const typed: string[] = [];
   const logs: string[] = [];
   const tokens: string[] = [];
@@ -42,10 +44,10 @@ async function harness(t: TestContext, options: { enabled?: boolean; file?: stri
   const service = new DecisionService({
     db,
     clock: { now: () => new Date(now) },
-    paster: { paste: async (_key, text) => { typed.push(text); return { ok: true }; } },
+    paster: { paste: async (_key, text) => { typed.push(text); return pastes.shift() ?? { ok: true }; } },
     notifier: { changed: (id) => bridge?.changed(id) },
     sessions: { isOpen: () => alive },
-    terminal: { read: () => ({ open: alive, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: agentBusy }) },
+    terminal: { read: () => ({ open: alive, agentForeground: true, bracketedPaste: true, awaitingInput: choiceShown, replayPending: false, busy: true }) },
   });
   const telegram = fakeTelegram();
   const waits: number[] = [];
@@ -69,12 +71,12 @@ async function harness(t: TestContext, options: { enabled?: boolean; file?: stri
   // Until the bot waits for updates, so a failure set by a test meets the next bridge.
   await settle();
   return {
-    service, telegram, typed, logs, tokens, waits, file, db, settle,
+    service, telegram, typed, pastes, logs, tokens, waits, file, db, settle,
     get bridge() { return bridge as TelegramDecisionBridge; },
     restart: async () => { await bridge?.stop(); bridge = make(); await bridge.initialize(); },
     advance: async (ms: number) => { now += ms; await bridge?.tick(); await settle(); },
-    set: (values: { watching?: boolean; alive?: boolean; busy?: boolean }) => {
-      watching = values.watching ?? watching; alive = values.alive ?? alive; agentBusy = values.busy ?? agentBusy;
+    set: (values: { watching?: boolean; alive?: boolean; choice?: boolean }) => {
+      watching = values.watching ?? watching; alive = values.alive ?? alive; choiceShown = values.choice ?? choiceShown;
     },
     register: async (fields: Record<string, unknown> = {}) => {
       const registered = service.register({ body: body(fields), requester: { sessionKey: 'A', alias: 'Alpha', workspaceName: 'Work' } });
@@ -190,7 +192,7 @@ test('FR-DEC-023 AC-3 AC-4 AC-5: a question and its explanation stay inside the 
   await h.press(`${id}:q:2`, message);
   await h.say('What is Z?');
   assert.match(h.typed.at(-1) ?? '', /What is Z\?/, 'typed into the session');
-  assert.match(h.telegram.messages.get(message) ?? '', /What is Z\?[\s\S]*writing the answer/);
+  assert.match(h.telegram.messages.get(message) ?? '', /What is Z\?[\s\S]*typed into the session\. Waiting for the answer/);
   await h.press(`${id}:q:2`, message);
   assert.equal(h.telegram.of('answerCallbackQuery').at(-1)?.body.show_alert, true);
   assert.deepEqual([...h.telegram.messages.keys()], [message], 'no second prompt');
@@ -235,22 +237,41 @@ test('FR-DEC-023 AC-6 AC-7 AC-8: recommendations fill only what is open, a gap b
   assert.equal(h.status(id), 'decided');
   assert.equal(h.typed.length, 1);
   const last = h.telegram.messages.get(message) ?? '';
-  assert.match(last, /Answered in Telegram\. The answer was sent to the session\./);
+  assert.match(last, /Answered in Telegram\. The answer was typed into the session\./);
   assert.doesNotMatch(last, /<tg-button/);
 });
 
 test('FR-DEC-023 AC-8: a held result shows why it waits, then that it went in', async (t) => {
   const h = await harness(t);
   const id = await h.register({ items: [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] }] });
-  h.set({ busy: true });
+  h.set({ choice: true });
   await h.press(`${id}:p0:1`, h.sentId());
   await h.press(`${id}:s:0`, h.sentId());
   await h.advance(10_000);
-  assert.match(h.telegram.messages.get(h.sentId()) ?? '', /the agent is working/);
-  h.set({ busy: false });
+  assert.match(h.telegram.messages.get(h.sentId()) ?? '', /shows a choice/);
+  h.set({ choice: false });
   h.service.retryHeldDeliveries();
   await h.settle();
-  assert.match(h.telegram.messages.get(h.sentId()) ?? '', /was sent to the session/);
+  assert.match(h.telegram.messages.get(h.sentId()) ?? '', /was typed into the session/);
+});
+
+test('FR-DEC-005 AC-2 FR-DEC-006 AC-15 FR-DEC-012 AC-3: what is typed says it came from Telegram, and a left Enter is followed until the agent applied it', async (t) => {
+  const h = await harness(t);
+  const id = await h.register({ lang: 'ko', items: [{ title: 'One', question: 'One?', type: 'single', options: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }] }] });
+  await h.press(`${id}:q:1`, h.sentId());
+  await h.say('왜요?');
+  assert.match(h.typed[0].split('\n')[0], /사용자가 Telegram 에서 결정하기 전에/);
+  h.pastes.push({ ok: true, enterNotPressed: true });
+  await h.press(`${id}:p0:1`, h.sentId());
+  await h.press(`${id}:s:0`, h.sentId());
+  assert.match(h.typed[1].split('\n')[0], /사용자가 Telegram 에서 1개 항목 중 1개를 결정했습니다/);
+  assert.match(h.telegram.messages.get(h.sentId()) ?? '', /Enter 가 남았습니다/);
+  assert.equal(h.service.ack(id, {}, { sessionKey: 'A' }).ok, true);
+  await h.settle();
+  assert.match(h.telegram.messages.get(h.sentId()) ?? '', /답을 세션에 넣었습니다/);
+  assert.equal(h.service.submit(id, { answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }], expectedRevision: 1, requestVersion: 1 }).ok, true);
+  await h.settle();
+  assert.match(h.typed[2].split('\n')[0], /사용자가 앞의 결정을 바꿨습니다/, 'corrected in the window');
 });
 
 test('FR-DEC-024 AC-5: an answer, a cancel and a replacement in BuilderGate close the message without an alert', async (t) => {

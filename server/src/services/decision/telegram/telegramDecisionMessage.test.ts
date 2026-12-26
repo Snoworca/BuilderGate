@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { DecisionAnswerRecord } from '../decisionDatabase.js';
+import { DECISION_HOLD_REASONS } from '../decisionDelivery.js';
+import { TELEGRAM_DECISION_TEXT } from './telegramDecisionText.js';
 import {
   renderTelegramDecision, TELEGRAM_MESSAGE_MAX_BLOCKS, TELEGRAM_MESSAGE_MAX_CHARS, telegramBlockCount, telegramDecisionKeyboard, type TelegramDecisionView,
 } from './telegramDecisionMessage.js';
@@ -138,7 +140,7 @@ test('FR-DEC-022 AC-6: the frame is in the language given', () => {
 
 test('FR-DEC-022 AC-1 AC-7: a waiting question shows how far it got; a closed request shows answers and state, no button', () => {
   const waiting = (deliveryState: string, reasons: string[] = []) => renderTelegramDecision(view({ explanations: [{ id: 'Q1', itemNo: 1, question: 'why?', state: 'asked', deliveryState, reasons, answers: [] }] }));
-  assert.notEqual(waiting('delivered'), waiting('waiting', ['SESSION_BUSY']));
+  assert.notEqual(waiting('delivered'), waiting('waiting', ['AWAITING_INPUT']));
   const closed = (fields: Parameters<typeof view>[0]) => {
     const message = renderTelegramDecision(view({ answers: [answer(1, { selectedOptionKeys: ['b'] })], ...fields }));
     assert.equal(buttons(message).length, 0);
@@ -223,4 +225,21 @@ test('FR-DEC-022 AC-10 AC-11: a revision, a question that failed and an answer n
   const decided = (state: string, failure: string | null = null) => start({ status: 'decided', answeredIn: 'telegram', delivery: { state, reasons: [], failure } });
   assert.match(decided('failed', 'SESSION_GONE'), /session is closed/);
   assert.notEqual(decided('waiting'), decided('failed'));
+});
+
+test('FR-DEC-022 AC-7 AC-8 FR-DEC-006 AC-15: a typed answer whose Enter is left says so and stays open; every way of waiting is told', () => {
+  const shown = (delivery: NonNullable<TelegramDecisionView['delivery']>) => renderTelegramDecision(view({ status: 'decided', answeredIn: 'telegram', lang: 'ko', delivery }));
+  const typed = { state: 'delivered', reasons: [], failure: null };
+  assert.ok(shown(typed).includes('Telegram에서 답했습니다. 답을 세션에 넣었습니다. 작업 중이면 조금 뒤에 읽을 수 있습니다.'));
+  const left = shown({ ...typed, enterNotPressed: true });
+  assert.match(left, /^## /, 'not folded away');
+  assert.match(left, /글은 넣었고 Enter 가 남았습니다/);
+  const question = (fields: Partial<TelegramDecisionView['explanations'][number]>) => renderTelegramDecision(view({ lang: 'ko',
+    explanations: [{ id: 'Q1', itemNo: 1, question: 'why?', state: 'asked', deliveryState: 'delivered', reasons: [], answers: [], ...fields }] }));
+  assert.match(question({}), /에이전트에 전달했습니다\. 답을 기다립니다/);
+  assert.match(question({ enterNotPressed: true }), /Enter 가 남았습니다/);
+  for (const reason of DECISION_HOLD_REASONS) {
+    if (reason === 'SESSION_BUSY' || reason === 'EXPLANATION_UNANSWERED') continue;
+    for (const lang of ['en', 'ko'] as const) assert.ok(TELEGRAM_DECISION_TEXT[lang].hold[reason], `${lang} ${reason}`);
+  }
 });

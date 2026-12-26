@@ -31,11 +31,15 @@ export interface TelegramDecisionText {
   revisedTo: (version: number) => string;
   defaultQuestion: string;
   questionDelivered: string;
+  /** Typed, but its Enter was not pressed. */
+  questionEnterLeft: string;
   questionSending: string;
   questionFailed: string;
   hold: Readonly<Record<string, string>>;
   answeredIn: Readonly<Record<'telegram' | 'web', string>>;
   delivered: string;
+  /** Typed, but its Enter was not pressed. */
+  enterLeft: string;
   delivering: string;
   recorded: string;
   failed: (reason: string) => string;
@@ -96,23 +100,24 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     askingFailed: (itemNos) => `Could not be sent: ${itemNos.map((no) => `question ${no}`).join(', ')}`,
     revisedTo: (version) => `The agent changed this request (version ${version}).`,
     defaultQuestion: 'Explain this item in more detail',
-    questionDelivered: 'The agent is writing the answer',
-    questionSending: 'Sending to the session',
-    questionFailed: 'It could not be sent to the session. See the BuilderGate decision window.',
+    questionDelivered: 'It was typed into the session. Waiting for the answer',
+    questionEnterLeft: 'The text is typed, but Enter is still to be pressed. Please check the input of the session in BuilderGate',
+    questionSending: 'Typing it into the session',
+    questionFailed: 'It could not be typed into the session. See the BuilderGate decision window.',
     hold: {
       AGENT_NOT_FOREGROUND: 'Waiting: no agent is running in the session',
       AGENT_LOOKED_FOR: 'Waiting: checking whether an agent is running in the session',
       BRACKETED_PASTE_OFF: 'Waiting: the session input is not ready',
-      AWAITING_INPUT: 'Waiting: the session is waiting for another input',
+      AWAITING_INPUT: 'Waiting: the session shows a choice. Typing now could pick an option, so it goes in when the choice is closed',
+      SUBAGENT_VIEW: 'Waiting: the session shows a subagent; it goes in when the main conversation is back',
       REPLAY_PENDING: 'Waiting: the session screen is being restored',
-      SESSION_BUSY: 'Waiting: the agent is working; it goes in when the agent is done',
-      EXPLANATION_UNANSWERED: 'Waiting: the agent is answering an earlier question',
     },
     answeredIn: { telegram: 'Answered in Telegram.', web: 'Answered in BuilderGate.' },
-    delivered: 'The answer was sent to the session.',
-    delivering: 'Sending the answer to the session.',
+    delivered: 'The answer was typed into the session. If the agent is working, it may read it a little later.',
+    enterLeft: 'The text is typed, but Enter is still to be pressed. Please check the input of the session in BuilderGate.',
+    delivering: 'Typing the answer into the session.',
     recorded: 'The answer was recorded and not sent to the session.',
-    failed: (reason) => `The answer could not be sent: ${reason} You can send it again in BuilderGate.`,
+    failed: (reason) => `The answer could not be typed: ${reason} You can send it again in BuilderGate.`,
     failure: {
       SESSION_GONE: 'the session is closed.',
       PASTE_NOT_ACCEPTED: 'the terminal did not take it.',
@@ -178,23 +183,24 @@ export const TELEGRAM_DECISION_TEXT: Readonly<Record<DecisionTerminalLang, Teleg
     askingFailed: (itemNos) => `전달하지 못한 질문: ${itemNos.map((no) => `${no}번`).join(', ')}`,
     revisedTo: (version) => `에이전트가 요청 내용을 바꾸었습니다(버전 ${version}).`,
     defaultQuestion: '이 항목을 더 자세히 설명해 주세요',
-    questionDelivered: '에이전트가 답을 쓰는 중',
-    questionSending: '세션에 전달하는 중',
-    questionFailed: '세션에 전달하지 못했습니다. BuilderGate 결정 창에서 확인해 주세요.',
+    questionDelivered: '에이전트에 전달했습니다. 답을 기다립니다',
+    questionEnterLeft: '글은 넣었고 Enter 가 남았습니다. BuilderGate에서 세션 입력란을 확인해 주세요',
+    questionSending: '세션에 넣는 중',
+    questionFailed: '세션에 넣지 못했습니다. BuilderGate 결정 창에서 확인해 주세요.',
     hold: {
       AGENT_NOT_FOREGROUND: '기다리는 중: 세션에 에이전트가 떠 있지 않습니다',
       AGENT_LOOKED_FOR: '기다리는 중: 세션에 에이전트가 떠 있는지 확인하고 있습니다',
       BRACKETED_PASTE_OFF: '기다리는 중: 세션 입력란이 준비되지 않았습니다',
-      AWAITING_INPUT: '기다리는 중: 세션이 다른 입력을 기다리고 있습니다',
+      AWAITING_INPUT: '기다리는 중: 세션에 선택지 창이 떠 있습니다. 지금 넣으면 엉뚱한 선택지가 눌릴 수 있어, 창이 닫히면 바로 넣습니다',
+      SUBAGENT_VIEW: '기다리는 중: 세션에 보조 에이전트 화면이 떠 있습니다. 본 대화로 돌아오면 바로 넣습니다',
       REPLAY_PENDING: '기다리는 중: 세션 화면을 복구하고 있습니다',
-      SESSION_BUSY: '기다리는 중: 에이전트가 하던 일을 마치면 전달합니다',
-      EXPLANATION_UNANSWERED: '기다리는 중: 에이전트가 앞의 질문에 답하고 있습니다',
     },
     answeredIn: { telegram: 'Telegram에서 답했습니다.', web: 'BuilderGate에서 답했습니다.' },
-    delivered: '답을 세션에 전달했습니다.',
-    delivering: '답을 세션에 전달하는 중입니다.',
+    delivered: '답을 세션에 넣었습니다. 작업 중이면 조금 뒤에 읽을 수 있습니다.',
+    enterLeft: '글은 넣었고 Enter 가 남았습니다. BuilderGate에서 세션 입력란을 확인해 주세요.',
+    delivering: '답을 세션에 넣는 중입니다.',
     recorded: '세션에 넣지 않고 기록만 했습니다.',
-    failed: (reason) => `답을 전달하지 못했습니다: ${reason} BuilderGate에서 다시 보낼 수 있습니다.`,
+    failed: (reason) => `답을 넣지 못했습니다: ${reason} BuilderGate에서 다시 보낼 수 있습니다.`,
     failure: {
       SESSION_GONE: '세션이 닫혔습니다.',
       PASTE_NOT_ACCEPTED: '터미널이 입력을 받지 않았습니다.',

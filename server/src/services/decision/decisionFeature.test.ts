@@ -146,7 +146,7 @@ test('FR-DEC-001 AC-9 a decisions.db that is not a database turns the feature of
 
 test('FR-DEC-006 AC-7 AC-8 the feature resumes the deliveries left waiting when it starts and retries held ones on a slow backstop tick', async () => {
   await withCwd(async (cwd) => {
-    const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+    const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: true, replayPending: false, busy: false };
     const pasted: string[] = [];
     const ticks: Array<{ ms: number; run: () => void; stopped: boolean }> = [];
     const startWithTerminal = () => startDecisionFeature({
@@ -169,22 +169,22 @@ test('FR-DEC-006 AC-7 AC-8 the feature resumes the deliveries left waiting when 
     const firstId = first.ok ? first.decision.id : '';
     assert.equal(ready.service.submit(firstId, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['a'] }] }).ok, true);
     await ready.service.deliveriesSettled();
-    assert.deepEqual(pasted, [], 'held while the session is busy');
+    assert.deepEqual(pasted, [], 'held while a choice prompt is open');
     assert.equal(ticks.length, 1, 'one backstop tick');
     assert.equal(ticks[0].ms, DECISION_DELIVERY_BACKSTOP_MS);
-    signals.busy = false;
+    signals.awaitingInput = false;
     ticks[0].run();
     await ready.service.deliveriesSettled();
-    assert.deepEqual(pasted, ['A'], 'the tick typed it once the session was free');
+    assert.deepEqual(pasted, ['A'], 'the tick typed it once the prompt was gone');
 
-    signals.busy = true;
+    signals.awaitingInput = true;
     const second = ready.service.register({ body: body.replace('Pick', 'Choose'), requester });
     const secondId = second.ok ? second.decision.id : '';
     assert.equal(ready.service.submit(secondId, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
     await ready.service.deliveriesSettled();
     await ready.close();
     assert.equal(ticks[0].stopped, true, 'closing the feature stops its tick');
-    signals.busy = false;
+    signals.awaitingInput = false;
     const restarted = opened(await startWithTerminal());
     try {
       await restarted.service.deliveriesSettled();
@@ -240,7 +240,7 @@ test('FR-DEC-006 AC-7 closing the feature while a result is being typed waits fo
 
 test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing and each delivery state change broadcast decisions:changed with the id and the pending count', async () => {
   await withCwd(async (cwd) => {
-    const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+    const signals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: true, replayPending: false, busy: false };
     const broadcasts: Array<{ type: string; data: Record<string, unknown> }> = [];
     const ready = opened(await startDecisionFeature({
       cwd,
@@ -266,7 +266,7 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       assert.deepEqual(seen(mark), [
         { type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 0 } },
         { type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 0 } },
-      ], 'submitted, then the delivery held on the busy session');
+      ], 'submitted, then the delivery held on the choice prompt');
       mark = broadcasts.length;
       assert.equal(ready.service.cancelDelivery(first).ok, true);
       assert.deepEqual(seen(mark), [{ type: DECISIONS_CHANGED_EVENT, data: { id: first, pending: 1 } }], 'cancel and edit');
@@ -286,9 +286,10 @@ test('IR-DEC-001 AC-5 registering, drafting, submitting, cancelling, dismissing 
       const fourth = idOf(ready.service.register({ body: body.replace('Pick', 'Type'), requester }));
       assert.equal(ready.service.submit(fourth, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['b'] }] }).ok, true);
       await ready.service.deliveriesSettled();
-      signals.busy = false;
+      signals.awaitingInput = false;
       mark = broadcasts.length;
-      assert.equal((await ready.service.deliveryAction(fourth, { action: 'insert-now' })).ok, true);
+      ready.service.retryHeldDeliveries();
+      await ready.service.deliveriesSettled();
       assert.ok(seen(mark).length > 0, 'delivered');
       assert.deepEqual(seen(mark).filter((event) => event.data.id !== fourth || event.data.pending !== 0), [], 'the delivery announces its own id and the pending count');
       assert.equal(ready.service.get(fourth).ok && (ready.service.get(fourth) as { ok: true; decision: { deliveryState: string } }).decision.deliveryState, 'delivered');
