@@ -60,18 +60,19 @@ export function parsePsCommandNames(text: string): Map<number, string> {
   return names;
 }
 
-/** `ps -eo pid=,ppid=,etime=,args=`, named from {@link parsePsCommandNames}. */
+/** `ps -eo pid=,ppid=[,pgid=,tpgid=],etime=,args=`, named from {@link parsePsCommandNames}. */
 export function parsePsOutput(text: string, nowMs: number, names: ReadonlyMap<number, string> = new Map()): ProcessInfo[] {
   const out: ProcessInfo[] = [];
   for (const line of text.split('\n')) {
-    const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/.exec(line);
+    const match = /^\s*(\d+)\s+(\d+)\s+(?:(\d+)\s+(-?\d+)\s+)?(\S+)\s*(.*)$/.exec(line);
     if (!match) continue;
     const pid = Number(match[1]);
-    const elapsedSeconds = parseEtime(match[3]);
-    const commandLine = match[4];
+    const elapsedSeconds = parseEtime(match[5]);
+    const commandLine = match[6];
     out.push({
       pid,
       ppid: Number(match[2]),
+      ...(match[3] === undefined ? {} : { group: Number(match[3]), groupInFront: Number(match[4]) }),
       ...(elapsedSeconds === undefined ? {} : { createdAtMs: nowMs - elapsedSeconds * 1000 }),
       name: names.get(pid) ?? commandLine.split(/\s+/)[0] ?? '',
       commandLine,
@@ -102,19 +103,22 @@ async function listWindowsProcesses(run: RunCommand): Promise<ProcessInfo[]> {
   return parseWindowsProcessJson(stdout);
 }
 
-async function listPsProcesses(run: RunCommand, now: () => number): Promise<ProcessInfo[]> {
+// @req FR-TGS-002 AC-9
+/** Only macOS is asked for the process groups: Linux reads them from /proc when it needs them. */
+async function listPsProcesses(run: RunCommand, now: () => number, withGroups: boolean): Promise<ProcessInfo[]> {
   const [names, table] = await Promise.all([
     run('ps', ['-eo', 'pid=,comm='], 10_000),
-    run('ps', ['-eo', 'pid=,ppid=,etime=,args='], 10_000),
+    run('ps', ['-eo', withGroups ? 'pid=,ppid=,pgid=,tpgid=,etime=,args=' : 'pid=,ppid=,etime=,args='], 10_000),
   ]);
   return parsePsOutput(table, now(), parsePsCommandNames(names));
 }
 
 export async function listProcesses(options: ListProcessesOptions = {}): Promise<ProcessInfo[]> {
   const run = options.run ?? runCommand;
-  if ((options.platform ?? process.platform) === 'win32') {
+  const platform = options.platform ?? process.platform;
+  if (platform === 'win32') {
     return listWindowsProcesses(run);
   } else {
-    return listPsProcesses(run, options.now ?? Date.now);
+    return listPsProcesses(run, options.now ?? Date.now, platform === 'darwin');
   }
 }

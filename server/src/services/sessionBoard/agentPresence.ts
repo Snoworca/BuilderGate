@@ -42,7 +42,7 @@ export function isAgentSession(seen: AgentSignals): boolean {
 /** The agent of a session and what it does; null when none is there, whatever kind was registered for the tab. */
 export function presentAgent(seen: AgentSignals, activity: string | undefined): { kind: string; status: string } | null {
   if (!isAgentSession(seen)) return null;
-  return detectSessionAgent(seen, seen, activity) ?? { kind: 'unknown', status: activity ?? 'running' };
+  return detectSessionAgent(seen, seen, activity) ?? { kind: seen.front?.agent ?? 'unknown', status: activity ?? 'running' };
 }
 
 /** What else is known of the tab. */

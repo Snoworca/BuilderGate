@@ -32,6 +32,9 @@ export interface ProcessInfo {
   name: string;
   createdAtMs?: number;
   commandLine?: string;
+  /** Its process group and the one in front of its terminal, where the list tells them (macOS). */
+  group?: number;
+  groupInFront?: number;
 }
 
 export interface AgentOutputHint {

@@ -12,9 +12,14 @@ import { isAgentSession, isAgentStarting, isAgentUnsure } from './agentPresence.
 import { programOf } from '../agentSession/commandProgram.js';
 import type { ProcessInfo } from '../agentSession/agentSessionResolver.js';
 import { forwardTerminalIdToWsl, parseWslProcesses, readWslProcesses, TERMINAL_ID_ENV, WSL_PROCESSES_SCRIPT, type TerminalProcess } from '../agentSession/wslProcesses.js';
+import { listProcesses } from '../agentSession/processList.js';
+import { installNodePtySpawnHelperGuard } from '../../utils/nodePtySpawnHelper.js';
 import { SessionFrontReader, type SessionFront } from './sessionFront.js';
 
 const LINUX = { skip: process.platform === 'linux' ? false : 'reads /proc' };
+// npm leaves the helper of node-pty without the right to run on macOS.
+if (process.platform === 'darwin') installNodePtySpawnHelperGuard();
+const MACOS = { skip: process.platform === 'darwin' ? false : 'reads ps of macOS' };
 /** What open_agent registers for `sleep 25; NAME=op1 .../claude`: the first word of the command, and never taken back. */
 const REGISTERED = { foregroundAppId: null, runningCommand: null, agentKind: 'sleep', agentStatus: 'ready' };
 
@@ -28,6 +33,13 @@ const fromWslScript: Look = async (pid, id, programs) => {
     readWslProcesses: async () => [parseWslProcesses((await promisify(execFile)('sh', ['-c', WSL_PROCESSES_SCRIPT], { maxBuffer: 1 << 26 }).catch((error) => error)).stdout)],
   });
   const at = { pid, id, inWsl: true, programs };
+  while (reader.readForTyping(at)?.is === 'looking') await new Promise((resolve) => setTimeout(resolve, 5));
+  return reader.readForTyping(at);
+};
+
+const fromPs: Look = async (pid, id, programs) => {
+  const reader = new SessionFrontReader({ platform: 'darwin', listProcesses });
+  const at = { pid, id, inWsl: false, programs };
   while (reader.readForTyping(at)?.is === 'looking') await new Promise((resolve) => setTimeout(resolve, 5));
   return reader.readForTyping(at);
 };
@@ -61,8 +73,8 @@ async function shell(t: TestContext, look: Look) {
   return { until, type: (line: string) => terminal.write(line + '\r'), stop: () => terminal.write('\x1a') };
 }
 
-for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fromWslScript]] as const) {
-  test(`FR-TGS-002 AC-3: a wrapped agent is seen while it runs, and its shell is not taken for it afterwards (${way})`, LINUX, async (t) => {
+for (const [way, look, where] of [['read from /proc', fromProc, LINUX], ['read as in WSL', fromWslScript, LINUX], ['read from ps on macOS', fromPs, MACOS]] as const) {
+  test(`FR-TGS-002 AC-3: a wrapped agent is seen while it runs, and its shell is not taken for it afterwards (${way})`, where, async (t) => {
     const h = await shell(t, look);
     assert.equal(isAgentSession({ ...REGISTERED, front: await h.until('shell') }), false, 'at the prompt');
     h.type('sleep 0.7; NAME=op1 "$PWD/bin/claude"');
@@ -79,7 +91,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     assert.equal(isAgentSession({ ...REGISTERED, foregroundAppId: 'claude', front: await h.until('shell') }), false, 'stopped with Ctrl+Z, the shell is in front');
   });
 
-  test(`FR-TGS-002 AC-3: an agent that a runner or an exec started, or a shell without job control, is seen (${way})`, LINUX, async (t) => {
+  test(`FR-TGS-002 AC-3: an agent that a runner or an exec started, or a shell without job control, is seen (${way})`, where, async (t) => {
     const h = await shell(t, look);
     h.type('sh -c "node @openai/codex/cli.js; true"');
     await h.until('program', 'codex');
@@ -93,7 +105,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     await h.until('program', 'claude');
   });
 
-  test(`FR-TGS-002 AC-3 FR-SBOARD-001 AC-1: an agent of another name counts while a program is in front, a shell in a shell or behind ssh does not (${way})`, LINUX, async (t) => {
+  test(`FR-TGS-002 AC-3 FR-SBOARD-001 AC-1: an agent of another name counts while a program is in front, a shell in a shell or behind ssh does not (${way})`, where, async (t) => {
     const h = await shell(t, look);
     h.type('reviewer');
     const running = { ...REGISTERED, agentKind: 'reviewer', front: await h.until('program', 'reviewer', 'reviewer') };
@@ -110,7 +122,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     assert.equal(isAgentSession({ ...running, front: await h.until('shell') }), false);
   });
 
-  test(`FR-TGS-002 AC-3: aliases, functions, exec, a longer line and nested shells do not hide an agent (${way})`, LINUX, async (t) => {
+  test(`FR-TGS-002 AC-3: aliases, functions, exec, a longer line and nested shells do not hide an agent (${way})`, where, async (t) => {
     const h = await shell(t, look);
     await h.until('shell');
     for (const line of ['cd bin; cd .. && claude "a; b"', 'claude 2>&1', '(cd bin && claude)', 'run() { claude; }; run', "alias op='A=1 claude'\rop", 'cd bin; env A=1 claude', 'bash --norc -c "claude; true"']) {
@@ -128,7 +140,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     await h.until('program', 'claude');
   });
 
-  test(`FR-TGS-002 AC-3 FR-DEC-006 AC-3: after the agent ended, an editor or a pager in front is not the agent (${way})`, LINUX, async (t) => {
+  test(`FR-TGS-002 AC-3 FR-DEC-006 AC-3: after the agent ended, an editor or a pager in front is not the agent (${way})`, where, async (t) => {
     const h = await shell(t, look);
     const claude = { ...REGISTERED, agentKind: 'claude' };
     h.type('wrapper');
@@ -147,7 +159,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     }
   });
 
-  test(`FR-MSG-004 AC-1 FR-TGS-002 AC-3: an editor or a pager that the agent opened on the terminal is in front of it, what it runs in the background is not (${way})`, LINUX, async (t) => {
+  test(`FR-MSG-004 AC-1 FR-TGS-002 AC-3: an editor or a pager that the agent opened on the terminal is in front of it, what it runs in the background is not (${way})`, where, async (t) => {
     const h = await shell(t, look);
     h.type('claude');
     await h.until('program', 'claude');
@@ -166,7 +178,7 @@ for (const [way, look] of [['read from /proc', fromProc], ['read as in WSL', fro
     }
   });
 
-  test(`FR-TGS-002 AC-3 FR-SBOARD-001 AC-1: a custom agent is known by the program its command starts, also through a runner (${way})`, LINUX, async (t) => {
+  test(`FR-TGS-002 AC-3 FR-SBOARD-001 AC-1: a custom agent is known by the program its command starts, also through a runner (${way})`, where, async (t) => {
     const h = await shell(t, look);
     for (const [line, program] of [['cd bin; A=1 "$PWD/bin/reviewer" --fast', 'reviewer'], ['node @openai/../agent.js', 'agent'], ['node node_modules/@me/helper-cli/run.js', 'helper']] as const) {
       h.type(line.replace('cd bin; ', ''));
@@ -511,7 +523,7 @@ test('FR-TGS-002 AC-3: when WSL cannot be read the command line decides, and els
   assert.equal(front, undefined);
   assert.equal(isAgentSession({ ...REGISTERED, runningCommand: 'cd x && claude', front }), true);
   assert.equal(isAgentSession({ ...REGISTERED, runningCommand: 'cd x && claude', front: { is: 'looking', agent: null } }), false, 'while it is being read nothing is known');
-  const elsewhere = new SessionFrontReader({ platform: 'darwin', listProcesses: async () => [row(11, 10, 'claude')] });
+  const elsewhere = new SessionFrontReader({ platform: 'freebsd', listProcesses: async () => [row(11, 10, 'claude')] });
   await elsewhere.listProcesses();
   assert.equal(elsewhere.readForTyping({ pid: 10, id: 'a', inWsl: false }), undefined);
 });
@@ -527,4 +539,56 @@ test('FR-TGS-002 AC-3: where only the shell tells it, the command line counts un
   assert.equal(seen(null, 2), false);
   assert.equal(seen('ssh host', 2), false);
   assert.equal(seen('claude; bash', 3), false, 'the last command of the line may be in front');
+});
+
+/** One row of ps on macOS: what is in front is told by the process groups. */
+const inGroup = (pid: number, ppid: number, group: number, groupInFront: number, name: string, commandLine = name) => ({ ...row(pid, ppid, name, commandLine), group, groupInFront });
+
+function macos(list: ProcessInfo[], outputs: (pids: readonly number[]) => Promise<ReadonlySet<number>> = async () => new Set()) {
+  const h = { now: 1000, list, asked: 0 };
+  const reader = new SessionFrontReader({ platform: 'darwin', now: () => h.now, listProcesses: async () => { h.asked += 1; return h.list; }, pidsOnTerminal: outputs });
+  return Object.assign(h, { reader });
+}
+
+test('FR-TGS-002 AC-9: on macOS the process group in front tells it, not every program under the shell', async () => {
+  const at = { pid: 10, id: 'a', inWsl: false };
+  const h = macos([inGroup(10, 1, 10, 11, '-zsh'), inGroup(11, 10, 11, 11, '/Users/me/.local/bin/claude', 'claude --continue')]);
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking');
+  await flush();
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'program', agent: 'claude' });
+  assert.equal(h.reader.isLookNew('a'), true);
+  h.list = [inGroup(10, 1, 10, 10, '-zsh'), inGroup(11, 10, 11, 10, '/Users/me/.local/bin/claude')];
+  h.now += 10_000;
+  assert.equal(h.reader.readForTyping(at)?.is, 'looking', 'an old list proves nothing');
+  await flush();
+  assert.deepEqual(h.reader.readForTyping(at), { is: 'shell', agent: null }, 'stopped with Ctrl+Z, the shell is in front');
+});
+
+test('FR-TGS-002 AC-9 FR-SBOARD-001 AC-2: on macOS showing a tab keeps the list fresh by itself', async () => {
+  const at = { pid: 10, id: 'a', inWsl: false };
+  const h = macos([inGroup(10, 1, 10, 11, '-zsh'), inGroup(11, 10, 11, 11, 'claude')]);
+  assert.equal(h.reader.read(at), undefined);
+  await flush();
+  assert.deepEqual(h.reader.read(at), { is: 'program', agent: 'claude' });
+  h.reader.read(at);
+  assert.equal(h.asked, 1, 'not once for each question');
+  h.now += 5_000;
+  h.reader.read(at);
+  assert.equal(h.asked, 2);
+});
+
+test('FR-TGS-002 AC-9: on macOS an editor that an agent opened is in front only when it writes to the terminal, or when that cannot be told', async () => {
+  const list = [inGroup(10, 1, 10, 11, '-zsh'), inGroup(11, 10, 11, 11, 'claude'), inGroup(12, 11, 11, 11, '/usr/bin/less', 'less notes')];
+  const editor = { is: 'program', agent: null, editor: true };
+  for (const [outputs, front] of [
+    [async () => new Set([12]), editor],
+    [async () => new Set<number>(), { is: 'program', agent: 'claude' }],
+    [async () => { throw new Error('no lsof'); }, editor],
+  ] as const) {
+    const h = macos(list, outputs);
+    const at = { pid: 10, id: 'a', inWsl: false };
+    h.reader.readForTyping(at);
+    await flush();
+    assert.deepEqual(h.reader.readForTyping(at), front);
+  }
 });

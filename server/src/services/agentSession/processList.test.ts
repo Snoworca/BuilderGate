@@ -103,19 +103,20 @@ function fakeRun(outputs: Record<string, string>) {
   return { calls, run };
 }
 
-for (const platform of ['darwin', 'linux'] as const) {
+for (const [platform, groups] of [['darwin', { group: 300, groupInFront: 301 }], ['linux', {}]] as const) {
   test(`listProcesses on ${platform} asks ps for etime, never etimes, and joins the names`, async () => {
     const { calls, run } = fakeRun({
       'ps -eo pid=,comm=': '  301 /Users/me/.local/bin/claude\n  300 -zsh\n',
       'ps -eo pid=,ppid=,etime=,args=': '  300     1    10:00 -zsh\n  301   300    00:30 /Users/me/.local/bin/claude\n',
+      'ps -eo pid=,ppid=,pgid=,tpgid=,etime=,args=': '  300     1  300  301    10:00 -zsh\n  301   300  300  301    00:30 /Users/me/.local/bin/claude\n',
     });
 
     const rows = await listProcesses({ platform, run, now: () => NOW });
 
     assert.equal(calls.some((call) => call.args.join(' ').includes('etimes')), false);
     assert.deepEqual(rows, [
-      { pid: 300, ppid: 1, createdAtMs: NOW - 600_000, name: '-zsh', commandLine: '-zsh' },
-      { pid: 301, ppid: 300, createdAtMs: NOW - 30_000, name: '/Users/me/.local/bin/claude', commandLine: '/Users/me/.local/bin/claude' },
+      { pid: 300, ppid: 1, ...groups, createdAtMs: NOW - 600_000, name: '-zsh', commandLine: '-zsh' },
+      { pid: 301, ppid: 300, ...groups, createdAtMs: NOW - 30_000, name: '/Users/me/.local/bin/claude', commandLine: '/Users/me/.local/bin/claude' },
     ]);
   });
 }
@@ -132,4 +133,14 @@ test('listProcesses on Windows still reads Win32_Process through PowerShell', as
 
   assert.deepEqual(calls, ['powershell.exe']);
   assert.deepEqual(rows, [{ pid: 40, ppid: 10, name: 'claude.exe', createdAtMs: 1000, commandLine: 'claude.exe' }]);
+});
+
+// FR-TGS-002 AC-9
+test('parsePsOutput reads the process groups where ps was asked for them, and does not take arguments for them', () => {
+  const rows = parsePsOutput('  300     1  300    -1    10:00 sleep 5 6\n  301   300    00:30 7 8 sleep\n', NOW);
+
+  assert.deepEqual(rows.map(({ pid, group, groupInFront, commandLine }) => [pid, group, groupInFront, commandLine]), [
+    [300, 300, -1, 'sleep 5 6'],
+    [301, undefined, undefined, '7 8 sleep'],
+  ]);
 });
