@@ -101,12 +101,6 @@ test('FR-DEC-010 AC-5 FR-DEC-007 AC-19: on the phone the session list in the del
   assert.match(list, /(?<![\w-])max-height:\s*min\([^;]*\d+dvh[^;]*\)/, 'max-height bound to the screen height: ' + list);
 });
 
-// @req FR-DEC-007 AC-22
-test('FR-DEC-007 AC-22: the description line of Insert now is drawn in the warning text colour', () => {
-  const help = declarationsOf('.decision-delivery-help[data-tone="warning"]');
-  assert.match(help, /(?<![\w-])color:\s*var\(--warn-text\)/, help);
-});
-
 /** The decision-* classes of every element the decision components draw with a hidden attribute. */
 function classesDrawnHidden(tsx: string): Set<string> {
   const found = new Set<string>();

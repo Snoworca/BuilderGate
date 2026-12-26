@@ -488,7 +488,7 @@ type DecisionExplanationView = import('../../src/components/decision/decisionMod
 function explanation(id: string, readAt: string | null, body: string): DecisionExplanationView {
   return {
     id, itemNo: 2, question: 'Why two devices?', state: 'answered', askedAt: '2026-12-14T03:05:00.000Z', deliveryState: 'delivered',
-    targetSessionKey: 'k-api', deliveredAt: '2026-12-14T03:05:00.000Z', readAt, reasons: [], actions: [], text: 'prompt',
+    targetSessionKey: 'k-api', deliveredAt: '2026-12-14T03:05:00.000Z', readAt, reasons: [], actions: [], text: 'prompt', enterNotPressed: false,
     answers: [{ seq: 1, body, answeredAt: '2026-12-14T03:06:00.000Z', answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' }],
   } as DecisionExplanationView;
 }

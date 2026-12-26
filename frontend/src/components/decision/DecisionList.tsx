@@ -246,7 +246,6 @@ export function DecisionList({ rows, workspaceId, client, nowMs, batch, phone = 
           scope={batchFrom.scope}
           resume={batchFrom.resume}
           knownTitles={new Map(rows.map((row) => [row.id, row.title]))}
-          nowMs={nowMs}
           pollMs={batch.pollMs}
           onGoToTerminal={batch.onGoToTerminal}
           onBack={() => setBatchFrom(null)}

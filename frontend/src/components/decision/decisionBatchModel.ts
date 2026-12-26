@@ -3,14 +3,10 @@
 import type { DecisionListSource } from './decisionListModel.ts';
 import type { DecisionTargetCandidate } from './decisionModel.ts';
 
-export type DecisionBatchAction = 'insert-now' | 'retry';
-export type DecisionBatchExclusion = 'TYPING_SOON' | 'BRACKETED_PASTE_OFF' | 'AGENT_NOT_FOREGROUND' | 'SESSION_GONE' | 'ALREADY_SENDING' | 'NOT_WAITING';
-export type DecisionBatchMode = 'after-previous' | 'right-away';
+export type DecisionBatchAction = 'retry';
+export type DecisionBatchExclusion = 'TYPING_SOON' | 'BRACKETED_PASTE_OFF' | 'AGENT_NOT_FOREGROUND' | 'AWAITING_INPUT' | 'SUBAGENT_VIEW' | 'SESSION_GONE' | 'ALREADY_SENDING' | 'NOT_WAITING';
 export type DecisionBatchItemStatus = 'queued' | 'typing' | 'delivered' | 'failed' | 'other-screen' | 'left-waiting';
-export type DecisionBatchNote = 'STOPPED' | 'WAIT_LIMIT' | 'AFTER_EARLIER' | 'HELD' | 'AGENT_AWAY' | 'NO_ENTER' | 'READ_FAILED';
-
-/** FR-DEC-019 AC-3: a held result waiting under this long is marked Just held; it is sent all the same. */
-export const DECISION_JUST_HELD_MS = 60_000;
+export type DecisionBatchNote = 'STOPPED' | 'AFTER_EARLIER' | 'HELD' | 'NO_ENTER' | 'READ_FAILED';
 
 /** One waiting or failed delivery as GET /api/decisions/delivery/batch/plan answers it (IR-DEC-008 AC-2). */
 export interface DecisionBatchPlanItem {
@@ -57,7 +53,7 @@ export type DecisionBatchPlanResult = { ok: true; plan: DecisionBatchPlanItem[];
 /** The calls of Send all; services/api.ts provides the real one. */
 export interface DecisionBatchClient {
   plan(): Promise<DecisionBatchPlanResult>;
-  start(ids: string[], modes: Record<string, DecisionBatchMode>): Promise<DecisionBatchResult>;
+  start(ids: string[]): Promise<DecisionBatchResult>;
   get(batchId: string): Promise<DecisionBatchResult>;
   stop(batchId: string): Promise<DecisionBatchResult>;
   /** Retry of one failed delivery, the action of its delivery bar. */
@@ -122,7 +118,6 @@ export function decisionRowDeliveryMark(row: DecisionListSource): DecisionRowDel
 export interface DecisionBatchLine extends DecisionBatchPlanItem {
   /** 1-based, within its session. */
   order: number;
-  justHeld: boolean;
 }
 
 export interface DecisionBatchGroup {
@@ -140,7 +135,7 @@ const timeOf = (iso: string | null): number => {
  * The included results by actual target session, each session in decided order and the sessions by their first result;
  * the session of firstId (the delivery bar link) goes first. The excluded keep their plan order.
  */
-export function decisionBatchGroups(plan: readonly DecisionBatchPlanItem[], { nowMs, firstId }: { nowMs: number; firstId: string | null }): {
+export function decisionBatchGroups(plan: readonly DecisionBatchPlanItem[], firstId: string | null): {
   groups: DecisionBatchGroup[]; excluded: DecisionBatchPlanItem[];
 } {
   const included = plan.filter((entry) => entry.action !== null && entry.targetSessionKey !== null)
@@ -149,8 +144,7 @@ export function decisionBatchGroups(plan: readonly DecisionBatchPlanItem[], { no
   for (const entry of included) {
     const key = entry.targetSessionKey as string;
     const lines = bySession.get(key) ?? [];
-    const justHeld = entry.action === 'insert-now' && entry.waitingSince !== null && nowMs - timeOf(entry.waitingSince) < DECISION_JUST_HELD_MS;
-    bySession.set(key, [...lines, { ...entry, order: lines.length + 1, justHeld }]);
+    bySession.set(key, [...lines, { ...entry, order: lines.length + 1 }]);
   }
   const groups = [...bySession.entries()].map(([sessionKey, items]) => ({ sessionKey, items }));
   const first = groups.findIndex((group) => group.items.some((entry) => entry.id === firstId));
@@ -159,24 +153,14 @@ export function decisionBatchGroups(plan: readonly DecisionBatchPlanItem[], { no
 }
 
 // @req FR-DEC-019 AC-4 AC-5
-/** The checked results in screen order, and the mode of every session that sends two or more. */
-export function decisionBatchStartInput(groups: readonly DecisionBatchGroup[], unchecked: ReadonlySet<string>, modes: Readonly<Record<string, DecisionBatchMode>>): {
-  ids: string[]; modes: Record<string, DecisionBatchMode>;
-} {
-  const ids: string[] = [];
-  const chosen: Record<string, DecisionBatchMode> = {};
-  for (const group of groups) {
-    const sent = group.items.filter((entry) => !unchecked.has(entry.id));
-    ids.push(...sent.map((entry) => entry.id));
-    if (sent.length >= 2) chosen[group.sessionKey] = modes[group.sessionKey] ?? 'after-previous';
-  }
-  return { ids, modes: chosen };
-}
+/** The checked results in screen order. */
+export const decisionBatchCheckedIds = (groups: readonly DecisionBatchGroup[], unchecked: ReadonlySet<string>): string[] =>
+  groups.flatMap((group) => group.items.map((entry) => entry.id)).filter((id) => !unchecked.has(id));
 
 export interface DecisionBatchCounts {
   delivered: number;
   failed: number;
-  /** Left waiting: stopped, past the wait limit, after an earlier result, or still held. */
+  /** Left waiting: stopped, after an earlier result, or still held. */
   waiting: number;
   otherScreen: number;
   queued: number;

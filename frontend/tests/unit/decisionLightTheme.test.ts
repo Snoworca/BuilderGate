@@ -322,7 +322,7 @@ const client: DecisionClient = {
   delivery: async () => ({
     ok: true,
     decision: record(),
-    delivery: { id: 'DR-0042', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
+    delivery: { id: 'DR-0042', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, enterNotPressed: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
   }),
   deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }),
   cancelDelivery: async () => ({ ok: true, decision: record() }),

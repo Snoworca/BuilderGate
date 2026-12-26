@@ -210,7 +210,7 @@ function fakeClient(initial: DecisionRecord) {
   let savedNote = initial.overallNote;
   const delivery = () => ({
     id: current.id, state: current.status === 'pending' ? 'none' : 'delivered', targetSessionKey: 'k-api', enter: true, reason: null, reasons: [],
-    waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: current.deliveredAt,
+    waitingSince: null, elapsedMs: null, enterNotPressed: false, failure: null, deliveredAt: current.deliveredAt,
     text: 'Token store: Cookie' + (savedNote ? '\nOverall note: ' + savedNote : ''), actions: [],
   });
   const client = {

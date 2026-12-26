@@ -25,7 +25,7 @@ const NOW = '2026-12-05T00:00:00.000Z';
 function question(fields: Partial<DecisionExplanationView> = {}): DecisionExplanationView {
   return {
     id: 'Q1', itemNo: 2, question: 'Why two devices?', state: 'asked', askedAt: NOW, deliveryState: 'waiting',
-    targetSessionKey: 'k-api', deliveredAt: null, readAt: null, reasons: [], actions: ['withdraw'], text: 'prompt', answers: [], ...fields,
+    targetSessionKey: 'k-api', deliveredAt: null, readAt: null, reasons: [], actions: ['withdraw'], text: 'prompt', enterNotPressed: false, answers: [], ...fields,
   };
 }
 
@@ -61,11 +61,11 @@ async function shown(entry: DecisionExplanationView): Promise<{ text: string; st
 }
 
 test('FR-DEC-012 AC-14: a held explanation question shows its first hold reason beside its status, in the words of the delivery banner', async () => {
-  const held = await shown(question({ reasons: ['SESSION_BUSY', 'AWAITING_INPUT'] }));
-  assert.equal(held.reason, en['decision.delivery.reason.SESSION_BUSY']);
+  const held = await shown(question({ reasons: ['AWAITING_INPUT', 'REPLAY_PENDING'] }));
+  assert.equal(held.reason, en['decision.delivery.reason.AWAITING_INPUT']);
   assert.equal(held.reasonInStatus, true, 'the reason sits in the status line');
   assert.equal(held.status?.includes(en['decision.explain.status.notDelivered']), true, 'the status stays: ' + held.status);
-  assert.equal(held.text.includes(en['decision.delivery.reason.AWAITING_INPUT']), false, 'only the first reason is shown');
+  assert.equal(held.text.includes(en['decision.delivery.reason.REPLAY_PENDING']), false, 'only the first reason is shown');
   installCatalog('ko', ko);
   try {
     assert.equal((await shown(question({ reasons: ['BRACKETED_PASTE_OFF'] }))).reason, ko['decision.delivery.reason.BRACKETED_PASTE_OFF']);
@@ -78,15 +78,15 @@ test('FR-DEC-012 AC-14: a question that is delivered, answered, failed, withdraw
   const answer = { seq: 1, body: 'Because.', answeredAt: NOW, answeredBySessionKey: 'k-api', answeredByAlias: 'api-server' };
   const samples: Array<[string, DecisionExplanationView]> = [
     ['about to be delivered, no hold reason', question()],
-    ['delivered', question({ deliveryState: 'delivered', deliveredAt: NOW, reasons: ['SESSION_BUSY'] })],
-    ['answered', question({ state: 'answered', deliveryState: 'delivered', deliveredAt: NOW, reasons: ['SESSION_BUSY'], actions: [], answers: [answer] })],
-    ['failed', question({ deliveryState: 'failed', reasons: ['SESSION_BUSY'] })],
-    ['withdrawn', question({ state: 'withdrawn', reasons: ['SESSION_BUSY'], actions: [] })],
+    ['delivered', question({ deliveryState: 'delivered', deliveredAt: NOW, reasons: ['AWAITING_INPUT'] })],
+    ['answered', question({ state: 'answered', deliveryState: 'delivered', deliveredAt: NOW, reasons: ['AWAITING_INPUT'], actions: [], answers: [answer] })],
+    ['failed', question({ deliveryState: 'failed', reasons: ['AWAITING_INPUT'] })],
+    ['withdrawn', question({ state: 'withdrawn', reasons: ['AWAITING_INPUT'], actions: [] })],
   ];
   for (const [name, entry] of samples) {
     const drawn = await shown(entry);
     assert.equal(drawn.reason, null, name);
-    assert.equal(drawn.text.includes(en['decision.delivery.reason.SESSION_BUSY']), false, name);
+    assert.equal(drawn.text.includes(en['decision.delivery.reason.AWAITING_INPUT']), false, name);
   }
 });
 
@@ -102,10 +102,17 @@ test('FR-DEC-012 AC-14: the reason words come from the one reason-to-key table t
   assert.equal(thread.includes("'decision.delivery.reason."), false, 'the thread keeps no copy of the reason keys');
 });
 
+test('FR-DEC-006 AC-15 FR-DEC-012 AC-7: a delivered question waits for its answer, and one whose Enter was left says so', async () => {
+  const delivered = await shown(question({ deliveryState: 'delivered', deliveredAt: NOW }));
+  assert.equal(delivered.status, en['decision.explain.status.writing']);
+  assert.equal((await shown(question({ deliveryState: 'delivered', deliveredAt: NOW, enterNotPressed: true }))).status, en['decision.delivery.enterLeft']);
+});
+
 test('FR-DEC-006 AC-3: every hold reason the server reports has its words in the banner and in the list', async () => {
   const server = readFileSync(new URL('../../../server/src/services/decision/decisionDelivery.ts', import.meta.url), 'utf8');
-  const reasons = [...(/DECISION_HOLD_REASONS = \[([^\]]*)\]/.exec(server)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1]);
-  assert.ok(reasons.includes('AGENT_LOOKED_FOR'), 'the server list is read');
+  const notForDecisions = [...(/HOLDS_NOT_FOR_USER_TEXTS[^=]*= new Set\(\[([^\]]*)\]/.exec(server)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1]);
+  const reasons = [...(/DECISION_HOLD_REASONS = \[([^\]]*)\]/.exec(server)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((match) => match[1]).filter((reason) => !notForDecisions.includes(reason));
+  assert.ok(reasons.includes('AGENT_LOOKED_FOR') && notForDecisions.length > 0, 'the server lists are read');
   const { HOLD_SHORT } = await import('../../src/components/decision/DecisionBatchPanel.tsx');
   for (const [name, table] of [['REASON_LABEL', banner.REASON_LABEL], ['HOLD_SHORT', HOLD_SHORT]] as const) {
     assert.deepEqual(Object.keys(table ?? {}).sort(), [...reasons].sort(), name);

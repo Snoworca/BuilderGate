@@ -1451,15 +1451,11 @@
   outline: none;
 }
 
-/* FR-DEC-007 AC-17 AC-22: what the selected action does, in one line; Insert now warns. */
+/* FR-DEC-007 AC-17 AC-22: what the selected action does, in one line. */
 .decision-delivery-help {
   flex: 1 1 100%;
   font-size: var(--fs-xs);
   color: var(--fg-muted);
-}
-
-.decision-delivery-help[data-tone="warning"] {
-  color: var(--warn-text);
 }
 
 .decision-delivery-banner .decision-typed-text {
@@ -2253,15 +2249,6 @@
   color: var(--accent);
 }
 
-.decision-batch-just-held {
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--warn-line);
-  border-radius: var(--r-sm, 4px);
-  background: var(--warn-tint);
-  font-size: var(--fs-sm);
-  color: var(--warn-text);
-}
-
 .decision-batch-first-line {
   flex-basis: 100%;
   overflow: hidden;
@@ -2270,32 +2257,6 @@
   font-family: var(--font-mono, monospace);
   font-size: var(--fs-sm);
   color: var(--fg-muted);
-}
-
-.decision-batch-modes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-
-.decision-batch-modes > legend {
-  float: left;
-  width: 100%;
-  padding: 0;
-  font-size: var(--fs-sm);
-  color: var(--fg-muted);
-}
-
-.decision-batch-mode {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font-size: var(--fs-sm);
-  cursor: pointer;
 }
 
 .decision-batch-excluded {

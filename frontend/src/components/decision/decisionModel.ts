@@ -203,9 +203,9 @@ export type DecisionImportResult =
   | { ok: true; decidedBy: string; decidedAt: string; checks: DecisionImportCheck[]; previewText: string }
   | { ok: false; code: string; message: string; decision?: DecisionRecord };
 
-export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'AGENT_LOOKED_FOR' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'REPLAY_PENDING' | 'SESSION_BUSY' | 'EXPLANATION_UNANSWERED';
+export type DecisionHoldReason = 'AGENT_NOT_FOREGROUND' | 'AGENT_LOOKED_FOR' | 'BRACKETED_PASTE_OFF' | 'AWAITING_INPUT' | 'SUBAGENT_VIEW' | 'REPLAY_PENDING';
 export type DecisionDeliveryFailure = 'SESSION_GONE' | 'PASTE_NOT_ACCEPTED' | 'INPUT_BUSY';
-export const DECISION_DELIVERY_ACTIONS = ['insert-now', 'retry', 'choose-session', 'record-only', 'cancel-and-edit', 'copy-text'] as const;
+export const DECISION_DELIVERY_ACTIONS = ['retry', 'choose-session', 'record-only', 'cancel-and-edit', 'copy-text'] as const;
 export type DecisionDeliveryAction = (typeof DECISION_DELIVERY_ACTIONS)[number];
 /** The delivery actions that are a server call; Copy text needs none. */
 export type DecisionDeliveryIntent = Exclude<DecisionDeliveryAction, 'copy-text'>;
@@ -223,7 +223,8 @@ export interface DecisionDeliveryView {
   reasons: DecisionHoldReason[];
   waitingSince: string | null;
   elapsedMs: number | null;
-  insertNowEmphasised: boolean;
+  /** FR-DEC-006 AC-15: delivered, but its Enter is left to the user. */
+  enterNotPressed: boolean;
   failure: DecisionDeliveryFailure | null;
   deliveredAt: string | null;
   /** The typed text once delivered, else the text delivery would type: the draft preview while pending. */
@@ -254,7 +255,7 @@ export interface DecisionClient {
   submit(id: string, body: DecisionDraftBody): Promise<DecisionCallResult>;
   /** The delivery of the request, with the draft preview while it is pending. */
   delivery(id: string): Promise<DecisionDeliveryResult>;
-  /** Insert now, Retry, Choose another session (sessionKey) or Record only. */
+  /** Retry, Choose another session (sessionKey) or Record only. */
   deliveryAction(id: string, action: DecisionDeliveryPost, sessionKey?: string): Promise<DecisionDeliveryResult>;
   /** Cancel and edit: back to pending with the answers as the draft. */
   cancelDelivery(id: string): Promise<DecisionCallResult>;
@@ -286,9 +287,9 @@ export interface DecisionExplanationAnswer {
   answeredByAlias: string | null;
 }
 
-export type DecisionExplanationAction = 'insert-now' | 'ask-again' | 'choose-session' | 'copy-text' | 'withdraw';
+export type DecisionExplanationAction = 'ask-again' | 'choose-session' | 'copy-text' | 'withdraw';
 /** The explanation actions of POST /api/decisions/:id/explanations/:q. */
-export type DecisionExplanationPost = 'insert-now' | 'ask-again' | 'choose-session';
+export type DecisionExplanationPost = 'ask-again' | 'choose-session';
 
 /** FR-DEC-012: where a question stands; an answered, withdrawn or superseded question takes no more answers to it. */
 export type DecisionExplanationState = 'asked' | 'answered' | 'withdrawn' | 'superseded';
@@ -310,6 +311,8 @@ export interface DecisionExplanationView {
   readAt: string | null;
   reasons: DecisionHoldReason[];
   actions: DecisionExplanationAction[];
+  /** Typed, but its Enter is left to the user. */
+  enterNotPressed: boolean;
   /** The prompt as typed, or as it would be typed: what Copy text copies. */
   text: string | null;
   answers: DecisionExplanationAnswer[];
@@ -804,19 +807,14 @@ export interface DecisionDeliveryCall {
 }
 
 // @req FR-DEC-007 AC-6
-/** Insert now, Retry, another session and Record only are POST /api/decisions/:id/delivery; Cancel and edit is its DELETE. */
+/** Retry, another session and Record only are POST /api/decisions/:id/delivery; Cancel and edit is its DELETE. */
 export function decisionDeliveryCall(id: string, intent: DecisionDeliveryIntent, sessionKey?: string): DecisionDeliveryCall {
   const path = `/api/decisions/${encodeURIComponent(id)}/delivery`;
   if (intent === 'cancel-and-edit') return { method: 'DELETE', path };
   return { method: 'POST', path, body: sessionKey === undefined ? { action: intent } : { action: intent, sessionKey } };
 }
 
-/** Insert now is preselected once a held delivery has waited this long (FR-DEC-006 AC-4). */
-export const INSERT_NOW_PRESELECT_MS = 60_000;
-
 export interface DecisionDeliveryPreselection {
-  /** The wait so far, counted on from the server's elapsed wait. */
-  elapsedMs: number | null;
   /** The delivery types into a session that is gone. */
   targetGone: boolean;
   /** The action the user selected last, or null. */
@@ -824,17 +822,15 @@ export interface DecisionDeliveryPreselection {
 }
 
 // @req FR-DEC-007 AC-4 AC-18 AC-20
-/** The action the action box starts with: the remembered one where offered (Insert now only from a minute), else by state; null selects nothing. */
+/** The action the action box starts with: the remembered one where offered, else by state; null selects nothing. */
 export function preselectedDeliveryAction(
-  delivery: Pick<DecisionDeliveryView, 'state' | 'reasons' | 'failure' | 'insertNowEmphasised' | 'actions'>,
-  { elapsedMs, targetGone, remembered }: DecisionDeliveryPreselection,
+  delivery: Pick<DecisionDeliveryView, 'state' | 'reasons' | 'failure' | 'actions'>,
+  { targetGone, remembered }: DecisionDeliveryPreselection,
 ): DecisionDeliveryAction | null {
   const offered = (action: DecisionDeliveryAction) => (delivery.actions.includes(action) ? action : null);
-  const insertNowDue = delivery.insertNowEmphasised || (elapsedMs !== null && elapsedMs >= INSERT_NOW_PRESELECT_MS);
-  if (remembered !== null && offered(remembered) !== null && (remembered !== 'insert-now' || insertNowDue)) return remembered;
+  if (remembered !== null && offered(remembered) !== null) return remembered;
   if (targetGone || delivery.failure === 'SESSION_GONE' || delivery.reasons.includes('BRACKETED_PASTE_OFF')) return offered('choose-session');
-  if (delivery.state === 'failed') return offered('retry');
-  return insertNowDue ? offered('insert-now') : null;
+  return delivery.state === 'failed' ? offered('retry') : null;
 }
 
 // @req FR-DEC-007 AC-13 AC-14

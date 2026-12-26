@@ -4,16 +4,15 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { Button } from '../ui';
 import {
+  decisionBatchCheckedIds,
   decisionBatchGroups,
   decisionBatchResultGroups,
-  decisionBatchStartInput,
   decisionBatchSummary,
   type DecisionBatchAction,
   type DecisionBatchClient,
   type DecisionBatchExclusion,
   type DecisionBatchItemStatus,
   type DecisionBatchItemView,
-  type DecisionBatchMode,
   type DecisionBatchNote,
   type DecisionBatchPlanItem,
   type DecisionBatchView,
@@ -29,7 +28,6 @@ const MAX_READ_BACKOFF = 8;
 const BATCH_NOT_FOUND = 'DECISION_BATCH_NOT_FOUND';
 
 const ACTION_LABEL = {
-  'insert-now': 'decision.delivery.action.insertNow',
   retry: 'decision.delivery.action.retry',
 } satisfies Record<DecisionBatchAction, MessageKey>;
 
@@ -38,9 +36,8 @@ export const HOLD_SHORT = {
   AGENT_LOOKED_FOR: 'decision.batch.holdShort.AGENT_LOOKED_FOR',
   BRACKETED_PASTE_OFF: 'decision.batch.holdShort.BRACKETED_PASTE_OFF',
   AWAITING_INPUT: 'decision.batch.holdShort.AWAITING_INPUT',
+  SUBAGENT_VIEW: 'decision.batch.holdShort.SUBAGENT_VIEW',
   REPLAY_PENDING: 'decision.batch.holdShort.REPLAY_PENDING',
-  SESSION_BUSY: 'decision.batch.holdShort.SESSION_BUSY',
-  EXPLANATION_UNANSWERED: 'decision.batch.holdShort.EXPLANATION_UNANSWERED',
 } satisfies Record<DecisionHoldReason, MessageKey>;
 
 export const FAILURE_SHORT = {
@@ -53,6 +50,8 @@ const EXCLUSION_LABEL = {
   TYPING_SOON: 'decision.batch.exclusion.TYPING_SOON',
   BRACKETED_PASTE_OFF: 'decision.batch.exclusion.BRACKETED_PASTE_OFF',
   AGENT_NOT_FOREGROUND: 'decision.batch.exclusion.AGENT_NOT_FOREGROUND',
+  AWAITING_INPUT: 'decision.batch.exclusion.AWAITING_INPUT',
+  SUBAGENT_VIEW: 'decision.batch.exclusion.SUBAGENT_VIEW',
   SESSION_GONE: 'decision.batch.exclusion.SESSION_GONE',
   ALREADY_SENDING: 'decision.batch.exclusion.ALREADY_SENDING',
   NOT_WAITING: 'decision.batch.exclusion.NOT_WAITING',
@@ -74,10 +73,8 @@ const STATUS_SYMBOL: Record<DecisionBatchItemStatus, string> = {
 
 const NOTE_LABEL = {
   STOPPED: 'decision.batch.note.STOPPED',
-  WAIT_LIMIT: 'decision.batch.note.WAIT_LIMIT',
   AFTER_EARLIER: 'decision.batch.note.AFTER_EARLIER',
   HELD: 'decision.batch.note.HELD',
-  AGENT_AWAY: 'decision.batch.note.AGENT_AWAY',
   NO_ENTER: 'decision.batch.note.NO_ENTER',
   READ_FAILED: 'decision.batch.note.READ_FAILED',
 } satisfies Record<DecisionBatchNote, MessageKey>;
@@ -105,7 +102,6 @@ export interface DecisionBatchPanelProps {
   /** Back to the list. */
   onBack: () => void;
   onGoToTerminal?: (sessionKey: string) => void;
-  nowMs?: number;
   pollMs?: number;
   /** FR-DEC-019 AC-3: with This workspace only on, the requests the list shows; the confirm screen keeps to them. */
   scope?: ReadonlySet<string> | null;
@@ -135,11 +131,10 @@ function SessionHead({ sessionKey, session, extra }: { sessionKey: string; sessi
 }
 
 // @req FR-DEC-019 AC-3 AC-4 AC-5 AC-6 AC-8 AC-9
-export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, nowMs, pollMs = DEFAULT_POLL_MS, scope = null, resume = false, knownTitles }: DecisionBatchPanelProps) {
+export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, pollMs = DEFAULT_POLL_MS, scope = null, resume = false, knownTitles }: DecisionBatchPanelProps) {
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [sessions, setSessions] = useState<ReadonlyMap<string, DecisionTargetCandidate>>(new Map());
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
-  const [modes, setModes] = useState<Record<string, DecisionBatchMode>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lineNotes, setLineNotes] = useState<Record<string, string>>({});
@@ -209,8 +204,8 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
   }, [finished, failedCount]);
 
   const grouped = useMemo(
-    () => (stage.kind === 'confirm' ? decisionBatchGroups(stage.plan, { nowMs: nowMs ?? Date.now(), firstId }) : null),
-    [stage, nowMs, firstId],
+    () => (stage.kind === 'confirm' ? decisionBatchGroups(stage.plan, firstId) : null),
+    [stage, firstId],
   );
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
@@ -251,7 +246,7 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
 
   if (stage.kind === 'confirm' && grouped !== null) {
     const { groups, excluded } = grouped;
-    const input = decisionBatchStartInput(groups, unchecked, modes);
+    const ids = decisionBatchCheckedIds(groups, unchecked);
     const sessionCount = groups.filter((group) => group.items.some((item) => !unchecked.has(item.id))).length;
     const toggle = (id: string) => setUnchecked((current) => {
       const next = new Set(current);
@@ -261,7 +256,7 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
     const send = () => {
       setBusy(true);
       setError(null);
-      client.start(input.ids, input.modes).then((answer) => {
+      client.start(ids).then((answer) => {
         if (!alive.current) return;
         if (answer.ok) setStage({ kind: 'batch', view: answer.batch });
         else setError(answer.message || answer.code);
@@ -273,7 +268,7 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
       <div className="decision-batch" data-batch-stage="confirm" onKeyDown={onKeyDown}>
         {back}
         <h3 ref={titleRef} className="decision-batch-title" tabIndex={-1}>
-          {t('decision.batch.confirmTitle', { results: tn('decisionBatch.count.results', input.ids.length), sessions: tn('decisionBatch.count.sessions', sessionCount) })}
+          {t('decision.batch.confirmTitle', { results: tn('decisionBatch.count.results', ids.length), sessions: tn('decisionBatch.count.sessions', sessionCount) })}
         </h3>
         <p className="decision-batch-note">{t('decision.batch.confirmNote')}</p>
         {stage.running.map((runningBatch) => (
@@ -298,30 +293,11 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
                     <span className="decision-batch-line-title">{item.title}</span>
                   </label>
                   <span className="decision-batch-state">{planState(item)}</span>
-                  {item.justHeld && <span className="decision-batch-just-held">{t('decision.batch.justHeld')}</span>}
                   {item.action !== null && <span className="decision-batch-action">{'→ ' + t(ACTION_LABEL[item.action])}</span>}
                   <span className="decision-batch-first-line">{item.firstLine}</span>
                 </li>
               ))}
             </ol>
-            {group.items.length >= 2 && (
-              <fieldset className="decision-batch-modes">
-                <legend>{t('decision.batch.mode.label')}</legend>
-                {(['after-previous', 'right-away'] as const).map((mode) => (
-                  <label key={mode} className="decision-batch-mode">
-                    <input
-                      type="radio"
-                      name={'decision-batch-mode-' + group.sessionKey}
-                      value={mode}
-                      checked={(modes[group.sessionKey] ?? 'after-previous') === mode}
-                      disabled={busy}
-                      onChange={() => setModes((current) => ({ ...current, [group.sessionKey]: mode }))}
-                    />
-                    {t(mode === 'after-previous' ? 'decision.batch.mode.afterPrevious' : 'decision.batch.mode.rightAway')}
-                  </label>
-                ))}
-              </fieldset>
-            )}
           </section>
         ))}
         {excluded.length > 0 && (
@@ -335,6 +311,11 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
                   <span className="decision-batch-exclusion">{t(EXCLUSION_LABEL[item.exclusion ?? 'NOT_WAITING'])}</span>
                   {item.exclusion === 'AGENT_NOT_FOREGROUND' && (
                     <Button size="sm" className="decision-batch-open" onClick={() => openDecision(item.id)}>{t('decision.batch.open')}</Button>
+                  )}
+                  {(item.exclusion === 'AWAITING_INPUT' || item.exclusion === 'SUBAGENT_VIEW') && (
+                    <Button size="sm" className="decision-batch-go" disabled={onGoToTerminal === undefined || item.targetSessionKey === null} onClick={() => { if (item.targetSessionKey !== null) onGoToTerminal?.(item.targetSessionKey); }}>
+                      {t('decision.delivery.goToTerminal')}
+                    </Button>
                   )}
                   {item.exclusion === 'SESSION_GONE' && (
                     <Button size="sm" className="decision-batch-open" onClick={() => openDecision(item.id)}>{t('decision.batch.openToChoose')}</Button>
@@ -350,10 +331,10 @@ export function DecisionBatchPanel({ client, firstId, onBack, onGoToTerminal, no
         )}
         {error !== null && <p className="decision-error" role="alert">{error}</p>}
         <footer className="decision-batch-footer">
-          <span className="decision-batch-selected">{t('decision.batch.selected', { count: input.ids.length })}</span>
+          <span className="decision-batch-selected">{t('decision.batch.selected', { count: ids.length })}</span>
           <Button size="sm" onClick={onBack}>{t('decision.batch.cancel')}</Button>
-          <Button variant="primary" size="sm" className="decision-batch-send" disabled={busy || input.ids.length === 0} onClick={send}>
-            {t('decision.batch.send', { count: input.ids.length })}
+          <Button variant="primary" size="sm" className="decision-batch-send" disabled={busy || ids.length === 0} onClick={send}>
+            {t('decision.batch.send', { count: ids.length })}
           </Button>
         </footer>
       </div>

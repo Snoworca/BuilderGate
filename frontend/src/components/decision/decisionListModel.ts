@@ -20,7 +20,7 @@ export interface DecisionListSource extends DecisionListRow {
   /** IR-DEC-008 AC-1: the first hold reason of a waiting delivery. */
   deliveryReason?: string | null;
   /** IR-DEC-008 AC-1: what Send all calls for this request, or null when it is not sent. */
-  batchAction?: 'insert-now' | 'retry' | null;
+  batchAction?: 'retry' | null;
   /** IR-DEC-008 AC-1: why Send all leaves this waiting or failed delivery out. */
   batchExclusion?: string | null;
   /** FR-DEC-025 AC-8: when the agent marked the decision applied, and its note; null while it has not. */

@@ -789,6 +789,8 @@ export function DecisionWindow({ id, surface, client, onClose, onGoToTerminal, b
     const own = ownDecidedAtRef.current;
     if (record === null || delivery === null || elsewhere || !deliveredFromThisScreen(record, delivery, own) || movedForRef.current === own) return;
     movedForRef.current = own;
+    // @req FR-DEC-006 AC-15: Enter is still to be pressed, which the user must read before the window goes.
+    if (delivery.enterNotPressed) return;
     const target = delivery.targetSessionKey;
     closeByKey();
     // @req FR-DEC-020 AC-2: a hidden tab delivered while the user reads another closes quietly, without moving them.

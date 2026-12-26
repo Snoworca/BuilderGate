@@ -51,7 +51,7 @@ function client(id: string): DecisionClient {
     list: async () => [], get: answer, saveDraft: answer, submit: answer, cancelDelivery: answer,
     delivery: async () => ({
       ok: true, decision: record(id),
-      delivery: { id, state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
+      delivery: { id, state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, enterNotPressed: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
     }),
     deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }),
     targets: async () => [],

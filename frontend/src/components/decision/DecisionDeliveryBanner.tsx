@@ -1,5 +1,5 @@
 // FR-DEC-007: the delivery of a decided request as the bar in the bottom row: waiting with its reason, the elapsed wait
-// and the action box; delivered with the time, Go to terminal and View typed text; failed with its reason and the box.
+// and the action box; delivered with the time, whether its Enter is left, Go to terminal and View typed text; failed with its reason and the box.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { t, tn, type MessageKey } from '../../i18n/i18n.ts';
 import { Button, Select } from '../ui';
@@ -21,9 +21,8 @@ export const REASON_LABEL = {
   AGENT_LOOKED_FOR: 'decision.delivery.reason.AGENT_LOOKED_FOR',
   BRACKETED_PASTE_OFF: 'decision.delivery.reason.BRACKETED_PASTE_OFF',
   AWAITING_INPUT: 'decision.delivery.reason.AWAITING_INPUT',
+  SUBAGENT_VIEW: 'decision.delivery.reason.SUBAGENT_VIEW',
   REPLAY_PENDING: 'decision.delivery.reason.REPLAY_PENDING',
-  SESSION_BUSY: 'decision.delivery.reason.SESSION_BUSY',
-  EXPLANATION_UNANSWERED: 'decision.delivery.reason.EXPLANATION_UNANSWERED',
 } satisfies Record<DecisionHoldReason, MessageKey>;
 
 const FAILURE_LABEL = {
@@ -33,7 +32,6 @@ const FAILURE_LABEL = {
 } satisfies Record<DecisionDeliveryFailure, MessageKey>;
 
 const ACTION_LABEL = {
-  'insert-now': 'decision.delivery.action.insertNow',
   retry: 'decision.delivery.action.retry',
   'choose-session': 'decision.delivery.action.chooseSession',
   'record-only': 'decision.delivery.action.recordOnly',
@@ -42,7 +40,6 @@ const ACTION_LABEL = {
 } satisfies Record<DecisionDeliveryAction, MessageKey>;
 
 const ACTION_HELP = {
-  'insert-now': 'decision.delivery.actionHelp.insertNow',
   retry: 'decision.delivery.actionHelp.retry',
   'choose-session': 'decision.delivery.actionHelp.chooseSession',
   'record-only': 'decision.delivery.actionHelp.recordOnly',
@@ -99,6 +96,7 @@ export interface DecisionDeliveryBannerProps {
   onClose?: () => void;
 }
 
+// @req FR-DEC-006 AC-4 AC-15
 // @req FR-DEC-007 AC-3 AC-4 AC-5 AC-6 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-24 AC-25 AC-26 AC-28
 export function DecisionDeliveryBanner({
   delivery, elapsedMs, deliveredAtLabel, busy, error, targetGone, targetAlias, targets, focusTitle, onAction, onReadTargets, onGoToTerminal, sendWithOthers, onClose,
@@ -125,7 +123,7 @@ export function DecisionDeliveryBanner({
 
   const kept = userChoice !== null && actions.includes(userChoice) ? userChoice : null;
   if (userChoice !== null && kept === null) setUserChoice(null);
-  const selected = kept ?? preselectedDeliveryAction(delivery, { elapsedMs, targetGone, remembered });
+  const selected = kept ?? preselectedDeliveryAction(delivery, { targetGone, remembered });
   const pickerList = selected === 'choose-session' ? targets : null;
   const chosenTarget = pickerList === null ? null : pickedOrPreselected(pickerList, pickedTarget);
   const pickerShown = pickerList !== null;
@@ -179,7 +177,7 @@ export function DecisionDeliveryBanner({
   let title: string;
   if (state === 'waiting') title = t(delivery.reason === null ? 'decision.delivery.typingSoon' : 'decision.delivery.waiting');
   else if (state === 'failed') title = t('decision.delivery.failed');
-  else if (state === 'delivered') title = t('decision.delivery.delivered');
+  else if (state === 'delivered') title = t(delivery.enterNotPressed ? 'decision.delivery.enterLeft' : 'decision.delivery.delivered');
   else title = t('decision.delivery.recorded');
   const reason = state === 'waiting' && delivery.reason !== null ? t(REASON_LABEL[delivery.reason]) : null;
   const failure = state === 'failed' && delivery.failure !== null ? t(FAILURE_LABEL[delivery.failure] ?? 'decision.delivery.failure.PASTE_NOT_ACCEPTED') : null;
@@ -192,6 +190,9 @@ export function DecisionDeliveryBanner({
         <span className="ui-banner-text">
           <span className="decision-delivery-status" role="status">
             <span ref={titleRef} className="ui-banner-title decision-delivery-title" tabIndex={-1}>{title}</span>
+            {state === 'delivered' && delivery.enterNotPressed && (
+              <span className="ui-banner-description decision-delivery-detail">{t('decision.delivery.enterLeftHelp')}</span>
+            )}
             {reason !== null && <span className="ui-banner-description decision-delivery-detail">{reason}</span>}
             {targetAlias !== null && (
               <span className="ui-banner-description decision-delivery-target">{t('decision.delivery.targetSession', { session: targetAlias })}</span>
@@ -239,19 +240,19 @@ export function DecisionDeliveryBanner({
               </Button>
             </>
           )}
+          {(state === 'delivered' || reason !== null) && (
+            <Button size="sm" className="decision-go-to-terminal" disabled={onGoToTerminal === undefined} onClick={onGoToTerminal}>
+              {t('decision.delivery.goToTerminal')}
+            </Button>
+          )}
           {state === 'delivered' && (
-            <>
-              <Button size="sm" className="decision-go-to-terminal" disabled={onGoToTerminal === undefined} onClick={onGoToTerminal}>
-                {t('decision.delivery.goToTerminal')}
-              </Button>
-              <Button size="sm" className="decision-view-typed" aria-expanded={showTyped} onClick={() => setShowTyped((shown) => !shown)}>
-                {t('decision.delivery.viewTyped')}
-              </Button>
-            </>
+            <Button size="sm" className="decision-view-typed" aria-expanded={showTyped} onClick={() => setShowTyped((shown) => !shown)}>
+              {t('decision.delivery.viewTyped')}
+            </Button>
           )}
         </span>
         {actions.length > 1 && (
-          <span id={helpId} className="decision-delivery-help" data-tone={selected === 'insert-now' ? 'warning' : undefined}>
+          <span id={helpId} className="decision-delivery-help">
             {t(selected === null ? 'decision.delivery.actionHelp.none' : ACTION_HELP[selected])}
           </span>
         )}
