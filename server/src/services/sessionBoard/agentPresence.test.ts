@@ -70,3 +70,8 @@ test('FR-MSG-004 AC-6: an agent that a restart may still bring back is awaited, 
   const shell = { foregroundAppId: 'claude', front: { is: 'shell', agent: null } } as const;
   assert.deepEqual([agentPresence(shell), agentPresence(shell, true)], ['none', 'awaited']);
 });
+
+test('FR-TGS-002 AC-9: an agent that only the operating system names, for example behind an alias, is shown under that name', () => {
+  const front = { is: 'program', agent: 'claude' } as const;
+  assert.deepEqual(presentAgent({ foregroundAppId: null, front }, 'running'), { kind: 'claude', status: 'running' });
+});

@@ -1,9 +1,11 @@
 // FR-TGS-002 AC-3, FR-DEC-006 AC-3, FR-SBOARD-001 AC-2: what is in front of a terminal, asked of the operating system.
 // Linux, also inside WSL: the kernel names the process group in front (tpgid). Windows: the processes under the shell, from
-// the process list. Elsewhere, and when WSL cannot be read, the command line of the shell counts (commandLine).
+// the process list. macOS: the process list too, which names the group in front there. Elsewhere, and when WSL cannot be
+// read, the command line of the shell counts (commandLine).
 import { readFileSync, readlinkSync } from 'node:fs';
 import { descendantsOf, detectAgentFromProcesses, exeName, type ProcessInfo } from '../agentSession/agentSessionResolver.js';
 import { RUNNERS, runsProgram, SHELLS } from '../agentSession/commandProgram.js';
+import { pidsOnTerminal } from '../agentSession/terminalOutputs.js';
 import { commandLineOf, isTerminalFile, parseProcStat, type TerminalProcess } from '../agentSession/wslProcesses.js';
 
 export interface SessionFront {
@@ -26,6 +28,8 @@ const TYPING_LIST_MS = 3_000;
 const SHOWN_LIST_MS = 45_000;
 /** Nothing else reads WSL regularly, so showing a tab with WSL behind it does. */
 const SHOWN_WSL_EVERY_MS = 20_000;
+/** On macOS the list takes some ten milliseconds, so showing a tab keeps it new. */
+const SHOWN_MACOS_EVERY_MS = 3_000;
 const GROUP_MAX = 100;
 const REST_PER_READ = 3;
 /** Where another program is in front, that seldom changes soon. */
@@ -64,9 +68,11 @@ function linuxProcess(pid: number): TerminalProcess | null {
   };
 }
 
+type GroupProcess = ProcessInfo & Pick<TerminalProcess, 'onTerminal'>;
+
 // @req FR-MSG-004 AC-1 FR-TGS-002 AC-3
 /** The group is named after its first process, which is what was started; an editor that it opened is in front of it. */
-function frontOfGroup(group: number, rows: readonly TerminalProcess[], own: readonly string[]): SessionFront | undefined {
+function frontOfGroup(group: number, rows: readonly GroupProcess[], own: readonly string[]): SessionFront | undefined {
   if (rows.length === 0) return undefined;
   if (rows.some((row) => row.onTerminal && EDITORS.has(nameOf(row)))) return { is: 'program', agent: null, editor: true };
   const leader = rows.filter(({ pid }) => pid === group);
@@ -87,6 +93,28 @@ function frontOnLinux(shellPid: number, own: readonly string[]): SessionFront | 
     }
   }
   return frontOfGroup(shell.groupInFront, rows, own);
+}
+
+/** macOS names a script after the shell that runs it, Linux after its file. */
+function namedAsScript(row: GroupProcess): GroupProcess {
+  const script = SHELLS.has(nameOf(row)) ? /^\S+\s+([^-\s]\S*)/.exec(row.commandLine ?? '')?.[1] : undefined;
+  return script ? { ...row, name: script } : row;
+}
+
+// @req FR-TGS-002 AC-9
+/** On macOS the list has the process groups. */
+function frontInGroups(shellPid: number, processes: readonly GroupProcess[], own: readonly string[]): SessionFront | undefined {
+  const group = processes.find(({ pid }) => pid === shellPid)?.groupInFront ?? 0;
+  return group > 0 ? frontOfGroup(group, processes.filter((row) => row.group === group).map(namedAsScript), own) : undefined;
+}
+
+// @req FR-TGS-002 AC-9
+/** Marks the editors that another program in front opened on its terminal. When that cannot be told, they count: they would take what is typed. */
+async function withEditorsOnTerminal(processes: ProcessInfo[], outputs: PidsOnTerminal): Promise<GroupProcess[]> {
+  const editors = processes.filter((row) => row.group !== undefined && row.group === row.groupInFront && row.pid !== row.group && EDITORS.has(nameOf(row))).map(({ pid }) => pid);
+  if (editors.length === 0) return processes;
+  const onTerminal = await outputs(editors).catch(() => new Set(editors));
+  return processes.map((row) => (onTerminal.has(row.pid) ? { ...row, onTerminal: true as const } : row));
 }
 
 /** Everything started in the shell has its id too, also in a terminal of its own (tmux), so the first one counts. */
@@ -188,10 +216,15 @@ export interface TerminalRef {
   soon?: boolean;
 }
 
+/** Of these processes, those that write to a terminal. */
+type PidsOnTerminal = (pids: readonly number[]) => Promise<ReadonlySet<number>>;
+
 export interface SessionFrontReaderDeps {
   listProcesses: () => Promise<ProcessInfo[]>;
   /** The processes of each running WSL distribution. */
   readWslProcesses?: () => Promise<TerminalProcess[][]>;
+  /** Asked on macOS only. */
+  pidsOnTerminal?: PidsOnTerminal;
   /** What a text waited for has been read. */
   onLooked?: () => void;
   platform?: NodeJS.Platform;
@@ -204,6 +237,8 @@ const isOtherProgram = (front: SessionFront | undefined): boolean => front !== u
 
 export class SessionFrontReader {
   private readonly platform: NodeJS.Platform;
+  /** The process list tells what is in front. */
+  private readonly usesList: boolean;
   private readonly list: SharedRead<ProcessInfo[]>;
   private readonly wsl: SharedRead<TerminalProcess[][]>;
   private readonly commandLines = new Map<string, { line: string; prompt: number }>();
@@ -217,11 +252,12 @@ export class SessionFrontReader {
   /** Reads the process list, and keeps it for the questions here. */
   readonly listProcesses: () => Promise<ProcessInfo[]>;
 
-  constructor({ listProcesses, readWslProcesses = async () => [], onLooked = () => {}, platform = process.platform, now = Date.now,
+  constructor({ listProcesses, readWslProcesses = async () => [], pidsOnTerminal: outputs = pidsOnTerminal, onLooked = () => {}, platform = process.platform, now = Date.now,
     wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref(); }) }: SessionFrontReaderDeps) {
     this.platform = platform;
+    this.usesList = platform === 'win32' || platform === 'darwin';
     this.now = now;
-    this.list = new SharedRead({ name: 'the process list', read: listProcesses, now, wait, onLooked });
+    this.list = new SharedRead({ name: 'the process list', read: platform === 'darwin' ? async () => withEditorsOnTerminal(await listProcesses(), outputs) : listProcesses, now, wait, onLooked });
     this.wsl = new SharedRead({ name: 'WSL', read: readWslProcesses, now, wait, onLooked });
     this.listProcesses = this.list.read;
   }
@@ -229,7 +265,8 @@ export class SessionFrontReader {
   /** For showing, from what was read lately; undefined when it cannot be told. */
   read(terminal: TerminalRef): SessionFront | undefined {
     if (this.platform === 'linux') return terminal.pid === null ? undefined : frontOnLinux(terminal.pid, terminal.programs ?? []);
-    if (this.platform !== 'win32') return undefined;
+    if (!this.usesList) return undefined;
+    if (this.platform === 'darwin') this.list.keepWithin(SHOWN_MACOS_EVERY_MS);
     const listed = this.frontInList(terminal, SHOWN_LIST_MS);
     if (terminal.inWsl || (listed?.throughWsl && listed.front.is === 'relay')) this.wsl.keepWithin(SHOWN_WSL_EVERY_MS);
     const shown = this.frontKnown(terminal, SHOWN_LIST_MS);
@@ -241,7 +278,7 @@ export class SessionFrontReader {
   // @req FR-MSG-004 AC-6 AC-9
   /** As it is now, for typing: 'looking' until it was read again. */
   readForTyping(terminal: TerminalRef): SessionFront | undefined {
-    if (this.platform !== 'win32') return this.read(terminal);
+    if (!this.usesList) return this.read(terminal);
     const now = this.now();
     const before = this.requests.get(terminal.id);
     const request = before && now - before.askedAt < REQUEST_ENDS_MS ? before : { askedAt: now, answered: false };
@@ -271,7 +308,7 @@ export class SessionFrontReader {
   // @req FR-MCP-002 AC-11
   /** Whether the last answer of readForTyping came from a read that began after askAnew, not from one that was under way. */
   isLookNew(id: string): boolean {
-    return this.platform !== 'win32' || this.requests.get(id)?.isNew === true;
+    return !this.usesList || this.requests.get(id)?.isNew === true;
   }
 
   // @req FR-MSG-004 AC-9
@@ -332,6 +369,10 @@ export class SessionFrontReader {
   private frontInList({ pid, programs = [] }: TerminalRef, maxAgeMs: number): { front: SessionFront; throughWsl: boolean } | undefined {
     const processes = this.list.value(maxAgeMs);
     if (!processes || pid === null) return undefined;
+    if (this.platform === 'darwin') {
+      const front = frontInGroups(pid, processes, programs);
+      return front && { front, throughWsl: false };
+    }
     const rows = descendantsOf(pid, processes);
     return { front: frontOf(rows, programs), throughWsl: rows.some((row) => nameOf(row) === 'wsl') };
   }
