@@ -632,6 +632,8 @@ test('copyRuntimeConfigFile prefers existing user config over generated template
   const sourceConfigPath = path.join(dir, 'server', 'config.json5');
   const targetConfigPath = path.join(dir, 'dist', 'bin', 'config.json5');
   touch(sourceConfigPath, '{ server: { port: 2456 } }\n');
+  // SEC-BGSTAB-007 AC-2: the copied config's encrypted values open only with the key beside it.
+  touch(path.join(dir, 'server', 'master.key'), 'test key\n');
 
   const result = await copyRuntimeConfigFile({
     sourceConfigPath,
@@ -642,6 +644,7 @@ test('copyRuntimeConfigFile prefers existing user config over generated template
 
   assert.equal(result, 'source');
   assert.equal(fs.readFileSync(targetConfigPath, 'utf8'), fs.readFileSync(sourceConfigPath, 'utf8'));
+  assert.equal(fs.readFileSync(path.join(dir, 'dist', 'bin', 'master.key'), 'utf8'), 'test key\n');
 });
 
 test('copyRuntimeConfigFile release-safe policy ignores existing user config', async () => {
@@ -649,6 +652,7 @@ test('copyRuntimeConfigFile release-safe policy ignores existing user config', a
   const sourceConfigPath = path.join(dir, 'server', 'config.json5');
   const targetConfigPath = path.join(dir, 'dist', 'bin', 'config.json5');
   touch(sourceConfigPath, '{ auth: { password: "encrypted-local", jwtSecret: "local-secret" } }\n');
+  touch(path.join(dir, 'server', 'master.key'), 'test key\n');
 
   const result = await copyRuntimeConfigFile({
     sourceConfigPath,
@@ -660,6 +664,7 @@ test('copyRuntimeConfigFile release-safe policy ignores existing user config', a
 
   assert.equal(result, 'template');
   assert.equal(fs.readFileSync(targetConfigPath, 'utf8'), '{ auth: { password: "", jwtSecret: "" } }\n');
+  assert.equal(fs.existsSync(path.join(dir, 'dist', 'bin', 'master.key')), false, 'SEC-BGSTAB-007 AC-1: a release carries no key');
 });
 
 test('validateBootstrapSafeBuildConfig requires empty auth secrets and no exposed server config', () => {

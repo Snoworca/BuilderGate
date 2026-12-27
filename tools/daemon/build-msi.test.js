@@ -18,7 +18,7 @@ const {
 
 function makeRuntimeDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-msi-runtime-'));
-  for (const name of ['BuilderGate.exe', 'BuilderGate.ico', 'README.md', 'config.json5', 'config.json5.example']) {
+  for (const name of ['BuilderGate.exe', 'BuilderGate.ico', 'README.md', 'config.json5', 'master.key', 'config.json5.example']) {
     fs.writeFileSync(path.join(dir, name), name);
   }
   fs.mkdirSync(path.join(dir, 'web', 'assets'), { recursive: true });
@@ -37,6 +37,7 @@ test('OPS-BGSTAB-020 AC-4: the staged payload carries the install marker and no 
 
     assert.equal(fs.existsSync(path.join(stageDir, INSTALL_MARKER_FILE_NAME)), true);
     assert.equal(fs.existsSync(path.join(stageDir, 'config.json5')), false, 'config lives in LocalAppData');
+    assert.equal(fs.existsSync(path.join(stageDir, 'master.key')), false, 'SEC-BGSTAB-007: and so does its key');
     assert.equal(fs.existsSync(path.join(stageDir, 'BuilderGate.exe')), true);
     assert.equal(fs.existsSync(path.join(stageDir, 'web', 'assets', 'app.js')), true);
     assert.equal(fs.existsSync(path.join(stageDir, 'shell-integration', 'bash.sh')), true);
