@@ -27,3 +27,20 @@
   font-weight: normal;
   opacity: 0.85;
 }
+
+/* SEC-BGSTAB-015: the clipboard notice is one small line at the top edge, away from the prompt. */
+.clipboard-write-toast {
+  top: 8px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.clipboard-write-toast__tab,
+.clipboard-write-toast__preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

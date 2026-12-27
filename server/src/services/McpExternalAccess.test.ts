@@ -78,3 +78,38 @@ test("SEC-MCP-001 AC-7: '*' in a stored trustedProxies list (never accepted by a
   const viaContract = evaluateMcpRequestGuard({ config, remoteAddress: '198.51.100.9', headers });
   assert.equal(viaContract.code, 'MCP_TRUSTED_PROXY_DENIED', JSON.stringify(viaContract));
 });
+
+/** The code each guard answers a request that came through a trusted proxy with; undefined: the address was let in. */
+function guardCodes(forwardedFor: string | undefined, trustedProxies = ['10.0.0.0/8'], externalWhitelist = ['203.0.113.0/24']) {
+  const config = { ...httpWhitelist(externalWhitelist), transportSecurity: 'trusted_tls_proxy', trustedProxies };
+  const headers = { 'x-forwarded-proto': 'https', ...(forwardedFor === undefined ? {} : { 'x-forwarded-for': forwardedFor }) };
+  const viaTool = evaluateMcpTransportRequest({ config, remoteAddress: '10.0.0.5', headers, credential: { type: 'mcp', scopes: [] } });
+  // Without a credential the contract's guard stops at UNBOUND_ACTOR once the address is let in.
+  const viaContract = evaluateMcpRequestGuard({ config, remoteAddress: '10.0.0.5', headers });
+  return [viaTool.code, viaContract.code === 'UNBOUND_ACTOR' ? undefined : viaContract.code];
+}
+const LET_IN = [undefined, undefined];
+const WHITELIST_DENIED = ['MCP_WHITELIST_DENIED', 'MCP_WHITELIST_DENIED'];
+const PROXY_DENIED = ['MCP_TRUSTED_PROXY_DENIED', 'MCP_TRUSTED_PROXY_DENIED'];
+
+test('SEC-MCP-008 AC-1: an allowed address the caller put in X-Forwarded-For does not count; the one the proxy added does', () => {
+  assert.deepEqual(guardCodes('203.0.113.9'), LET_IN);
+  assert.deepEqual(guardCodes('203.0.113.9, 198.51.100.9'), WHITELIST_DENIED);
+  assert.deepEqual(guardCodes('203.0.113.9, 10.0.0.7, 198.51.100.9'), WHITELIST_DENIED);
+  assert.deepEqual(guardCodes('198.51.100.9, 203.0.113.9'), LET_IN);
+});
+
+test('SEC-MCP-008 AC-2: with several trusted proxies the first address from the right that is not one of them counts', () => {
+  assert.deepEqual(guardCodes('203.0.113.9, 10.0.0.7, ::ffff:10.0.0.6'), LET_IN);
+  assert.deepEqual(guardCodes('203.0.113.9, 198.51.100.9, 10.0.0.7, 10.0.0.6'), WHITELIST_DENIED);
+  assert.deepEqual(guardCodes('203.0.113.9, 10.0.0.7', ['10.0.0.5']), WHITELIST_DENIED, 'a hop that is not on the list is no proxy');
+  assert.deepEqual(guardCodes('10.1.1.1, 10.0.0.7', undefined, ['10.1.1.1']), LET_IN, 'a caller among the proxies is the farthest one');
+});
+
+test('SEC-MCP-008 AC-3: an address that cannot be read refuses the request, for an allow-all list too', () => {
+  for (const forwardedFor of ['unknown', '203.0.113.9, unknown', '203.0.113.9, unknown, 10.0.0.7', '203.0.113.9,', '', undefined]) {
+    assert.deepEqual(guardCodes(forwardedFor), PROXY_DENIED, String(forwardedFor));
+    assert.deepEqual(guardCodes(forwardedFor, undefined, ['*']), PROXY_DENIED, String(forwardedFor));
+  }
+  assert.deepEqual(guardCodes('unknown, 203.0.113.9'), LET_IN, 'what is left of the caller address is not read');
+});

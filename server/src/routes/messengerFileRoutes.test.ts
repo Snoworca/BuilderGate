@@ -46,7 +46,7 @@ function app(rooms: RoomService, tokens: DownloadTokenStore, fileRooms: Paramete
   const server = express();
   server.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms, tokens }));
   // FR-MSG-039 AC-3: the view route a decision file's token opens, served from the room's files.
-  server.use('/api/html-view', createHtmlViewRoutes({} as FileService, htmlViews, { auth: login, blobs: rooms }).viewRouter);
+  server.use('/api/html-view', createHtmlViewRoutes({} as FileService, htmlViews, { auth: login, blobs: rooms, isInstallationFile: async () => false }).viewRouter);
   server.use(express.json());
   server.use('/api/messenger', login, createMessengerFileRoutes({ rooms: fileRooms, tokens, htmlViews }));
   server.use('/api/messenger', login, createMessengerRoutes({ rooms }));

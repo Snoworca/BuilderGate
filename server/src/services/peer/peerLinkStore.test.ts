@@ -35,6 +35,21 @@ test('FR-MCP-020 AC-2: the access key is stored encrypted and read back', async 
   assert.equal(other.links[0]!.accessKey, '');
 });
 
+test('SEC-BGSTAB-007 AC-5: saving other settings keeps an access key this installation cannot read', async () => {
+  const dataPath = await tempPath();
+  const owner = createPeerLinkFileStore({ dataPath, crypto: new CryptoService('machine-a'), hostName: 'corp' });
+  await owner.save({ ...DEFAULT_PEER_LINK_SETTINGS, nodeName: 'corp', links: [link] });
+  const store = createPeerLinkFileStore({ dataPath, crypto: new CryptoService('machine-b'), hostName: 'corp', warn: () => {} });
+  const loaded = await store.load();
+  await store.save({ ...loaded, nodeName: 'renamed' });
+  const kept = await owner.load();
+  assert.equal(kept.nodeName, 'renamed');
+  assert.equal(kept.links[0]!.accessKey, 'secret-key-123');
+  // A key typed again replaces it, and a removed link takes it along.
+  await store.save({ ...loaded, links: [{ ...link, accessKey: 'typed-again' }] });
+  assert.equal((await store.load()).links[0]!.accessKey, 'typed-again');
+});
+
 test('FR-MCP-020 AC-2/AC-3/AC-4: the control hides keys, refuses bad values, and applies a good save', async () => {
   const dataPath = await tempPath();
   const store = createPeerLinkFileStore({ dataPath, crypto: new CryptoService('machine-a'), hostName: 'corp' });
@@ -108,4 +123,22 @@ test('FR-MCP-020 AC-6 (#267): a server name change in the remote links tab goes 
   const kept = await control.update({ nodeName: 'corp', links: [link] });
   assert.equal(kept.ok, true, JSON.stringify(kept));
   assert.deepEqual(asked, ['renamed']);
+});
+
+test('SEC-MSG-003 AC-4: a link that proved its key stays so across a panel save, a rename and a restart, until it gets another key', async () => {
+  const dataPath = await tempPath();
+  const store = createPeerLinkFileStore({ dataPath, crypto: new CryptoService('machine-a'), hostName: 'corp' });
+  const control = createPeerLinkControl({ store, initial: await store.load(), apply: () => {}, status: () => [] });
+  const proven = () => control.settings().links.map((entry) => entry.requiresKeyProof);
+  await control.update({ links: [link, { ...link, name: 'other', accessKey: 'other-key-123' }] });
+  assert.deepEqual(proven(), [undefined, undefined]);
+  await control.learnKeyProof('secret-key-123');
+  assert.deepEqual(proven(), [true, undefined]);
+  await control.update({ links: [{ ...link, accessKey: '' }] });
+  assert.deepEqual(proven(), [true]);
+  await control.update({ links: [{ ...link, name: 'renamed' }] });
+  assert.deepEqual(proven(), [true]);
+  assert.equal((await store.load()).links[0]!.requiresKeyProof, true);
+  await control.update({ links: [{ ...link, name: 'renamed', accessKey: 'new-key-123' }] });
+  assert.deepEqual(proven(), [undefined]);
 });

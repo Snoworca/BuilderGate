@@ -9,6 +9,7 @@ import { AppError, ErrorCode } from '../utils/errors.js';
 import {
   evaluateBootstrapAccess,
   parseBootstrapAllowedIpsFromEnv,
+  type BootstrapRequester,
 } from '../utils/bootstrapAccessPolicy.js';
 import { validatePasswordPolicy } from '../utils/passwordPolicy.js';
 
@@ -32,10 +33,10 @@ export class BootstrapSetupService {
 
   constructor(private readonly deps: BootstrapSetupServiceDeps) {}
 
-  getStatus(requestIp: string): BootstrapStatusResponse {
+  getStatus(requester: BootstrapRequester): BootstrapStatusResponse {
     if (!this.deps.authService.hasConfiguredPassword()) {
       const access = evaluateBootstrapAccess(
-        requestIp,
+        requester,
         this.deps.getConfiguredAllowedIps(),
         parseBootstrapAllowedIpsFromEnv(),
       );
@@ -54,8 +55,9 @@ export class BootstrapSetupService {
     };
   }
 
-  bootstrapPassword(requestIp: string, password: string, confirmPassword: string): BootstrapPasswordResponse {
-    const status = this.getStatus(requestIp);
+  bootstrapPassword(requester: BootstrapRequester, password: string, confirmPassword: string): BootstrapPasswordResponse {
+    const requestIp = requester.ip;
+    const status = this.getStatus(requester);
 
     if (!status.setupRequired) {
       console.warn(`[Bootstrap] Rejected password bootstrap from ${requestIp}: already configured`);
@@ -87,13 +89,14 @@ export class BootstrapSetupService {
     this.deps.authService.updateRuntimeConfig({ password: encryptedPassword });
     this.clearRateLimit(requestIp);
 
-    const { token } = this.deps.authService.issueToken();
+    // @req SEC-BGSTAB-008 AC-1
+    const { token, expiresIn } = this.deps.authService.replaceAllLogins();
     console.log(`[Bootstrap] Initial administrator password configured from ${requestIp} (${status.allowPolicy})`);
 
     return {
       success: true,
       token,
-      expiresIn: this.deps.authService.getSessionDuration(),
+      expiresIn,
     };
   }
 

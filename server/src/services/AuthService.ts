@@ -14,12 +14,36 @@ import type { JWTPayload, TokenBlacklistEntry } from '../types/auth.types.js';
 import { CryptoService } from './CryptoService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 import { AUTH_DEFAULTS } from '../utils/constants.js';
+import { readAuthState, writeAuthState } from './authStateFile.js';
 
 // ============================================================================
 // Constants
 // ============================================================================
 
 const BLACKLIST_CLEANUP_INTERVAL = 5 * 60 * 1000; // 5 minutes
+/** SEC-BGSTAB-008 AC-5: how long one login can be carried on by refreshing. */
+const MAX_LOGIN_SECONDS = 30 * 24 * 60 * 60;
+
+/** What the claims say about the login a token belongs to. */
+export type LoginClaims = Pick<JWTPayload, 'jti' | 'sid' | 'gen'>;
+
+export interface IssuedToken {
+  token: string;
+  payload: JWTPayload;
+  /** The life of this token in ms, shorter than the configured one near the end of the login. */
+  expiresIn: number;
+}
+
+/** The screen that changed the password: its connection goes on under the login that replaces its old one. */
+export interface KeptScreen {
+  clientId: string;
+  from: LoginClaims;
+  to: LoginClaims;
+}
+
+export function loginIdOf(claims: LoginClaims): string {
+  return claims.sid ?? claims.jti;
+}
 
 export class AuthService {
   private jwtSecret: string;
@@ -28,14 +52,22 @@ export class AuthService {
   private readonly now: () => number;
   // REL-BGSTAB-045: jti -> the time (ms) from which a refreshed token is refused.
   private readonly revokedFrom = new Map<string, number>();
+  // SEC-BGSTAB-008: login id -> the time (s) after which none of its tokens can be valid.
+  private readonly endedLogins = new Map<string, number>();
+  private generation = 0;
+  private readonly statePath: string | undefined;
+  private readonly loginsEndedListeners: Array<(kept?: KeptScreen) => void> = [];
   private cryptoService: CryptoService;
   private cleanupInterval: NodeJS.Timeout | null = null;
   private decryptedPassword: string | null = null;
 
-  constructor(config: AuthConfig, cryptoService: CryptoService, options: { now?: () => number } = {}) {
+  /** Without a statePath revocations last until the process ends. */
+  constructor(config: AuthConfig, cryptoService: CryptoService, options: { now?: () => number; statePath?: string } = {}) {
     this.config = config;
     this.now = options.now ?? (() => Date.now());
     this.cryptoService = cryptoService;
+    this.statePath = options.statePath;
+    this.loadState();
 
     // Initialize JWT secret
     this.jwtSecret = this.initializeJwtSecret();
@@ -108,19 +140,27 @@ export class AuthService {
   }
 
   /**
-   * Issue a new JWT token
+   * Issue a new JWT token for a new login
    * @returns JWT token string and payload
    */
-  issueToken(): { token: string; payload: JWTPayload } {
-    const now = Math.floor(Date.now() / 1000);
+  issueToken(): IssuedToken {
+    return this.signToken(uuidv4(), Math.floor(this.now() / 1000));
+  }
+
+  private signToken(loginId: string, loginAt: number): IssuedToken {
+    const now = Math.floor(this.now() / 1000);
     const durationMs = this.config.durationMs || AUTH_DEFAULTS.SESSION_DURATION_MS;
     const durationSec = Math.floor(durationMs / 1000);
 
     const payload: JWTPayload = {
       sub: 'admin',
       iat: now,
-      exp: now + durationSec,
-      jti: uuidv4()
+      // @req SEC-BGSTAB-008 AC-5
+      exp: Math.min(now + durationSec, loginAt + MAX_LOGIN_SECONDS),
+      jti: uuidv4(),
+      sid: loginId,
+      gen: this.generation,
+      loginAt,
     };
 
     const token = jwt.sign(payload, this.jwtSecret, {
@@ -129,7 +169,7 @@ export class AuthService {
 
     console.log(`[Auth] Token issued: jti=${payload.jti}`);
 
-    return { token, payload };
+    return { token, payload, expiresIn: (payload.exp - now) * 1000 };
   }
 
   /**
@@ -141,11 +181,13 @@ export class AuthService {
     try {
       // Verify and decode token
       const payload = jwt.verify(token, this.jwtSecret, {
-        algorithms: [AUTH_DEFAULTS.JWT_ALGORITHM as jwt.Algorithm]
+        algorithms: [AUTH_DEFAULTS.JWT_ALGORITHM as jwt.Algorithm],
+        clockTimestamp: Math.floor(this.now() / 1000),
       }) as JWTPayload;
 
       // Check if token is revoked
-      if (this.isTokenRevoked(payload.jti)) {
+      // @req SEC-BGSTAB-008 AC-1 AC-2
+      if (this.isTokenRevoked(payload.jti) || !this.isLoginActive(payload)) {
         return { valid: false, error: ErrorCode.TOKEN_REVOKED };
       }
 
@@ -169,7 +211,7 @@ export class AuthService {
    * @param oldToken - Current valid token
    * @returns New token and payload
    */
-  refreshToken(oldToken: string): { token: string; payload: JWTPayload } | null {
+  refreshToken(oldToken: string): IssuedToken | null {
     const result = this.verifyToken(oldToken);
     if (!result.valid) {
       return null;
@@ -184,9 +226,76 @@ export class AuthService {
     const deadline = this.revokedFrom.get(jti) ?? this.now() + graceMs;
     this.revokeToken(jti, result.payload.exp);
     this.revokedFrom.set(jti, deadline);
+    this.saveState();
 
     // Issue new token
-    return this.issueToken();
+    return this.signToken(loginIdOf(result.payload), result.payload.loginAt ?? result.payload.iat);
+  }
+
+  /**
+   * Whether the login of these claims still stands: neither logged out nor older than the password.
+   * A refreshed token keeps its login, so a connection opened with it stays (AC-4).
+   * @req SEC-BGSTAB-008 AC-4 AC-6
+   */
+  isLoginActive(claims: LoginClaims): boolean {
+    return (claims.gen ?? 0) === this.generation && !this.endedLogins.has(loginIdOf(claims));
+  }
+
+  /**
+   * Logout: refuses every token of this login, also those another device refreshed for itself.
+   * @req SEC-BGSTAB-008 AC-2
+   */
+  endLogin(payload: JWTPayload): void {
+    const lastExpiry = Math.max(payload.exp, (payload.loginAt ?? payload.iat) + MAX_LOGIN_SECONDS);
+    this.endedLogins.set(loginIdOf(payload), lastExpiry);
+    this.saveState();
+    this.notifyLoginsEnded();
+  }
+
+  /**
+   * Password change: refuses every token issued so far and starts one new login for whoever changed it.
+   * @req SEC-BGSTAB-008 AC-1
+   */
+  replaceAllLogins(screen?: { clientId: string; login: LoginClaims }): IssuedToken {
+    this.generation += 1;
+    this.saveState();
+    const issued = this.issueToken();
+    this.notifyLoginsEnded(screen && { clientId: screen.clientId, from: screen.login, to: issued.payload });
+    return issued;
+  }
+
+  /** Called whenever logins ended, with the screen that goes on under a new login, if there is one. */
+  onLoginsEnded(listener: (kept?: KeptScreen) => void): void {
+    this.loginsEndedListeners.push(listener);
+  }
+
+  private notifyLoginsEnded(kept?: KeptScreen): void {
+    for (const listener of this.loginsEndedListeners) listener(kept);
+  }
+
+  private loadState(): void {
+    if (!this.statePath) return;
+    const state = readAuthState(this.statePath, Math.floor(this.now() / 1000));
+    this.generation = state.generation;
+    for (const [loginId, expiresAt] of Object.entries(state.endedLogins)) this.endedLogins.set(loginId, expiresAt);
+    for (const [jti, { expiresAt, from }] of Object.entries(state.revokedTokens)) {
+      this.tokenBlacklist.set(jti, expiresAt);
+      if (from !== undefined) this.revokedFrom.set(jti, from);
+    }
+  }
+
+  private saveState(): void {
+    if (!this.statePath) return;
+    this.cleanupBlacklist();
+    writeAuthState(this.statePath, {
+      version: 1,
+      generation: this.generation,
+      endedLogins: Object.fromEntries(this.endedLogins),
+      revokedTokens: Object.fromEntries([...this.tokenBlacklist].map(([jti, expiresAt]) => {
+        const from = this.revokedFrom.get(jti);
+        return [jti, from === undefined ? { expiresAt } : { expiresAt, from }];
+      })),
+    });
   }
 
   /**
@@ -228,8 +337,12 @@ export class AuthService {
    * Clean up expired entries from the blacklist
    */
   private cleanupBlacklist(): void {
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor(this.now() / 1000);
     let cleaned = 0;
+
+    for (const [loginId, expiresAt] of this.endedLogins) {
+      if (expiresAt < now) this.endedLogins.delete(loginId);
+    }
 
     for (const [jti, expiresAt] of this.tokenBlacklist.entries()) {
       if (expiresAt < now) {

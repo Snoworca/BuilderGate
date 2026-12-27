@@ -25,6 +25,7 @@ import { randomUUID, webcrypto } from 'crypto';
 import type { CryptoService } from './CryptoService.js';
 import type { TwoFactorConfig } from '../types/config.types.js';
 import type { OTPData } from '../types/auth.types.js';
+import { writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 
 const DEFAULT_SECRET_FILE_PATH = path.join(process.cwd(), 'data', 'totp.secret');
 const BASE32_REGEX = /^[A-Z2-7]+=*$/;
@@ -92,7 +93,8 @@ export class TOTPService {
         this.loadSecret();
       } catch (err) {
         console.error('[TOTP] TOTP secret file is corrupted or cannot be decrypted.');
-        console.error('[TOTP] Delete data/totp.secret and restart to re-register.');
+        // @req SEC-BGSTAB-007 AC-5: the file may be fine and the master key wrong, so deleting it comes last.
+        console.error(`[TOTP] The file was left as it is: ${this.secretFilePath}. If the master key beside the config was replaced, put the old one back. Delete this file only to register again.`);
         throw err;
       }
       this.printQRCode();
@@ -112,33 +114,12 @@ export class TOTPService {
     }
 
     const encrypted = this.cryptoService.encrypt(newSecret);
-    // #58: mode is set AT CREATION, not after the write. chmod-after-write leaves the file at
-    // the umask default in between -- 0644 under a common umask 022 -- so another user on the
-    // same machine can read an encrypted credential during that window. Passing mode to the
-    // create call closes it because the kernel applies it before any bytes exist.
-    //
-    // Written through a temp file in the same directory and renamed, so a crash mid-write
-    // cannot leave a half-file that looks like a credential. The temp carries the same 0600
-    // from creation for the same reason -- a temp file holding a credential is a credential.
-    //
+    // #58: written whole and 0600 from its first byte.
     // NOT addressed here, and stated rather than implied: two processes bootstrapping an
     // empty checkout concurrently still generate two different secrets, and the loser keeps an
     // in-memory secret that no longer matches the file. Atomic publication does not decide
     // WHICH secret wins or how the loser reloads; that is a separate decision and #58 says so.
-    const tempPath = `${this.secretFilePath}.${process.pid}.tmp`;
-    try {
-      fs.writeFileSync(tempPath, encrypted, { encoding: 'utf-8', mode: 0o600 });
-      fs.renameSync(tempPath, this.secretFilePath);
-    } catch (error) {
-      try { fs.rmSync(tempPath, { force: true }); } catch { /* the original error is the one to raise */ }
-      throw error;
-    }
-
-    // rename preserves the destination inode's mode when it already existed, so an older file
-    // created before this fix keeps its old permissions. Re-assert them.
-    if (process.platform !== 'win32') {
-      fs.chmodSync(this.secretFilePath, 0o600);
-    }
+    writeOwnerOnlyFileSync(this.secretFilePath, encrypted); // @req SEC-BGSTAB-012 AC-1
 
     this.secret = newSecret;
     this.registered = true;

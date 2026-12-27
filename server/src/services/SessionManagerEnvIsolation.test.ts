@@ -97,6 +97,12 @@ function isServerRuntimeName(key: string): boolean {
   return upper === 'NODE_ENV' || upper === 'PORT';
 }
 
+/** SEC-BGSTAB-011's rule, written out for the same reason: BuilderGate's own names, not the user's. */
+function isBuilderGateInternalName(key: string): boolean {
+  return key.startsWith('BUILDERGATE_')
+    && !/^BUILDERGATE_(PASSWORD|NO_BROWSER|INPUT_RELIABILITY_MODE|AGENT_\w+|E2E_AGENT_HOME|E2E_MCP_\w+)$/.test(key);
+}
+
 interface SpawnCall {
   env: Record<string, string>;
 }
@@ -252,7 +258,7 @@ test('SEC-MCP-003 every variable in the vendor namespace is dropped, by prefix a
 // FR-MCP-030 AC-3: the server runtime names are carried as well, and the
 // written-out rule below counts them, so the two rules together are judged
 // against everything the process held.
-test('SEC-MCP-003 FR-MCP-030 AC-3 nothing outside the two rules is removed', () => {
+test('SEC-MCP-003 FR-MCP-030 AC-3 SEC-BGSTAB-011 AC-2 nothing outside the three rules is removed', () => {
   withEnv({ ...HOST_MARKERS, ...KEEPERS, ...SERVER_RUNTIME }, () => {
     const { manager, calls } = setup();
     const id = manager.createSession('env-isolation-keepers', 'bash').id;
@@ -291,7 +297,7 @@ test('SEC-MCP-003 FR-MCP-030 AC-3 nothing outside the two rules is removed', () 
       // The count is compared as well as the named keys. A filter that removed
       // everything would satisfy the absences above and fail here, and so would
       // one that removed a variable nobody thought to name.
-      const isRemovedName = (key: string) => isHostAgentName(key) || isServerRuntimeName(key);
+      const isRemovedName = (key: string) => isHostAgentName(key) || isServerRuntimeName(key) || isBuilderGateInternalName(key);
       const carried = Object.keys(process.env).filter(isRemovedName);
       const removed = Object.keys(process.env).filter(key => env[key] === undefined);
       assert.ok(carried.length > 0, 'the server process carried no host variable, so this cannot judge');
@@ -302,7 +308,7 @@ test('SEC-MCP-003 FR-MCP-030 AC-3 nothing outside the two rules is removed', () 
       assert.deepEqual(
         removed.filter(key => !isRemovedName(key)),
         [],
-        'the filter removed variables outside the two rules',
+        'the filter removed variables outside the three rules',
       );
       // The counts match, which is the half the criterion names and the half a
       // subset check leaves open: a filter that dropped one of the two rules
@@ -515,4 +521,48 @@ test('FR-MCP-030 the rule takes the two names in any case and nothing that merel
     'NODE_OPTIONS',
     'VITE_PORT',
   ]);
+});
+
+/** Set by the launchers or by the server, not by the user (tools/daemon/launcher.js). */
+const BUILDERGATE_INTERNALS = {
+  BUILDERGATE_SHUTDOWN_TOKEN: 'internal',
+  BUILDERGATE_DAEMON_STATE_PATH: 'internal',
+  BUILDERGATE_DAEMON_LOG_PATH: 'internal',
+  BUILDERGATE_CONFIG_PATH: 'internal',
+  BUILDERGATE_ROOT: 'internal',
+  BUILDERGATE_TOTP_SECRET_PATH: 'internal',
+  BUILDERGATE_INTERNAL_MODE: 'app',
+  // A server started in a terminal of another BuilderGate holds that session's identity.
+  BUILDERGATE_MCP_TOKEN: 'outer-session',
+  BUILDERGATE_NOBODY_HAS_HEARD_OF: 'future',
+};
+
+test('SEC-BGSTAB-011 AC-1 no BuilderGate variable of the server reaches a spawned terminal', () => {
+  withEnv(BUILDERGATE_INTERNALS, () => {
+    const { manager, calls } = setup();
+    const id = manager.createSession('env-isolation-internals', 'bash').id;
+    try {
+      const env = spawnedEnv(calls);
+      assert.deepEqual(Object.keys(BUILDERGATE_INTERNALS).filter((key) => key in env), []);
+      assert.equal(process.env.BUILDERGATE_SHUTDOWN_TOKEN, 'internal', 'the server keeps its own');
+    } finally {
+      teardown(manager, [id]);
+    }
+  });
+});
+
+test('SEC-BGSTAB-011 AC-2 what the caller names and what the user set for programs in a terminal still arrive', () => {
+  const userSet = { BUILDERGATE_PASSWORD: 'user-set', BUILDERGATE_NO_BROWSER: '1', MY_BUILDERGATE_NOTE: 'user-set', SOME_API_KEY: 'user-set' };
+  withEnv({ ...BUILDERGATE_INTERNALS, ...userSet }, () => {
+    const { manager, calls } = setup();
+    const patch = { BUILDERGATE_TERMINAL_ID: 'tab-1', BUILDERGATE_MCP_URL: 'https://localhost/mcp', BUILDERGATE_MCP_SESSION_KEY: 'key-1', BUILDERGATE_MCP_TOKEN: 'own-session' };
+    const id = manager.createSession('env-isolation-kept', 'bash', undefined, { envPatch: patch }).id;
+    try {
+      const env = spawnedEnv(calls);
+      for (const [key, value] of Object.entries({ ...userSet, ...patch })) assert.equal(env[key], value, key);
+      assert.ok(env.BASH_ENV, 'the shell integration script is still found');
+    } finally {
+      teardown(manager, [id]);
+    }
+  });
 });

@@ -19,6 +19,7 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 import { createSessionRoutes } from './routes/sessionRoutes.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
+import { createHealthRoutes } from './routes/healthRoutes.js';
 import { createRemoteAccessRoutes } from './routes/remoteAccessRoutes.js';
 import { getDefaultRemoteAccessService, httpsListenHost, readTunnelOnlySetting } from './services/RemoteAccessService.js';
 import { createFileRoutes } from './routes/fileRoutes.js';
@@ -110,8 +111,12 @@ import { agentRootsForCwd } from './services/agentSession/agentRoots.js';
 import { createWorkspaceRoutes } from './routes/workspaceRoutes.js';
 import { createInternalShutdownRoutes, isLoopbackSocketAddress } from './routes/internalShutdownRoutes.js';
 import { renderMissingWebRootPage } from './utils/missingWebRootPage.js';
+import { whyRequestIsRemote } from './utils/localLoginPolicy.js';
+import { createTunnelEntrance, type TunnelEntrance } from './utils/tunnelEntrance.js';
+import { DEFAULT_AUTH_STATE_PATH } from './services/authStateFile.js';
 import { WorkspaceService } from './services/WorkspaceService.js';
 import { config, getConfigPath, getServerRoot } from './utils/config.js';
+import { SSL_DEFAULTS } from './utils/constants.js';
 import { getDefaultTerminalWireFormat } from './ws/terminalWireFormatDefault.js';
 import {
   describeRuntimeProvenance,
@@ -153,11 +158,14 @@ import {
   createTerminalAuthorityDebugService,
 } from './services/TerminalAuthorityDebugService.js';
 import { SSLService } from './services/SSLService.js';
-import { CryptoService } from './services/CryptoService.js';
+import type { CryptoService } from './services/CryptoService.js';
+import { createInstallationFileGuard, type InstallationFiles } from './services/installationFiles.js';
+import { openInstallationCrypto } from './services/masterKey.js';
+import { protectStoredSecrets } from './services/storedSecrets.js';
 import { AuthService } from './services/AuthService.js';
 import { BootstrapSetupService } from './services/BootstrapSetupService.js';
 import { TOTPService } from './services/TOTPService.js';
-import { reconcileTotpRuntime } from './services/twoFactorRuntime.js';
+import { reconcileTotpRuntime, resolveTotpSecretFilePath } from './services/twoFactorRuntime.js';
 import { performGracefulShutdown } from './services/gracefulShutdown.js';
 import type { Config } from './types/config.types.js';
 import type { EditableSettingsKey } from './types/settings.types.js';
@@ -192,7 +200,7 @@ import { acceptedThroughLanListener, createPeerLinkManager, type PeerLinkManager
 import { createMcpFileUploads } from './services/mcpFileUpload.js';
 import { createPeerLinkControl, createPeerLinkFileStore, type PeerLinkControl } from './services/peer/peerLinkStore.js';
 import { normalizeFingerprint } from './services/peer/peerLinkSettings.js';
-import { createMessengerKeys, guardMessengerPeerCall } from './services/messenger/keys.js';
+import { createMessengerKeys, guardMessengerPeerCall, type MessengerCredential } from './services/messenger/keys.js';
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from './services/messenger/contacts.js';
 import { createContactRequestRawHandler, contactHttpClient } from './services/messenger/contactHttp.js';
 import type { IncomingMessage } from 'node:http';
@@ -300,6 +308,7 @@ let fatalErrorLoggingInstalled = false;
 
 let cryptoService: CryptoService;
 let authService: AuthService;
+let tunnelEntrance: TunnelEntrance | undefined;
 let bootstrapSetupService: BootstrapSetupService;
 let totpService: TOTPService | undefined;
 let fileService: FileService;
@@ -428,6 +437,14 @@ const INSTALLED_DATA_ROOT = PACKAGED_EXECUTABLE_DIR !== null
   && existsSync(path.join(PACKAGED_EXECUTABLE_DIR, 'buildergate-install.json'))
   ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'BuilderGate')
   : null;
+
+/** @req SEC-BGSTAB-007 AC-6: what the HTML view never serves. */
+const INSTALLATION_FILES: InstallationFiles = {
+  configPath: getConfigPath(),
+  folders: [path.join(process.cwd(), 'data'), path.join(getServerRoot(), SSL_DEFAULTS.CERT_DIRECTORY)],
+  files: [resolveTotpSecretFilePath(TOTP_SECRET_FILE_PATH), config.ssl?.keyPath && path.resolve(getServerRoot(), config.ssl.keyPath)]
+    .filter((file): file is string => Boolean(file)),
+};
 
 const RUNTIME_PROVENANCE = describeRuntimeProvenance({
   moduleDir: RUNTIME_MODULE_DIR,
@@ -1243,35 +1260,18 @@ app.use((_req, res, next) => {
 // ============================================================================
 
 function setupRoutes(): void {
-  // Health check (no cache, no auth required)
-  app.get('/health', noCacheMiddleware, (_req, res) => {
-    res.setHeader('X-BuilderGate-Pid', String(process.pid));
-    if (DAEMON_START_ATTEMPT_ID) {
-      res.setHeader('X-BuilderGate-Start-Attempt-Id', DAEMON_START_ATTEMPT_ID);
-    }
-    if (Number.isInteger(DAEMON_STATE_GENERATION)) {
-      res.setHeader('X-BuilderGate-State-Generation', String(DAEMON_STATE_GENERATION));
-    }
+  const getRequestIp = (req: express.Request) => req.socket.remoteAddress ?? req.ip ?? '';
+  const isTunnelRequest = (req: express.Request) => tunnelEntrance?.received(req) ?? false;
 
-    res.json({
-      status: 'ok',
-      timestamp: new Date().toISOString(),
-      https: true,
-      authenticated: false,
-      pid: process.pid,
-      startAttemptId: DAEMON_START_ATTEMPT_ID,
-      stateGeneration: Number.isInteger(DAEMON_STATE_GENERATION) ? DAEMON_STATE_GENERATION : null,
-      // FR-BGSTAB-030 AC-2. A 200 says a server is up; it has never said WHICH.
-      // These two fields are what a scripted preflight needs to tell this build
-      // from another one, and they are deliberately a verdict and a digest
-      // rather than paths: /health takes no auth.
-      ...RUNTIME_PROVENANCE.toHealthView(SERVED_BUILD_ID),
-    });
-  });
-
-  app.get('/api/runtime-config', noCacheMiddleware, (_req, res) => {
-    res.json(runtimeConfigStore.getPublicRuntimeConfig(inputReliabilityMode));
-  });
+  // GET /health (no auth) and GET /api/runtime-config
+  app.use(createHealthRoutes({
+    isLocalRequest: (req) => whyRequestIsRemote({ remoteAddress: getRequestIp(req), headers: req.headers, viaTunnel: isTunnelRequest(req) }) === null,
+    startAttemptId: DAEMON_START_ATTEMPT_ID,
+    stateGeneration: Number.isInteger(DAEMON_STATE_GENERATION) ? DAEMON_STATE_GENERATION : null,
+    getProvenance: () => RUNTIME_PROVENANCE.toHealthView(SERVED_BUILD_ID),
+    getAuthService: () => authService,
+    getPublicRuntimeConfig: () => runtimeConfigStore.getPublicRuntimeConfig(inputReliabilityMode),
+  }));
 
   app.use('/api/internal', createInternalShutdownRoutes({
     token: SHUTDOWN_TOKEN,
@@ -1285,7 +1285,8 @@ function setupRoutes(): void {
     getTwoFactorExternalOnly: () => runtimeConfigStore?.getEditableValues().twoFactor.externalOnly ?? false,
     getLocalhostNoAuth: () => runtimeConfigStore?.getEditableValues().auth.localhostNoAuth ?? false,
     getBootstrapSetupService: () => bootstrapSetupService,
-    getRequestIp: (req) => req.socket.remoteAddress ?? req.ip ?? '',
+    getRequestIp,
+    isTunnelRequest,
   });
   app.use('/api/auth', authRoutes);
   // FR-WG-001, FR-WG-002: embedded WireGuard remote access (auth is enforced inside the router)
@@ -1833,7 +1834,11 @@ function setupRoutes(): void {
   app.use('/api/sessions', authMiddleware, createArchiveRoutes(fileService));
   // SEC-MDE-002: the HTML viewer. Tokens are issued behind the JWT; the view route serves the
   // session folder by token alone and replaces the security headers with its sandbox policy.
-  const htmlViewRoutes = createHtmlViewRoutes(fileService, htmlViewTokens, { auth: authMiddleware, ...(messengerRoomsRef ? { blobs: messengerRoomsRef } : {}) });
+  const htmlViewRoutes = createHtmlViewRoutes(fileService, htmlViewTokens, {
+    auth: authMiddleware,
+    isInstallationFile: createInstallationFileGuard(INSTALLATION_FILES),
+    ...(messengerRoomsRef ? { blobs: messengerRoomsRef } : {}),
+  });
   app.use('/api/sessions', authMiddleware, htmlViewRoutes.sessionRouter);
   app.use('/api/html-view', htmlViewRoutes.viewRouter);
 
@@ -1912,11 +1917,16 @@ async function startServer(): Promise<void> {
     // ========================================================================
     // Initialize Crypto Service (Phase 2)
     // ========================================================================
-    // Use machine ID + hostname as master key source for consistency
-    const machineId = `${os.hostname()}-${os.platform()}-${os.arch()}`;
-    // FR-BGSTAB-030 AC-3. The label is what turns a failed GCM auth tag into
-    // "this file was written by a different platform on this machine".
-    cryptoService = new CryptoService(machineId, { keySourceLabel: machineId });
+    // @req SEC-BGSTAB-007 AC-2 AC-5: before any store reads its file, so each one finds its values
+    // under the installation's key. Throws, and so stops the start, when that key is not the one
+    // the config was written with.
+    const installationCrypto = openInstallationCrypto(getConfigPath());
+    protectStoredSecrets({
+      configPath: getConfigPath(),
+      dataDir: path.join(process.cwd(), 'data'),
+      totpSecretPath: resolveTotpSecretFilePath(TOTP_SECRET_FILE_PATH),
+    }, installationCrypto);
+    cryptoService = installationCrypto;
     console.log('[Crypto] CryptoService initialized');
 
     // ========================================================================
@@ -1940,7 +1950,7 @@ async function startServer(): Promise<void> {
       durationMs: 604800000,
       jwtSecret: ''
     };
-    authService = new AuthService(authConfig, cryptoService);
+    authService = new AuthService(authConfig, cryptoService, { statePath: DEFAULT_AUTH_STATE_PATH });
     if (!authConfig.jwtSecret) {
       const encryptedJwtSecret = authService.getEncryptedJwtSecret();
       configRepository.persistAuthSecrets({ authJwtSecret: encryptedJwtSecret });
@@ -2284,16 +2294,17 @@ async function startServer(): Promise<void> {
       checkAddress: (request) => mcpAddressDenial(asRecord(request)),
       // FR-MSG-014 AC-4: the allow list saved in the messenger settings, read per request.
       lanAddressAllowed: (address) => messengerLanRef?.isAllowed(address) ?? lanAddressAllowed(address),
-      fixedKey: async (key, request) => {
+      fixedKey: async (credential, request) => {
         const record = asRecord(request);
         const evaluateRequest = mcpListenerController.evaluateRequest as (input: unknown) => unknown;
-        const result = asRecord(await evaluateRequest({
+        const evaluate = async (key: string) => asRecord(await evaluateRequest({
           method: 'GET',
           path: '/mcp/peer',
           headers: asRecord(record.headers),
           credential: classifyMcpBearerCredential(key),
           remoteAddress: asString(record.remoteAddress) ?? '',
         }));
+        const result = asRecord(await (typeof credential === 'string' ? evaluate(credential) : mcpFixedAccessKeyVault.withProvenKey(credential, evaluate)));
         const actor = asRecord(result.actor);
         if (result.ok === false || actor.type !== 'mcp-fixed-access-key') {
           return { ok: false, code: 'PEER_AUTH_FAILED' };
@@ -2307,21 +2318,30 @@ async function startServer(): Promise<void> {
     // as its authenticate resolves (pinned by peerLinkManager.test.ts, FND-102); even then, two hellos of one name whose
     // checks finish in the same batch of microtasks can mix up or lose the hand-off.
     const authenticatedHellos = new Map<string, PeerHello>();
+    const authenticateHello = async (credential: MessengerCredential, request: unknown, node: string) => {
+      const result = await authenticatePeerHello(credential, request, node);
+      // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
+      if (result.ok) {
+        const bound = messengerKeys.bound(credential);
+        const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
+        // FR-MSG-008 AC-10 (FND-601): a contact key tells the messenger the receiver now uses the key issued for its request.
+        const contactKey = messengerKey && bound?.kind === 'contact';
+        authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
+      } else {
+        authenticatedHellos.delete(node);
+      }
+      return result;
+    };
     const peerLinkManager: PeerLinkManager = createPeerLinkManager({
       dial: dialPeerWebSocket,
-      authenticate: async (key, request, node) => {
-        const result = await authenticatePeerHello(key, request, node);
-        // FR-MSG-008 AC-10/AC-17: whether the node proved itself with a messenger key, and through which listener.
-        if (result.ok) {
-          const bound = messengerKeys.bound(key);
-          const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
-          // FR-MSG-008 AC-10 (FND-601): a contact key tells the messenger the receiver now uses the key issued for its request.
-          const contactKey = messengerKey && bound?.kind === 'contact';
-          authenticatedHellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey });
-        } else {
-          authenticatedHellos.delete(node);
-        }
-        return result;
+      authenticate: authenticateHello,
+      // @req SEC-MSG-003 AC-1
+      authenticateProof: authenticateHello,
+      // @req SEC-MSG-003 AC-4
+      onKeyProven: (accessKey) => {
+        void peerLinkControl?.learnKeyProof(accessKey).catch((error) => {
+          console.warn('[MCP Peer]', JSON.stringify({ event: 'peer.key_proof.save_failed', message: error instanceof Error ? error.message : String(error) }));
+        });
       },
       callTool: async (tool, args, actor) => {
         // FR-MSG-008 AC-10 (D-008): the contact peer tools go to the messenger.
@@ -2379,7 +2399,8 @@ async function startServer(): Promise<void> {
         protocol,
         sslConfig: config.ssl || { certPath: '', keyPath: '', caPath: '' },
         isAllowed: (address) => messengerLan.isAllowed(address),
-        accept: (socket, request) => peerLinkManager.accept(socket, request),
+        accept: (socket, request, challenge) => peerLinkManager.accept(socket, request, challenge),
+        createChallenge: () => peerLinkManager.createChallenge(),
         // @req IR-MSG-001 AC-3: the https file address of a room file shares the LAN listener with the contact requests.
         contactRequest: (req, res) => roomFileRequests(req, res) || contactRequests(req, res),
       }),
@@ -2523,7 +2544,9 @@ async function startServer(): Promise<void> {
         onUpgrade: createPeerUpgradeHandler({
           manager: peerLinkManager,
           // FR-MCP-016 AC-5: a plain-HTTP listener takes links from loopback only.
-          isAllowed: (req) => peerUpgradeAllowed(asString(asRecord(candidate).transportSecurity) ?? 'none', req.socket.remoteAddress ?? ''),
+          // @req SEC-MSG-004 AC-2: the allow list is judged here too, so a refused address takes none of the places before a hello.
+          isAllowed: (req) => peerUpgradeAllowed(asString(asRecord(candidate).transportSecurity) ?? 'none', req.socket.remoteAddress ?? '')
+            && mcpAddressDenial({ remoteAddress: req.socket.remoteAddress, headers: req.headers }) === null,
         }),
       }),
       closeListener: (handle) => closeMcpNodeHttpListener(handle),
@@ -2723,6 +2746,7 @@ async function startServer(): Promise<void> {
         }) ?? { ok: false, code: 'AGENT_PROFILE_NOT_FOUND' };
       },
       deliverMessage: (request) => createMcpGatewayDelivery()(asRecord(request)),
+      bracketedPaste: (sessionKey) => sessionManager.getBracketedPasteMode(mcpCurrentSessionId(sessionKey)),
       checkRateLimit: (request) => {
         const input = asRecord(request);
         const keyId = asString(input.keyId) ?? 'unknown';
@@ -2981,6 +3005,7 @@ async function startServer(): Promise<void> {
 
     // Create HTTPS server
     const httpsServer = https.createServer(tlsOptions, app);
+    tunnelEntrance = createTunnelEntrance(httpsServer);
     httpsServer.keepAliveTimeout = 120000;
     httpsServer.headersTimeout = 125000;
     // FR-FEX-023: an upload body may take longer than Node's default 5-minute requestTimeout (a 2 GiB
@@ -3152,7 +3177,11 @@ async function startServer(): Promise<void> {
 
 // FR-WG-001: process-wide remote access service; its sidecar dies with this process (stdin EOF + exit hook).
 function getRemoteAccessService() {
-  return getDefaultRemoteAccessService({ cipher: cryptoService, proxyPort: () => Number(PORT) });
+  return getDefaultRemoteAccessService({
+    cipher: cryptoService,
+    // SEC-BGSTAB-009 AC-1: never PORT, where the tunnel would look like a browser on this computer.
+    proxyPort: () => tunnelEntrance?.port() ?? Promise.reject(new Error('The HTTPS server is not up yet')),
+  });
 }
 
 // Graceful shutdown — stop CWD watchers, snapshot CWDs, flush state

@@ -98,8 +98,8 @@ export async function submitMcpMessageInput(
   return gateway.submitInput({ ...asRecord(request), source: 'mcp-message-send' });
 }
 
-/** The gateway source of an MCP tool delivery (McpToolService deliverySource) or an external API call. */
-const MCP_DELIVERY_SOURCES = new Set(['mcp-message-send', 'mcp-terminal-input', 'mcp-reply-to-leader', 'external-api']);
+/** The gateway source of an MCP tool delivery (McpToolService deliverySource), an external API call or a webhook. */
+const MCP_DELIVERY_SOURCES = new Set(['mcp-message-send', 'mcp-terminal-input', 'mcp-reply-to-leader', 'external-api', 'webhook']);
 
 // @req FR-MCP-002
 // FR-MCP-023: an MCP tool delivery keeps its own source; anything else counts as message.send.

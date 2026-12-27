@@ -7,6 +7,7 @@ import type { WorkspaceTabRuntime } from '../../types/workspace';
 import { useLongPress } from '../../hooks/useLongPress';
 import { dismissSoftKeyboard } from '../../hooks/doubleTap';
 import type { TerminalShortcutState } from '../../types';
+import { ClipboardWriteToast } from './ClipboardWriteToast';
 import { suppressTerminalSecondaryButtonEvent } from '../../utils/terminalPointerPolicy';
 import { createTouchTapTracker, shouldFocusTerminalOnPointerDown, shouldTapOpenKeyboard } from '../../utils/terminalTouchTapPolicy';
 import { isSystemKeyboardUp } from '../../hooks/useVisualViewportInset';
@@ -23,6 +24,8 @@ import {
   terminalDropDirLabel,
 } from './terminalFileDrop';
 import './terminalFileDrop.css';
+
+const CLIPBOARD_NOTICE_MS = 3000;
 
 const PARKED_STYLE: React.CSSProperties = {
   position: 'absolute',
@@ -57,6 +60,7 @@ interface TerminalRuntimeEntryProps {
   onAuthError: () => void;
   onRedrawRequest?: (tabId: string) => void;
   onComposerRequest?: (tabId: string) => void;
+  onClipboardWrittenByTab: (tabId: string, text: string) => void;
   terminalShortcutState: TerminalShortcutState | null;
 }
 
@@ -69,12 +73,14 @@ function TerminalRuntimeEntry({
   onAuthError,
   onRedrawRequest,
   onComposerRequest,
+  onClipboardWrittenByTab,
   terminalShortcutState,
 }: TerminalRuntimeEntryProps) {
   const { getHostInteractions, outputPolicySelectionCoordinator } = useTerminalRuntimeContext();
   const tabId = tab.id;
   const onRedrawShortcut = useCallback(() => onRedrawRequest?.(tabId), [onRedrawRequest, tabId]);
   const onComposerShortcut = useCallback(() => onComposerRequest?.(tabId), [onComposerRequest, tabId]);
+  const onClipboardWrittenByOutput = useCallback((text: string) => onClipboardWrittenByTab(tabId, text), [onClipboardWrittenByTab, tabId]);
   const isVisible = Boolean(host?.isVisible && host.rect.width > 0 && host.rect.height > 0);
   const isGridSurface = Boolean(host?.className?.includes('grid-cell'));
   const style: React.CSSProperties = isVisible && host
@@ -325,6 +331,7 @@ function TerminalRuntimeEntry({
         onAuthError={onAuthError}
         onRedrawShortcut={onRedrawShortcut}
         onComposerShortcut={onComposerShortcut}
+        onClipboardWrittenByOutput={onClipboardWrittenByOutput}
       />
       {fileDropActive && (
         <div className="terminal-file-drop-overlay" data-terminal-file-drop="true">
@@ -360,6 +367,16 @@ export function TerminalRuntimeLayer({
     pruneTerminalRefsMap(terminalRefsMap.current, activeRuntimeIds);
   }, [activeRuntimeIds, terminalRefsMap]);
 
+  // @req SEC-BGSTAB-015 AC-2: there is one clipboard, so one notice for all terminals.
+  const [clipboardWrite, setClipboardWrite] = useState<{ tabId: string; text: string } | null>(null);
+  const onClipboardWrittenByTab = useCallback((tabId: string, text: string) => setClipboardWrite({ tabId, text }), []);
+  useEffect(() => {
+    if (!clipboardWrite) return;
+    const timer = setTimeout(() => setClipboardWrite(null), CLIPBOARD_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [clipboardWrite]);
+  const clipboardTab = clipboardWrite && tabs.find((tab) => tab.id === clipboardWrite.tabId);
+
   return (
     <>
       <div ref={rootRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
@@ -375,10 +392,12 @@ export function TerminalRuntimeLayer({
             onAuthError={onAuthError}
             onRedrawRequest={onRedrawRequest}
             onComposerRequest={onComposerRequest}
+            onClipboardWrittenByTab={onClipboardWrittenByTab}
             terminalShortcutState={terminalShortcutState}
           />
         );
       })}
+      {clipboardWrite && clipboardTab && <ClipboardWriteToast tabName={clipboardTab.name} text={clipboardWrite.text} />}
     </>
   );
 }

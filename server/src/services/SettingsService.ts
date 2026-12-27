@@ -11,7 +11,7 @@ import type {
 import { RuntimeConfigStore } from './RuntimeConfigStore.js';
 import { ConfigFileRepository } from './ConfigFileRepository.js';
 import { CryptoService } from './CryptoService.js';
-import { AuthService } from './AuthService.js';
+import { AuthService, type LoginClaims } from './AuthService.js';
 import { FileService } from './FileService.js';
 import { SessionManager } from './SessionManager.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
@@ -226,6 +226,9 @@ export function sessionSaveSettingsOf(config: Config): SessionSaveSettings {
 
 export interface SaveActorContext {
   origin?: string;
+  /** Who saves, so a password change can keep that one screen connected. */
+  login?: LoginClaims;
+  clientId?: string;
 }
 
 export class SettingsService {
@@ -329,6 +332,12 @@ export class SettingsService {
       throw error;
     }
 
+    // @req SEC-BGSTAB-008 AC-1 — only once the new password is stored.
+    const { login, clientId } = actorContext;
+    const newLogin = changedKeys.includes('auth.password')
+      ? this.deps.authService.replaceAllLogins(login && clientId ? { clientId, login } : undefined)
+      : undefined;
+
     // @req OBS-BGSTAB-012 AC-8 — first, so a failing listener below cannot leave the log switch unapplied.
     if (changedKeys.includes('diagnostics.inputLatencyLog')) this.deps.onDiagnosticsSettings?.(diagnosticsSettingsOf(this.deps.runtimeConfigStore.getEditableValues()));
     const runtimeWarnings = this.applyTwoFactorRuntime(persistResult.nextConfig, changedKeys);
@@ -341,6 +350,7 @@ export class SettingsService {
       ...this.getSettingsSnapshot(),
       changedKeys,
       applySummary: buildApplySummary(changedKeys, this.deps.runtimeConfigStore, runtimeWarnings),
+      ...(newLogin ? { login: { token: newLogin.token, expiresIn: newLogin.expiresIn } } : {}),
     };
   }
 

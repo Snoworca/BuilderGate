@@ -6,7 +6,6 @@ export interface WebSocketUrlLocation {
 }
 
 export interface BuildControlWebSocketUrlOptions {
-  token: string | null;
   location: WebSocketUrlLocation;
   transportMode: WsTransportMode;
   /**
@@ -27,7 +26,6 @@ export interface SplitOutputMetadata {
 }
 
 export interface BuildSplitOutputWebSocketUrlOptions {
-  token: string | null;
   location: WebSocketUrlLocation;
   metadata: SplitOutputMetadata;
 }
@@ -53,16 +51,29 @@ function toWsProtocol(protocol: string): 'ws:' | 'wss:' {
 }
 
 function buildBaseUrl(location: WebSocketUrlLocation, params: URLSearchParams): string {
-  return `${toWsProtocol(location.protocol)}//${location.host}/ws?${params.toString()}`;
+  const query = params.toString();
+  return `${toWsProtocol(location.protocol)}//${location.host}/ws${query ? `?${query}` : ''}`;
 }
 
+/**
+ * The protocols a connection offers: the app's own name, which the server answers with, and the login
+ * token. A browser cannot set headers on a WebSocket, and an address ends up in logs. The server's
+ * side is server/src/ws/wsLogin.ts.
+ */
+// @req SEC-BGSTAB-010 AC-2
+export function webSocketLoginProtocols(token: string | null): string[] {
+  return ['buildergate', `bg.auth.${token ?? ''}`];
+}
+
+/** The close code of a connection whose login was ended by a logout or a password change. */
+export const LOGIN_ENDED_CLOSE_CODE = 4401;
+
 export function buildControlWebSocketUrl({
-  token,
   location,
   transportMode,
   logicalClientId,
 }: BuildControlWebSocketUrlOptions): string {
-  const params = new URLSearchParams({ token: token || '' });
+  const params = new URLSearchParams();
   if (logicalClientId && logicalClientId.trim().length > 0) {
     params.set('logicalClientId', logicalClientId);
   }
@@ -74,7 +85,6 @@ export function buildControlWebSocketUrl({
 }
 
 export function buildSplitOutputWebSocketUrl({
-  token,
   location,
   metadata,
 }: BuildSplitOutputWebSocketUrlOptions): string | null {
@@ -88,7 +98,6 @@ export function buildSplitOutputWebSocketUrl({
   }
 
   const params = new URLSearchParams({
-    token: token || '',
     mode: 'split',
     channel: 'output',
     clientGroupId: metadata.clientGroupId,

@@ -20,7 +20,8 @@ import type {
 } from '../types/auth.types.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { AppError, ErrorCode, createErrorResponse } from '../utils/errors.js';
-import { evaluateLocalLogin } from '../utils/localLoginPolicy.js';
+import { evaluateLocalLogin, whyRequestIsRemote, type RequestOrigin } from '../utils/localLoginPolicy.js';
+import type { BootstrapRequester } from '../utils/bootstrapAccessPolicy.js';
 import { createPasskeyRoutes } from './passkeyRoutes.js';
 import { getDefaultPasskeyService, type PasskeyService } from '../services/PasskeyService.js';
 import {
@@ -66,8 +67,8 @@ function handleTOTPLogin(res: Response, _totpService: TOTPService, tempToken: st
 // ============================================================================
 
 interface BootstrapSetupAccessor {
-  getStatus: (requestIp: string) => BootstrapStatusResponse;
-  bootstrapPassword: (requestIp: string, password: string, confirmPassword: string) => BootstrapPasswordResponse;
+  getStatus: (requester: BootstrapRequester) => BootstrapStatusResponse;
+  bootstrapPassword: (requester: BootstrapRequester, password: string, confirmPassword: string) => BootstrapPasswordResponse;
 }
 
 interface AuthRouteAccessors {
@@ -78,6 +79,8 @@ interface AuthRouteAccessors {
   getLocalhostNoAuth?: () => boolean;
   getBootstrapSetupService: () => BootstrapSetupAccessor;
   getRequestIp: (req: Request) => string;
+  /** SEC-BGSTAB-009: whether it came through the built-in tunnel. Absent means there is no tunnel. */
+  isTunnelRequest?: (req: Request) => boolean;
   /** FR-PASSKEY-001. Absent means the process-wide store at ./data/passkeys.json. */
   getPasskeyService?: () => PasskeyService;
 }
@@ -90,6 +93,14 @@ interface AuthRouteAccessors {
 export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
   const router = Router();
   const authMiddleware = createAuthMiddleware(() => accessors.getAuthService());
+  // @req SEC-BGSTAB-009 AC-1 AC-2 AC-3
+  const originOf = (req: Request): RequestOrigin => ({
+    remoteAddress: accessors.getRequestIp(req),
+    headers: req.headers,
+    viaTunnel: accessors.isTunnelRequest?.(req) ?? false,
+  });
+  const isLocalRequest = (req: Request): boolean => whyRequestIsRemote(originOf(req)) === null;
+  const bootstrapRequester = (req: Request): BootstrapRequester => ({ ip: accessors.getRequestIp(req), isLocal: isLocalRequest(req) });
 
   // FR-PASSKEY-001: passkey login and management under /api/auth/passkey
   router.use('/passkey', createPasskeyRoutes({
@@ -100,8 +111,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
   router.get('/bootstrap-status', (req: Request, res: Response): void => {
     try {
       const bootstrapSetupService = accessors.getBootstrapSetupService();
-      const requestIp = accessors.getRequestIp(req);
-      const response: BootstrapStatusResponse = bootstrapSetupService.getStatus(requestIp);
+      const response: BootstrapStatusResponse = bootstrapSetupService.getStatus(bootstrapRequester(req));
       res.json(response);
     } catch (error) {
       console.error('[Auth] Bootstrap status error:', error);
@@ -122,9 +132,8 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       }
 
       const bootstrapSetupService = accessors.getBootstrapSetupService();
-      const requestIp = accessors.getRequestIp(req);
       const response: BootstrapPasswordResponse = bootstrapSetupService.bootstrapPassword(
-        requestIp,
+        bootstrapRequester(req),
         parseResult.data.password,
         parseResult.data.confirmPassword,
       );
@@ -189,7 +198,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       }
 
       // 2. FR-602: localhostPasswordOnly bypass
-      const isLocalhost = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.ip ?? '');
+      const isLocalhost = isLocalRequest(req);
       if (authService.getLocalhostPasswordOnly() && isLocalhost) {
         const { token } = authService.issueToken();
         clearAuthFailures(authAttemptThrottleKey(req));
@@ -240,8 +249,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
     try {
       const decision = evaluateLocalLogin({
         enabled: accessors.getLocalhostNoAuth?.() ?? false,
-        remoteAddress: accessors.getRequestIp(req),
-        headers: req.headers,
+        ...originOf(req),
       });
       if (!decision.allowed) {
         const code = decision.reason === 'disabled' ? ErrorCode.LOCAL_LOGIN_DISABLED : ErrorCode.LOCAL_LOGIN_REFUSED;
@@ -268,7 +276,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
     try {
       const authService = accessors.getAuthService();
       if (req.user) {
-        authService.revokeToken(req.user.jti, req.user.exp);
+        authService.endLogin(req.user);
         console.log(`[Auth] Logout: jti=${req.user.jti}`);
       }
       const response: LogoutResponse = { success: true, message: 'Logged out successfully' };
@@ -370,7 +378,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
         res.status(401).json(createErrorResponse(ErrorCode.INVALID_TOKEN));
         return;
       }
-      res.json({ success: true, token: result.token, expiresIn: authService.getSessionDuration() });
+      res.json({ success: true, token: result.token, expiresIn: result.expiresIn });
     } catch (error) {
       console.error('[Auth] Refresh error:', error);
       res.status(500).json(createErrorResponse(ErrorCode.INTERNAL_ERROR));

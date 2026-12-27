@@ -2,9 +2,9 @@
 
 const SENDER_TAG = /^(\s*)\[(from:)/i;
 
-/** FR-MCP-019 AC-1: a value safe inside the tag: no brackets, one line. */
+/** FR-MCP-019 AC-1, @req SEC-MCP-007 AC-1: a value safe inside the tag: no brackets, one line, no control character. */
 export function cleanSenderField(value: string): string {
-  return value.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+  return value.replace(/[[\]]/g, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
 }
 
 /** FR-MCP-011 AC-4: only the server writes "[from:"; a leading one in message text becomes "(from:". */

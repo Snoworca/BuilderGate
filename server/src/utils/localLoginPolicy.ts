@@ -1,23 +1,32 @@
-// FR-BGSTAB-034: whether a request may log in without a password because it comes from this
-// computer. The socket address alone is not enough:
+// FR-BGSTAB-034, SEC-BGSTAB-009: whether a request comes from a browser on this computer. Logging in
+// without a password, skipping 2FA, setting the first password and the details of /health all ask
+// here. The socket address alone is not enough:
+//   - what comes out of the built-in WireGuard tunnel has a loopback address too;
 //   - a reverse proxy on this computer makes every remote visitor look like loopback, so any
 //     forwarding header refuses;
 //   - a page on another site can make the browser send a request here (DNS rebinding, or a plain
 //     cross-site fetch), so the Host and any Origin must also name this computer.
+// A reverse proxy that adds no forwarding header and rewrites the Host cannot be told apart.
 import { isLoopbackIp } from './bootstrapAccessPolicy.js';
 
-export type LocalLoginRefusal = 'disabled' | 'remote-address' | 'proxied' | 'host' | 'origin';
+export type RemoteReason = 'tunnel' | 'remote-address' | 'proxied' | 'host' | 'origin';
+export type LocalLoginRefusal = 'disabled' | RemoteReason;
 
-export interface LocalLoginRequest {
-  enabled: boolean;
+export interface RequestOrigin {
   remoteAddress: string | undefined;
   headers: Record<string, string | string[] | undefined>;
+  /** It came in through the built-in tunnel (utils/tunnelEntrance.ts). */
+  viaTunnel?: boolean;
+}
+
+export interface LocalLoginRequest extends RequestOrigin {
+  enabled: boolean;
 }
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-const PROXY_HEADERS = ['x-forwarded-for', 'forwarded', 'x-real-ip'];
+const PROXY_HEADER = /^(?:x-forwarded-.+|forwarded|via|x-real-ip|x-client-ip|true-client-ip|cf-connecting-ip)$/;
 
-function header(headers: LocalLoginRequest['headers'], name: string): string | undefined {
+function header(headers: RequestOrigin['headers'], name: string): string | undefined {
   const value = headers[name];
   return Array.isArray(value) ? value[0] : value;
 }
@@ -40,15 +49,21 @@ function isLocalOrigin(origin: string): boolean {
   }
 }
 
+/** Why a request counts as remote, or null when it comes from a browser or tool on this computer. */
+// @req SEC-BGSTAB-009 AC-1 AC-2 AC-3
+export function whyRequestIsRemote(request: RequestOrigin): RemoteReason | null {
+  if (request.viaTunnel) return 'tunnel';
+  if (!isLoopbackIp(request.remoteAddress)) return 'remote-address';
+  if (Object.keys(request.headers).some((name) => PROXY_HEADER.test(name))) return 'proxied';
+  const host = header(request.headers, 'host');
+  if (!host || !LOCAL_HOSTNAMES.has(hostnameOf(host))) return 'host';
+  const origin = header(request.headers, 'origin');
+  if (origin !== undefined && !isLocalOrigin(origin)) return 'origin';
+  return null;
+}
+
 export function evaluateLocalLogin(request: LocalLoginRequest): { allowed: true } | { allowed: false; reason: LocalLoginRefusal } {
   if (!request.enabled) return { allowed: false, reason: 'disabled' };
-  if (!isLoopbackIp(request.remoteAddress)) return { allowed: false, reason: 'remote-address' };
-  if (PROXY_HEADERS.some((name) => header(request.headers, name) !== undefined)) {
-    return { allowed: false, reason: 'proxied' };
-  }
-  const host = header(request.headers, 'host');
-  if (!host || !LOCAL_HOSTNAMES.has(hostnameOf(host))) return { allowed: false, reason: 'host' };
-  const origin = header(request.headers, 'origin');
-  if (origin !== undefined && !isLocalOrigin(origin)) return { allowed: false, reason: 'origin' };
-  return { allowed: true };
+  const reason = whyRequestIsRemote(request);
+  return reason ? { allowed: false, reason } : { allowed: true };
 }

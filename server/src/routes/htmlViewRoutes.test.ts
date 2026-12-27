@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import express, { type RequestHandler } from 'express';
 import { FileService } from '../services/FileService.js';
+import { createInstallationFileGuard } from '../services/installationFiles.js';
 import { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
 import { createHtmlViewRoutes, HTML_VIEW_BLOB_CSP, HTML_VIEW_BLOB_PATH } from './htmlViewRoutes.js';
 import { Readable } from 'node:stream';
@@ -21,6 +22,8 @@ import type { FileManagerConfig } from '../types/file.types.js';
 const SESSION = 'session-html';
 const OTHER = 'session-other';
 const SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
+// SEC-BGSTAB-007 AC-7: the page's own origin, inline code and data; no other address.
+const PAGE_CSP = `sandbox allow-scripts allow-forms allow-modals; frame-ancestors 'self'; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
 
 interface Res { status: number; headers: IncomingHttpHeaders; body: Buffer }
 
@@ -61,7 +64,12 @@ async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<Fil
     (req as unknown as { user: { sub: string } }).user = { sub: user };
     next();
   };
-  const routes = createHtmlViewRoutes(service, store, { auth });
+  // The BuilderGate installation, checked out inside the session folder as it is for its developers.
+  const app_ = path.join(cwd, 'app');
+  const isInstallationFile = createInstallationFileGuard({
+    configPath: path.join(app_, 'config.json5'), folders: [path.join(app_, 'data'), path.join(app_, 'certs')], files: [path.join(app_, 'runtime', 'totp.secret')],
+  });
+  const routes = createHtmlViewRoutes(service, store, { auth, isInstallationFile });
   const app = express();
   app.use(createSecurityHeadersMiddleware({ enableHSTS: true }));
   app.use(express.json());
@@ -224,7 +232,7 @@ test('SEC-MDE-002 AC-3: every response of the view route carries the sandbox CSP
     ];
     for (const res of responses) {
       const csp = String(res.headers['content-security-policy']);
-      assert.match(csp, new RegExp(`^${SANDBOX}; frame-ancestors 'self'$`), csp);
+      assert.equal(csp, PAGE_CSP);
       assert.doesNotMatch(csp, /allow-same-origin/);
       assert.equal(res.headers['x-content-type-options'], 'nosniff');
       assert.equal(res.headers['cache-control'], 'no-store');
@@ -321,7 +329,7 @@ test('SEC-MDE-002 AC-6: an unsaved draft is stored per token and served for the 
     assert.equal(served.status, 200);
     assert.equal(served.body.toString('utf8'), '<h1>초안 2</h1>');
     assert.equal(served.headers['content-type'], 'text/html; charset=utf-8');
-    assert.match(String(served.headers['content-security-policy']), new RegExp(`^${SANDBOX}; frame-ancestors 'self'$`));
+    assert.equal(served.headers['content-security-policy'], PAGE_CSP);
     assert.equal(served.headers['cache-control'], 'no-store');
     assert.equal(served.headers['x-frame-options'], undefined);
     // Only the latest draft is kept; an older or unknown number gets the latest.
@@ -410,6 +418,125 @@ test('SEC-MDE-002 AC-7: hidden segments are refused unless they lie on the page 
   });
 });
 
+async function seedInstallation(cwd: string): Promise<string[]> {
+  const app = path.join(cwd, 'app');
+  const files = {
+    'config.json5': 'top secret', 'config.json5.bak': 'top secret', 'config.other.json5': 'top secret', 'master.key': 'top secret',
+    'data/passkeys.json': 'top secret', 'data/messenger/keys.json': 'top secret', 'certs/self-signed.key': 'top secret', 'runtime/totp.secret': 'top secret',
+    'page.html': '<p>app page</p>', 'package.json': '{}', 'docs/data/chart.json': '{}',
+  };
+  for (const [name, text] of Object.entries(files)) {
+    await fs.mkdir(path.dirname(path.join(app, name)), { recursive: true });
+    await fs.writeFile(path.join(app, name), text);
+  }
+  return Object.entries(files).filter(([, text]) => text === 'top secret').map(([name]) => name);
+}
+
+test('SEC-BGSTAB-007 AC-6: a page beside the installation cannot load its config, backup, master key, data or certs', async () => {
+  await withApp(async ({ cwd, send, issue }) => {
+    const secrets = await seedInstallation(cwd);
+    const { token, url, baseUrl } = await issue('app/page.html');
+    for (const name of [...secrets, 'data', 'certs', 'data/not-there.json']) {
+      const res = await send('GET', `${baseUrl}${name}`, { user: null });
+      assert.notEqual(res.status, 200, name);
+      assert.doesNotMatch(res.body.toString(), /top secret/, name);
+      if (secrets.includes(name)) assert.equal(code(res), 'PATH_BLOCKED', name);
+    }
+    for (const name of ['package.json', 'docs/data/chart.json']) assert.equal((await send('GET', `${baseUrl}${name}`, { user: null })).status, 200, name);
+    assert.equal((await send('GET', url, { user: null })).status, 200);
+    const log = json(await send('GET', `/api/sessions/${SESSION}/files/html-view/${token}/resources`)).entries as Array<{ path: string; result: string }>;
+    assert.ok(log.some((e) => e.path === 'app/master.key' && e.result === 'blocked'));
+  });
+});
+
+test('SEC-BGSTAB-007 AC-6: no other spelling, link or stream reaches those files', async (t: TestContext) => {
+  await withApp(async ({ cwd, send, issue }) => {
+    const secrets = await seedInstallation(cwd);
+    const app = path.join(cwd, 'app');
+    const spellings = secrets.flatMap((name) => [name.toUpperCase(), `${name}.`, `${name}%20`, `${name}::$DATA`, `docs/../${name}`, name.replace(/\//g, '%5C'), name.replace(/\//g, '//')]);
+    await fs.mkdir(path.join(cwd, 'links'));
+    const link = async (from: string, to: string, type: 'junction' | 'file' | 'hard') => {
+      try {
+        if (type === 'hard') await fs.link(from, to);
+        else await fs.symlink(from, to, type);
+        return true;
+      } catch (err) {
+        if (!['EPERM', 'ENOTSUP'].includes(String((err as NodeJS.ErrnoException).code))) throw err;
+        t.diagnostic(`${type} links need a privilege here; skipped`);
+        return false;
+      }
+    };
+    if (await link(app, path.join(cwd, 'links', 'app'), 'junction')) spellings.push(...secrets.map((name) => `../links/app/${name}`));
+    if (await link(path.join(app, 'data'), path.join(cwd, 'links', 'd'), 'junction')) spellings.push('../links/d/passkeys.json');
+    if (await link(path.join(app, 'config.json5'), path.join(cwd, 'links', 'soft.txt'), 'file')) spellings.push('../links/soft.txt');
+    if (await link(path.join(app, 'master.key'), path.join(cwd, 'links', 'hard.txt'), 'hard')) spellings.push('../links/hard.txt');
+    // The 8.3 names the volume gave them, where it makes any.
+    for (const name of ['config.json5', 'config.json5.bak', 'data/passkeys.json', 'certs/self-signed.key', 'runtime/totp.secret']) {
+      const base = path.posix.basename(name).replace(/\./g, '').slice(0, 6);
+      const ext = path.extname(name).slice(1, 4);
+      for (const n of [1, 2, 3]) spellings.push(path.posix.join(path.posix.dirname(name), `${base}~${n}.${ext}`));
+    }
+    const { baseUrl } = await issue('app/page.html');
+    for (const spelling of spellings) {
+      const res = await send('GET', `${baseUrl}${spelling}`, { user: null });
+      assert.notEqual(res.status, 200, spelling);
+      assert.doesNotMatch(res.body.toString(), /top secret/, spelling);
+    }
+  });
+});
+
+test('SEC-BGSTAB-007 AC-6: an HTML file among those files gets no token', async () => {
+  await withApp(async ({ cwd, send }) => {
+    await seedInstallation(cwd);
+    await fs.writeFile(path.join(cwd, 'app', 'data', 'x.html'), '<p>x</p>');
+    const res = await send('POST', `/api/sessions/${SESSION}/files/html-view`, { body: { path: 'app/data/x.html' } });
+    assert.equal(res.status, 403);
+    assert.equal(code(res), 'PATH_BLOCKED');
+  });
+});
+
+test('SEC-BGSTAB-007 AC-6: a hidden file is refused through a link as well; the pnpm store keeps loading', async (t: TestContext) => {
+  await withApp(async ({ cwd, send, issue }) => {
+    await seedSite(cwd);
+    await fs.mkdir(path.join(cwd, '.private'));
+    await fs.writeFile(path.join(cwd, '.private', 'x.css'), 'x{}');
+    const store = path.join(cwd, 'node_modules', '.pnpm', 'lib@1', 'node_modules', 'lib');
+    await fs.mkdir(store, { recursive: true });
+    await fs.writeFile(path.join(store, 'lib.js'), 'lib');
+    try {
+      await fs.symlink(path.join(cwd, '.private'), path.join(cwd, 'shown'), 'junction');
+      await fs.symlink(store, path.join(cwd, 'node_modules', 'lib'), 'junction');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EPERM') throw err;
+      t.skip('links need a privilege here');
+      return;
+    }
+    const { baseUrl } = await issue('index.htm');
+    assert.equal(code(await send('GET', `${baseUrl}shown/x.css`, { user: null })), 'PATH_BLOCKED');
+    assert.equal((await send('GET', `${baseUrl}node_modules/lib/lib.js`, { user: null })).status, 200);
+  });
+});
+
+test('SEC-BGSTAB-007 AC-7: the page policy names no address but its own origin, and keeps inline code and data', async () => {
+  await withApp(async ({ cwd, send, issue }) => {
+    await seedSite(cwd);
+    const { url } = await issue('index.htm');
+    const csp = String((await send('GET', url, { user: null })).headers['content-security-policy']);
+    const directives = new Map(csp.split(';').map((part) => part.trim().split(/\s+/)).map(([name, ...values]) => [name, values]));
+    // Every fetch without a directive of its own falls back to default-src; forms do not.
+    for (const name of ['default-src', 'script-src', 'style-src', 'form-action']) {
+      const values = directives.get(name) ?? [];
+      assert.ok(values.includes("'self'"), name);
+      assert.deepEqual(values.filter((v) => !v.startsWith("'") && v !== 'data:' && v !== 'blob:'), [], `${name} allows no other address`);
+    }
+    for (const name of ['script-src', 'style-src']) assert.ok(directives.get(name)!.includes("'unsafe-inline'"), name);
+    assert.equal(directives.get('sandbox')!.includes('allow-same-origin'), false);
+    // A page that reads the folder could put what it read in the address of a window it opens.
+    assert.equal(directives.get('sandbox')!.some((v) => v.startsWith('allow-popups')), false, 'no new window');
+    assert.equal(new Set(csp.split(';').map((part) => part.trim().split(' ')[0])).size, csp.split(';').length, 'a repeated directive would be ignored');
+  });
+});
+
 test('SEC-FOP-002 AC-7: an HTML file in a sibling worktree gets a token scoped to that worktree', async () => {
   await withApp(async ({ cwd, outside, send, issue }) => {
     const repo = initRepo(cwd);
@@ -485,7 +612,7 @@ async function withBlobApp(run: (ctx: { store: HtmlViewTokenStore; get: (url: st
       : { ok: false, code: 'FILE_NOT_FOUND' }),
   };
   const auth: RequestHandler = (_req, _res, next) => next();
-  const routes = createHtmlViewRoutes({} as FileService, store, { auth, blobs });
+  const routes = createHtmlViewRoutes({} as FileService, store, { auth, blobs, isInstallationFile: async () => false });
   const app = express();
   app.use(createSecurityHeadersMiddleware({ enableHSTS: true }));
   app.use('/api/html-view', routes.viewRouter);

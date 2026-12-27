@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { peerKeyHash } from '../peer/peerKeyExchange.js';
 import {
   CONTACT_SCOPES,
   ROOM_SCOPES,
@@ -156,7 +157,7 @@ test('FR-MSG-009 AC-2: a room-key link may reach only the rooms of its key', () 
   assert.deepEqual(guardMessengerPeerCall({ tool: 'buildergate.room.peer.invite', args: {}, actor: roomActor }, allowed), { ok: false, code: 'INVALID_SCOPE' });
 });
 
-test('FR-MSG-009 AC-2: contacts and fixed-key peers are not narrowed by the guard', () => {
+test('FR-MSG-009 AC-2, SEC-MCP-006 AC-3: a contact keeps the session list and the room calls; fixed-key peers are not narrowed by the guard', () => {
   const contact = { type: 'mcp-peer', peer: 'corp', scopes: CONTACT_SCOPES };
   assert.equal(guardMessengerPeerCall({ tool: 'buildergate.session.list', args: {}, actor: contact }, () => 'all'), null);
   assert.equal(guardMessengerPeerCall({ tool: 'buildergate.room.peer.invite', args: {}, actor: contact }, () => 'all'), null);
@@ -299,4 +300,37 @@ test('FR-MSG-018 AC-5: a relayed pairing token issued with the 20-second lifetim
   const late = keys.issuePairingToken({ ttlMs: 20_000 });
   clock.t += 20_001;
   assert.equal(keys.authenticate(late.token, 'choi'), null, 'past 20 seconds the token is gone');
+});
+
+/** What a hello that proves `key` is checked with. */
+const proofOf = (key: string) => ({ matches: (keyHash: Buffer) => keyHash.equals(peerKeyHash(key)) });
+
+test('SEC-MSG-003 AC-1: a pairing token, a contact key and a room ticket work by proof as they do in the clear', async () => {
+  const { keys } = await makeKeys();
+  const { token } = keys.issuePairingToken();
+  assert.equal(keys.authenticate(proofOf('another'), 'corp'), null);
+  assert.deepEqual(keys.authenticate(proofOf(token), 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.deepEqual(keys.authenticate(proofOf(token), 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.equal(keys.authenticate(proofOf(token), 'home'), null);
+  assert.deepEqual(keys.bound(proofOf(token)), { node: 'corp', kind: 'contact' });
+  const ticket = keys.issueRoomTicket({ roomId: 'rm_a', invitee: 'guest' });
+  assert.deepEqual(keys.authenticate(proofOf(ticket.token), 'guest'), { kind: 'room', scopes: ROOM_SCOPES, rooms: ['rm_a'] });
+  assert.deepEqual(keys.bound(proofOf(ticket.token)), { node: 'guest', kind: 'room' });
+});
+
+test('SEC-MSG-003 AC-4: a key that was proved once is refused in the clear, also after a restart, until the node gets a new one', async () => {
+  const { keys, keysPath } = await makeKeys();
+  const key = keys.issueContactKey('corp');
+  // Until then a server from before the upgrade keeps connecting (AC-3).
+  assert.ok(keys.authenticate(key, 'corp'));
+  assert.ok(keys.authenticate(proofOf(key), 'corp'));
+  assert.equal(keys.authenticate(key, 'corp'), null);
+  const paired = keys.issuePairingToken();
+  assert.ok(keys.authenticate(proofOf(paired.token), 'home'));
+  assert.equal(keys.authenticate(paired.token, 'home'), null);
+  await keys.whenSaved();
+  const reloaded = createMessengerKeys({ path: keysPath });
+  assert.equal(reloaded.authenticate(key, 'corp'), null);
+  assert.ok(reloaded.authenticate(proofOf(key), 'corp'));
+  assert.ok(reloaded.authenticate(reloaded.issueContactKey('corp'), 'corp'));
 });

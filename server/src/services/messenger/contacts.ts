@@ -38,6 +38,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+import {
+  CONTACT_PROOF_HEADER, joinContactExchange, openContactKey, pollProof, pollTurn, sealContactKey, startContactExchange,
+} from './contactExchange.js';
 import { isAllowedPeerUrl, normalizeFingerprint, PEER_NAME_PATTERN, type PeerLinkEntry, type PeerLinkSettings } from '../peer/peerLinkSettings.js';
 import type { PeerRefusal, PeerStatus } from '../peer/peerLinkManager.js';
 import type { MessengerKeys } from './keys.js';
@@ -58,6 +61,8 @@ export interface Contact {
   error?: string;
   /** Its messenger key came in on the MCP port, not the company-network listener (FR-MSG-008 AC-17). */
   viaMcpPort?: true;
+  /** @req SEC-MSG-003 AC-3: its connection sends the key over the network in plain text: it runs an older server, and there is no TLS. */
+  keyInClear?: true;
   /** I offered it a contact key over its connection and it has not accepted yet (FR-MSG-008 AC-10). */
   awaitingAcceptance?: true;
 }
@@ -91,7 +96,7 @@ export interface PeerHello {
 export type NetResult = { ok: boolean; code?: string } & Record<string, unknown>;
 
 /** One HTTPS request to another server's MCP listener. status 0 means it could not be reached. */
-export type ContactHttp = (request: { method: 'GET' | 'POST'; url: string; body?: unknown }) => Promise<{
+export type ContactHttp = (request: { method: 'GET' | 'POST'; url: string; body?: unknown; headers?: Record<string, string> }) => Promise<{
   status: number;
   body: unknown;
   /** SHA-256 of the certificate the remote presented, lower-case hex; '' without TLS. */
@@ -105,6 +110,8 @@ export interface ContactRequestCall {
   query: Record<string, string>;
   body: unknown;
   remoteAddress: string;
+  /** The value of CONTACT_PROOF_HEADER (contactExchange.ts), when the request carries one. */
+  proof?: string;
 }
 
 export interface MessengerNetDeps {
@@ -256,7 +263,12 @@ interface OutgoingRequest {
   id: string;
   name: string;
   address: string;
-  secret: string;
+  /** SEC-MSG-003 AC-1: made with the key exchange; proves my polls and opens the contact key. */
+  exchangeKey?: string;
+  /** SEC-MSG-003 AC-2: the turn of my last poll. */
+  lastTurn?: number;
+  /** What an older server knows this request by, instead of exchangeKey (SEC-MSG-003 AC-3). */
+  secret?: string;
   fp: string;
   /** FR-MSG-008 AC-7: the protocol the other side answered on; a request saved before it is https. */
   scheme?: LanProtocol;
@@ -268,7 +280,12 @@ interface IncomingRequest {
   id: string;
   fromNode: string;
   fromAddress?: string;
-  secretHash: string;
+  /** SEC-MSG-003 AC-1: made with the key exchange; checks the polls and seals the contact key. */
+  exchangeKey?: string;
+  /** SEC-MSG-003 AC-2: the turn of the last poll taken. */
+  lastTurn?: number;
+  /** Of the secret an older server sent, instead of exchangeKey (SEC-MSG-003 AC-3). */
+  secretHash?: string;
   state: 'pending' | 'accepted' | 'declined';
   at: number;
 }
@@ -446,6 +463,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       address: addressOfUrl(link.url),
       ...seenOf(link.name),
       ...(error ? { error } : {}),
+      ...(status?.keyInClear ? { keyInClear: true } : {}),
     };
   };
 
@@ -456,6 +474,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     // A timeout stays PC off with its last-seen time: it is how a PC that is off mostly fails.
     if (lastError === 'PEER_AUTH_FAILED') return findLink(name)?.kind === 'contact' ? 'PEER_AUTH_FAILED' : 'LINK_AUTH_FAILED';
     if (lastError === 'ECONNREFUSED') return 'CONNECTION_REFUSED';
+    // @req SEC-MSG-003 AC-4
+    if (lastError === 'PEER_KEY_PROOF_REQUIRED') return 'KEY_PROOF_REQUIRED';
     return lastError === 'PEER_NAME_IN_USE' && refusals.get(name.toLowerCase()) === 'none' ? 'PEER_HAS_MCP_LINK' : undefined;
   };
 
@@ -463,6 +483,14 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const portNote = (name: string): { viaMcpPort: true } | Record<string, never> => {
     const hello = hellos.get(name);
     return hello?.listener === 'mcp' && hello.messengerKey ? { viaMcpPort: true } : {};
+  };
+
+  // @req SEC-MSG-003 AC-3
+  const issuedKeyNote = (name: string): { keyInClear: true } | Record<string, never> => {
+    // My own room link to that contact, or its connection to me.
+    const inClear = findLink(name)?.kind === 'room' && statusOf(name, 'outbound')?.keyInClear
+      || hellos.get(name)?.messengerKey && statusOf(name, 'inbound')?.keyInClear;
+    return inClear ? { keyInClear: true } : {};
   };
 
   const contactsView = (): Contact[] => {
@@ -474,7 +502,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       const connected = deps.peers.list().some((peer) => sameName(peer.name, node) && peer.state === 'connected');
       // FR-MSG-008 AC-14: a room link to that contact is a messenger link too.
       const error = linkError(node, statusOf(node, 'outbound')?.lastError);
-      view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node), ...(error ? { error } : {}), ...portNote(node) });
+      view.push({ name: node, state: connected ? 'connected' : 'disconnected', ...seenOf(node), ...(error ? { error } : {}), ...portNote(node), ...issuedKeyNote(node) });
     }
     for (const request of state.outgoing) {
       if (listed(request.name)) continue;
@@ -576,7 +604,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const { urls, fp } = connectInfo();
     if (urls.length === 0) return { ok: false, code: 'LAN_OFF' };
     const { token, expiresAt } = deps.keys.issuePairingToken({ node, ttlMs });
-    return { ok: true as const, code: encodeMessengerCode('contact', { name: myName(), urls, fp, token }), expiresAt };
+    // SEC-MSG-003 AC-1: proof: 1 says this server never needs the token itself; an older one does not say so.
+    return { ok: true as const, code: encodeMessengerCode('contact', { name: myName(), urls, fp, token, proof: 1 }), expiresAt };
   };
 
   const connectionCode: MessengerNet['connectionCode'] = () => makeContactCode();
@@ -638,7 +667,15 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const codeAddresses = urls.map(addressOfUrl).filter((address): address is string => address !== undefined);
     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
     // FR-MSG-008 AC-8: an explicit kind, so a room link of the same name it replaces does not pass on 'room'.
-    const link: PeerLinkEntry = { name, url: urls[0]!, accessKey: token, enabled: true, kind: 'contact', ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}) };
+    const link: PeerLinkEntry = {
+      name,
+      url: urls[0]!,
+      accessKey: token,
+      enabled: true,
+      kind: 'contact',
+      ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
+      ...(payload.proof === 1 ? { requiresKeyProof: true } : {}),
+    };
     const replaced = findLink(name);
     const saved = await saveLinks([...links().filter((entry) => !sameName(entry.name, name)), link]);
     if (!saved.ok) return saved;
@@ -675,22 +712,28 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (!parsed) return { ok: false, code: 'ADDRESS_INVALID' };
     const { address } = parsed;
     if (roomLinkElsewhere(input.name, { addresses: [address] })) return { ok: false, code: 'NAME_TAKEN' };
-    let secret = random();
     // FR-MSG-008 AC-7: a written scheme is the only one tried; otherwise http first, then https.
     let scheme: LanProtocol = parsed.scheme ?? 'http';
-    let answer = await deps.http({ method: 'POST', url: `${scheme}://${address}${CONTACT_REQUEST_PATH}`, body: { fromNode: myName(), secret } });
+    const fromNode = myName();
+    const post = (fields: Record<string, unknown>) =>
+      deps.http({ method: 'POST', url: `${scheme}://${address}${CONTACT_REQUEST_PATH}`, body: { fromNode, ...fields } });
+    // @req SEC-MSG-003 AC-1: only public keys are exchanged, so the https try may repeat the http one.
+    const exchange = startContactExchange();
+    let answer = await post({ kx: exchange.publicKey });
     if (answer.status === 0 && parsed.scheme === undefined) {
-      // The http try sent its secret in the clear; the https one gets its own.
       scheme = 'https';
-      secret = random();
-      answer = await deps.http({ method: 'POST', url: `${scheme}://${address}${CONTACT_REQUEST_PATH}`, body: { fromNode: myName(), secret } });
+      answer = await post({ kx: exchange.publicKey });
     }
+    // @req SEC-MSG-003 AC-3: an older server asks for a secret; a new one marks its refusal with kx.
+    const secret = answer.status === 400 && asRecord(answer.body).kx === undefined ? random() : undefined;
+    if (secret !== undefined) answer = await post({ secret });
     if (answer.status === 0) return { ok: false, code: 'ADDRESS_UNREACHABLE' };
     const body = asRecord(answer.body);
-    if (answer.status !== 200 || body.ok !== true || typeof body.id !== 'string') {
+    const exchangeKey = secret === undefined && typeof body.id === 'string' ? exchange.finish(body.kx, { id: body.id, fromNode }) : undefined;
+    if (answer.status !== 200 || body.ok !== true || typeof body.id !== 'string' || (secret ?? exchangeKey) === undefined) {
       return { ok: false, code: refusalCode(body) };
     }
-    state.outgoing.push({ id: body.id, name: input.name, address, secret, fp: answer.fingerprint, scheme, startedAt: now() });
+    state.outgoing.push({ id: body.id, name: input.name, address, ...(exchangeKey ? { exchangeKey } : { secret }), fp: answer.fingerprint, scheme, startedAt: now() });
     save();
     notify('request-sent');
     return { ok: true, contact: { name: input.name, state: 'requested', address } };
@@ -702,6 +745,14 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     notify(reason);
   };
 
+  // @req SEC-MSG-003 AC-1
+  /** How a poll shows it is mine: a proof in a header, or the secret in the address, the only place an older server reads it. */
+  const pollOf = (request: OutgoingRequest, url: string): { url: string; headers?: Record<string, string> } => {
+    if (request.exchangeKey === undefined) return { url: `${url}?secret=${encodeURIComponent(request.secret ?? '')}` };
+    request.lastTurn = Math.max(now(), (request.lastTurn ?? 0) + 1);
+    return { url, headers: { [CONTACT_PROOF_HEADER]: pollProof(request.exchangeKey, request.id, request.lastTurn) } };
+  };
+
   const pollOutgoing = async (request: OutgoingRequest) => {
     if (now() - request.startedAt > CONTACT_REQUEST_TTL_MS) {
       dropOutgoing(request, 'request-expired');
@@ -709,10 +760,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     }
     if (request.error) return;
     const scheme = request.scheme ?? 'https';
-    const answer = await deps.http({
-      method: 'GET',
-      url: `${scheme}://${request.address}${CONTACT_REQUEST_PATH}/${encodeURIComponent(request.id)}?secret=${encodeURIComponent(request.secret)}`,
-    });
+    const url = `${scheme}://${request.address}${CONTACT_REQUEST_PATH}/${encodeURIComponent(request.id)}`;
+    const answer = await deps.http({ method: 'GET', ...pollOf(request, url) });
     if (answer.status === 0) return;
     if (scheme === 'https' && answer.fingerprint !== request.fp) {
       request.error = 'TLS_FINGERPRINT_CHANGED';
@@ -729,8 +778,9 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       dropOutgoing(request, 'request-declined');
       return;
     }
-    if (body.state !== 'accepted' || typeof body.key !== 'string') return;
-    const key = body.key;
+    if (body.state !== 'accepted') return;
+    const key = request.exchangeKey === undefined ? body.key : openContactKey(request.exchangeKey, request.id, body.sealedKey);
+    if (typeof key !== 'string') return;
     const saved = await serially(async () => {
       const fingerprint = scheme === 'https' ? normalizeFingerprint(request.fp) : undefined;
       // FR-MSG-008 AC-8 (P4): a link is named by the remote's own name, so its hello finds the link;
@@ -747,6 +797,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
         enabled: true,
         kind: 'contact',
         ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
+        ...(request.exchangeKey === undefined ? {} : { requiresKeyProof: true }),
       };
       const result = await saveLinks([...links().filter((entry) => !sameName(entry.name, name)), link]);
       if (result.ok) setCandidates(name, []);
@@ -813,11 +864,14 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   const receiveRequest = (call: ContactRequestCall) => {
     const body = asRecord(call.body);
     const fromNode = body.fromNode;
+    // SEC-MSG-003 AC-3: kx tells the requester that this server knows the key exchange, so it does not try the old way.
+    const invalid = { status: 400, body: { ok: false, code: 'INVALID_REQUEST', kx: true } };
+    if (typeof fromNode !== 'string' || !PEER_NAME_PATTERN.test(fromNode) || sameName(fromNode, myName())) return invalid;
+    const id = random();
+    const exchange = joinContactExchange(body.kx, { id, fromNode });
     const secret = body.secret;
-    if (typeof fromNode !== 'string' || !PEER_NAME_PATTERN.test(fromNode) || sameName(fromNode, myName())
-      || typeof secret !== 'string' || secret.length < SECRET_MIN || secret.length > SECRET_MAX) {
-      return { status: 400, body: { ok: false, code: 'INVALID_REQUEST' } };
-    }
+    const secretFits = typeof secret === 'string' && secret.length >= SECRET_MIN && secret.length <= SECRET_MAX;
+    if (!exchange && !secretFits) return invalid;
     // Review H1/M2: a request never replaces a contact or a request that is already waiting.
     if (isContact(fromNode)) return { status: 409, body: { ok: false, code: 'NAME_TAKEN' } };
     const pending = pendingIncoming();
@@ -826,10 +880,10 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       return { status: 429, body: { ok: false, code: 'TOO_MANY_REQUESTS' } };
     }
     const request: IncomingRequest = {
-      id: random(),
+      id,
       fromNode,
       ...(call.remoteAddress ? { fromAddress: call.remoteAddress } : {}),
-      secretHash: sha256(secret),
+      ...(exchange ? { exchangeKey: exchange.root } : { secretHash: sha256(secret as string) }),
       state: 'pending',
       at: now(),
     };
@@ -841,13 +895,21 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     }
     save();
     notify('request-received');
-    return { status: 200, body: { ok: true, id: request.id, name: myName() } };
+    return { status: 200, body: { ok: true, id: request.id, name: myName(), ...(exchange ? { kx: exchange.publicKey } : {}) } };
   };
 
-  const answerPoll = (id: string, secret: string | undefined) => {
+  const answerPoll = (id: string, { proof, query: { secret } }: ContactRequestCall) => {
     const request = state.incoming.find((entry) => entry.id === id);
-    if (!request || secret === undefined || !sameHash(request.secretHash, sha256(secret))) {
-      return { status: 404, body: { ok: false, code: 'NOT_FOUND' } };
+    const notFound = { status: 404, body: { ok: false, code: 'NOT_FOUND' } };
+    if (!request) return notFound;
+    if (request.exchangeKey !== undefined) {
+      const turn = pollTurn(request.exchangeKey, id, proof);
+      if (turn === undefined) return notFound;
+      // @req SEC-MSG-003 AC-2: a poll that was sent before is not answered again.
+      if (turn <= (request.lastTurn ?? 0)) return { status: 409, body: { ok: false, code: 'STALE_POLL' } };
+      request.lastTurn = turn;
+    } else if (secret === undefined || !sameHash(request.secretHash ?? '', sha256(secret))) {
+      return notFound;
     }
     if (request.state === 'declined') {
       state.incoming = state.incoming.filter((entry) => entry !== request);
@@ -860,14 +922,15 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     save();
     const key = deps.keys.issueContactKey(request.fromNode);
     notify('contact-added');
-    return { status: 200, body: { ok: true, state: 'accepted', name: myName(), key } };
+    const handed = request.exchangeKey === undefined ? { key } : { sealedKey: sealContactKey(request.exchangeKey, id, key) };
+    return { status: 200, body: { ok: true, state: 'accepted', name: myName(), ...handed } };
   };
 
   const handleContactRequest = async (call: ContactRequestCall) => {
     if (call.method === 'POST' && call.path === CONTACT_REQUEST_PATH) return receiveRequest(call);
     const prefix = `${CONTACT_REQUEST_PATH}/`;
     const id = call.path.startsWith(prefix) ? decodedSegment(call.path.slice(prefix.length)) : undefined;
-    if (call.method === 'GET' && id !== undefined) return answerPoll(id, call.query.secret);
+    if (call.method === 'GET' && id !== undefined) return answerPoll(id, call);
     return { status: 404, body: { ok: false, code: 'NOT_FOUND' } };
   };
 
@@ -1096,6 +1159,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       enabled: true,
       kind: 'contact',
       ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
+      // SEC-MSG-003 AC-4: the same server, which has proved it can check a key without receiving it.
+      ...(keep?.requiresKeyProof ? { requiresKeyProof: true } : {}),
     };
     const saved = await saveLinks([...links().filter((entry) => entry !== keep), next]);
     if (!saved.ok) return saved;
@@ -1320,6 +1385,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     const urls = input.urls.filter(isAllowedPeerUrl);
     if (!PEER_NAME_PATTERN.test(input.hostNode) || urls.length === 0 || input.token === '') return { ok: false, code: 'ROOM_LINK_INVALID' };
     const fingerprint = normalizeFingerprint(input.fp);
+    // @req SEC-MSG-003 AC-4: a new ticket for the same PC does not reopen the old hello.
+    const proved = findLink(input.hostNode)?.requiresKeyProof;
     const link: PeerLinkEntry = {
       name: input.hostNode,
       url: urls[0]!,
@@ -1327,6 +1394,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       enabled: true,
       kind: 'room',
       ...(fingerprint ? { tlsFingerprintSha256: fingerprint } : {}),
+      ...(proved ? { requiresKeyProof: true } : {}),
     };
     const saved = await saveLinks([...links().filter((entry) => !sameName(entry.name, input.hostNode)), link]);
     if (saved.ok) setCandidates(input.hostNode, urls);

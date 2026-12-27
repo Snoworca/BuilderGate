@@ -157,7 +157,7 @@ export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
 /** The sources whose submitted text is meant for the main conversation. */
 const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
-/** The sources whose text is for an agent only. */
+/** The sources whose text is for an agent only; that of a webhook is too. */
 const AGENT_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'mcp-reply-to-leader']);
 const isFromWebhook = ({ actor }: Rec): boolean => (actor as Rec | undefined)?.type === 'webhook';
 export const AGENT_AWAY_CODE = 'AGENT_NOT_FOREGROUND';
@@ -195,10 +195,11 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
     const askedAt = Date.now();
-    const forAgent = AGENT_SOURCES.has(delivery.source);
+    // @req SEC-MCP-007 AC-2
+    const forAgent = AGENT_SOURCES.has(delivery.source) || isFromWebhook(delivery);
     const gated = GATED_SOURCES.has(delivery.source) && delivery.deliveryMode === 'submit' && prompt !== '';
     // Not inside the order of the session: the first prompt needs its turn there.
-    if (prompt !== '' && (forAgent || delivery.source === 'external-api' || isFromWebhook(delivery)) && (await deps.kickoffIsOver?.(sessionKey)) === false) {
+    if (prompt !== '' && (forAgent || delivery.source === 'external-api') && (await deps.kickoffIsOver?.(sessionKey)) === false) {
       return {
         ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, agentMayCome: 'starting' satisfies AgentAway,
         message: 'Not delivered and nothing was typed: the agent of that terminal is still starting. Send it again in a moment.',

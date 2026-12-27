@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { wsLoginProtocols } from './wsLogin.js';
 
 // IR-BGSTAB-001 AC-7 makes realtime.terminalWireFormat a kill switch: the value
 // an operator writes into config.json5 decides whether the server will answer a
@@ -278,7 +279,8 @@ ${realtimeBlock}}
 
     return await new Promise<NegotiationOutcome>((resolve, reject) => {
       const ws = new WebSocket(
-        `wss://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}${clientQuery}`,
+        `wss://127.0.0.1:${port}/ws?${clientQuery.slice(1)}`,
+        wsLoginProtocols(token),
         { rejectUnauthorized: false },
       );
       const timer = setTimeout(() => {
@@ -475,7 +477,7 @@ async function readFirstBinaryOutputOnDefaultConfig(): Promise<{
     assert.ok(sessionId, `session create returned no id: ${created.body}`);
 
     return await new Promise((resolve, reject) => {
-      const ws = new WebSocket(`wss://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}`, {
+      const ws = new WebSocket(`wss://127.0.0.1:${port}/ws`, wsLoginProtocols(token), {
         rejectUnauthorized: false,
       });
       let negotiated = 'none';

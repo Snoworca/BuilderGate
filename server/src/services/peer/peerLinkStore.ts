@@ -1,5 +1,5 @@
 // FR-MCP-020 (#233): where the peer link settings live (server/data/mcp-peer-links.json, access
-// keys encrypted with this machine's key) and the control behind GET/PUT /api/mcp-control/peers.
+// keys encrypted with this installation's key) and the control behind GET/PUT /api/mcp-control/peers.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
@@ -35,11 +35,15 @@ export function createPeerLinkFileStore(options: {
   const warn = options.warn ?? ((event) => console.warn('[PeerLinkStore]', JSON.stringify(event)));
   const fallback: PeerLinkSettings = { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: peerNodeNameFrom(options.hostName) };
 
+  // @req SEC-BGSTAB-007 AC-5: stored keys that did not open, written back as they were until a key is typed.
+  const unreadable = new Map<string, string>();
+
   const decryptKey = (name: string, value: unknown): string => {
     if (typeof value !== 'string' || value === '') return '';
     try {
       return options.crypto.decrypt(value);
     } catch (error) {
+      unreadable.set(name, value);
       // A file copied from another machine (or WSL vs Windows) cannot be read here: keep the link
       // and ask for the key again rather than drop the whole file.
       warn({ code: 'PEER_KEY_DECRYPT_FAILED', link: name, message: error instanceof Error ? error.message : String(error) });
@@ -73,7 +77,7 @@ export function createPeerLinkFileStore(options: {
       const body = {
         version: 1,
         ...rest,
-        links: links.map(({ accessKey, ...entry }) => ({ ...entry, accessKeyEncrypted: accessKey ? options.crypto.encrypt(accessKey) : '' })),
+        links: links.map(({ accessKey, ...entry }) => ({ ...entry, accessKeyEncrypted: accessKey ? options.crypto.encrypt(accessKey) : unreadable.get(entry.name) ?? '' })),
         updatedAt: new Date().toISOString(),
       };
       await publishStoreAtomically(dataPath, JSON.stringify(body, null, 2), { writeBackup: false, ensureDirectory: true });
@@ -116,6 +120,8 @@ export interface PeerLinkControl {
    * one whose address changed meanwhile (review M2), is left alone.
    */
   learnFingerprint(name: string, url: string, fingerprint: string): Promise<Record<string, unknown>>;
+  /** @req SEC-MSG-003 AC-4: remembers that the links with this key proved it, so it is never sent again. */
+  learnKeyProof(accessKey: string): Promise<Record<string, unknown>>;
   /** FR-MCP-024 AC-4: "trust the new certificate" -- forgets the remembered one, so the link reconnects. */
   forgetFingerprint(name: string): Promise<Record<string, unknown>>;
 }
@@ -170,6 +176,11 @@ export function createPeerLinkControl(deps: {
       const link = current.links.find((entry) => entry.name === name);
       if (!link || link.url !== url || link.tlsFingerprintSha256 !== undefined) return get();
       return commit(withLink(name, (entry) => ({ ...entry, tlsFingerprintSha256: fingerprint })));
+    }),
+    learnKeyProof: (accessKey) => serially(async () => {
+      const learns = (link: PeerLinkEntry) => link.accessKey === accessKey && !link.requiresKeyProof;
+      if (!current.links.some(learns)) return get();
+      return commit({ ...current, links: current.links.map((link) => (learns(link) ? { ...link, requiresKeyProof: true } : link)) });
     }),
     forgetFingerprint: (name) => serially(async () => {
       if (!current.links.some((entry) => entry.name === name)) return { ok: false, code: 'PEER_LINK_NOT_FOUND' };

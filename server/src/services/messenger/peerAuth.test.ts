@@ -2,6 +2,7 @@
 // work even when the fixed MCP key is off), then the fixed key; the listener guard applies to both.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { MessengerCredential } from './keys.js';
 import { createPeerHelloAuthenticator } from './peerAuth.js';
 import type { MessengerKeys } from './keys.js';
 
@@ -11,7 +12,7 @@ const roomOnlyContactKeys: Pick<MessengerKeys, 'authenticate'> = {
 };
 
 function make(options: { denied?: string | null } = {}) {
-  const fixedCalls: string[] = [];
+  const fixedCalls: MessengerCredential[] = [];
   const warnings: string[] = [];
   const authenticate = createPeerHelloAuthenticator({
     onMessengerKeyAtMcpListener: (contact) => { warnings.push(contact); },
@@ -49,7 +50,7 @@ test('contract §7: the listener guard still applies to messenger keys', async (
 });
 
 test('FR-MSG-014: a hello that came through the LAN listener is checked by the LAN whitelist and never by the fixed key', async () => {
-  const fixedCalls: string[] = [];
+  const fixedCalls: MessengerCredential[] = [];
   const authenticate = createPeerHelloAuthenticator({
     keys: roomOnlyContactKeys,
     checkAddress: () => 'MCP_LOOPBACK_ONLY',

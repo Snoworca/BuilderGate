@@ -7,14 +7,15 @@ import {
   createDefaultMcpSecurityConfig,
   getDefaultMcpSessionScopes,
   MCP_TERMINAL_INPUT_SCOPE,
-  matchesAnyCidr,
   matchesWhitelist,
   mintMcpCapabilityToken,
+  resolveWhitelistedClientAddress,
   validateMcpAgentStatus,
   validateMcpSecurityConfig,
   verifyMcpCapabilityToken,
 } from './McpSecurityContract.js';
 import { MCP_KEYS_MAX, parseMcpKeys, type ParsedMcpKey } from './terminalKeys.js';
+import { CONTROL_CHARACTERS_REFUSED, hasControlCharacters, withLfLineBreaks } from './promptText.js';
 import {
   MCP_MESSAGE_SEND_TOOL,
   MCP_PEER_TOOL_DESCRIPTIONS,
@@ -448,7 +449,7 @@ const TOOL_SCHEMAS: Record<string, StringRecord> = {
           + 'esc, tab, enter, backspace, space, newline (a line break inside an input, Ctrl+J), or one character; '
           + 'modifiers shift, alt, ctrl. Examples: ["down","down","enter"], ["shift+tab"], ["ctrl+c"], ["esc"]. '
           + 'A modifier that the terminal cannot carry (shift+enter: use newline) is refused and nothing is sent. '
-          + 'enter and newline need the submit scope.',
+          + 'Needs the terminal input or submit scope.',
       },
     },
     additionalProperties: false,
@@ -1542,10 +1543,8 @@ async function routeMessageSend(
   if (args.keys !== undefined || args.includeSender === false) {
     return { ...USE_TERMINAL_INPUT };
   }
-  const prompt = asString(args.prompt)?.trim() ?? '';
-  if (!prompt) {
-    return validationError({ prompt: 'required' });
-  }
+  const { prompt, refused } = readPrompt(args);
+  if (refused) return refused;
   const scopeError = validateMessageScopes(actor, deliveryMode);
   if (scopeError) {
     return scopeError;
@@ -1641,20 +1640,23 @@ async function handleTerminalInput(
     if (!parsed.ok) return validationError(parsed.errors);
     keys = parsed.keys;
   }
-  // FR-MCP-023 AC-2: a command, or a key that writes CR or LF, needs mcp:terminal.input (session
-  // default) or mcp:message.submit (fixed key, links); other keys need the paste scope.
-  const submits = hasCommand || keys.some((key) => key.submits);
+  // @req SEC-MCP-006 AC-1 AC-4: a command and any key need mcp:terminal.input (session default) or
+  // mcp:message.submit (fixed key, links): a shell can run its line on a key that is not Enter.
   const scopeError = requireScope(actor, 'mcp:message.paste')
-    ?? (submits && requireScope(actor, MCP_TERMINAL_INPUT_SCOPE) ? requireScope(actor, 'mcp:message.submit') : null);
+    ?? (requireScope(actor, MCP_TERMINAL_INPUT_SCOPE) ? requireScope(actor, 'mcp:message.submit') : null);
   if (scopeError) {
     return scopeError;
   }
+  const submits = hasCommand || keys.some((key) => key.submits);
   const remote = splitPeerTarget(deps.peerLinks, asString(args.target));
   if (remote) {
     if (isPeerRelay(actor)) return { ...PEER_RELAY_REFUSED };
     // Control input is stale fast: it expires on the short key TTL either way.
+    // @req SEC-MCP-006 AC-4: a link knows no mcp:terminal.input, so keys other than Enter go out under mcp:message.submit,
+    // which the other server narrows to what it lets this link do.
     return sendToPeer(deps, state, actor, context, MCP_TERMINAL_INPUT_TOOL, remote,
-      hasCommand ? { command } : { keys: keys.map((key) => key.name) }, true);
+      hasCommand ? { command } : { keys: keys.map((key) => key.name) }, true,
+      submits ? undefined : stringArray(withScope(actor, 'mcp:message.submit').scopes));
   }
   const targetResult = await resolveMessageTarget(deps, actor, args);
   if (targetResult.ok === false) {
@@ -1686,12 +1688,13 @@ async function sendToPeer(
   remote: { peer: string; target: string },
   args: StringRecord,
   hasKeys: boolean,
+  scopes = stringArray(actor.scopes),
 ): Promise<StringRecord> {
   const result = await deps.peerLinks!.sendMessage({
     peer: remote.peer,
     tool,
     args: { target: remote.target, ...args },
-    scopes: Array.isArray(actor.scopes) ? actor.scopes.map(String) : [],
+    scopes,
     hasKeys,
   });
   return withAudit(deps, state, tool, actor, context, { targetBinding: { peer: remote.peer, target: remote.target } }, withVersionHint(tool, result));
@@ -1712,10 +1715,8 @@ async function handleReplyToLeader(
   args: StringRecord,
   context: StringRecord,
 ): Promise<StringRecord> {
-  const prompt = asString(args.prompt)?.trim();
-  if (!prompt) {
-    return validationError({ prompt: 'required' });
-  }
+  const { prompt, refused } = readPrompt(args);
+  if (refused) return refused;
   const deliveryMode = resolveDeliveryMode(args);
   const scopeError = validateMessageScopes(actor, deliveryMode);
   if (scopeError) {
@@ -2123,6 +2124,15 @@ function validationError(fieldErrors: StringRecord): StringRecord {
     code: 'VALIDATION_ERROR',
     fieldErrors,
   };
+}
+
+// @req SEC-MCP-007 AC-1 AC-3
+/** The text of a message to a session, or why it is refused. */
+function readPrompt(args: StringRecord): { prompt: string; refused?: StringRecord } {
+  const prompt = withLfLineBreaks(asString(args.prompt)?.trim() ?? '');
+  if (!prompt) return { prompt, refused: validationError({ prompt: 'required' }) };
+  if (hasControlCharacters(prompt)) return { prompt, refused: validationError({ prompt: `${CONTROL_CHARACTERS_REFUSED} (send keys with ${MCP_TERMINAL_INPUT_TOOL})` }) };
+  return { prompt };
 }
 
 function resolveDeliveryMode(args: StringRecord): 'paste' | 'submit' {
@@ -3387,32 +3397,14 @@ function evaluateTransportBoundary(
     if (config.externalWhitelist.length === 0) {
       return 'MCP_WHITELIST_EMPTY';
     }
-    const clientAddress = resolveClientAddress(config, remoteAddress, headers);
-    if (typeof clientAddress !== 'string') {
-      return clientAddress.code;
+    const client = resolveWhitelistedClientAddress(config, remoteAddress, headers);
+    if (!client.ok) {
+      return client.code;
     }
-    return matchesWhitelist(clientAddress, config.externalWhitelist) ? null : 'MCP_WHITELIST_DENIED';
+    return matchesWhitelist(client.clientAddress, config.externalWhitelist) ? null : 'MCP_WHITELIST_DENIED';
   }
 
   return isLoopbackAddress(remoteAddress) ? null : 'MCP_LOOPBACK_ONLY';
-}
-
-// @req SEC-MCP-001
-function resolveClientAddress(
-  config: ReturnType<typeof normalizeTransportConfig>,
-  remoteAddress: string,
-  headers: Record<string, string>,
-): string | { code: string } {
-  if (config.transportSecurity !== 'trusted_tls_proxy') {
-    return remoteAddress;
-  }
-  if (!matchesAnyCidr(remoteAddress, config.trustedProxies)) {
-    return { code: 'MCP_TRUSTED_PROXY_DENIED' };
-  }
-  if (headers['x-forwarded-proto'] !== 'https') {
-    return { code: 'MCP_TRANSPORT_DENIED' };
-  }
-  return normalizeIp(String(headers['x-forwarded-for'] ?? '').split(',')[0]?.trim() ?? '');
 }
 
 // @req SEC-MCP-001

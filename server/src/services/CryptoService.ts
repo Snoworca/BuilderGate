@@ -35,8 +35,8 @@ export interface CryptoServiceOptions {
    * encrypted under another key — and says nothing about which. Naming the
    * source this process derived is what makes the last one actionable.
    *
-   * It must not be the key, or anything secret. `hostname-platform-arch` is
-   * already printed at startup.
+   * It must not be the key, or anything secret. SEC-BGSTAB-007: it is now the
+   * path of the master key file.
    */
   keySourceLabel?: string;
 }
@@ -177,9 +177,8 @@ export class CryptoService {
     if (this.keySourceLabel === null) return '';
     if (!/unable to authenticate data|bad decrypt|auth/i.test(reason)) return '';
     return `. This value was most likely encrypted with a different master key. `
-      + `This process derives its key from "${this.keySourceLabel}", which includes the `
-      + `platform, so a config written by a different platform on the same machine `
-      + `cannot be read here.`;
+      + `This process uses the master key "${this.keySourceLabel}", so a value from another `
+      + `installation, or from before that key was replaced, cannot be read here.`;
   }
 
   /**

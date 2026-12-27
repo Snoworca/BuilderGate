@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
-import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.js';
+import { createMessengerKeys, type MessengerCredential, type MessengerKeyStore } from '../messenger/keys.js';
 import { ROOM_PEER, type RoomService } from '../messenger/roomService.js';
 import { callRoomPeerTool } from '../messenger/roomPeerTools.js';
 import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
@@ -68,12 +68,13 @@ interface Node {
 }
 
 /** Opens one in-memory wire from a dialer's handlers to an acceptor; frames arrive on a later tick. */
-function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager, 'accept'>, request: Rec, wires?: Wire[]) {
+function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager, 'accept' | 'createChallenge'>, request: Rec, wires?: Wire[]) {
   const wire = new Wire();
   wires?.push(wire);
   wire.dialerHandlers = handlers;
   setImmediate(() => {
     if (!wire.open) return;
+    const challenge = acceptor.createChallenge();
     wire.acceptorHandlers = acceptor.accept({
       send: (text) => {
         if (!wire.open) return;
@@ -82,8 +83,8 @@ function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager,
         if (!wire.dropToDialer) setImmediate(() => handlers.onText(text));
       },
       close: () => wire.close(),
-    }, request);
-    handlers.onOpen();
+    }, request, challenge);
+    handlers.onOpen(challenge?.text);
   });
   return {
     send: (text: string) => {
@@ -735,7 +736,7 @@ test('FR-MCP-017 AC-6: a dialer refused with PEER_NAME_IS_SELF retries at the lo
 // ---- #267 review: a hello never takes the place of a link this server dials (guards HEAD) ----
 
 /** A server that refuses every connection: the real azure is offline. */
-const OFFLINE = { manager: { accept: (socket: { close(): void }) => { setImmediate(() => socket.close()); return { onText() {}, onClose() {} }; } } } as unknown as Node;
+const OFFLINE = { manager: { accept: (socket: { close(): void }) => { setImmediate(() => socket.close()); return { onText() {}, onClose() {} }; }, createChallenge: () => undefined } } as unknown as Node;
 
 test('FR-MCP-016 AC-6 / FR-MSG-008 AC-18: a hello under the name of a link this server dials is refused with PEER_NAME_IN_USE, so another holder of a valid key never gets its traffic', async () => {
   const clock = new FakeClock();
@@ -807,7 +808,7 @@ test('FR-MSG-008 AC-15: a PEER_NAME_IN_USE bye names the refusing link kind (con
 test('FR-MSG-008 AC-15: a bye without the kind field (a server not yet upgraded) reads as unknown, and other refusals carry unknown too', async () => {
   const clock = new FakeClock();
   const refusals: Rec[] = [];
-  const oldServer = { manager: { accept: (socket: { send(t: string): void; close(): void }) => ({
+  const oldServer = { manager: { createChallenge: () => undefined, accept: (socket: { send(t: string): void; close(): void }) => ({
     onText: () => { socket.send(JSON.stringify({ t: 'bye', code: 'PEER_NAME_IN_USE' })); socket.close(); },
     onClose() {},
   }) } } as unknown as Node;
@@ -843,22 +844,24 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
   let net: MessengerNet | undefined;
   // Wired as server/src/index.ts wires them: hellos noted on connect, contact-request tools routed to the messenger.
   const hellos = new Map<string, PeerHello>();
+  const checkHello = async (credential: MessengerCredential, request: unknown, node: string) => {
+    const auth = keys.authenticate(credential, node);
+    if (!auth) {
+      hellos.delete(node);
+      return { ok: false as const, code: 'PEER_AUTH_FAILED' };
+    }
+    const bound = keys.bound(credential);
+    const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
+    hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
+    return { ok: true as const, scopes: auth.scopes };
+  };
   const manager = createPeerLinkManager({
     clock,
     random: () => 0.5,
     createEpoch: () => `${name}-e${++epochCount}`,
     dial: (link, handlers) => connectWire(handlers, (network.get(new URL(link.url).hostname) ?? OFFLINE).manager, { via: 'lan', remoteAddress: address }, wires),
-    authenticate: async (key, request, node) => {
-      const auth = keys.authenticate(key, node);
-      if (!auth) {
-        hellos.delete(node);
-        return { ok: false, code: 'PEER_AUTH_FAILED' };
-      }
-      const bound = keys.bound(key);
-      const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
-      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
-      return { ok: true, scopes: auth.scopes };
-    },
+    authenticate: (key, request, node) => checkHello(key, request, node),
+    authenticateProof: (proof, request, node) => checkHello(proof, request, node),
     callTool: async (tool, args, actor) => {
       if (tool === MESSENGER_CONTACT_REQUEST_TOOL) return net!.receiveContactRequest(actor.peer, args);
       if (tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) return net!.receiveContactRequestAnswer(actor.peer, args);

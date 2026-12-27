@@ -186,6 +186,8 @@ interface Props {
   onRedrawShortcut?: () => void;
   /** FR-CMP-001 AC-3: the composer shortcut was pressed in this terminal. */
   onComposerShortcut?: () => void;
+  /** SEC-BGSTAB-015: output of this terminal changed the clipboard (OSC 52). */
+  onClipboardWrittenByOutput?: (text: string) => void;
 }
 
 function propsAreEqual(prev: Props, next: Props): boolean {
@@ -197,7 +199,8 @@ function propsAreEqual(prev: Props, next: Props): boolean {
     && prev.clipboardContextKey === next.clipboardContextKey
     && prev.outputPolicySelectionCoordinator === next.outputPolicySelectionCoordinator
     && prev.onRedrawShortcut === next.onRedrawShortcut
-    && prev.onComposerShortcut === next.onComposerShortcut;
+    && prev.onComposerShortcut === next.onComposerShortcut
+    && prev.onClipboardWrittenByOutput === next.onClipboardWrittenByOutput;
 }
 
 const FALLBACK_EMPTY_MESSAGE = '[BuilderGate] Fallback snapshot unavailable. Waiting for new output...\r\n';
@@ -279,7 +282,7 @@ interface ActiveVisibleOutputResync {
 
 export const TerminalContainer = memo(
   forwardRef<TerminalHandle, Props>(function TerminalContainer(
-    { sessionId, workspaceId, terminalShortcutState, isVisible, isGridSurface, clipboardContextKey, outputPolicySelectionCoordinator, onStatusChange, onCwdChange, onRedrawShortcut, onComposerShortcut },
+    { sessionId, workspaceId, terminalShortcutState, isVisible, isGridSurface, clipboardContextKey, outputPolicySelectionCoordinator, onStatusChange, onCwdChange, onRedrawShortcut, onComposerShortcut, onClipboardWrittenByOutput },
     ref
   ) {
     const terminalRef = useRef<TerminalHandle>(null);
@@ -4132,6 +4135,7 @@ export const TerminalContainer = memo(
           onVisibleOutputOverflow={handleVisibleOutputOverflow}
           onRedrawShortcut={onRedrawShortcut}
           onComposerShortcut={onComposerShortcut}
+          onClipboardWrittenByOutput={onClipboardWrittenByOutput}
         />
       </div>
     );

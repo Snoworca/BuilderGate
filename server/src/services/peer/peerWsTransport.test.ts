@@ -4,13 +4,21 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
-import type { AddressInfo } from 'node:net';
+import { readFileSync } from 'node:fs';
+import net, { type AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import WebSocket, { WebSocketServer } from 'ws';
 import selfsigned from 'selfsigned';
 import { createPeerLinkManager } from './peerLinkManager.js';
 import { DEFAULT_PEER_LINK_SETTINGS } from './peerLinkSettings.js';
-import { createPeerUpgradeHandler, dialPeerWebSocket, PEER_MAX_FRAME_BYTES, peerUpgradeAllowed } from './peerWsTransport.js';
+import {
+  createPeerUpgradeHandler,
+  dialPeerWebSocket,
+  PEER_MAX_FRAME_BYTES,
+  PEER_MAX_UNAUTHENTICATED,
+  PEER_MAX_UNAUTHENTICATED_PER_ADDRESS,
+  peerUpgradeAllowed,
+} from './peerWsTransport.js';
 
 type Rec = Record<string, unknown>;
 
@@ -32,6 +40,42 @@ function waitFor(check: () => boolean, ms = 5_000): Promise<void> {
 }
 
 const noop = { onOpen: () => {}, onText: () => {}, onClose: () => {} };
+
+const helloOf = (node: string) => JSON.stringify({ t: 'hello', v: 1, node, epoch: 'e', heartbeatMs: 15_000, key: 'k' });
+
+/** A listener with a real manager; `addressOf` gives each connection, in order, the address it seems to come from. */
+async function peerListener(addressOf?: (index: number) => string) {
+  const server = http.createServer();
+  const calls: Rec[] = [];
+  const manager = createPeerLinkManager({
+    dial: () => { throw new Error('unused'); },
+    authenticate: async () => ({ ok: true, scopes: ['mcp:sessions.list'] }),
+    callTool: async (_tool, args) => { calls.push(args); return { ok: true }; },
+  }, DEFAULT_PEER_LINK_SETTINGS);
+  const handle = createPeerUpgradeHandler({ manager, isAllowed: () => true });
+  let index = 0;
+  server.on('upgrade', (req, socket, head) => {
+    if (addressOf) Object.defineProperty(req.socket, 'remoteAddress', { value: addressOf(index++) });
+    if (!handle(req, socket, head)) socket.destroy();
+  });
+  const port = await listen(server);
+  const clients: WebSocket[] = [];
+  /** The open client, or the status its upgrade was refused with. */
+  const connect = () => new Promise<WebSocket | number>((resolve) => {
+    const client = new WebSocket(`ws://127.0.0.1:${port}/mcp/peer`);
+    clients.push(client);
+    client.on('open', () => resolve(client));
+    client.on('unexpected-response', (_req, res) => { resolve(res.statusCode ?? 0); client.terminate(); });
+    client.on('error', () => {});
+  });
+  const stop = () => {
+    for (const client of clients) client.terminate();
+    manager.stop();
+    server.closeAllConnections();
+    server.close();
+  };
+  return { port, manager, calls, connect, stop };
+}
 
 test('FR-MCP-027 AC-2 (supersedes FR-MCP-016 AC-1): ws:// to a LAN host is dialled; other schemes are refused', () => {
   const socket = dialPeerWebSocket({ name: 'x', url: 'ws://10.255.255.1:3333/mcp/peer', accessKey: 'k', enabled: true }, noop);
@@ -90,11 +134,12 @@ test('FR-MCP-016: two managers talk over a real WebSocket; other paths are left 
   }
 });
 
+// SEC-MSG-004 AC-3 closes a connection that has not said hello long before 1 MiB, so this one says hello first.
 test('FR-MCP-016 AC-7: a frame over 1 MiB closes the connection', async () => {
   const server = http.createServer();
   const acceptor = createPeerLinkManager({
     dial: () => { throw new Error('unused'); },
-    authenticate: async () => ({ ok: false, code: 'PEER_AUTH_FAILED' }),
+    authenticate: async () => ({ ok: true, scopes: [] }),
     callTool: async () => ({ ok: true }),
   }, DEFAULT_PEER_LINK_SETTINGS);
   const handle = createPeerUpgradeHandler({ manager: acceptor, isAllowed: () => true });
@@ -103,6 +148,8 @@ test('FR-MCP-016 AC-7: a frame over 1 MiB closes the connection', async () => {
   try {
     const client = new WebSocket(`ws://127.0.0.1:${port}/mcp/peer`);
     await new Promise((resolve) => client.on('open', resolve));
+    client.send(helloOf('corp'));
+    await waitFor(() => acceptor.hasPeer('corp'));
     const code = new Promise<number>((resolve) => client.on('close', (c) => resolve(c)));
     client.send('x'.repeat(PEER_MAX_FRAME_BYTES + 1));
     assert.equal(await code, 1009);
@@ -110,6 +157,105 @@ test('FR-MCP-016 AC-7: a frame over 1 MiB closes the connection', async () => {
     acceptor.stop();
     server.closeAllConnections();
     server.close();
+  }
+});
+
+test('SEC-MSG-004 AC-1: the installed ws and the locked one are 8.23.0 or newer', () => {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as Rec;
+  const lock = read('../../../package-lock.json').packages as Record<string, Rec>;
+  for (const version of [read('../../../node_modules/ws/package.json').version, lock['node_modules/ws']!.version]) {
+    const [major, minor] = String(version).split('.').map(Number);
+    assert.ok(major! > 8 || (major === 8 && minor! >= 23), String(version));
+  }
+});
+
+test('SEC-MSG-004 AC-2: one address may hold only so many connections that have not said hello', async () => {
+  const { manager, connect, stop } = await peerListener();
+  try {
+    const open: WebSocket[] = [];
+    for (let i = 0; i < PEER_MAX_UNAUTHENTICATED_PER_ADDRESS; i += 1) open.push(await connect() as WebSocket);
+    assert.ok(open.every((client) => client instanceof WebSocket));
+    assert.equal(await connect(), 503);
+    // A hello that is accepted frees its place, and so does a connection that closes.
+    open[0]!.send(helloOf('corp'));
+    await waitFor(() => manager.hasPeer('corp'));
+    assert.ok(await connect() instanceof WebSocket);
+    assert.equal(await connect(), 503);
+    open[1]!.close();
+    await new Promise((resolve) => open[1]!.on('close', resolve));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(await connect() instanceof WebSocket);
+    assert.equal(manager.list()[0]?.state, 'connected');
+  } finally {
+    stop();
+  }
+});
+
+test('SEC-MSG-004 AC-2: all addresses together may hold only so many connections that have not said hello', async () => {
+  const { connect, stop } = await peerListener((index) => `10.0.0.${index + 1}`);
+  try {
+    for (let i = 0; i < PEER_MAX_UNAUTHENTICATED; i += 1) assert.ok(await connect() instanceof WebSocket, String(i));
+    assert.equal(await connect(), 503);
+  } finally {
+    stop();
+  }
+});
+
+test('SEC-MSG-004 AC-3: a connection that sends more than a hello needs before its hello is accepted is closed', async () => {
+  const { port, connect, stop } = await peerListener();
+  try {
+    // Well inside the time a hello may take, after which such a connection is closed anyway.
+    const soon = (closed: Promise<unknown>) => Promise.race([
+      closed,
+      new Promise((_resolve, reject) => setTimeout(() => reject(new Error('still open after 2 s')), 2_000).unref()),
+    ]);
+    const one = await connect() as WebSocket;
+    const answers: string[] = [];
+    one.on('message', (data) => answers.push(String(data)));
+    const closedOne = new Promise((resolve) => one.on('close', resolve));
+    one.send('x'.repeat(16 * 1024));
+    await soon(closedOne);
+    assert.deepEqual(answers, [], 'the message was not read');
+
+    // The same amount in many small pieces of one message that never ends.
+    const pieces = await connect() as WebSocket;
+    const closedPieces = new Promise((resolve) => pieces.on('close', resolve));
+    for (let i = 0; i < 2_000; i += 1) pieces.send('x', { fin: false });
+    await soon(closedPieces);
+
+    // Bytes that arrive together with the upgrade request are counted too.
+    const raw = net.connect(port, '127.0.0.1');
+    const closedRaw = new Promise((resolve) => raw.on('close', resolve));
+    raw.on('error', () => {});
+    raw.resume();
+    const head = 'GET /mcp/peer HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n';
+    raw.write(Buffer.concat([Buffer.from(head), Buffer.from([0x01, 0xfe, 0x20, 0x00, 0, 0, 0, 0]), Buffer.alloc(8 * 1024)]));
+    await soon(closedRaw);
+  } finally {
+    stop();
+  }
+});
+
+test('SEC-MSG-004 AC-2: the MCP listener judges the address before a connection takes a place, so refused addresses cannot fill them', () => {
+  const index = readFileSync(new URL('../../index.ts', import.meta.url), 'utf8');
+  const upgrade = index.split('onUpgrade: createPeerUpgradeHandler({')[1]!.split('}),')[0]!;
+  assert.match(upgrade, /&& mcpAddressDenial\(\{ remoteAddress: req\.socket\.remoteAddress, headers: req\.headers \}\) === null/);
+});
+
+test('SEC-MSG-004 AC-4: a connection whose hello was accepted carries messages up to 1 MiB', async () => {
+  const { calls, connect, stop } = await peerListener();
+  try {
+    const client = await connect() as WebSocket;
+    const frames: Rec[] = [];
+    client.on('message', (data) => frames.push(JSON.parse(String(data)) as Rec));
+    client.send(helloOf('corp'));
+    await waitFor(() => frames.some((frame) => frame.t === 'welcome'));
+    const text = 'x'.repeat(PEER_MAX_FRAME_BYTES - 200);
+    for (const id of ['1', '2', '3']) client.send(JSON.stringify({ t: 'call', id, tool: 'x.y', arguments: { text }, scopes: [] }));
+    await waitFor(() => calls.length === 3);
+    assert.ok(calls.every((args) => args.text === text));
+  } finally {
+    stop();
   }
 });
 

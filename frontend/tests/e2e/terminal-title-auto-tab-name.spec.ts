@@ -60,7 +60,7 @@ async function sendSessionInput(page: Page, sessionId: string, data: string): Pr
     }
     await new Promise<void>((resolve, reject) => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`);
+      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`, ['buildergate', `bg.auth.${token}`]);
       const timeout = window.setTimeout(() => {
         ws.close();
         reject(new Error('websocket input timeout'));

@@ -939,7 +939,7 @@ async function validateSplitPhysicalLanes() {
     });
     const connectSocket = async url => {
       const messages = [];
-      const socket = new WebSocketClient(url, {
+      const socket = new WebSocketClient(url, ['buildergate', 'bg.auth.fixture'], {
         createConnection: () => net.connect(pipePath),
       });
       sockets.push(socket);
@@ -948,14 +948,14 @@ async function validateSplitPhysicalLanes() {
       return { socket, messages };
     };
     const control = await connectSocket(
-      'ws://buildergate.local/ws?token=fixture&wsTransportMode=split&channel=control',
+      'ws://buildergate.local/ws?wsTransportMode=split&channel=control',
     );
     const controlConnected = await waitForSocketMessage(
       control.messages,
       message => message.type === 'connected' && message.channel === 'control',
     );
     const output = await connectSocket(
-      'ws://buildergate.local/ws?token=fixture&wsTransportMode=split&channel=output'
+      'ws://buildergate.local/ws?wsTransportMode=split&channel=output'
         + `&clientGroupId=${encodeURIComponent(controlConnected.clientGroupId)}`
         + `&pairToken=${encodeURIComponent(controlConnected.pairToken)}`,
     );

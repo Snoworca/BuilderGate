@@ -8,7 +8,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStorage } from '../services/tokenStorage';
-import { trackRefresh } from '../services/refreshInFlight.ts';
+import { trackRefresh, waitForRefreshInFlight } from '../services/refreshInFlight.ts';
 import { authApi, passkeyApi } from '../services/api';
 import { tryLocalLogin } from '../services/localLogin';
 import { startAuthentication } from '@simplewebauthn/browser';
@@ -354,6 +354,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Token refresh handler
   const refreshToken = useCallback(async (): Promise<boolean> => {
     try {
+      // SEC-BGSTAB-008 AC-1: a password change in flight brings a token this refresh must not overwrite.
+      await waitForRefreshInFlight();
       // REL-BGSTAB-045 AC-3: requests that get 401 meanwhile wait for this to store the new token.
       const response = await trackRefresh((async () => {
         const next = await authApi.refresh();

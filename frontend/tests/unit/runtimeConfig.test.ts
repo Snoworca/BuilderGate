@@ -708,6 +708,32 @@ test('SEC-BGSTAB-001 AC-2 a hardened allowWrite:false survives the runtime-confi
   }
 });
 
+test('SEC-BGSTAB-014 AC-3 the runtime config is asked for with the login, and a refusal keeps what was known', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { length: 0, key: () => null, getItem: (key: string) => (key === 'cws_auth_token' ? 'jwt-token' : null), setItem: () => {}, removeItem: () => {} },
+  });
+  const sent: Array<string | null> = [];
+  const answer = (respond: () => Promise<Response>) => {
+    globalThis.fetch = async (_input, init) => { sent.push(new Headers(init?.headers).get('Authorization')); return respond(); };
+  };
+
+  try {
+    answer(securityPayloadResponse({ osc52: { allowWrite: false } }));
+    await initializeInputReliabilityMode();
+    answer(async () => new Response('{}', { status: 401 }));
+    await initializeInputReliabilityMode();
+    assert.deepEqual(sent, ['Bearer jwt-token', 'Bearer jwt-token']);
+    assert.equal(getOsc52AllowWrite(), false, 'an expired login must not reopen a hardened switch');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
 test('SEC-BGSTAB-001 AC-2 a hardened false actually refuses an OSC52 write end to end', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = securityPayloadResponse({ osc52: { allowWrite: false } });

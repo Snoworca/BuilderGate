@@ -11,17 +11,23 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { FileService } from '../services/FileService.js';
+import type { InstallationFileGuard } from '../services/installationFiles.js';
 import { isBlobTarget, type HtmlViewBlobToken, type HtmlViewResult, type HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
 import type { OpenedRoomFile } from '../services/messenger/roomService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 
-export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
-export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'`;
+/** @req SEC-BGSTAB-007 AC-7: no allow-popups: a page that reads the folder could carry it out in the address of a new window. */
+export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals';
+/**
+ * @req SEC-BGSTAB-007 AC-7: inline code, data and the files of this route work; no other address is
+ * reached. connect-src, img-src, font-src, media-src and frame-src fall back to default-src.
+ */
+export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
 
 /** @req FR-MSG-039 AC-3: the one path a blob-source token answers. */
 export const HTML_VIEW_BLOB_PATH = 'decision.html';
-/** @req FR-MSG-039 AC-3: a room's decision export runs its inline form script and reaches no network address and no form target. */
-export const HTML_VIEW_BLOB_CSP = `${HTML_VIEW_CSP}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`;
+/** @req FR-MSG-039 AC-3: a room's decision export runs its inline form script and reaches no network address and no form target. It reads no file, so its links may open a window. */
+export const HTML_VIEW_BLOB_CSP = `${HTML_VIEW_SANDBOX} allow-popups; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`;
 
 /** @req FR-MSG-039 AC-3: the room files a blob-source token reads (RoomService.openRoomFile). */
 export interface HtmlViewBlobSource {
@@ -54,6 +60,11 @@ function hasForeignHiddenSegment(requested: string, page: string): boolean {
     for (let j = 0; j <= i; j += 1) if (fold(segments[j]) !== fold(pageFolder[j])) return true;
     return false;
   });
+}
+
+/** The path below the root a request really named. A pnpm package is a link into node_modules/.pnpm, which stays loadable. */
+function realRequestOf(root: string, realPath: string): string {
+  return toPosix(path.relative(root, realPath)).replace(/(^|\/)node_modules\/\.pnpm(?=\/)/g, '$1node_modules/pnpm');
 }
 
 /** The requested path names the token's page (case-folded where the file system folds). */
@@ -169,7 +180,7 @@ async function sendBlob(req: Request, res: Response, target: HtmlViewBlobToken, 
   }
 }
 
-export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTokenStore, options: { auth: RequestHandler; blobs?: HtmlViewBlobSource }): HtmlViewRoutes {
+export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTokenStore, options: { auth: RequestHandler; isInstallationFile: InstallationFileGuard; blobs?: HtmlViewBlobSource }): HtmlViewRoutes {
   const sessionRouter = Router();
 
   // POST /api/sessions/:id/files/html-view  { path }
@@ -180,6 +191,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
       // SEC-FOP-002 AC-7: a file in another worktree of the repository is scoped to that worktree.
       // SEC-FOP-003 AC-6: a file outside the session folder and every worktree, to its own folder.
       const file = await fileService.resolveHtmlViewSource(req.params.id, filePath);
+      if (await options.isInstallationFile(file.path)) throw new AppError(ErrorCode.PATH_BLOCKED);
       if (!HTML_EXTENSIONS.has(path.extname(file.name).toLowerCase())) throw new AppError(ErrorCode.INVALID_INPUT, 'not an .html or .htm file');
       const root = file.root;
       const relative = toPosix(path.relative(root, file.path));
@@ -327,6 +339,10 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
     let file: { path: string; size: number };
     try {
       file = await fileService.resolveHtmlViewFile(target.sessionId, target.root, relative);
+      // @req SEC-BGSTAB-007 AC-6: both rules on the file the path really leads to, past links and short names.
+      if (hasForeignHiddenSegment(realRequestOf(target.root, file.path), target.filePath) || await options.isInstallationFile(file.path)) {
+        throw new AppError(ErrorCode.PATH_BLOCKED);
+      }
     } catch (err) {
       if (err instanceof AppError && err.code === ErrorCode.SESSION_NOT_FOUND) {
         sendError(res, new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));

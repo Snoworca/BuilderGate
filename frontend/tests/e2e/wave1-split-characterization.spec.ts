@@ -279,7 +279,10 @@ async function readRuntimeConfigWsTransportMode(
   page: Parameters<typeof login>[0],
 ): Promise<WsTransportMode> {
   const value = await page.evaluate(async () => {
-    const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+    const response = await fetch('/api/runtime-config', {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${localStorage.getItem('cws_auth_token')}` },
+    });
     if (!response.ok) {
       throw new Error(`Runtime config request failed: HTTP ${response.status}`);
     }
@@ -322,9 +325,9 @@ async function readProductionSourceEvidence(): Promise<{
   expect(serverIndexSource).toContain('const wsRouter = new WsRouter(');
   expect(serverIndexSource).toContain("if (pathname === '/ws') {");
   expect(serverIndexSource).toContain('wsRouter.handleUpgrade(req, socket, head);');
-  expect(browserContextSource).toContain('return `${protocol}//${host}/ws?token=');
+  expect(browserContextSource).toContain('return buildControlWebSocketUrl({');
   expect(browserContextSource).toContain('const url = getWsUrl();');
-  expect(browserContextSource).toContain('const ws = new WebSocket(url);');
+  expect(browserContextSource).toContain('const ws = new WebSocket(url, webSocketLoginProtocols(tokenStorage.getToken()));');
 
   return {
     serverConstructionSource: relative(PROJECT_ROOT, serverIndexPath).replaceAll('\\', '/'),

@@ -1,5 +1,6 @@
 // FR-MSG-008 AC-4/AC-6, FR-MSG-009 AC-1/AC-2/AC-4 (contract §7): the keys other BuilderGate servers
-// present in the peer-link hello. Only SHA-256 hashes are kept (data/messenger/keys.json).
+// present in the peer-link hello. Only SHA-256 hashes are kept (data/messenger/keys.json). A hash is
+// what a hello proves (SEC-MSG-003), so it is enough to connect: treat the file as secret as the keys.
 //
 // - pairing token (in a bgc1 connection code): one-time, 24 h. Its first use turns it into a
 //   contact key bound to the node that used it.
@@ -11,6 +12,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
+import type { PeerKeyProof } from '../peer/peerKeyExchange.js';
+
+/** The key a hello carries, or the proof of it (SEC-MSG-003). */
+export type MessengerCredential = string | PeerKeyProof;
 
 export interface MessengerKeys {
   /**
@@ -26,10 +31,10 @@ export interface MessengerKeys {
   /** Used when accepting an address request, or a contact request (FR-MSG-008 AC-10). Replaces the node's previous contact key. */
   issueContactKey(node: string): string;
   /** null when the key is not a messenger key. First use of a pairing token -> contact key for node; first use of a ticket -> room key for node. */
-  authenticate(key: string, node: string): MessengerKeyAuth | null;
+  authenticate(credential: MessengerCredential, node: string): MessengerKeyAuth | null;
   allowedRooms(node: string): string[] | 'all' | 'none';
   /** The node a contact or room key is bound to and which of the two it is; null for any other key. Uses nothing up (FR-MSG-008 AC-10). */
-  bound(key: string): { node: string; kind: 'contact' | 'room' } | null;
+  bound(credential: MessengerCredential): { node: string; kind: 'contact' | 'room' } | null;
   /** @req SEC-MSG-002 AC-2: the secret of file grants, 32 random bytes made once and kept in keys.json. */
   fileGrantKey(): Buffer;
 }
@@ -49,11 +54,23 @@ export const DEFAULT_MESSENGER_KEYS_PATH = './data/messenger/keys.json';
 export const PAIRING_TOKEN_TTL_MS = 24 * 3_600_000;
 export const ROOM_TICKET_TTL_MS = 7 * 24 * 3_600_000;
 export const ROOM_PEER_TOOL_PREFIX = 'buildergate.room.peer.';
+/**
+ * @req SEC-MCP-006 AC-2: the MCP tools a contact may call here, besides the room peer tools: those the contact's server calls
+ * over the link for message.send and for its merged lists, and that the scopes of a contact allow.
+ */
+export const CONTACT_LINK_TOOLS: readonly string[] = Object.freeze([
+  'buildergate.session.list',
+  'buildergate.session.search',
+  'buildergate.message.send',
+  'buildergate.system.stats',
+  'buildergate.usage.get',
+]);
 
-interface ContactKey { node: string; hash: string; createdAt: string }
+/** @req SEC-MSG-003 AC-4: `provesKey` -- its node has proved the key once, so the key in the clear is not taken any more. */
+interface ContactKey { node: string; hash: string; createdAt: string; provesKey?: true }
 interface PairingToken { hash: string; expiresAt: string; node?: string }
 interface RoomTicket { hash: string; roomId: string; invitee: string; expiresAt: string }
-interface RoomKey { node: string; hash: string; rooms: string[]; createdAt: string }
+interface RoomKey { node: string; hash: string; rooms: string[]; createdAt: string; provesKey?: true }
 
 interface KeysFile {
   contactKeys: ContactKey[];
@@ -102,15 +119,18 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
     save();
   };
 
-  const setContactKey = (node: string, hash: string) => {
+  const setContactKey = (node: string, hash: string): ContactKey => {
     state.contactKeys = state.contactKeys.filter((entry) => !sameNode(entry.node, node));
-    state.contactKeys.push({ node, hash, createdAt: new Date(now()).toISOString() });
+    const created: ContactKey = { node, hash, createdAt: new Date(now()).toISOString() };
+    state.contactKeys.push(created);
+    return created;
   };
 
   const addRoomToKey = (node: string, hash: string, roomId: string): RoomKey => {
     const existing = state.roomKeys.find((entry) => sameNode(entry.node, node));
     if (existing) {
       existing.hash = hash;
+      delete existing.provesKey;
       if (!existing.rooms.includes(roomId)) existing.rooms.push(roomId);
       return existing;
     }
@@ -132,42 +152,56 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   const pairingFits = (pairing: PairingToken, node: string) =>
     (pairing.node === undefined ? !holdsContactKey(node) : sameNode(pairing.node, node) && holdsContactKey(node));
 
-  /** The contact or room key `key` is, with the node it is bound to; null for any other key. */
-  const boundKey = (key: string): { node: string; kind: 'contact' | 'room' } | null => {
-    if (key === '') return null;
-    const hash = hashKey(key);
-    const contact = state.contactKeys.find((entry) => sameHash(entry.hash, hash));
+  /** The contact or room key that `credential` is, with the node it is bound to; null for any other key. */
+  const boundKey = (credential: MessengerCredential): { node: string; kind: 'contact' | 'room' } | null => {
+    if (credential === '') return null;
+    const matches = matcherOf(credential);
+    const contact = state.contactKeys.find(matches);
     if (contact) return { node: contact.node, kind: 'contact' };
-    const room = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
+    const room = state.roomKeys.find(matches);
     return room ? { node: room.node, kind: 'room' } : null;
   };
 
   const contactAuth = (): MessengerKeyAuth => ({ kind: 'contact', scopes: [...CONTACT_SCOPES] });
   const roomAuth = (key: RoomKey): MessengerKeyAuth => ({ kind: 'room', scopes: [...ROOM_SCOPES], rooms: [...key.rooms] });
 
-  const authenticate = (key: string, node: string): MessengerKeyAuth | null => {
-    if (key === '') return null;
+  // @req SEC-MSG-003 AC-1 AC-4
+  /** Whether `node` may use its key this way: a key once proved is refused in the clear. */
+  const admits = (key: ContactKey | RoomKey, node: string, credential: MessengerCredential): boolean => {
+    if (!sameNode(key.node, node)) return false;
+    if (typeof credential === 'string') return !key.provesKey;
+    if (!key.provesKey) {
+      key.provesKey = true;
+      save();
+    }
+    return true;
+  };
+
+  const authenticate = (credential: MessengerCredential, node: string): MessengerKeyAuth | null => {
+    if (credential === '') return null;
     pruneExpired();
-    const hash = hashKey(key);
-    const contact = state.contactKeys.find((entry) => sameHash(entry.hash, hash));
-    if (contact) return sameNode(contact.node, node) ? contactAuth() : null;
-    const roomKey = state.roomKeys.find((entry) => sameHash(entry.hash, hash));
-    if (roomKey) return sameNode(roomKey.node, node) ? roomAuth(roomKey) : null;
-    const pairing = state.pairingTokens.find((entry) => sameHash(entry.hash, hash));
+    const matches = matcherOf(credential);
+    const contact = state.contactKeys.find(matches);
+    if (contact) return admits(contact, node, credential) ? contactAuth() : null;
+    const roomKey = state.roomKeys.find(matches);
+    if (roomKey) return admits(roomKey, node, credential) ? roomAuth(roomKey) : null;
+    const pairing = state.pairingTokens.find(matches);
     // Review H1: a first use never takes over a name that already holds a contact key here, unless the token was made for
     // that node (AC-17).
     if (pairing && !pairingFits(pairing, node)) return null;
     if (pairing) {
       state.pairingTokens = state.pairingTokens.filter((entry) => entry !== pairing);
-      setContactKey(pairing.node ?? node, hash);
+      const created = setContactKey(pairing.node ?? node, pairing.hash);
+      if (typeof credential !== 'string') created.provesKey = true;
       save();
       return contactAuth();
     }
-    const ticket = state.roomTickets.find((entry) => sameHash(entry.hash, hash));
+    const ticket = state.roomTickets.find(matches);
     if (ticket && !ticketFits(ticket, node)) return null;
     if (ticket) {
       state.roomTickets = state.roomTickets.filter((entry) => entry !== ticket);
-      const created = addRoomToKey(node, hash, ticket.roomId);
+      const created = addRoomToKey(node, ticket.hash, ticket.roomId);
+      if (typeof credential !== 'string') created.provesKey = true;
       save();
       return roomAuth(created);
     }
@@ -227,7 +261,8 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
 /**
  * FR-MSG-009 AC-2 (contract §3): a link whose scopes are exactly ['mcp:room'] (a room key, or my own room link) may
  * call room peer tools only, and a node whose key is limited to some rooms reaches only those
- * (checked on `arguments.roomId`). Answers null when the call may go on.
+ * (checked on `arguments.roomId`). A contact link, the other kind that holds mcp:room, reaches room peer tools and
+ * CONTACT_LINK_TOOLS only. Answers null when the call may go on.
  */
 export function guardMessengerPeerCall(
   call: { tool: string; args: Record<string, unknown>; actor: { type?: unknown; peer?: unknown; scopes?: unknown; linkScopes?: unknown } },
@@ -235,9 +270,11 @@ export function guardMessengerPeerCall(
 ): { ok: false; code: 'INVALID_SCOPE' } | null {
   if (call.actor.type !== 'mcp-peer' || typeof call.actor.peer !== 'string') return null;
   // Review M4: judged from the scopes of the link, which the caller cannot narrow.
-  const roomOnly = isRoomOnly(call.actor.linkScopes ?? call.actor.scopes);
+  const linkScopes = call.actor.linkScopes ?? call.actor.scopes;
   const isRoomPeerTool = call.tool.startsWith(ROOM_PEER_TOOL_PREFIX);
-  if (roomOnly && !isRoomPeerTool) return refused();
+  if (isRoomOnly(linkScopes) && !isRoomPeerTool) return refused();
+  // @req SEC-MCP-006 AC-2 AC-3
+  if (isMessengerLink(linkScopes) && !isRoomPeerTool && !CONTACT_LINK_TOOLS.includes(call.tool)) return refused();
   if (!isRoomPeerTool) return null;
   const allowed = allowedRooms(call.actor.peer);
   if (allowed === 'all') return null;
@@ -251,12 +288,24 @@ function refused(): { ok: false; code: 'INVALID_SCOPE' } {
   return { ok: false, code: 'INVALID_SCOPE' };
 }
 
+/** mcp:room is given to room and contact links only, never to a fixed key or by the inbound scope settings. */
+function isMessengerLink(scopes: unknown): scopes is unknown[] {
+  return Array.isArray(scopes) && scopes.includes(ROOM_SCOPES[0]);
+}
+
 function isRoomOnly(scopes: unknown): boolean {
-  return Array.isArray(scopes) && scopes.length === 1 && scopes[0] === ROOM_SCOPES[0];
+  return isMessengerLink(scopes) && scopes.length === 1;
 }
 
 function hashKey(key: string): string {
   return createHash('sha256').update(key, 'utf8').digest('hex');
+}
+
+/** Finds the stored hash a presented key, or the proof of one, belongs to. */
+function matcherOf(credential: MessengerCredential): (entry: { hash: string }) => boolean {
+  if (typeof credential !== 'string') return (entry) => credential.matches(Buffer.from(entry.hash, 'hex'));
+  const hash = hashKey(credential);
+  return (entry) => sameHash(entry.hash, hash);
 }
 
 function sameHash(stored: string, presented: string): boolean {

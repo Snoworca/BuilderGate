@@ -92,7 +92,7 @@ export async function openAc6BrowserAckProbe(page: Page): Promise<Ac6Probe> {
     stores[storeKey] = store;
     const sessionId = `ac6-probe-${crypto.randomUUID()}`;
     const deliverySeq = 1;
-    const socket = new WebSocket(`${socketOrigin}?token=${encodeURIComponent(authToken)}`);
+    const socket = new WebSocket(socketOrigin, ['buildergate', `bg.auth.${authToken}`]);
 
     return await new Promise<CapabilityAdmission>((resolve, reject) => {
       const timeout = window.setTimeout(() => fail('capability admission timed out'), timeoutMs);

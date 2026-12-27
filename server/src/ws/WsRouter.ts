@@ -11,7 +11,8 @@ import { v4 as uuidv4 } from 'uuid';
 import type { IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import { createHash } from 'node:crypto';
-import type { AuthService } from '../services/AuthService.js';
+import { loginIdOf, type AuthService, type KeptScreen, type LoginClaims } from '../services/AuthService.js';
+import { LOGIN_ENDED_CLOSE_CODE, readWsLoginToken, selectWsProtocol } from './wsLogin.js';
 import { parseRequestUrl } from '../utils/requestUrl.js';
 import type {
   RetainedTerminalMutationIdentity,
@@ -618,6 +619,8 @@ const SHADOW_DECODE_MAX_BODY_BYTES = 64 * 1024 * 1024;
 export class WsRouter {
   private wss: WebSocketServer;
   private clients: Map<WebSocket, WsClientMeta> = new Map();
+  /** SEC-BGSTAB-008: the login each connection was opened with. */
+  private readonly socketLogins = new WeakMap<WebSocket, LoginClaims>();
   private readonly terminalAuthorityTransportBindings = new WeakMap<WebSocket, string>();
   private readonly snapshotSourceCoverage = new WeakMap<
     WebSocket,
@@ -749,7 +752,9 @@ export class WsRouter {
       mode: stabilityModesSchema.parse(options.stabilityModes).wsSendMode,
       limits: cloneServerWsResourceLimits(wsResourceLimitsSchema.parse(options.resourceLimits?.ws)),
     };
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({ noServer: true, handleProtocols: selectWsProtocol });
+    // Benchmarks and unit tests pass a stand-in that only verifies tokens.
+    authService.onLoginsEnded?.((kept) => this.closeEndedLogins(kept));
 
     this.setupConnectionHandler();
     this.startHeartbeat();
@@ -1727,8 +1732,9 @@ export class WsRouter {
   public handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     // @req SEC-BGSTAB-002 AC-1
     const url = parseRequestUrl(req.url);
-    const token = url?.searchParams.get('token');
-    if (!url || !token) {
+    // @req SEC-BGSTAB-010 AC-2 AC-3
+    const token = readWsLoginToken(req.headers['sec-websocket-protocol']);
+    if (!url || url.searchParams.has('token') || !token) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
@@ -1778,13 +1784,32 @@ export class WsRouter {
     });
   }
 
+  /**
+   * Closes the connections whose login is over. Their messages are dropped at once: a peer may
+   * take its time answering the close.
+   * @req SEC-BGSTAB-008 AC-1 AC-2
+   */
+  private closeEndedLogins(kept?: KeptScreen): void {
+    for (const [ws, meta] of this.clients) {
+      const login = this.socketLogins.get(ws);
+      if (!login) continue;
+      if (kept && meta.clientId === kept.clientId && loginIdOf(login) === loginIdOf(kept.from)) {
+        this.socketLogins.set(ws, kept.to);
+      } else if (!this.authService.isLoginActive(login)) {
+        ws.removeAllListeners('message');
+        ws.close(LOGIN_ENDED_CLOSE_CODE, 'login-ended');
+      }
+    }
+  }
+
   private setupConnectionHandler(): void {
     this.wss.on('connection', ((
       ws: WebSocket,
       _req: IncomingMessage,
-      _authPayload?: unknown,
+      login?: LoginClaims,
       requestedContext?: TerminalAuthorityConnectionContext,
     ) => {
+      if (login) this.socketLogins.set(ws, login);
       const context: TerminalAuthorityConnectionContext = requestedContext?.ok === true
         ? requestedContext
         : {

@@ -93,7 +93,8 @@ test('SEC-GIT-001: inputs are validated before git runs', async (t) => {
 });
 
 // @req SEC-GIT-001
-test('SEC-GIT-001: fsmonitor, external diff and textconv set by the repository do not run; a clean filter does (residual risk)', async (t) => {
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-001, SEC-GIT-003 AC-1: fsmonitor, external diff, textconv and a clean filter set by the repository do not run', async (t) => {
   const { root, cleanup } = tempRoot(); t.after(cleanup);
   const r = initRepo(path.join(root, 'r'));
   const marker = (name: string) => path.join(r.dir, `${name}.marker`);
@@ -127,12 +128,10 @@ test('SEC-GIT-001: fsmonitor, external diff and textconv set by the repository d
     assert.equal((await get('/api/sessions/s1/git/diff?src=unstaged&path=a.txt')).status, 200);
     assert.equal((await get('/api/sessions/s1/git/diff?src=unstaged&path=b.dat')).status, 200);
   });
-  for (const n of ['fsmonitor', 'external', 'textconv']) {
+  for (const n of ['fsmonitor', 'external', 'textconv', 'clean']) {
     assert.ok(control.includes(n), `control: plain git must run the configured ${n} (otherwise this check proves nothing); ran: ${control.join(', ')}`);
     assert.equal(existsSync(marker(n)), false, `${n} must not run`);
   }
-  // Measured residual risk: status normalises the working tree file through the clean filter.
-  assert.equal(existsSync(marker('clean')), true, 'the clean filter runs (documented residual risk, SEC-GIT-001 AC-3)');
 });
 
 type Call = (method: string, p: string, body?: unknown) => Promise<{ status: number; body: any }>;

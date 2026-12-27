@@ -336,7 +336,6 @@ export function assertSplitCharacterizationCompletion(
   }
 
   const expectedSocketUrl = new URL(buildControlWebSocketUrl({
-    token: null,
     location: {
       protocol: browserLocation.protocol,
       host: browserLocation.host,

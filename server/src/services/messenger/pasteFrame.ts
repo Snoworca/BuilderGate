@@ -18,8 +18,9 @@ export type RoomPaste = { ok: true; body: string; enter: boolean } | { ok: false
 
 export function buildRoomPaste(text: string, mode: { bracketed: boolean; submit: boolean }): RoomPaste {
   if (mode.bracketed) {
-    // A paste marker inside the text would end the paste early and let the rest act as typed input.
-    const inner = text.split(PASTE_END).join('').split(PASTE_START).join('');
+    // @req SEC-MSG-005 AC-1: a paste marker inside the text would end the paste early and let the rest act as typed
+    // input. No marker can form without ESC or a C1 character; taking out whole markers could leave a new one.
+    const inner = text.replace(/[\u001b\u0080-\u009f]/g, '');
     return { ok: true, body: `${PASTE_START}${inner}${PASTE_END}`, enter: mode.submit };
   }
   return { ok: false, code: 'AGENT_NOT_READY' };

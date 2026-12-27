@@ -1,6 +1,6 @@
 import JSON5 from 'json5';
 import { recordRawConfigSnapshot } from '../utils/rawConfigSnapshot.js';
-import { copyFileSync, readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
 import type {
   Config,
   ResourceLimitsConfig,
@@ -17,6 +17,7 @@ import {
 } from '../schemas/config.schema.js';
 import { getConfigPath } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
+import { writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 import { normalizeRawConfigForPlatform } from '../utils/ptyPlatformPolicy.js';
 import { registerTerminalResourceConfigProvenance } from './TerminalResourcePolicy.js';
 
@@ -157,8 +158,9 @@ export class ConfigFileRepository {
 
   writePreparedResult(result: PersistResult): void {
     try {
-      copyFileSync(this.configPath, result.backupPath);
-      writeFileSync(this.configPath, result.renderedContent, 'utf-8');
+      // @req SEC-BGSTAB-012 AC-1
+      writeOwnerOnlyFileSync(result.backupPath, readFileSync(this.configPath));
+      writeOwnerOnlyFileSync(this.configPath, result.renderedContent);
       // OPS-BGSTAB-012: the raw snapshot behind `explicit` is refreshed HERE, on the one
       // path that actually rewrites the file, rather than alongside the runtime apply.
       // Updating the raw view and the runtime view from two places is how they drift, and

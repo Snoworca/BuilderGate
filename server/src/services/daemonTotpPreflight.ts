@@ -1,6 +1,6 @@
-import os from 'os';
 import path from 'path';
-import { CryptoService } from './CryptoService.js';
+import type { CryptoService } from './CryptoService.js';
+import { openInstallationCrypto } from './masterKey.js';
 import { TOTPService, type ConsoleQrWriter } from './TOTPService.js';
 import type { Config } from '../types/config.types.js';
 import { loadConfigFromPathStrict } from '../utils/configStrictLoader.js';
@@ -23,9 +23,10 @@ export interface DaemonTotpPreflightResult {
   registered?: boolean;
 }
 
-function createDaemonCryptoService(): CryptoService {
-  const machineId = `${os.hostname()}-${os.platform()}-${os.arch()}`;
-  return new CryptoService(machineId);
+/** The key the server will use: both find it beside the config. @req SEC-BGSTAB-007 AC-1 */
+function createDaemonCryptoService(configPath: string | undefined): CryptoService {
+  if (configPath === undefined) throw new Error('The TOTP preflight needs configPath or cryptoService.');
+  return openInstallationCrypto(configPath);
 }
 
 function normalizeSecretFilePath(secretFilePath: string): string {
@@ -53,7 +54,7 @@ export async function runDaemonTotpPreflightForConfig(
 
   const service = new TOTPService(
     twoFactor,
-    options.cryptoService ?? createDaemonCryptoService(),
+    options.cryptoService ?? createDaemonCryptoService(options.configPath),
     secretFilePath,
     {
       // #80: the daemon preflight IS the enrolment moment -- it runs before detach precisely so

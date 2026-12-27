@@ -40,12 +40,12 @@ test('#54 the operator allowlist normalises the same way, so either spelling mat
   assert.equal(normalizeBootstrapIpEntry('::FFFF:10.0.0.1'), '10.0.0.1');
   assert.equal(normalizeBootstrapIpEntry('0:0:0:0:0:0:0:1'), '::1');
 
-  const viaUppercaseAllowlist = evaluateBootstrapAccess('10.0.0.1', ['::FFFF:10.0.0.1']);
+  const viaUppercaseAllowlist = evaluateBootstrapAccess({ ip: '10.0.0.1', isLocal: false }, ['::FFFF:10.0.0.1']);
   assert.equal(viaUppercaseAllowlist.requesterAllowed, true);
 
-  const viaExpandedPeer = evaluateBootstrapAccess('0:0:0:0:0:0:0:1', ['::1']);
+  const viaExpandedPeer = evaluateBootstrapAccess({ ip: '0:0:0:0:0:0:0:1', isLocal: true }, ['::1']);
   assert.equal(viaExpandedPeer.requesterAllowed, true);
 
-  const unrelated = evaluateBootstrapAccess('10.0.0.2', ['::FFFF:10.0.0.1']);
+  const unrelated = evaluateBootstrapAccess({ ip: '10.0.0.2', isLocal: false }, ['::FFFF:10.0.0.1']);
   assert.equal(unrelated.requesterAllowed, false, 'normalisation must not widen the allowlist');
 });

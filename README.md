@@ -98,6 +98,16 @@ brew services restart buildergate               # then restart it on the new ver
 
 It installs the same runtime as the macOS ZIP, without `BuilderGate.app`. Settings, data and certificates stay in `$(brew --prefix)/var/buildergate`, so `brew upgrade` keeps them. The formula follows each release.
 
+**Check a download.** Releases after 0.17.0 come with `SHA256SUMS`, which the build computed, and with a build provenance attestation. In the folder with the downloaded file and `SHA256SUMS`:
+
+```bash
+sha256sum --ignore-missing -c SHA256SUMS          # Linux
+shasum -a 256 --ignore-missing -c SHA256SUMS      # macOS
+gh attestation verify <file> --repo Snoworca/BuilderGate   # optional: built by this repository's release workflow
+```
+
+On Windows run `Get-FileHash <file>` in PowerShell and compare the result with the line in `SHA256SUMS`. Homebrew checks the same value by itself.
+
 **Git.** The Git viewer runs the `git` command on the server PC. Install Git there if you want the branch chip and the Git window.
 
 ### Run
@@ -179,6 +189,8 @@ BuilderGate.exe --reset-password
 ```
 
 To skip the login screen on the server PC itself, turn on `auth.localhostNoAuth` (Settings → Authentication). A browser on the same PC then opens the app directly. Connections from other computers still need the password and the second factor.
+
+A connection that comes through the built-in WireGuard tunnel, or through a proxy that adds forwarding headers, counts as remote: it gets no login skip, no second-factor skip and no initial password screen. BuilderGate cannot recognize a proxy on the same PC that adds no forwarding header (`X-Forwarded-For`, `Forwarded`, `Via`, …) and rewrites `Host` to localhost. Make such a proxy send one of these headers, or leave the localhost-only options off.
 
 ### Configuration
 
@@ -561,6 +573,16 @@ brew services restart buildergate               # 그다음 새 버전으로 다
 
 macOS ZIP 과 같은 런타임이며 `BuilderGate.app` 은 들어 있지 않습니다. 설정·데이터·인증서는 `$(brew --prefix)/var/buildergate` 에 있어서 `brew upgrade` 해도 남습니다. formula 는 릴리즈마다 따라갑니다.
 
+**내려받은 파일 확인.** 0.17.0 다음 릴리즈부터 빌드가 계산한 `SHA256SUMS` 와 빌드 출처 증명이 함께 올라갑니다. 내려받은 파일과 `SHA256SUMS` 가 있는 폴더에서 실행합니다.
+
+```bash
+sha256sum --ignore-missing -c SHA256SUMS          # Linux
+shasum -a 256 --ignore-missing -c SHA256SUMS      # macOS
+gh attestation verify <파일> --repo Snoworca/BuilderGate   # 선택: 이 저장소의 릴리즈 워크플로가 만든 파일인지 확인
+```
+
+Windows 에서는 PowerShell 에서 `Get-FileHash <파일>` 을 실행해 `SHA256SUMS` 의 해당 줄과 비교합니다. Homebrew 는 같은 값을 스스로 확인합니다.
+
 **Git.** Git 보기는 서버 PC 의 `git` 명령을 실행합니다. 브랜치 칩과 Git 창을 쓰려면 서버 PC 에 Git 을 설치하세요.
 
 ### 실행
@@ -642,6 +664,8 @@ BuilderGate.exe --reset-password
 ```
 
 서버 PC 에서는 로그인 화면을 건너뛸 수 있습니다. `auth.localhostNoAuth` 를 켜면(설정 → 인증) 같은 PC 의 브라우저는 바로 앱을 엽니다. 다른 컴퓨터에서 접속하면 여전히 비밀번호와 2단계 인증을 거칩니다.
+
+내장 WireGuard 터널이나 전달 헤더를 붙이는 프록시를 거친 접속은 원격으로 다룹니다. 로그인 생략, 2단계 인증 생략, 초기 비밀번호 설정이 적용되지 않습니다. 같은 PC 의 프록시가 전달 헤더(`X-Forwarded-For`, `Forwarded`, `Via` 등)를 붙이지 않고 `Host` 를 localhost 로 바꾸면 BuilderGate 는 그 접속을 구분하지 못합니다. 그런 프록시는 전달 헤더를 붙이도록 설정하거나 localhost 전용 옵션을 끄십시오.
 
 ### 설정 파일
 

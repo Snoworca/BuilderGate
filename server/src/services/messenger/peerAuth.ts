@@ -1,4 +1,4 @@
-// FR-MSG-008/009/014 (contract §7): checks the key in a peer-link hello.
+// FR-MSG-008/009/014 (contract §7): checks the key in a peer-link hello, or its proof (SEC-MSG-003).
 // - Through the MCP listener: its address guard (bind and IP list), then messenger keys (which work
 //   even when the fixed MCP key is off), then the fixed-key path.
 // - Through the dedicated LAN listener (request tagged via: 'lan'): the LAN address whitelist, then
@@ -6,7 +6,7 @@
 // - FR-MCP-016 AC-8: a messenger key that comes through the MCP listener is still accepted in this
 //   release, with a warning naming the contact each time; nothing changes the contact's address.
 import { acceptedThroughLanListener } from '../peer/peerLinkManager.js';
-import type { MessengerKeys } from './keys.js';
+import type { MessengerCredential, MessengerKeys } from './keys.js';
 
 export type PeerAuthResult = { ok: true; scopes: string[] } | { ok: false; code: string };
 
@@ -23,24 +23,24 @@ export function createPeerHelloAuthenticator(deps: {
   checkAddress: (request: unknown) => string | null;
   /** The LAN listener's per-connection check (lanListener.ts lanAddressAllowed). */
   lanAddressAllowed?: (remoteAddress: string) => boolean;
-  fixedKey: (key: string, request: unknown) => Promise<PeerAuthResult>;
+  fixedKey: (credential: MessengerCredential, request: unknown) => Promise<PeerAuthResult>;
   /** Called each time a messenger key comes through the MCP listener; logs a warning by default. */
   onMessengerKeyAtMcpListener?: (contact: string) => void;
-}): (key: string, request: unknown, node: string) => Promise<PeerAuthResult> {
-  const messengerKey = (key: string, node: string): PeerAuthResult | null => {
-    const auth = deps.keys.authenticate(key, node);
+}): (credential: MessengerCredential, request: unknown, node: string) => Promise<PeerAuthResult> {
+  const messengerKey = (credential: MessengerCredential, node: string): PeerAuthResult | null => {
+    const auth = deps.keys.authenticate(credential, node);
     return auth ? { ok: true, scopes: [...auth.scopes] } : null;
   };
-  return async (key, request, node) => {
+  return async (credential, request, node) => {
     if (acceptedThroughLanListener(request)) {
       const { remoteAddress } = request;
       const address = typeof remoteAddress === 'string' ? remoteAddress : '';
       if (!deps.lanAddressAllowed?.(address)) return REFUSED;
-      return messengerKey(key, node) ?? REFUSED;
+      return messengerKey(credential, node) ?? REFUSED;
     }
     if (deps.checkAddress(request) !== null) return REFUSED;
-    const viaMessengerKey = messengerKey(key, node);
-    if (!viaMessengerKey) return deps.fixedKey(key, request);
+    const viaMessengerKey = messengerKey(credential, node);
+    if (!viaMessengerKey) return deps.fixedKey(credential, request);
     (deps.onMessengerKeyAtMcpListener ?? logMessengerKeyAtMcpListener)(node);
     return viaMessengerKey;
   };

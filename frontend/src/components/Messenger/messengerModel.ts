@@ -288,6 +288,12 @@ export function contactPortNote(contact: Contact): 'messenger.contact.viaMcpPort
   return contact.viaMcpPort === true ? 'messenger.contact.viaMcpPort' : null;
 }
 
+// @req SEC-MSG-003 AC-3
+/** A contact on an older BuilderGate, connected without TLS: its key crosses the network in plain text. */
+export function contactKeyNote(contact: Contact): 'messenger.contact.keyInClear' | null {
+  return contact.keyInClear === true ? 'messenger.contact.keyInClear' : null;
+}
+
 // ---------------------------------------------------------------- session picker
 
 export interface PickableSession {
@@ -419,6 +425,7 @@ export type ContactStatusKey =
   | 'messenger.contact.authFailed'
   | 'messenger.contact.refused'
   | 'messenger.contact.authFailedPlain'
+  | 'messenger.contact.keyProofRequired'
   | 'messenger.error.LINK_SAVE_FAILED'
   | 'messenger.error.LAN_ADDRESS_DENIED';
 
@@ -433,6 +440,8 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
   if (contact.error === 'PEER_AUTH_FAILED') return { key: 'messenger.contact.authFailed' };
   if (contact.error === 'LINK_AUTH_FAILED') return { key: 'messenger.contact.authFailedPlain' };
   if (contact.error === 'CONNECTION_REFUSED') return { key: 'messenger.contact.refused' };
+  // @req SEC-MSG-003 AC-4
+  if (contact.error === 'KEY_PROOF_REQUIRED') return { key: 'messenger.contact.keyProofRequired' };
   if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };

@@ -215,4 +215,6 @@ export interface SettingsApplySummary {
 export interface SettingsSaveResponse extends EditableSettingsSnapshot {
   changedKeys: EditableSettingsKey[];
   applySummary: SettingsApplySummary;
+  /** SEC-BGSTAB-008: after a password change, the login that replaces the one the request came with. */
+  login?: { token: string; expiresIn: number };
 }

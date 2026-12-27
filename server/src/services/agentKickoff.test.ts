@@ -277,14 +277,14 @@ test('FR-MCP-003 AC-6: what an agent said of itself is kept when its first promp
   assert.equal(h.updates.at(-1)!.agentStatus, 'busy');
 });
 
-test('FR-MCP-003 AC-6: the text of a webhook or the external API waits for the first prompt too, but in every other tab it goes in as before', onLinux, async (t) => {
+test('FR-MCP-003 AC-6, SEC-MCP-007 AC-2: the text of a webhook or the external API waits for the first prompt too; a plain shell then takes that of the external API only', onLinux, async (t) => {
   const sources = [{ actor: { type: 'webhook' }, deliveryMode: 'paste' }, { source: 'external-api', deliveryMode: 'submit' }];
   await Promise.all(sources.map(async (from) => {
     const failed = await openReal(t, { command: 'nosuchagent' });
     assert.equal(await failed.send('TEXT', from), 'starting');
     assert.doesNotMatch(failed.output(), /TEXT/);
     await failed.passTwoMinutes();
-    assert.equal(await failed.send(':', from), false, 'a plain shell, as before');
+    assert.equal(await failed.send(':', from), from.source === 'external-api' ? false : 'away', 'a plain shell');
     const good = await openReal(t, { agent: `sleep 2; ${PASTE_ON}; ${READS}` });
     assert.equal(await good.send('TEXT', from), false);
     assert.deepEqual(await good.got(), ['KICKOFF', 'TEXT']);

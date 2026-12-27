@@ -53,7 +53,7 @@ test.afterEach(async () => {
   delete process.env.FAKE_WG_HANDSHAKE;
 });
 
-async function harness(opts: { binary?: string | null; env?: Record<string, string> } = {}): Promise<Harness> {
+async function harness(opts: { binary?: string | null; env?: Record<string, string>; proxyPort?: () => number | Promise<number> } = {}): Promise<Harness> {
   const dir = tempDir();
   const dataPath = path.join(dir, 'remote-access.json');
   const logPath = path.join(dir, 'sidecar.log');
@@ -64,7 +64,7 @@ async function harness(opts: { binary?: string | null; env?: Record<string, stri
     dataPath,
     cipher,
     resolveBinary: () => binary,
-    proxyPort: () => 2222,
+    proxyPort: opts.proxyPort ?? (() => 2222),
     requestTimeoutMs: 3000,
     statusPollMs: 60_000,
     restartDelaysMs: [100, 200],
@@ -293,6 +293,28 @@ test('FR-WG-001 AC-1 AC-4: enabling starts the sidecar with the key on stdin onl
   assert.ok(boot);
   assert.ok(!JSON.stringify(boot.argv).includes(serverPrivate), 'private key passed in argv');
   assert.ok(!JSON.stringify(boot.env).includes(serverPrivate), 'private key passed in env');
+});
+
+test('SEC-BGSTAB-009 AC-1: the sidecar is pointed at the tunnel entrance, and nowhere else when that cannot open', async () => {
+  // Node itself with the fake preloaded: unlike a script file, it also starts on Windows.
+  const nodeOptions = process.env.NODE_OPTIONS;
+  const binary = process.execPath;
+  const env = { NODE_OPTIONS: `--require ${JSON.stringify(FIXTURE)}` };
+  try {
+    const h = await harness({ binary, env, proxyPort: async () => 34567 });
+    const running = await h.service.updateSettings({ endpointHost: 'vpn.example.com', enabled: true });
+    assert.equal(running.state, 'running', running.error ?? '');
+    assert.equal(h.requests('start')[0].proxyTarget, '127.0.0.1:34567');
+
+    const failing = await harness({ binary, env, proxyPort: () => Promise.reject(new Error('entrance unavailable')) });
+    const status = await failing.service.updateSettings({ endpointHost: 'vpn.example.com', enabled: true });
+    assert.equal(status.state, 'error');
+    assert.match(status.error ?? '', /entrance unavailable/);
+    assert.equal(failing.requests('start').length, 0);
+  } finally {
+    if (nodeOptions === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = nodeOptions;
+  }
 });
 
 test('FR-WG-002 AC-5: adding and removing a device while running updates peers without a restart', async () => {

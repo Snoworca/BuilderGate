@@ -189,3 +189,27 @@ test('FR-MCP-011 AC-7: the tool, its fields and the instructions say the sender 
   assert.match(service.getInstructions(), /buildergate\.terminal\.input/);
   assert.doesNotMatch(service.getInstructions(), /includeSender: true/);
 });
+
+test('SEC-MCP-007 AC-1: message.send and reply_to_leader refuse a control character with the reason and type nothing', async () => {
+  const { delivered, send } = setup();
+  for (const code of [0x00, 0x03, 0x1b, 0x7f, 0x9b]) {
+    const prompt = `a${String.fromCharCode(code)}b`;
+    for (const deliveryMode of ['paste', 'submit']) {
+      for (const [tool, args] of [['buildergate.message.send', { sessionKey: 'k-bare' }], ['buildergate.message.reply_to_leader', {}]] as const) {
+        const result = await send(sessionActor('k-work'), tool, { ...args, prompt, deliveryMode });
+        assert.equal(result.code, 'VALIDATION_ERROR', `${tool} ${code.toString(16)}`);
+        assert.match(String((result.fieldErrors as Rec).prompt), /control character/);
+      }
+    }
+  }
+  assert.equal(delivered.length, 0);
+});
+
+test('SEC-MCP-007 AC-3: Korean, emoji, tabs and several lines are sent as they are', async () => {
+  const { delivered, send } = setup();
+  for (const prompt of ['한글 👩‍💻\t탭', '첫 줄\n둘째 줄 🚀', '첫 줄\r\n둘째 줄']) {
+    const result = await send(sessionActor('k-lead'), 'buildergate.message.send', { sessionKey: 'k-bare', prompt, deliveryMode: 'submit' });
+    assert.equal(result.ok, true, JSON.stringify(result));
+  }
+  assert.deepEqual(delivered.map((delivery) => String(delivery.prompt).replace(/^\[from: [^\]]*\] /, '')), ['한글 👩‍💻\t탭', '첫 줄\n둘째 줄 🚀', '첫 줄\n둘째 줄']);
+});

@@ -51,6 +51,9 @@ nul
 # Config files (contain sensitive data)
 server/config.json5
 server/config.json5.bak
+# SEC-BGSTAB-007: the master key, beside whichever config the server uses
+master.key
+master.key.*
 
 # Server runtime state
 server/data/workspaces.json

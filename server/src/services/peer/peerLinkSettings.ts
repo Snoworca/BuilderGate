@@ -13,6 +13,11 @@ export interface PeerLinkEntry {
   tlsFingerprintSha256?: string;
   enabled: boolean;
   /**
+   * @req SEC-MSG-003 AC-4: the remote has proved it can check this key without receiving it, so the key is never sent to it
+   * again. It goes with the key: a link given another key starts without it.
+   */
+  requiresKeyProof?: true;
+  /**
    * FR-MSG-009: 'room' is a link opened with a room ticket, hidden from contact lists; 'contact' a
    * messenger contact link. Absent (a link from the MCP panel) is listed as a contact too.
    */
@@ -227,6 +232,10 @@ function validateLink(
     accessKey,
     ...(tlsFingerprintSha256 ? { tlsFingerprintSha256 } : {}),
     enabled: record.enabled !== false,
+    // The settings panel and a rename do not carry it, so it is found by the key.
+    ...(record.requiresKeyProof === true || current.links.some((link) => link.requiresKeyProof && link.accessKey === accessKey)
+      ? { requiresKeyProof: true as const }
+      : {}),
     // FR-MSG-008 AC-8 (M1): a messenger link says so; a link without a kind is one set up in the MCP panel.
     ...(kind === 'room' || kind === 'contact' ? { kind } : {}),
   };

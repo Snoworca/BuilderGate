@@ -78,8 +78,15 @@ export interface TerminalClipboardCoordinator {
    *
    * copySelection 과 달리 선택을 지우지도 포커스를 옮기지도 않는다. 사용자가 요청한
    * 복사가 아니기 때문이다 — 그렇게 하면 타이핑 중인 사용자의 커서가 움직인다.
+   *
+   * onWritten runs as soon as the clipboard has changed, also when the result is then
+   * 'context-changed' because the tab was left meanwhile (SEC-BGSTAB-015).
    */
-  copyText(text: string, source: TerminalClipboardSource): Promise<TerminalClipboardActionResult>;
+  copyText(
+    text: string,
+    source: TerminalClipboardSource,
+    onWritten?: () => void,
+  ): Promise<TerminalClipboardActionResult>;
   pasteClipboard(source: TerminalClipboardSource): Promise<TerminalClipboardActionResult>;
   pasteText(text: string, source: TerminalClipboardSource): TerminalClipboardActionResult;
   activate(): void;
@@ -220,7 +227,7 @@ export function createTerminalClipboardCoordinator(
       return { ok: true, action: 'copy', source };
     },
 
-    async copyText(text, source) {
+    async copyText(text, source, onWritten) {
       const operationGeneration = lifecycleGeneration;
       const payloadBytes = textEncoder.encode(text).byteLength;
       const target = disposed ? null : options.captureTarget();
@@ -233,6 +240,7 @@ export function createTerminalClipboardCoordinator(
       } catch {
         return reject('copy', source, 'clipboard-write-failed', payloadBytes, target);
       }
+      onWritten?.();
 
       // 쓰기가 도는 동안 탭이 교체됐을 수 있다. 그 경우 성공으로 보고하면 사라진
       // 세션이 한 일을 현재 세션의 결과처럼 기록하게 된다.

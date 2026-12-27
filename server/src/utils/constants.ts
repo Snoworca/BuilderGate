@@ -106,30 +106,35 @@ export const VALIDATION_LIMITS = {
 } as const;
 
 // ============================================================================
-// Environment Variable Filter Patterns (Phase 6)
+// Environment of a terminal
 // ============================================================================
 
-export const ENV_FILTER_PATTERNS = [
-  /^AWS_/i,
-  /^AZURE_/i,
-  /^GCP_/i,
-  /^GOOGLE_/i,
-  /_SECRET$/i,
-  /_KEY$/i,
-  /_TOKEN$/i,
-  /_PASSWORD$/i,
-  /_CREDENTIAL/i,
-  /^API_KEY$/i,
-  /^AUTH_/i,
-  /^DB_/i,
-  /^DATABASE_/i,
-  /^MYSQL_/i,
-  /^POSTGRES_/i,
-  /^REDIS_/i,
-  /^MONGO/i,
-  /^SSH_/i,
-  /^GPG_/i,
-  /^NPM_TOKEN$/i,
-  /^GITHUB_TOKEN$/i,
-  /^GITLAB_TOKEN$/i
-] as const;
+const BUILDERGATE_ENV_PREFIX = 'BUILDERGATE_';
+
+/** Settings the user makes, for programs of this project that run in a terminal. */
+const USER_BUILDERGATE_ENV_NAMES: readonly string[] = [
+  'BUILDERGATE_PASSWORD',
+  'BUILDERGATE_NO_BROWSER',
+  'BUILDERGATE_INPUT_RELIABILITY_MODE',
+  'BUILDERGATE_AGENT_CLAUDE_HOME',
+  'BUILDERGATE_AGENT_CODEX_HOME',
+  'BUILDERGATE_AGENT_HERMES_HOME',
+  'BUILDERGATE_AGENT_OPENCODE_DATA',
+  'BUILDERGATE_AGENT_WSL_HOME',
+  'BUILDERGATE_E2E_AGENT_HOME',
+  'BUILDERGATE_E2E_MCP_KEY',
+  'BUILDERGATE_E2E_MCP_URL',
+];
+
+/**
+ * Whether a variable of the server process stays out of terminals and git hooks: every BUILDERGATE_
+ * name but the user's (the daemon's shutdown token, internal paths). What a terminal session needs
+ * (its id, MCP connection, shell integration) is set for that session afterwards. Compared
+ * upper-cased, as Windows does.
+ * @req SEC-BGSTAB-011 AC-1
+ * @req SEC-BGSTAB-011 AC-2
+ */
+export function isServerOnlyBuilderGateEnv(name: string): boolean {
+  const upper = name.toUpperCase();
+  return upper.startsWith(BUILDERGATE_ENV_PREFIX) && !USER_BUILDERGATE_ENV_NAMES.includes(upper);
+}

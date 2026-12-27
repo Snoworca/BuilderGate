@@ -6,13 +6,14 @@
  * and TLS configuration.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { join, dirname, resolve } from 'path';
+import { readFileSync, existsSync, mkdirSync } from 'fs';
+import { isAbsolute, join, dirname, relative, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import * as tls from 'tls';
 import * as crypto from 'crypto';
 import type { SSLConfig, SSLCredentials, CertExpiryInfo } from '../types/config.types.js';
 import { SSL_DEFAULTS, TLS_CONFIG, CIPHER_SUITES } from '../utils/constants.js';
+import { restrictToOwnerSync, writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 
 const MODULE_DIR = typeof __dirname === 'string'
   ? __dirname
@@ -84,6 +85,9 @@ export class SSLService {
       throw new Error(`Key file not found: ${resolvedKeyPath}`);
     }
 
+    // A key kept elsewhere (Let's Encrypt, a shared group) may be read by other services on purpose.
+    if (this.isInServerRoot(resolvedKeyPath)) restrictToOwnerSync(resolvedKeyPath);
+
     // Load certificate and key
     const cert = readFileSync(resolvedCertPath, 'utf-8');
     const key = readFileSync(resolvedKeyPath, 'utf-8');
@@ -122,6 +126,7 @@ export class SSLService {
     // Check if self-signed certificate already exists
     if (existsSync(certPath) && existsSync(keyPath)) {
       console.log('[SSL] Using existing self-signed certificate');
+      restrictToOwnerSync(keyPath); // @req SEC-BGSTAB-012 AC-2
       const cert = readFileSync(certPath, 'utf-8');
       const key = readFileSync(keyPath, 'utf-8');
 
@@ -187,8 +192,8 @@ export class SSLService {
     });
 
     // Save certificate and key
-    writeFileSync(certPath, pems.cert);
-    writeFileSync(keyPath, pems.private);
+    writeOwnerOnlyFileSync(certPath, pems.cert);
+    writeOwnerOnlyFileSync(keyPath, pems.private); // @req SEC-BGSTAB-012 AC-1
 
     console.log(`[SSL] Generated self-signed certificate:`);
     console.log(`  - Certificate: ${certPath}`);
@@ -278,6 +283,11 @@ export class SSLService {
       }
       throw new Error(`Failed to validate certificate-key pair: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
+  }
+
+  private isInServerRoot(path: string): boolean {
+    const fromRoot = relative(this.serverRoot, path);
+    return !isAbsolute(fromRoot) && fromRoot.split(sep)[0] !== '..';
   }
 
   /**

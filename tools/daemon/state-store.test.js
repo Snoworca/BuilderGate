@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -10,7 +11,7 @@ const {
   createRestartedRunningState,
   maskStateForLog,
   readState,
-  setOwnerOnlyPermissions,
+  updateStateAtomic,
   validateState,
   writeStateAtomic,
 } = require('./state-store');
@@ -171,18 +172,73 @@ test('maskStateForLog redacts shutdown token without changing identity fields', 
   assert.equal(masked.configPath, state.configPath);
 });
 
-test('setOwnerOnlyPermissions applies owner-only mode or returns an explicit skip reason', () => {
+// Who a file's access list names, by SID.
+function accessSids(filePath) {
+  const script = '(Get-Acl -LiteralPath $env:BG_ACL_PATH).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value }';
+  return execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8', env: { ...process.env, BG_ACL_PATH: filePath } })
+    .split(/\r?\n/).filter(Boolean).sort();
+}
+
+test('SEC-BGSTAB-011 AC-3: the state file is open to its owner only (on Windows also SYSTEM and Administrators)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buildergate-state-permission-'));
-  const filePath = path.join(dir, 'state.json');
-  fs.writeFileSync(filePath, '{}', 'utf8');
+  const statePath = path.join(dir, 'state.json');
+  const state = createFatalState({ stage: 'preflight', message: 'invalid config', paths: createPathFixture() });
+  try {
+    // An earlier version left it open to whom the folder is open to.
+    fs.writeFileSync(statePath, '{}', 'utf8');
+    if (process.platform === 'win32') execFileSync('icacls.exe', [dir, '/grant', '*S-1-1-0:(OI)(CI)R'], { stdio: 'ignore' });
+    assert.equal(writeStateAtomic(statePath, state).applied, true);
+    assert.equal(updateStateAtomic(statePath, (current) => current).permission.applied, true);
 
-  const result = setOwnerOnlyPermissions(filePath, process.platform);
+    if (process.platform === 'win32') {
+      const user = /S-1-[\d-]+/.exec(execFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }))[0];
+      assert.ok(accessSids(dir).includes('S-1-1-0'), 'the fixture works');
+      assert.deepEqual(accessSids(statePath), [user, 'S-1-5-18', 'S-1-5-32-544'].sort());
+    } else {
+      assert.equal(fs.statSync(statePath).mode & 0o777, 0o600);
+    }
+    assert.equal(readState(statePath).startAttemptId, state.startAttemptId);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
-  if (process.platform === 'win32') {
-    assert.equal(result.skipped, true);
-    assert.match(result.reason, /Windows ACL/);
-  } else {
-    assert.equal(result.applied, true);
-    assert.equal(fs.statSync(filePath).mode & 0o777, 0o600);
+test('SEC-BGSTAB-011 AC-3: Windows permissions that cannot be set give one warning and the state is still written', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buildergate-state-permission-'));
+  const statePath = path.join(dir, 'state.json');
+  const state = createFatalState({ stage: 'preflight', message: 'invalid config', paths: createPathFixture() });
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (line) => warnings.push(line);
+  const calls = [];
+  try {
+    const options = { platform: 'win32', run: (file) => { calls.push(file); throw new Error('no such program'); } };
+    assert.equal(writeStateAtomic(statePath, state, options).applied, false);
+    assert.equal(writeStateAtomic(statePath, state, options).applied, false);
+  } finally {
+    console.warn = warn;
+  }
+  try {
+    assert.equal(readState(statePath).startAttemptId, state.startAttemptId);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /state file/);
+    assert.equal(calls.length, 1, 'the programs are not tried again for every write');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SEC-BGSTAB-011 AC-3: a daemon that writes its state often runs the Windows programs once', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buildergate-state-permission-'));
+  const statePath = path.join(dir, 'state.json');
+  const state = createFatalState({ stage: 'preflight', message: 'invalid config', paths: createPathFixture() });
+  const calls = [];
+  const options = { platform: 'win32', run: (file, args) => { calls.push([path.win32.basename(file), args]); return '"host\\me","S-1-5-21-1-2-3-1001"\r\n'; } };
+  try {
+    for (let i = 0; i < 3; i += 1) assert.equal(writeStateAtomic(statePath, state, options).applied, true);
+    assert.deepEqual(calls.map(([file]) => file), ['whoami.exe', 'icacls.exe']);
+    assert.ok(calls[1][1].includes('*S-1-5-21-1-2-3-1001:(OI)(CI)F'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

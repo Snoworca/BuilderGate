@@ -651,20 +651,36 @@ function normalizeHeaders(headers: Record<string, string | string[] | undefined>
   return normalized;
 }
 
-function resolveWhitelistedClientAddress(
-  config: McpSecurityConfig,
+/**
+ * @req SEC-MCP-008 AC-1 AC-2 AC-3: the caller behind the trusted proxies, or null when it cannot be read. Read from the right,
+ * as each proxy adds the address it was called from and whatever is left of that can be made up by the caller.
+ */
+function forwardedClientAddress(forwardedFor: string, trustedProxies: readonly string[]): string | null {
+  let address: string | null = null;
+  for (const hop of forwardedFor.split(',').reverse()) {
+    address = normalizeIp(hop.trim());
+    if (net.isIP(address) === 0) return null;
+    if (!matchesAnyCidr(address, trustedProxies)) return address;
+  }
+  return address;
+}
+
+/** The address the whitelist is matched with; both guards use this one. */
+export function resolveWhitelistedClientAddress(
+  config: { transportSecurity?: string; trustedProxies?: readonly string[] },
   remoteAddress: string,
   headers: Record<string, string>,
 ): { ok: true; clientAddress: string } | { ok: false; code: McpDenialCode } {
   if (config.transportSecurity === 'trusted_tls_proxy') {
-    const forwardedFor = headers['x-forwarded-for'];
-    if (!forwardedFor || !matchesAnyCidr(remoteAddress, config.trustedProxies ?? [])) {
+    const trustedProxies = config.trustedProxies ?? [];
+    const clientAddress = forwardedClientAddress(headers['x-forwarded-for'] ?? '', trustedProxies);
+    if (clientAddress === null || !matchesAnyCidr(remoteAddress, trustedProxies)) {
       return { ok: false, code: 'MCP_TRUSTED_PROXY_DENIED' };
     }
     if (headers['x-forwarded-proto'] !== 'https') {
       return { ok: false, code: 'MCP_TRANSPORT_DENIED' };
     }
-    return { ok: true, clientAddress: normalizeIp(forwardedFor.split(',')[0]?.trim() ?? '') };
+    return { ok: true, clientAddress };
   }
 
   return { ok: true, clientAddress: remoteAddress };
