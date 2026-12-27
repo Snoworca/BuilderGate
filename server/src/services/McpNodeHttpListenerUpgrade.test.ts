@@ -99,3 +99,29 @@ test('FR-MCP-021: a raw handler that throws answers 500 and the server stays up;
     await closeMcpNodeHttpListener(handle);
   }
 });
+
+test('SEC-BGSTAB-002 AC-1 AC-3: a handler that throws closes that socket only, and a bad Host header is answered', async () => {
+  const net = await import('node:net');
+  const paths: unknown[] = [];
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, (request) => {
+    paths.push((request as Record<string, unknown>).path);
+    return { status: 200, body: {} };
+  }, { onUpgrade: () => { throw new Error('boom'); } });
+  const send = (lines: string) => new Promise<string>((resolve, reject) => {
+    const socket = net.connect(handle.port, '127.0.0.1');
+    let text = '';
+    socket.setTimeout(3_000, () => { socket.destroy(); reject(new Error('the server left the socket open')); });
+    socket.on('data', (chunk) => { text += chunk.toString(); });
+    socket.on('error', () => {});
+    socket.on('close', () => resolve(text));
+    socket.write(lines);
+  });
+  try {
+    await send('GET /mcp/peer HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    assert.match(await send('GET /mcp HTTP/1.1\r\nHost: [\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 200/);
+    assert.deepEqual(paths, ['/mcp']);
+  } finally {
+    handle.server.closeAllConnections?.();
+    await closeMcpNodeHttpListener(handle);
+  }
+});

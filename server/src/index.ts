@@ -168,11 +168,13 @@ import {
   createPermissionsPolicyMiddleware,
   createAuthMiddleware,
   createJsonBodyParser,
-  respondIfRequestEntityTooLarge
+  respondIfRequestEntityTooLarge,
+  respondIfUnsupportedBodyEncoding
 } from './middleware/index.js';
 import { ensureDebugCaptureSessionExists, requireLocalDebugCapture } from './middleware/debugCaptureGuards.js';
 import { registerTerminalAuthorityDebugRoutes } from './routes/terminalAuthorityDebugRoutes.js';
 import { WsRouter } from './ws/WsRouter.js';
+import { createUpgradeDispatcher } from './ws/upgradeDispatch.js';
 import { isPeerDisconnectError } from './utils/fatalErrorPolicy.js';
 import {
   createMcpHttpHandler,
@@ -1882,6 +1884,10 @@ app.use((err: Error, req: express.Request, res: express.Response, _next: express
   if (respondIfRequestEntityTooLarge(err, res)) {
     return;
   }
+  // @req SEC-BGSTAB-003 AC-1
+  if (respondIfUnsupportedBodyEncoding(err, res)) {
+    return;
+  }
   res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } });
 });
 
@@ -3055,16 +3061,11 @@ async function startServer(): Promise<void> {
     app.set('wsRouter', wsRouter);
 
     // Upgrade event dispatcher: /ws → WsRouter, others → Vite (dev only)
-    httpsServer.on('upgrade', (req, socket, head) => {
-      const pathname = new URL(req.url || '/', `https://${req.headers.host || 'localhost'}`).pathname;
-      if (pathname === '/ws') {
-        wsRouter.handleUpgrade(req, socket, head);
-      } else if (viteProxy) {
-        viteProxy.ws(req, socket, head);
-      } else {
-        socket.destroy();
-      }
-    });
+    const devProxy = viteProxy;
+    httpsServer.on('upgrade', createUpgradeDispatcher({
+      toWebSocket: (req, socket, head) => wsRouter.handleUpgrade(req, socket, head),
+      ...(devProxy ? { toDevServer: (req, socket, head) => devProxy.ws(req, socket, head) } : {}),
+    }));
 
     // Start HTTPS server
     // FR-WG-003 AC-1 AC-2: loopback only when 'tunnel only' was stored; all interfaces otherwise.

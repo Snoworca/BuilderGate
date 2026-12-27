@@ -6,6 +6,7 @@ import type { Duplex } from 'node:stream';
 import type { TLSSocket } from 'node:tls';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { PeerDialHandlers, PeerLinkManager, PeerSocket } from './peerLinkManager.js';
+import { parseRequestUrl } from '../../utils/requestUrl.js';
 import { isAllowedPeerUrl, normalizeFingerprint, type PeerLinkEntry } from './peerLinkSettings.js';
 
 export const PEER_LINK_PATH = '/mcp/peer';
@@ -95,12 +96,12 @@ export function createPeerUpgradeHandler(options: {
 }): (request: IncomingMessage, socket: Duplex, head: Buffer) => boolean {
   const wss = new WebSocketServer({ noServer: true, maxPayload: PEER_MAX_FRAME_BYTES });
   return (request, socket, head) => {
-    const path = new URL(request.url ?? '/', 'http://peer').pathname;
-    if (path !== PEER_LINK_PATH) return false;
+    // @req SEC-BGSTAB-002 AC-2: the address is judged before anything the requester wrote is read.
     if (!options.isAllowed(request)) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return true;
     }
+    if (parseRequestUrl(request.url)?.pathname !== PEER_LINK_PATH) return false;
     wss.handleUpgrade(request, socket, head, (ws) => {
       const handlers = options.manager.accept({
         send: (text) => {

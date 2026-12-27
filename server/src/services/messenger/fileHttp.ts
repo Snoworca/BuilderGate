@@ -8,6 +8,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { finished, pipeline, type Readable } from 'node:stream';
 import tls, { type TLSSocket } from 'node:tls';
+import { parseRequestUrl } from '../../utils/requestUrl.js';
 import { normalizeFingerprint } from '../peer/peerLinkSettings.js';
 import type { BlobOpenResult } from './blobStore.js';
 import { FILE_GRANT_SCHEME, type FileGrants } from './fileGrant.js';
@@ -78,8 +79,8 @@ export function createRoomFileRawHandler(options: {
   checkAccess: (request: IncomingMessage) => string | null;
 }): (request: IncomingMessage, response: ServerResponse) => boolean {
   return (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://room-file');
-    if (url.pathname !== ROOM_FILE_PATH) return false;
+    const url = parseRequestUrl(request.url);
+    if (url?.pathname !== ROOM_FILE_PATH) return false;
     // @req SEC-MSG-002 AC-7: only an https listener serves files; a plain http listener has no such route.
     if ((request.socket as Partial<TLSSocket>).encrypted !== true) return refuse(request, response, 404, 'NOT_FOUND');
     const denied = options.checkAccess(request);

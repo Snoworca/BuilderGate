@@ -12,6 +12,7 @@ import type { IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import { createHash } from 'node:crypto';
 import type { AuthService } from '../services/AuthService.js';
+import { parseRequestUrl } from '../utils/requestUrl.js';
 import type {
   RetainedTerminalMutationIdentity,
   SessionManager,
@@ -1724,9 +1725,10 @@ export class WsRouter {
   }
 
   public handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
-    const url = new URL(req.url || '/', `https://${req.headers.host || 'localhost'}`);
-    const token = url.searchParams.get('token');
-    if (!token) {
+    // @req SEC-BGSTAB-002 AC-1
+    const url = parseRequestUrl(req.url);
+    const token = url?.searchParams.get('token');
+    if (!url || !token) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;

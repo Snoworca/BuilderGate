@@ -152,3 +152,21 @@ test('FR-MCP-016 AC-2/AC-3: with a pinned fingerprint the key goes out only to t
     server.close();
   }
 });
+
+test('SEC-BGSTAB-002 AC-1 AC-2: an address outside the allow list is refused before its path is read, and a bad path never throws', () => {
+  const order: string[] = [];
+  const written: string[] = [];
+  const socket = { end: (text: string) => { written.push(text); } } as unknown as import('node:stream').Duplex;
+  const request = (url: string) => {
+    const req = { headers: {}, socket: { remoteAddress: '203.0.113.9' } } as unknown as http.IncomingMessage;
+    Object.defineProperty(req, 'url', { get: () => { order.push('url'); return url; } });
+    return req;
+  };
+  const manager = { accept: () => assert.fail('nothing may be accepted') } as unknown as ReturnType<typeof createPeerLinkManager>;
+  const denied = createPeerUpgradeHandler({ manager, isAllowed: () => { order.push('allow'); return false; } });
+  assert.equal(denied(request('//['), socket, Buffer.alloc(0)), true);
+  assert.deepEqual(order, ['allow']);
+  assert.match(written[0], /^HTTP\/1\.1 403/);
+  const open = createPeerUpgradeHandler({ manager, isAllowed: () => true });
+  for (const url of ['//', '//[', 'http://[', '*', '//x/mcp/peer']) assert.equal(open(request(url), socket, Buffer.alloc(0)), false, url);
+});

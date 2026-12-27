@@ -7,6 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import http from 'node:http';
 import https from 'node:https';
 import type { TLSSocket } from 'node:tls';
+import { parseRequestUrl } from '../../utils/requestUrl.js';
 import { normalizeFingerprint } from '../peer/peerLinkSettings.js';
 import type { ContactHttp, ContactRequestCall } from './contacts.js';
 
@@ -21,7 +22,8 @@ export function createContactRequestRawHandler(options: {
   checkAccess: (request: IncomingMessage) => string | null;
 }): (request: IncomingMessage, response: ServerResponse) => boolean {
   return (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://contact');
+    const url = parseRequestUrl(request.url);
+    if (!url) return false;
     if (url.pathname !== CONTACT_REQUEST_PATH && !url.pathname.startsWith(`${CONTACT_REQUEST_PATH}/`)) return false;
     const denied = options.checkAccess(request);
     if (denied) {

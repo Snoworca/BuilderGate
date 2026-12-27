@@ -3,6 +3,7 @@ import https from 'https';
 import type { Duplex } from 'stream';
 import type { SSLConfig } from '../types/config.types.js';
 import { SSLService } from './SSLService.js';
+import { parseRequestUrl } from '../utils/requestUrl.js';
 import { armRequestIdleTimeout, DEFAULT_UPLOAD_IDLE_TIMEOUT_MS } from '../middleware/requestBodyDeadline.js';
 import {
   buildMcpNodeRequestErrorResponse,
@@ -60,7 +61,7 @@ export async function createMcpNodeHttpListener(
     upgradedSockets,
   };
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (!options.onUpgrade?.(request, socket, head)) {
+    if (!takenUpgrade(request, socket, head, options.onUpgrade)) {
       socket.destroy();
       return;
     }
@@ -112,6 +113,22 @@ function takenRaw(
   }
 }
 
+/** SEC-BGSTAB-002 AC-1: nothing catches an exception of an 'upgrade' listener; it would end the server. */
+function takenUpgrade(
+  request: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+  onUpgrade: ((request: IncomingMessage, socket: Duplex, head: Buffer) => boolean) | undefined,
+): boolean {
+  if (!onUpgrade) return false;
+  try {
+    return onUpgrade(request, socket, head);
+  } catch (error) {
+    console.warn('[MCP] Upgrade handler failed:', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+}
+
 export async function closeMcpNodeHttpListener(handle: unknown): Promise<void> {
   const record = handle as Partial<McpNodeListenerHandle> | null;
   const server = record?.server;
@@ -152,7 +169,7 @@ async function handleMcpNodeRequest(
       : undefined;
     const response = asRecord(await dispatch({
       method: req.method ?? 'GET',
-      path: new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`).pathname,
+      path: parseRequestUrl(req.url)?.pathname ?? '',
       headers: req.headers,
       credential: bearer ? classifyMcpBearerCredential(bearer) : undefined,
       body,

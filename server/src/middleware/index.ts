@@ -21,7 +21,8 @@ export {
 export {
   createJsonBodyParser,
   requestBodyLimitBytes,
-  respondIfRequestEntityTooLarge
+  respondIfRequestEntityTooLarge,
+  respondIfUnsupportedBodyEncoding
 } from './requestBodyLimit.js';
 
 // Future middleware exports will be added here:
