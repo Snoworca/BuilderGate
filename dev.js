@@ -90,7 +90,7 @@ server.on('close', (code) => {
 setTimeout(() => {
   console.log('Starting frontend (Vite dev server with HMR)...');
   console.log(`Open https://localhost:${serverPort} in your browser`);
-  const frontend = spawn('npx', ['vite', '--host'], {
+  const frontend = spawn('npx', ['vite'], {
     cwd: path.join(ROOT, 'frontend'),
     shell: true,
     stdio: ['ignore', 'pipe', 'pipe'],
