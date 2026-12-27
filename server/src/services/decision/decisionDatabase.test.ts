@@ -143,17 +143,17 @@ test('DR-DEC-001 AC-3: schema version 1 creates the four decision tables', async
     for (const name of ['decision_requests', 'decision_answers', 'decision_explanations', 'decision_explanation_answers']) {
       assert.ok(tables.includes(name), name);
     }
-    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7, 'a new file runs version 1, then the steps of versions 2, 3, 4, 5, 6 and 7');
+    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8, 'a new file runs version 1, then the steps of versions 2 to 8');
   } finally {
     db.close();
   }
 });
 
-test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a new decisions.db is at the current schema version 7, its requests carrying nullable superseded_by and delivered_revision', async () => {
+test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a new decisions.db is at the current schema version 8, its requests carrying nullable superseded_by and delivered_revision', async () => {
   await withDir(async (dir) => {
     const db = await openOrFail(path.join(dir, 'decisions.db'));
     try {
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       const info = db.prepare('PRAGMA table_info(decision_requests)').all() as Row[];
       const supersededBy = info.find((row) => row.name === 'superseded_by');
       const deliveredRevision = info.find((row) => row.name === 'delivered_revision');
@@ -171,7 +171,7 @@ test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a new decisions.db is at the current sch
   });
 });
 
-test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a version 1 decisions.db is upgraded in place through versions 2, 3, 4, 5 and 6 to version 7, keeping its requests and answers', async () => {
+test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a version 1 decisions.db is upgraded in place through the versions between to version 8, keeping its requests and answers', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
@@ -187,7 +187,7 @@ test('DR-DEC-001 AC-2 AC-3 AC-10 AC-12: a version 1 decisions.db is upgraded in 
 
     const db = await openOrFail(file);
     try {
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       assert.equal(columns(db, 'decision_requests').includes('superseded_by'), true);
       assert.equal(columns(db, 'decision_requests').includes('delivered_revision'), true);
       assert.deepEqual(getDecisionRequest(db, id), before, 'the request row is kept as it was');
@@ -636,11 +636,11 @@ const SCHEMA_V2_IMAGE_STEP = 'ALTER TABLE decision_requests ADD COLUMN supersede
 const tableSql = (db: SqliteDatabase, table: string): string =>
   String((db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as Row | undefined)?.sql);
 
-test('DR-DEC-001 AC-12: a new decisions.db is at schema version 7 with decision_imports and the nullable decider columns', async () => {
+test('DR-DEC-001 AC-12: a new decisions.db is at schema version 8 with decision_imports and the nullable decider columns', async () => {
   const db = await openOrFail(':memory:');
   try {
-    assert.equal(DECISION_SCHEMA_VERSION, 7);
-    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+    assert.equal(DECISION_SCHEMA_VERSION, 8);
+    assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
     assert.deepEqual(columns(db, 'decision_imports'), ['request_id', 'result_json', 'decided_by', 'decided_at', 'staged_by', 'staged_by_alias', 'staged_at', 'filled_at']);
     const info = db.prepare('PRAGMA table_info(decision_imports)').all() as Row[];
     assert.equal(Number(info.find((row) => row.name === 'request_id')?.pk), 1, 'request_id is the primary key');
@@ -655,7 +655,7 @@ test('DR-DEC-001 AC-12: a new decisions.db is at schema version 7 with decision_
   }
 });
 
-test('DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 7 in place, keeping its rows and leaving decision_answers as it was', async () => {
+test('DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 8 in place, keeping its rows and leaving decision_answers as it was', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
@@ -673,7 +673,7 @@ test('DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 7 in pla
 
     const db = await openOrFail(file);
     try {
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       assert.deepEqual(getDecisionRequest(db, id), before, 'the request row is kept as it was');
       assert.equal(getDecisionRequestJson(db, id), requestBody(), 'the body is kept verbatim');
       assert.deepEqual(listDecisionAnswers(db, id, 1).map((answer) => answer.selectedOptionKeys), [['wal']]);
@@ -690,7 +690,7 @@ test('DR-DEC-001 AC-12: a version 2 decisions.db is upgraded to version 7 in pla
   });
 });
 
-test('DR-DEC-001 AC-12 FR-DEC-005 AC-7: a version 3 decisions.db is upgraded to version 7 in place, keeping the decider of a decided request', async () => {
+test('DR-DEC-001 AC-12 FR-DEC-005 AC-7: a version 3 decisions.db is upgraded to version 8 in place, keeping the decider of a decided request', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
@@ -706,7 +706,7 @@ test('DR-DEC-001 AC-12 FR-DEC-005 AC-7: a version 3 decisions.db is upgraded to 
     v3.close();
     const db = await openOrFail(file);
     try {
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       const kept = db.prepare('SELECT decided_by_name, decided_by_changed, decided_by_agent FROM decision_requests WHERE id = ?').get(id) as Row;
       assert.deepEqual({ ...kept }, { decided_by_name: 'Kim', decided_by_changed: 1, decided_by_agent: null });
     } finally {
@@ -715,13 +715,13 @@ test('DR-DEC-001 AC-12 FR-DEC-005 AC-7: a version 3 decisions.db is upgraded to 
   });
 });
 
-test('DR-DEC-001 AC-12: a decisions.db of schema version 8 is still refused and left unchanged', async () => {
+test('DR-DEC-001 AC-12: a decisions.db of schema version 9 is still refused and left unchanged', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
     assert.ok(sqlite, 'node:sqlite');
     const newer = new sqlite.DatabaseSync(file);
-    newer.exec('PRAGMA user_version = 8');
+    newer.exec('PRAGMA user_version = 9');
     newer.close();
     const hash = sha256File(file);
     const opened = await openDecisionDatabase(file);
@@ -778,7 +778,7 @@ test('FR-DEC-025 AC-1: a version 3 decisions.db is upgraded in place to the appl
   });
 });
 
-// DR-DEC-001 AC-14: files written by the old schema steps of versions 2, 3 and 4 open at version 7 with their rows kept.
+// DR-DEC-001 AC-14: files written by the old schema steps of versions 2, 3 and 4 open at version 8 with their rows kept.
 const SCHEMA_V3_IMAGE_STEP = 'CREATE TABLE decision_imports (request_id TEXT PRIMARY KEY, result_json TEXT NOT NULL, decided_by TEXT NOT NULL, decided_at TEXT NOT NULL, staged_by TEXT NOT NULL, staged_by_alias TEXT, staged_at TEXT NOT NULL, filled_at TEXT);'
   + ' ALTER TABLE decision_requests ADD COLUMN decided_by_name TEXT; ALTER TABLE decision_requests ADD COLUMN decided_by_changed INTEGER;';
 const SCHEMA_V4_IMAGE_STEP = 'ALTER TABLE decision_requests ADD COLUMN decided_by_agent TEXT;';
@@ -812,7 +812,7 @@ async function writeOldVersionFile(file: string, version: 2 | 3 | 4 | 5 | 6): Pr
 }
 
 for (const version of [4, 3, 2] as const) {
-  test(`DR-DEC-001 AC-14: a version ${version} decisions.db opens at version 7 with its rows kept, nullable applied columns and no new status value`, async () => {
+  test(`DR-DEC-001 AC-14: a version ${version} decisions.db opens at version 8 with its rows kept, nullable applied columns and no new status value`, async () => {
     await withDir(async (dir) => {
       const file = path.join(dir, 'decisions.db');
       const id = await writeOldVersionFile(file, version);
@@ -821,7 +821,7 @@ for (const version of [4, 3, 2] as const) {
       if (!opened.ok) return;
       const db = opened.db;
       try {
-        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
         assert.equal(getDecisionRequestJson(db, id), requestBody(), 'the body is kept verbatim');
         const kept = db.prepare('SELECT status, revision, decided_at, decided_by_name, decided_by_changed, decided_by_agent FROM decision_requests WHERE id = ?').get(id) as Row;
         assert.equal(JSON.stringify({ ...kept }), JSON.stringify({
@@ -853,14 +853,14 @@ for (const version of [4, 3, 2] as const) {
   });
 }
 
-test('DR-DEC-001 AC-14: a decisions.db of schema version 8 is still refused and left unchanged', async () => {
+test('DR-DEC-001 AC-14: a decisions.db of schema version 9 is still refused and left unchanged', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const sqlite = await loadSqlite();
     assert.ok(sqlite, 'node:sqlite');
     const newer = new sqlite.DatabaseSync(file);
     newer.exec(SCHEMA_V1);
-    newer.exec('PRAGMA user_version = 8');
+    newer.exec('PRAGMA user_version = 9');
     newer.close();
     const hash = sha256File(file);
     const opened = await openDecisionDatabase(file);
@@ -876,7 +876,7 @@ const VERSION_COLUMNS = ['request_id', 'version', 'body_before', 'body_after', '
 test('FR-DEC-026 AC-1 AC-2: a new decisions.db holds decision_request_versions and request_version and seen_request_version on decision_requests, both 1 for a new request', async () => {
   const db = await openOrFail(':memory:');
   try {
-    assert.equal(DECISION_SCHEMA_VERSION, 7);
+    assert.equal(DECISION_SCHEMA_VERSION, 8);
     assert.equal(JSON.stringify(columns(db, 'decision_request_versions')), JSON.stringify(VERSION_COLUMNS));
     const info = db.prepare('PRAGMA table_info(decision_requests)').all() as Row[];
     for (const column of ['request_version', 'seen_request_version']) {
@@ -892,13 +892,13 @@ test('FR-DEC-026 AC-1 AC-2: a new decisions.db holds decision_request_versions a
   }
 });
 
-test('FR-DEC-026 AC-2 DR-DEC-001 AC-15: a version 5 decisions.db opens at version 7 in place, its rows kept at request version 1 with no stored versions', async () => {
+test('FR-DEC-026 AC-2 DR-DEC-001 AC-15: a version 5 decisions.db opens at version 8 in place, its rows kept at request version 1 with no stored versions', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const id = await writeOldVersionFile(file, 5);
     const db = await openOrFail(file);
     try {
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       assert.equal(getDecisionRequestJson(db, id), requestBody(), 'the body is kept verbatim');
       const kept = db.prepare('SELECT status, revision, decided_by_agent, applied_at, applied_note, request_version, seen_request_version FROM decision_requests WHERE id = ?').get(id) as Row;
       assert.equal(JSON.stringify({ ...kept }), JSON.stringify({
@@ -993,13 +993,13 @@ test('DR-DEC-001 AC-4: a revise of a request whose body is lost changes nothing,
 
 // DR-DEC-001 AC-15: schema version 6 is version 5 plus decision_request_versions and decision_requests.seen_request_version.
 for (const version of [2, 3, 4, 5] as const) {
-  test(`DR-DEC-001 AC-15: a version ${version} decisions.db opens at version 7 in place, its rows kept, with decision_request_versions and seen_request_version`, async () => {
+  test(`DR-DEC-001 AC-15: a version ${version} decisions.db opens at version 8 in place, its rows kept, with decision_request_versions and seen_request_version`, async () => {
     await withDir(async (dir) => {
       const file = path.join(dir, 'decisions.db');
       const id = await writeOldVersionFile(file, version);
       const db = await openOrFail(file);
       try {
-        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
         assert.equal(JSON.stringify(columns(db, 'decision_request_versions')), JSON.stringify(VERSION_COLUMNS));
         const seen = (db.prepare('PRAGMA table_info(decision_requests)').all() as Row[]).filter((row) => row.name === 'seen_request_version');
         assert.equal(seen.length, 1, 'seen_request_version is added once');
@@ -1049,7 +1049,7 @@ test('DR-DEC-001 AC-15: an upgrade from version 5 that fails at the version 6 st
   });
 });
 
-for (const newer of [8, 9] as const) {
+for (const newer of [9, 10] as const) {
   test(`DR-DEC-001 AC-15 AC-16: a decisions.db of schema version ${newer} is still refused and left unchanged`, async () => {
     await withDir(async (dir) => {
       const file = path.join(dir, 'decisions.db');
@@ -1071,7 +1071,7 @@ for (const newer of [8, 9] as const) {
 // FR-DEC-027 AC-3 AC-4, DR-DEC-001 AC-16: schema version 7 adds decision_search_parts (constraint C-101: a version 6 file opens).
 const SEARCH_PART_COLUMNS = ['id', 'request_id', 'locator', 'content', 'content_hash', 'workspace_id', 'updated_at', 'search_terms', 'search_analyzer'];
 
-test('FR-DEC-027 AC-3 AC-4 DR-DEC-001 AC-16: a version 6 decisions.db opens at version 7 in place, its rows kept, with decision_search_parts', async () => {
+test('FR-DEC-027 AC-3 AC-4 DR-DEC-001 AC-16: a version 6 decisions.db opens at version 8 in place, its rows kept, with decision_search_parts', async () => {
   await withDir(async (dir) => {
     const file = path.join(dir, 'decisions.db');
     const id = await writeOldVersionFile(file, 6);
@@ -1080,8 +1080,8 @@ test('FR-DEC-027 AC-3 AC-4 DR-DEC-001 AC-16: a version 6 decisions.db opens at v
     if (!opened.ok) return;
     const db = opened.db;
     try {
-      assert.equal(DECISION_SCHEMA_VERSION, 7);
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(DECISION_SCHEMA_VERSION, 8);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       assert.equal(getDecisionRequestJson(db, id), requestBody(), 'the body is kept verbatim');
       const kept = db.prepare('SELECT status, revision, applied_note, request_version FROM decision_requests WHERE id = ?').get(id) as Row;
       assert.equal(JSON.stringify({ ...kept }), JSON.stringify({ status: 'decided', revision: 1, applied_note: 'Done', request_version: 1 }));
@@ -1125,15 +1125,15 @@ test('DR-DEC-001 AC-16: an upgrade from version 6 that fails at the version 7 st
   });
 });
 
-// DR-DEC-001 AC-16: every older version from 2 to 5 also reaches version 7 through the version 7 step (version 6 is above).
+// DR-DEC-001 AC-16: every older version from 2 to 5 also reaches version 8 through the version 7 step (version 6 is above).
 for (const version of [2, 3, 4, 5] as const) {
-  test(`DR-DEC-001 AC-16: a version ${version} decisions.db opens at version 7 in place, its rows kept, with exactly the decision_search_parts columns`, async () => {
+  test(`DR-DEC-001 AC-16: a version ${version} decisions.db opens at version 8 in place, its rows kept, with exactly the decision_search_parts columns`, async () => {
     await withDir(async (dir) => {
       const file = path.join(dir, 'decisions.db');
       const id = await writeOldVersionFile(file, version);
       const db = await openOrFail(file);
       try {
-        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+        assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
         assert.equal(columns(db, 'decision_search_parts').join(','), SEARCH_PART_COLUMNS.join(','));
         const fresh = await openOrFail(path.join(dir, 'fresh.db'));
         const freshTables = ['decision_requests', 'decision_answers', 'decision_imports', 'decision_request_versions'].map((table) => table + ':' + columns(fresh, table).join(','));
@@ -1158,7 +1158,7 @@ test('DR-DEC-001 AC-16: a new decisions.db holds exactly the decision_search_par
   await withDir(async (dir) => {
     const db = await openOrFail(path.join(dir, 'decisions.db'));
     try {
-      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 7);
+      assert.equal(Number((db.prepare('PRAGMA user_version').get() as Row).user_version), 8);
       assert.equal(columns(db, 'decision_search_parts').join(','), SEARCH_PART_COLUMNS.join(','));
       const placed = insertDecisionRequest(db, newRequest()).id;
       const loose = insertDecisionRequest(db, { ...newRequest(), workspaceId: null, workspaceName: null }).id;
@@ -1169,6 +1169,23 @@ test('DR-DEC-001 AC-16: a new decisions.db holds exactly the decision_search_par
         .map((row) => String(row.rowid_type) + ':' + (row.workspace_id === null ? 'null' : String(row.workspace_id))).join(',');
       assert.equal(stored(placed), 'integer:ws-1,integer:ws-1');
       assert.equal(stored(loose), 'integer:null,integer:null', 'a request with no workspace keeps workspace_id null');
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// @req FR-DEC-005 AC-2, FR-DEC-006 AC-15: schema version 8 keeps where a decision or a question came from and an Enter that was left.
+test('FR-DEC-005 AC-2 FR-DEC-006 AC-15: a version 6 decisions.db opens at version 8 with its rows kept, their origin unknown and the lookups of waiting deliveries indexed', async () => {
+  await withDir(async (dir) => {
+    const file = path.join(dir, 'decisions.db');
+    const id = await writeOldVersionFile(file, 6);
+    const db = await openOrFail(file);
+    try {
+      assert.equal(JSON.stringify({ ...(db.prepare('SELECT status, decided_from FROM decision_requests WHERE id = ?').get(id) as Row) }), JSON.stringify({ status: 'decided', decided_from: null }));
+      for (const column of ['asked_from', 'delivery_failure_code']) assert.ok(columns(db, 'decision_explanations').includes(column), column);
+      const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Row[]).map((row) => row.name);
+      for (const index of ['decision_requests_to_type', 'decision_explanations_to_type']) assert.ok(indexes.includes(index), index);
     } finally {
       db.close();
     }

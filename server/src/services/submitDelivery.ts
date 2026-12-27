@@ -58,7 +58,13 @@ const defaultSleep = (ms: number): Promise<void> => new Promise(resolve => setTi
 export async function submitWithSeparateEnter(
   submit: (request: Rec) => unknown,
   request: Rec,
-  options: { sleep?: (ms: number) => Promise<void>; delay?: SubmitEnterDelay } = {},
+  options: {
+    sleep?: (ms: number) => Promise<void>;
+    delay?: SubmitEnterDelay;
+    // @req FR-DEC-006 AC-16 FR-TGS-002 AC-10
+    /** The last look before Enter; when false the text stays in the input field, answered with textWritten. */
+    mayPressEnter?: () => Promise<boolean>;
+  } = {},
 ): Promise<Rec> {
   if (!isSubmitDelivery(request)) {
     return asRecord(await submit(request));
@@ -72,6 +78,7 @@ export async function submitWithSeparateEnter(
     return textResult;
   }
   await (options.sleep ?? defaultSleep)(submitEnterDelayMs(text, options.delay));
+  if (options.mayPressEnter && !await options.mayPressEnter()) return { accepted: false, textWritten: true };
   const { auditContext: _auditContext, ...enterRequest } = request;
   const enterResult = asRecord(await submit({ ...enterRequest, data: ENTER }));
   return isAccepted(enterResult) ? textResult : { ...enterResult, textWritten: true };

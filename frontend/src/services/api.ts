@@ -1336,7 +1336,7 @@ const decisionPath = (id: string) => `/${encodeURIComponent(id)}`;
 
 // @req FR-DEC-007 AC-6
 /** A decision request at its whole path, behind the JWT, with a JSON body when there is one. */
-function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } | { ids: string[]; modes: Record<string, string> } }): Promise<Response> {
+function decisionRequest(call: DecisionDeliveryCall | { method: 'GET' | 'PUT' | 'POST' | 'DELETE'; path: string; body?: DecisionDraftBody | DecisionExplanationBody | DecisionExportBody | { result: string } | { ids: string[] } }): Promise<Response> {
   const { body } = call;
   return authFetch(call.path, {
     method: call.method,
@@ -1443,7 +1443,7 @@ const batchPath = (path = '') => `${API_BASE}/decisions/delivery/batch${path}`;
 /** Send all: the plan, a batch and its progress, and the delivery calls of one failed line. */
 export const decisionBatchApi: DecisionBatchClient = {
   plan: async () => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/plan') }), readDecisionBatchPlanAnswer),
-  start: async (ids, modes) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath(), body: { ids, modes } }), readDecisionBatchAnswer),
+  start: async (ids) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath(), body: { ids } }), readDecisionBatchAnswer),
   get: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'GET', path: batchPath('/' + encodeURIComponent(batchId)) }), readDecisionBatchAnswer),
   stop: async (batchId) => readDecisionResponse(await decisionRequest({ method: 'POST', path: batchPath('/' + encodeURIComponent(batchId) + '/stop') }), readDecisionBatchAnswer),
   retry: async (id) => {

@@ -39,28 +39,29 @@ const row = (fields: Partial<DecisionListSource> & { id: string }): DecisionList
   title: 'Title ' + fields.id, status: 'decided', requesterAlias: 'api-server', createdAt: ago(900_000), decidedAt: ago(600_000), itemCount: 1, ...fields,
 });
 const rows: DecisionListSource[] = [
-  row({ id: 'h1', deliveryState: 'waiting', deliveryReason: 'SESSION_BUSY', batchAction: 'insert-now', batchExclusion: null }),
-  row({ id: 'h2', deliveryState: 'waiting', deliveryReason: 'SESSION_BUSY', batchAction: 'insert-now', batchExclusion: null }),
+  row({ id: 'h1', deliveryState: 'failed', deliveryFailureCode: 'INPUT_BUSY', batchAction: 'retry', batchExclusion: null }),
+  row({ id: 'h2', deliveryState: 'failed', deliveryFailureCode: 'INPUT_BUSY', batchAction: 'retry', batchExclusion: null }),
   row({ id: 'f1', deliveryState: 'failed', deliveryFailureCode: 'PASTE_NOT_ACCEPTED', batchAction: 'retry', batchExclusion: null, requesterAlias: 'web-ui' }),
   row({ id: 's1', deliveryState: 'waiting', deliveryReason: null, batchAction: null, batchExclusion: 'TYPING_SOON' }),
+  row({ id: 'c1', deliveryState: 'waiting', deliveryReason: 'AWAITING_INPUT', batchAction: null, batchExclusion: 'AWAITING_INPUT' }),
 ];
 
 const planItem = (fields: Partial<DecisionBatchPlanItem> & { id: string }): DecisionBatchPlanItem => ({
-  title: 'Title ' + fields.id, targetSessionKey: 'key-a', decidedAt: ago(600_000), waitingSince: ago(300_000), state: 'waiting', reason: 'SESSION_BUSY',
-  failure: null, action: 'insert-now', exclusion: null, firstLine: 'First line of ' + fields.id, ...fields,
+  title: 'Title ' + fields.id, targetSessionKey: 'key-a', decidedAt: ago(600_000), waitingSince: ago(300_000), state: 'failed', reason: null,
+  failure: 'INPUT_BUSY', action: 'retry', exclusion: null, firstLine: 'First line of ' + fields.id, ...fields,
 });
 const plan: DecisionBatchPlanItem[] = [
   planItem({ id: 'h1', decidedAt: ago(600_000) }),
   planItem({ id: 'h2', decidedAt: ago(500_000), waitingSince: ago(20_000) }),
   planItem({ id: 'f1', targetSessionKey: 'key-b', decidedAt: ago(550_000), state: 'failed', reason: null, failure: 'PASTE_NOT_ACCEPTED', action: 'retry' }),
-  planItem({ id: 's1', targetSessionKey: 'key-s', reason: null, action: null, exclusion: 'TYPING_SOON' }),
+  planItem({ id: 's1', targetSessionKey: 'key-s', state: 'waiting', failure: null, action: null, exclusion: 'TYPING_SOON' }),
 ];
 
 type Status = DecisionBatchView['items'][number]['status'];
 const batchView = (statuses: Array<[string, string, Status, string | null]>, done: boolean): DecisionBatchView => ({
   id: 'batch-1', startedAt: ago(1000), done, stopped: false, excluded: [{ id: 's1', exclusion: 'TYPING_SOON' }],
   items: statuses.map(([id, sessionKey, status, note], index) => ({
-    id, sessionKey, order: index + 1, action: id === 'f1' ? 'retry' : 'insert-now', status, note: note as never,
+    id, sessionKey, order: index + 1, action: 'retry', status, note: note as never,
     failure: status === 'failed' ? 'PASTE_NOT_ACCEPTED' : null, reason: null, deliveredAt: status === 'delivered' ? ago(500) : null,
   })),
 });
@@ -70,7 +71,7 @@ function fakeClient(progress: DecisionBatchView[]) {
   const queue = [...progress];
   const client: DecisionBatchClient = {
     plan: async () => ({ ok: true, plan, running: [] }),
-    start: async (ids, modes) => { calls.push(['start', ids, modes]); return { ok: true, batch: queue.shift() as DecisionBatchView }; },
+    start: async (ids) => { calls.push(['start', ids]); return { ok: true, batch: queue.shift() as DecisionBatchView }; },
     get: async (id) => { calls.push(['get', id]); return { ok: true, batch: (queue.length > 1 ? queue.shift() : queue[0]) as DecisionBatchView }; },
     stop: async (id) => { calls.push(['stop', id]); return { ok: true, batch: { ...(queue[0] as DecisionBatchView), stopped: true } }; },
     retry: async (id) => { calls.push(['retry', id]); return { ok: true }; },
@@ -126,7 +127,7 @@ test('FR-DEC-019 AC-1 AC-2 the waiting delivery group shows Send all with the in
   assert.equal(textOf(button), msg('decision.batch.sendAll', { count: 3 }));
   assert.equal(button?.closest('section')?.querySelector('.decision-list-group-title')?.textContent?.includes(msg('decision.list.group.waitingDelivery')), true, 'on the waiting delivery group header');
   const mark = (id: string) => textOf(view.host.querySelector('[data-decision-row="' + id + '"] .decision-list-delivery'));
-  assert.ok(mark('h1').includes(msg('decision.batch.mark.held', { reason: msg('decision.batch.holdShort.SESSION_BUSY') })), mark('h1'));
+  assert.ok(mark('c1').includes(msg('decision.batch.mark.held', { reason: msg('decision.batch.holdShort.AWAITING_INPUT') })), mark('c1'));
   assert.ok(mark('f1').includes(msg('decision.batch.mark.failed', { failure: msg('decision.batch.failureShort.PASTE_NOT_ACCEPTED') })), mark('f1'));
   assert.ok(mark('s1').includes(msg('decision.batch.mark.soon')), mark('s1'));
   await view.rerender(h(DecisionList, { rows: rows.filter((entry) => entry.batchAction == null), workspaceId: null, client: { listAll: async () => [], dismiss: async () => ({ ok: false as const, code: 'x', message: 'x' }) }, nowMs: NOW, batch: { client } }));
@@ -166,19 +167,13 @@ test('FR-DEC-019 AC-3 AC-4 AC-5 AC-6 AC-8 confirm, send, progress, stop and the 
   const lineOf = (id: string) => view.host.querySelector('[data-batch-item="' + id + '"]');
   assert.equal(textOf(lineOf('h1')?.querySelector('.decision-batch-order')), '1');
   assert.equal(textOf(lineOf('h2')?.querySelector('.decision-batch-order')), '2');
-  assert.ok(textOf(lineOf('h1')?.querySelector('.decision-batch-action')).includes(msg('decision.delivery.action.insertNow')));
   assert.ok(textOf(lineOf('f1')?.querySelector('.decision-batch-action')).includes(msg('decision.delivery.action.retry')));
   assert.equal(textOf(lineOf('h1')?.querySelector('.decision-batch-first-line')), 'First line of h1');
-  assert.equal(lineOf('h1')?.querySelector('.decision-batch-just-held'), null);
-  assert.equal(textOf(lineOf('h2')?.querySelector('.decision-batch-just-held')), msg('decision.batch.justHeld'));
   const excluded = view.host.querySelector('details.decision-batch-excluded');
   assert.ok(excluded && !(excluded as HTMLDetailsElement).open, 'the excluded results are folded');
   assert.ok(textOf(excluded).includes(msg('decision.batch.exclusion.TYPING_SOON')));
-  // AC-4: a session with two results offers the two ways, after the previous one by default.
-  const modes = [...groups[0].querySelectorAll('input[type="radio"]')] as HTMLInputElement[];
-  assert.equal(modes.length, 2);
-  assert.equal(modes.find((input) => input.checked)?.value, 'after-previous');
-  assert.equal(groups[1].querySelectorAll('input[type="radio"]').length, 0, 'one result, no choice');
+  // AC-4: the results of a session go in one after another; there is no way to choose.
+  assert.equal(view.host.querySelectorAll('input[type="radio"]').length, 0);
   // Unchecking a line changes what Send counts; AC-8: Send has no keyboard shortcut.
   const send = view.host.querySelector('.decision-batch-send') as HTMLButtonElement;
   assert.equal(textOf(send), msg('decision.batch.send', { count: 3 }));
@@ -193,9 +188,9 @@ test('FR-DEC-019 AC-3 AC-4 AC-5 AC-6 AC-8 confirm, send, progress, stop and the 
   assert.ok(view.host.querySelector('.decision-list-rows'), 'Escape returns to the list');
   await click(view.host.querySelector('.decision-batch-send-all'));
 
-  // AC-5: Send starts one batch with the checked results in decided order and the mode of the session that sends two.
+  // AC-5: Send starts one batch with the checked results in decided order.
   await click(view.host.querySelector('.decision-batch-send'));
-  assert.deepEqual(calls.find((call) => call[0] === 'start'), ['start', ['h1', 'h2', 'f1'], { 'key-a': 'after-previous' }]);
+  assert.deepEqual(calls.find((call) => call[0] === 'start'), ['start', ['h1', 'h2', 'f1']]);
   const shown = view.host.querySelector('.decision-batch');
   assert.ok(shown, 'the batch screen stays');
   await settle();
@@ -238,8 +233,8 @@ test('FR-DEC-019 AC-5 Stop the rest asks the server to stop the batch while it r
 
 test('FR-DEC-019 AC-7 the delivery bar links to Send all when another result waits, and opens the confirm screen with this request first', async () => {
   const delivery: DecisionDeliveryView = {
-    id: 'h1', state: 'waiting', targetSessionKey: 'key-a', enter: true, reason: 'SESSION_BUSY', reasons: ['SESSION_BUSY'], waitingSince: ago(60_000), elapsedMs: 60_000,
-    insertNowEmphasised: true, failure: null, deliveredAt: null, text: 'x', actions: ['insert-now', 'copy-text'],
+    id: 'h1', state: 'waiting', targetSessionKey: 'key-a', enter: true, reason: 'AWAITING_INPUT', reasons: ['AWAITING_INPUT'], waitingSince: ago(60_000), elapsedMs: 60_000,
+    enterNotPressed: false, failure: null, deliveredAt: null, text: 'x', actions: ['copy-text', 'choose-session'],
   };
   const opened: number[] = [];
   const props = {
@@ -281,7 +276,7 @@ function scriptedClient(options: { planItems?: DecisionBatchPlanItem[]; running?
   const client: DecisionBatchClient = {
     ...base,
     plan: async () => ({ ok: true, plan: options.planItems ?? plan, running: options.running ?? [] }),
-    start: async (ids, modes) => { calls.push(['start', ids, modes]); return { ok: true, batch: options.start as DecisionBatchView }; },
+    start: async (ids) => { calls.push(['start', ids]); return { ok: true, batch: options.start as DecisionBatchView }; },
     get: async (id) => {
       calls.push(['get', id]);
       const next = reads.length > 1 ? reads.shift() : reads[0];
@@ -354,17 +349,25 @@ test('FR-DEC-019 AC-3 AC-9 the confirm screen names a sending still running and 
   const running = batchView([['h9', 'key-c', 'typing', null]], false);
   const planItems = [
     ...plan,
-    planItem({ id: 'n1', targetSessionKey: 'key-n', reason: 'AGENT_NOT_FOREGROUND', action: null, exclusion: 'AGENT_NOT_FOREGROUND' as never }),
+    planItem({ id: 'n1', targetSessionKey: 'key-n', state: 'waiting', failure: null, reason: 'AGENT_NOT_FOREGROUND', action: null, exclusion: 'AGENT_NOT_FOREGROUND' as never }),
     planItem({ id: 'r1', targetSessionKey: 'key-c', action: null, exclusion: 'ALREADY_SENDING' as never }),
+    planItem({ id: 'c1', targetSessionKey: 'key-c', state: 'waiting', failure: null, reason: 'AWAITING_INPUT', action: null, exclusion: 'AWAITING_INPUT' }),
+    planItem({ id: 'v1', targetSessionKey: 'key-c', state: 'waiting', failure: null, reason: 'SUBAGENT_VIEW', action: null, exclusion: 'SUBAGENT_VIEW' }),
   ];
   const { client } = scriptedClient({ planItems, running: [running], reads: [running] });
-  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client, pollMs: 60_000 } }));
+  const went: string[] = [];
+  const view = await mount(h(DecisionList, { rows, workspaceId: null, client: listClientStub, nowMs: NOW, batch: { client, pollMs: 60_000, onGoToTerminal: (key: string) => went.push(key) } }));
   await click(view.host.querySelector('.decision-batch-send-all'));
   const excluded = view.host.querySelector('.decision-batch-excluded');
   const line = (id: string) => excluded?.querySelector('[data-batch-item="' + id + '"]');
   assert.ok(line('n1')?.querySelector('.decision-batch-open'), 'a result whose agent is not in front can be opened');
   assert.ok(textOf(line('n1')).includes(msg('decision.batch.exclusion.AGENT_NOT_FOREGROUND')), textOf(line('n1')));
   assert.ok(textOf(line('r1')).includes(msg('decision.batch.exclusion.ALREADY_SENDING')), textOf(line('r1')));
+  for (const [id, exclusion] of [['c1', 'AWAITING_INPUT'], ['v1', 'SUBAGENT_VIEW']]) {
+    assert.ok(textOf(line(id)).includes(msg('decision.batch.exclusion.' + exclusion)), textOf(line(id)));
+    await click(line(id)?.querySelector('.decision-batch-go'));
+  }
+  assert.deepEqual(went, ['key-c', 'key-c'], 'the terminal is where the prompt is answered');
   const notice = view.host.querySelector('.decision-batch-running');
   assert.ok(notice, 'the running sending is named');
   await click(notice?.querySelector('.decision-batch-view'));

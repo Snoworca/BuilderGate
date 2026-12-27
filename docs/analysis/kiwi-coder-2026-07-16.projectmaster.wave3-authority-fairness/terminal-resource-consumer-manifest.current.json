@@ -42,10 +42,10 @@
       "frontend/src/utils/terminalWriteCoordinator.ts": "e9cc89993d03388524a6bb3204290b41bbd5a44d04f6f566ac2d28f4cf8a69aa",
       "frontend/src/utils/visibleOutputRecovery.ts": "109dbe15177dd284907095f9b3704ae6ac2c4ba818e00e80ee74a13457269eb0",
       "frontend/src/utils/webSocketBackpressure.ts": "6b1267425a009da86ed03cccfe8caa80520dcd65b82fff63ffe5e6886e132f29",
-      "server/src/index.ts": "39210faa7998af841a15c88d3fe711cdd188a1b756c9b284db3aba2433bd3f18",
+      "server/src/index.ts": "45bbe1ca976b0ec4000b8dc8a68d3226cc8614ef548def3d041f861a5d6ec702",
       "server/src/schemas/config.schema.ts": "94e2f5d51de4f90c79eb6dc5a666d8f6b411926e656704b5eaa788755b0e9c81",
       "server/src/services/ConfigFileRepository.ts": "425c6e71d3c65ca790c530890dafeb43817bedb993edfa0f67da38127179c754",
-      "server/src/services/McpToolService.ts": "7891944981e34a3944773e84c41db6ffa3e49e6ee9e7cc3c4093ff4398f395cc",
+      "server/src/services/McpToolService.ts": "dc4d42a6b075f1cb5ee235350f9fea13b3f12e5c3f00f2321612b003fc8e6866",
       "server/src/services/RuntimeConfigStore.test.ts": "3c9a3dc28a807e0ba40320770140ff12c63a7a329b877a99f2afb9314cf0a75f",
       "server/src/services/RuntimeConfigStore.ts": "5d411c9adb065be01d555e24d18d735dc6f28a9fea6c2a790179ab476e8e6265",
       "server/src/services/SessionManager.ts": "d5e1fb6a45670cdc28171d1f3b412246123cea2725e8d81dcb2d21aacfd8d460",
@@ -66,7 +66,7 @@
       "tools/wave3/terminal-resource-consumer-manifest.test.mjs": "1951ebfc4b7d5ff0917d115d8c2c04c71340d145c77a19ae10ddab04cf84ca70",
       "tools/wave3/terminal-resource-policy-differential.ts": "7ccc4d1af735cbbdaf53d821458faff1d3faad2d54d11d33e734267788a2c0fe"
     },
-    "sourceSetSha256": "686e5e3174ff58aea9ae2e244a7338b7f33755be84b3c728374867592015b930",
+    "sourceSetSha256": "90b6e6dde1671fd050847d4583cbef524bfa7bbbf6a1c87934fc068b1513a1ae",
     "rawGreenEvidence": {
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/differential-green-output.json": "bf7649d971882b1292a021db5834eb645198a7819118572ef814308a8069a9dc",
       "docs/analysis/kiwi-coder-2026-07-16.projectmaster.wave3-authority-fairness/ph-001/focused-green-output.txt": "c10f00e503ac73eaf5296b02ecd224f81968697192991bfe5dd62bd2ebd5a23f"

@@ -34,6 +34,8 @@ export interface SessionText {
   messageId: number | null;
   /** The status message does not show the state yet. */
   dirty: boolean;
+  /** The agent was working when it went in; not there in files of earlier versions. */
+  whileWorking?: boolean;
   /** The status message showed that it waits. */
   waited: boolean;
   /** A failure after that was told in a message of its own. */

@@ -86,7 +86,7 @@ function client(shape: Shape = {}): DecisionClient {
   const answer = async () => ({ ok: true as const, decision: record(shape) });
   return {
     list: async () => [], get: answer, saveDraft: answer, submit: answer, cancelDelivery: answer,
-    delivery: async () => ({ ok: true, decision: record(shape), delivery: { id: 'DR-9', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] } }),
+    delivery: async () => ({ ok: true, decision: record(shape), delivery: { id: 'DR-9', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, enterNotPressed: false, failure: null, deliveredAt: null, text: 'preview', actions: [] } }),
     deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }), targets: async () => [],
     correctionPreview: async () => ({ ok: true, previewText: '' }), exportHtml: async () => ({ ok: false, code: 'x', message: 'x' }),
     importResult: async () => ({ ok: false, code: 'x', message: 'x' }), fillImport: answer, discardImport: answer,

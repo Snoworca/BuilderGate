@@ -47,7 +47,6 @@ export interface DecisionExplanationThreadProps {
 }
 
 const ACTION_LABEL = {
-  'insert-now': 'decision.delivery.action.insertNow',
   'ask-again': 'decision.explain.action.askAgain',
   'choose-session': 'decision.explain.action.askAnotherSession',
   'copy-text': 'decision.delivery.action.copyText',
@@ -57,6 +56,7 @@ const ACTION_LABEL = {
 /** How often a delivered question is looked at again, so it turns late without a reread. */
 const LATE_TICK_MS = 15_000;
 
+// @req FR-DEC-006 AC-15
 // @req FR-DEC-012 AC-7 AC-9 AC-12
 /** Where one question stands, in words. */
 function statusKey(entry: DecisionExplanationView): MessageKey | null {
@@ -64,7 +64,7 @@ function statusKey(entry: DecisionExplanationView): MessageKey | null {
   if (entry.state === 'superseded') return 'decision.explain.status.superseded';
   if (entry.state !== 'asked') return null;
   if (entry.deliveryState === 'failed') return 'decision.explain.status.failed';
-  if (entry.deliveryState === 'delivered') return 'decision.explain.status.writing';
+  if (entry.deliveryState === 'delivered') return entry.enterNotPressed ? 'decision.delivery.enterLeft' : 'decision.explain.status.writing';
   return entry.reasons.length > 0 ? 'decision.explain.status.notDelivered' : 'decision.explain.status.delivering';
 }
 
@@ -216,9 +216,9 @@ export const DecisionExplanationThread = memo(function DecisionExplanationThread
           ))}
         </div>
       )}
-      {waiting !== null && thread.late && (
+      {waiting !== null && (thread.late || waiting.enterNotPressed) && (
         <p className="decision-explain-late">
-          {t('decision.explain.late')}
+          {t(waiting.enterNotPressed ? 'decision.delivery.enterLeftHelp' : 'decision.explain.late')}
           {' '}
           <Button size="sm" className="decision-explain-go-to-terminal" disabled={goTo === undefined || waitingTarget === null} onClick={() => { if (waitingTarget !== null) goTo?.(waitingTarget); }}>
             {t('decision.delivery.goToTerminal')}

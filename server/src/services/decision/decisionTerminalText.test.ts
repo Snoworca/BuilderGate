@@ -492,3 +492,17 @@ test('FR-DEC-005 AC-1 the closing lines name no file path and the decision.get l
   }
   assert.equal(text.split('\n').filter((line) => line.includes('buildergate.decision.get')).length, 1);
 });
+
+test('FR-DEC-005 AC-2 FR-DEC-012 AC-3 a decision made or a question asked in Telegram says so in its first line, one from the window does not', () => {
+  const first = (text: string) => text.split('\n')[0];
+  const request = { lang: 'ko', title: '배포', items: [{ title: '시점', type: 'single', options: [{ key: 'a', label: '오늘' }] }] };
+  const decided = { id: 'DR-0142', request, answers: [], overallNote: null, explanationItems: [] };
+  assert.equal(first(formatDecisionResult({ ...decided, fromTelegram: true })), '[BuilderGate 결정 요청 DR-0142 답변] 배포 — 사용자가 Telegram 에서 1개 항목 중 0개를 결정했습니다.');
+  assert.equal(first(formatDecisionResult(decided)), '[BuilderGate 결정 요청 DR-0142 답변] 배포 — 사용자가 1개 항목 중 0개를 결정했습니다.');
+  assert.match(first(formatDecisionResult({ ...decided, fromTelegram: true, previousAnswers: [] })), /사용자가 Telegram 에서 앞의 결정을 바꿨습니다/);
+  assert.match(first(formatExplanationPrompt({ id: 'DR-0142', request, itemNo: 1, questionId: 'Q1', question: '왜?', fromTelegram: true })), /사용자가 Telegram 에서 결정하기 전에 항목 1의 설명을 요청했습니다\.$/);
+  const en = { ...decided, request: { ...request, lang: 'en' }, fromTelegram: true };
+  assert.match(first(formatDecisionResult(en)), /the user decided 0 of 1 items from Telegram\.$/);
+  assert.match(first(formatDecisionResult({ ...en, previousAnswers: [] })), /the user changed the earlier decision from Telegram;/);
+  assert.match(first(formatExplanationPrompt({ ...en, itemNo: 1, questionId: 'Q1', question: '' })), /the user asked from Telegram for an explanation of item 1\.$/);
+});

@@ -74,9 +74,11 @@ import { createTelegramSessionFiles } from './services/telegramSession/telegramS
 import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
   createDecisionPaster,
+  createDecisionPrepare,
   DECISION_PASTE_SOURCE,
   DecisionDeliveryQueue,
   decisionHoldReasons,
+  CHOICE_SHOWN_CODE,
   decisionTerminalSignals,
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
@@ -212,7 +214,8 @@ import { createLabelStore, type LabelStore } from './services/messenger/labels.j
 import { buildRoomPaste, ROOM_PASTE_SOURCE } from './services/messenger/pasteFrame.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket, peerUpgradeAllowed } from './services/peer/peerWsTransport.js';
 import { createMcpFixedAccessKeyVault, type McpFixedAccessKeyVault } from './services/McpFixedAccessKeyVault.js';
-import { createMcpCallerSessionResolver, findClientPidFromOs } from './services/mcpCallerSession.js';
+import { isAgentChoicePrompt } from './utils/agentChoicePrompt.js';
+import { createMcpCallerProcessResolver, createMcpCallerSessionResolver, findClientPidFromOs } from './services/mcpCallerSession.js';
 import { createSystemStatsSampler } from './services/systemStats/systemStats.js';
 import { createOsSystemStatsDeps } from './services/systemStats/osSystemStats.js';
 import {
@@ -845,13 +848,16 @@ function createTrustedPaster(
   source: string,
   actorType: string,
   label: string,
-  audit: { preview: boolean } = { preview: true },
+  options: { preview?: boolean; /** Neither the text nor its Enter goes into a choice prompt. */ avoidChoices?: boolean } = {},
 ): (sessionKey: string, text: string, submit: boolean) => Promise<boolean | { ok: false; code: string }> {
   return async (sessionKey, text, submit) => {
     const targetBinding = resolveMcpGatewayTarget(sessionKey, '0');
     const targetRefusal = pasterTargetAnswer(targetBinding);
     if (targetRefusal) return targetRefusal;
     const sessionId = asString(asRecord(targetBinding.binding).currentSessionId) ?? '';
+    // @req FR-DEC-006 AC-16 FR-TGS-002 AC-10: read from the screen, as the mark of the tab follows it by up to 1.5 seconds.
+    const showsChoice = async (): Promise<boolean> => options.avoidChoices === true && isAgentChoicePrompt(await sessionManager.readScreenBottom(sessionId) ?? '');
+    if (await showsChoice()) return { ok: false, code: CHOICE_SHOWN_CODE };
     const framed = buildRoomPaste(text, { bracketed: sessionManager.getBracketedPasteMode(sessionId), submit });
     if (!framed.ok) {
       console.warn(`[${label}] Paste refused`, JSON.stringify({ sessionKey, code: framed.code }));
@@ -859,7 +865,7 @@ function createTrustedPaster(
     }
     const gateway = createSessionInputGateway({
       writeInput: (write) => sessionManager.writeInput(String(write.sessionId ?? ''), String(write.data ?? ''), write.metadata as never),
-      auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(audit.preview ? event : { ...event, promptPreview: undefined })),
+      auditInput: (event) => console.info(`[${label} Input Audit]`, JSON.stringify(options.preview !== false ? event : { ...event, promptPreview: undefined })),
       resolveTarget: () => targetBinding,
       readReplayState: () => readMcpReplayState(targetBinding),
       evaluateInputPolicy: () => ({ ok: true }),
@@ -871,7 +877,7 @@ function createTrustedPaster(
       delivery: { mode: framed.enter ? 'submit' : 'paste', submit: framed.enter },
       replayPolicy: 'reject',
       source,
-    }, { delay: currentSubmitEnterDelay() });
+    }, { delay: currentSubmitEnterDelay(), mayPressEnter: async () => !await showsChoice() });
     if (isAccepted(result)) sessionFront.typed(sessionId);
     // FR-MSG-004 AC-6/AC-8: the gateway's refusal code (e.g. INPUT_REJECTED_REPLAY_PENDING) decides retry and receipt reason.
     return pasterAnswer({ accepted: isAccepted(result), code: result.code, textWritten: result.textWritten === true });
@@ -944,15 +950,17 @@ async function readSessionBoardScreen(sessionKey: string): Promise<string | null
 }
 
 // FR-DEC-006 AC-3: what decision delivery holds on, read at every attempt.
-function readDecisionTerminal(sessionKey: string): DecisionTerminalSignals {
+/** forReport: a report waits while the agent works, so its processes need no look then. */
+function readDecisionTerminal(sessionKey: string, { forReport = false }: { forReport?: boolean } = {}): DecisionTerminalSignals {
   const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
   const target = resolveMcpGatewayTarget(sessionKey, '0');
   const sessionId = target.ok === false ? null : asString(asRecord(target.binding).currentSessionId) ?? null;
   // The registered agent of a tab outlives the agent, whose shell is left, so the rule of the session board decides.
   const activity = sessionId === null ? undefined : sessionManager.getSession(sessionId)?.status;
   const bracketedPaste = sessionId !== null && sessionManager.getBracketedPasteMode(sessionId);
-  // Held anyway, it needs no new look at the processes, which is slow on Windows.
-  const typing = bracketedPaste && activity !== 'running' && tab?.awaitingInput !== true;
+  // Held anyway, it needs no new look at the processes, which is slow on Windows. A working agent holds no text of the
+  // user, so what is in front is looked at then too: a shell would run the text.
+  const typing = bracketedPaste && !(forReport && activity === 'running') && tab?.awaitingInput !== true;
   const seen = tab && sessionId !== null ? sessionAgents.signals(tab, sessionId, typing) : null;
   return decisionTerminalSignals({
     tabOpen: tab !== undefined,
@@ -2032,9 +2040,11 @@ async function startServer(): Promise<void> {
         telegramDecisionBridge?.changed(id);
       },
       // FR-DEC-006 AC-1 AC-3: decisions paste through the messenger's trusted paster with a source of their own.
-      paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision')),
+      paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision', { avoidChoices: true })),
       terminal: { read: readDecisionTerminal },
       deliveryQueue: sessionTypingQueue,
+      prepare: createDecisionPrepare(mcpMainConversationGate, mcpCurrentSessionId),
+      exclusive: mcpSessionExclusive,
       searchIndex: decisionSearchIndexOn(searchHost),
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
@@ -2048,7 +2058,7 @@ async function startServer(): Promise<void> {
       queue: sessionTypingQueue,
       exclusive: mcpSessionExclusive,
       mainConversation: mcpMainConversationGate,
-      paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false }),
+      paste: createTrustedPaster('telegram-session', 'telegram', 'Telegram sessions', { preview: false, avoidChoices: true }),
       files: createTelegramSessionFiles({ fs: createNodeBlobFs(), host: createMessengerAgentFiles() }),
       restoring: sessionAgents.mayReturn,
       link: () => telegramDecisionBridge,
@@ -2085,7 +2095,7 @@ async function startServer(): Promise<void> {
         workspaces: () => workspaceService.getState().workspaces,
         roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),
         // FR-SBOARD-008 AC-1 AC-7
-        holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),
+        holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey, { forReport: true }), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),
         agentForTyping: sessionAgentForTyping,
         deliver: reportDelivery(createMcpGatewayDelivery()),
       },
@@ -2856,6 +2866,7 @@ async function startServer(): Promise<void> {
       service: mcpToolService,
       listenerController: mcpListenerController,
       // FR-MCP-026: an agent started in a BuilderGate terminal acts as that terminal's session.
+      resolveCallerProcess: createMcpCallerProcessResolver({ findClientPid: findClientPidFromOs, listProcesses }),
       resolveCallerSession: createMcpCallerSessionResolver({
         findClientPid: findClientPidFromOs,
         listProcesses,

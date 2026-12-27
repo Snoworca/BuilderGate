@@ -18,6 +18,7 @@ export interface TelegramExplanation {
   question: string;
   state: string;
   deliveryState: string;
+  enterNotPressed?: boolean;
   reasons: readonly string[];
   answers: readonly string[];
 }
@@ -37,7 +38,7 @@ export interface TelegramDecisionView {
   /** The question whose explanation came last, shown open. */
   freshest: string | null;
   answeredIn: 'telegram' | 'web' | null;
-  delivery: { state: string; reasons: readonly string[]; failure: string | null } | null;
+  delivery: { state: string; reasons: readonly string[]; failure: string | null; enterNotPressed?: boolean } | null;
   replacedBy: string | null;
   /** The requestVersion shown; an agent may revise a pending request. */
   version: number;
@@ -214,10 +215,15 @@ function render(view: TelegramDecisionView, step: number): string {
   return folded ? details(foldedLine(view, title, items, text, limits), body, false) : body;
 }
 
+// @req FR-DEC-006 AC-15
+/** One whose Enter is left still needs the user. */
+export const isDeliveryOver = (delivery: TelegramDecisionView['delivery']): boolean =>
+  delivery?.state === 'recorded' || (delivery?.state === 'delivered' && !delivery.enterNotPressed);
+
 // @req FR-DEC-022 AC-8
 /** Whether nothing more happens to a closed request; an answer that waits or failed still needs a look. */
 const isFinished = ({ status, delivery }: TelegramDecisionView): boolean =>
-  status !== 'pending' && (status !== 'decided' || delivery?.state === 'delivered' || delivery?.state === 'recorded');
+  status !== 'pending' && (status !== 'decided' || isDeliveryOver(delivery));
 
 const FOLDED_TITLE_CHARS = 90;
 const FOLDED_ANSWER_CHARS = 60;
@@ -338,7 +344,7 @@ function decidedLines(item: TelegramItem, answer: TelegramAnswer | undefined, te
 function explanationBlock(view: TelegramDecisionView, explanation: TelegramExplanation, text: TelegramDecisionText, step: number): string {
   const asked = `💬 ${html(cut(explanation.question, CUTS[step]?.question)) || text.defaultQuestion}`;
   if (explanation.answers.length === 0) {
-    const state = explanation.deliveryState === 'delivered' ? text.questionDelivered
+    const state = explanation.deliveryState === 'delivered' ? (explanation.enterNotPressed ? text.questionEnterLeft : text.questionDelivered)
       : explanation.deliveryState === 'failed' ? text.questionFailed : text.hold[explanation.reasons[0] ?? ''] ?? text.questionSending;
     return `> ${asked}\n>\n> ⏳ ${state}`;
   }
@@ -422,7 +428,7 @@ function closingLine(view: TelegramDecisionView, text: TelegramDecisionText): st
 }
 
 function deliveryLine({ delivery }: TelegramDecisionView, text: TelegramDecisionText): string {
-  if (delivery?.state === 'delivered') return text.delivered;
+  if (delivery?.state === 'delivered') return delivery.enterNotPressed ? text.enterLeft : text.delivered;
   if (delivery?.state === 'recorded') return text.recorded;
   if (delivery?.state === 'failed') return text.failed(text.failure[delivery.failure ?? ''] ?? '');
   return text.hold[delivery?.reasons[0] ?? ''] ?? text.delivering;

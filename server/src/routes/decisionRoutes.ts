@@ -163,8 +163,8 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
   }));
 
   // @req IR-DEC-008 AC-3
-  /** Send all: {ids, modes}; answered at once with the batch, which runs on. */
-  router.post('/delivery/batch', using((decisions, req, res) => answerBatch(res, decisions.startDeliveryBatch({ ids: req.body?.ids, modes: req.body?.modes }))));
+  /** Send all: {ids}; answered at once with the batch, which runs on. */
+  router.post('/delivery/batch', using((decisions, req, res) => answerBatch(res, decisions.startDeliveryBatch({ ids: req.body?.ids }))));
 
   // @req IR-DEC-008 AC-6
   router.get('/delivery/batch/:batchId', using((decisions, req, res) => answerBatch(res, decisions.deliveryBatch(req.params.batchId))));
@@ -237,7 +237,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
   router.get('/:id/delivery', using((decisions, req, res) => answerDelivery(res, decisions.deliveryView(req.params.id))));
 
   // @req FR-DEC-006 AC-4 AC-5 AC-9
-  /** Insert now, Retry, Choose another session (sessionKey) and Record only; answered once the typing it starts is done. */
+  /** Retry, Choose another session (sessionKey) and Record only; answered once the typing it starts is done. */
   router.post('/:id/delivery', using((decisions, req, res) => {
     decisions.deliveryAction(req.params.id, { action: req.body?.action, sessionKey: req.body?.sessionKey })
       .then((outcome) => answerDelivery(res, outcome))
@@ -267,7 +267,7 @@ export function createDecisionRoutes(service: () => DecisionService | undefined,
   router.post('/:id/explanations/read', using((decisions, req, res) => answerExplanations(res, decisions.markExplanationsRead(req.params.id, req.body?.answeredThrough, req.body?.requestVersion))));
 
   // @req FR-DEC-012 AC-5 AC-6 AC-9 AC-12
-  /** Insert now, Ask again or Choose another session (sessionKey) for one question; answered once its typing is done. */
+  /** Ask again or Choose another session (sessionKey) for one question; answered once its typing is done. */
   router.post('/:id/explanations/:q', using((decisions, req, res) => {
     decisions.explanationAction(req.params.id, req.params.q, { action: req.body?.action, sessionKey: req.body?.sessionKey })
       .then((outcome) => answerExplanations(res, outcome))

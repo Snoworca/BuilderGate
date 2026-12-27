@@ -9,11 +9,12 @@ import { buildRoomPaste, ROOM_PASTE_SOURCE } from '../messenger/pasteFrame.js';
 import { openDecisionDatabase } from './decisionDatabase.js';
 import {
   DECISION_DELIVERY_BACKSTOP_MS,
-  DECISION_INSERT_NOW_EMPHASIS_MS,
   DECISION_PASTE_SOURCE,
   DecisionDeliveryQueue,
   createDecisionPaster,
+  createDecisionPrepare,
   decisionHoldReasons,
+  typingHoldReasons,
   decisionTerminalSignals,
   sessionKeyReadyAfter,
   type DecisionTerminalSignals,
@@ -46,10 +47,10 @@ const READY: DecisionTerminalSignals = {
   open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false,
 };
 
-type PasteAnswer = { ok: true } | { ok: false; reason: string };
+type PasteAnswer = { ok: true; enterNotPressed?: boolean } | { ok: false; reason: string };
 type Pasted = { sessionKey: string; text: string; enter: boolean };
 
-async function harness(db?: SqliteDatabase) {
+async function harness(db?: SqliteDatabase, extra: Partial<ConstructorParameters<typeof DecisionService>[0]> = {}) {
   const database = db ?? await (async () => {
     const opened = await openDecisionDatabase(':memory:');
     assert.equal(opened.ok, true, JSON.stringify(opened));
@@ -76,6 +77,7 @@ async function harness(db?: SqliteDatabase) {
     notifier: { changed: (id) => { changed.push(id); } },
     sessions: { isOpen: (key) => signals.get(key)?.open === true },
     terminal: { read: (key) => signals.get(key) ?? { ...READY, open: false } },
+    ...extra,
   });
   return {
     db: database, service, signals, pasted, answersQueue, gate, changed,
@@ -191,7 +193,7 @@ test('FR-DEC-006 AC-2 FR-MCP-002 AC-10 Enter by default, a submit that omits pre
 test('FR-DEC-006 AC-15 an accepted paste whose separate Enter write was refused is delivered without typing the text again', { timeout: 10_000 }, async () => {
   const writes: string[] = [];
   const paster = createDecisionPaster(async (_key, text) => { writes.push(text); return false; });
-  assert.deepEqual(await paster.paste('key-a', 'typed', { enter: true }), { ok: true }, 'the text is in the input field; only its Enter was refused');
+  assert.deepEqual(await paster.paste('key-a', 'typed', { enter: true }), { ok: true, enterNotPressed: true }, 'the text is in the input field; only its Enter was refused');
   const h = await harness();
   h.answersQueue.push(await paster.paste('key-a', 'typed', { enter: true }));
   const id = h.decide('key-a');
@@ -201,6 +203,13 @@ test('FR-DEC-006 AC-15 an accepted paste whose separate Enter write was refused 
   await h.service.deliveriesSettled();
   assert.equal(h.row(id).delivery_state, 'delivered');
   assert.equal(h.pasted.length, 1, 'typed once, never again');
+  assert.equal(h.view(id).enterNotPressed, true, 'the window is told that Enter is left');
+  assert.equal(h.view(id).failure, null, 'it is no failure');
+  const later = h.decide('key-a');
+  await h.service.deliveriesSettled();
+  assert.equal(h.view(later).enterNotPressed, false);
+  assert.equal((h.service.ack(id, {}, { sessionKey: 'key-a' })).ok, true);
+  assert.equal(h.view(id).enterNotPressed, false, 'the agent applied it, so Enter was pressed meanwhile');
   assert.deepEqual(writes, ['typed', 'typed'], 'the decision paster itself never retried');
 });
 
@@ -210,7 +219,6 @@ test('FR-DEC-006 AC-3 each signal that the agent is not ready holds the delivery
     [{ bracketedPaste: false }, 'BRACKETED_PASTE_OFF'],
     [{ awaitingInput: true }, 'AWAITING_INPUT'],
     [{ replayPending: true }, 'REPLAY_PENDING'],
-    [{ busy: true }, 'SESSION_BUSY'],
   ];
   for (const [signal, reason] of cases) {
     assert.deepEqual(decisionHoldReasons({ ...READY, ...signal }), [reason], reason);
@@ -225,7 +233,6 @@ test('FR-DEC-006 AC-3 each signal that the agent is not ready holds the delivery
     assert.equal(view.reason, reason);
     assert.equal(view.elapsedMs, 42_000, reason + ': the wait since the decision');
     assert.equal(h.row(id).status, 'decided');
-    assert.equal(view.actions.includes('insert-now'), reason !== 'BRACKETED_PASTE_OFF', reason + ': Insert now unless bracketed paste is off');
     h.advance(6 * 60 * 60 * 1000);
     h.service.retryHeldDeliveries();
     await h.service.deliveriesSettled();
@@ -280,29 +287,92 @@ test('FR-DEC-006 AC-8 only a change of awaitingInput to false names a session to
   assert.equal(sessionKeyReadyAfter({ tab: {}, changes: { awaitingInput: false } }), null, 'a tab without a session key names none');
 });
 
-test('FR-DEC-006 AC-4 a delivery held for another reason offers Insert now, emphasised after 60 seconds, and is never pushed in by itself', { timeout: 10_000 }, async () => {
+test('FR-DEC-006 AC-3 a result goes in at once while the agent works', { timeout: 10_000 }, async () => {
   const h = await harness();
   h.set('key-a', { busy: true });
   const id = h.decide();
   await h.service.deliveriesSettled();
-  let view = h.view(id);
-  assert.ok(view.actions.includes('insert-now'), JSON.stringify(view.actions));
-  assert.equal(view.insertNowEmphasised, false);
-  h.advance(DECISION_INSERT_NOW_EMPHASIS_MS - 1);
-  assert.equal(h.view(id).insertNowEmphasised, false, 'not yet at 59.999 s');
-  h.advance(1);
-  assert.equal(h.view(id).insertNowEmphasised, true, 'emphasised at 60 s');
+  assert.equal(h.pasted.length, 1);
+  assert.equal(h.row(id).delivery_state, 'delivered');
+});
+
+test('FR-DEC-006 AC-4 AC-8 a delivery held by a choice prompt offers no Insert now, refuses it, and goes in by itself once the prompt is gone', { timeout: 10_000 }, async () => {
+  const h = await harness();
+  h.set('key-a', { awaitingInput: true, busy: true });
+  const id = h.decide();
+  await h.service.deliveriesSettled();
+  assert.deepEqual(h.view(id).reasons, ['AWAITING_INPUT']);
+  assert.deepEqual(h.view(id).actions, ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit']);
+  const refused = await h.service.deliveryAction(id, { action: 'insert-now' });
+  assert.equal(!refused.ok && refused.code, 'DECISION_STATE_CONFLICT', 'an old open page may still ask for it');
   h.advance(24 * 60 * 60 * 1000);
   h.service.retryHeldDeliveries();
-  h.service.sessionReady('key-a');
   await h.service.deliveriesSettled();
-  assert.deepEqual(h.pasted, [], 'retries while still busy type nothing, a day later too');
-  const inserted = await h.service.deliveryAction(id, { action: 'insert-now' });
-  assert.equal(inserted.ok, true, JSON.stringify(inserted));
-  assert.equal(h.pasted.length, 1, 'Insert now types it although the session is busy');
-  view = h.view(id);
-  assert.equal(view.state, 'delivered');
-  assert.deepEqual(view.actions, []);
+  assert.deepEqual(h.pasted, [], 'a day later too, nothing presses an option');
+  h.set('key-a', { awaitingInput: false });
+  h.service.retryHeldDeliveries();
+  await h.service.deliveriesSettled();
+  assert.equal(h.row(id).delivery_state, 'delivered', 'the agent still works, and the text goes in');
+});
+
+test('FR-DEC-006 AC-16 a choice prompt seen right before the text holds the delivery instead of failing it', { timeout: 10_000 }, async () => {
+  const h = await harness();
+  h.answersQueue.push({ ok: false, reason: 'AGENT_CHOICE_SHOWN' });
+  const id = h.decide();
+  await h.service.deliveriesSettled();
+  assert.equal(h.row(id).delivery_state, 'waiting');
+  assert.deepEqual(h.view(id).reasons, ['AWAITING_INPUT']);
+  h.service.retryHeldDeliveries();
+  await h.service.deliveriesSettled();
+  assert.equal(h.row(id).delivery_state, 'delivered');
+});
+
+test('FR-DEC-006 AC-3 a subagent screen is left before the text goes in; one that cannot be left holds it', { timeout: 10_000 }, async () => {
+  let shown: 'ready' | 'hold' = 'hold';
+  const prepared: string[] = [];
+  const h = await harness(undefined, { prepare: async (key) => { prepared.push(key); return shown; } });
+  const id = h.decide();
+  await h.service.deliveriesSettled();
+  assert.deepEqual([prepared, h.pasted, h.view(id).reasons], [['key-a'], [], ['SUBAGENT_VIEW']]);
+  h.set('key-a', { awaitingInput: true });
+  h.service.retryHeldDeliveries();
+  await h.service.deliveriesSettled();
+  assert.deepEqual([prepared.length, h.view(id).reasons], [1, ['AWAITING_INPUT']], 'no key is pressed while a choice is open');
+  h.set('key-a', { awaitingInput: false });
+  shown = 'ready';
+  h.service.retryHeldDeliveries();
+  await h.service.deliveriesSettled();
+  assert.equal(h.row(id).delivery_state, 'delivered');
+});
+
+test('FR-DEC-006 AC-3 AC-10 what changed while the subagent screen was left counts: a choice prompt holds, a cancelled result is not typed', { timeout: 10_000 }, async () => {
+  let during = (): void => undefined;
+  const h = await harness(undefined, { prepare: async () => { during(); return 'ready'; } });
+  during = () => h.set('key-a', { awaitingInput: true });
+  const held = h.decide();
+  await h.service.deliveriesSettled();
+  assert.deepEqual([h.pasted, h.view(held).reasons], [[], ['AWAITING_INPUT']]);
+  h.set('key-a', { awaitingInput: false });
+  during = () => { assert.equal(h.service.cancelDelivery(held).ok, true); };
+  h.service.retryHeldDeliveries();
+  await h.service.deliveriesSettled();
+  assert.deepEqual([h.pasted, h.row(held).status], [[], 'pending']);
+});
+
+test('FR-DEC-006 AC-3 keys to leave a subagent screen are pressed once; after that only the screen is read', { timeout: 10_000 }, async () => {
+  const calls: string[] = [];
+  let main = false;
+  const prepare = createDecisionPrepare({
+    prepare: async (sessionId) => { calls.push('press ' + sessionId); return main ? 'ready' : 'hold'; },
+    isShown: async (sessionId) => { calls.push('read ' + sessionId); return main; },
+  }, (key) => (key === 'key-gone' ? '' : 's-' + key));
+  assert.deepEqual([await prepare('key-a'), await prepare('key-a')], ['hold', 'hold']);
+  main = true;
+  assert.equal(await prepare('key-a'), 'ready');
+  main = false;
+  assert.equal(await prepare('key-a'), 'hold');
+  assert.deepEqual(calls, ['press s-key-a', 'read s-key-a', 'read s-key-a', 'press s-key-a']);
+  assert.equal(await prepare('key-gone'), 'ready', 'without a live session the paste answers what is wrong');
 });
 
 test('FR-DEC-006 AC-5 with bracketed paste off only Copy text, Choose another session, Record only and Cancel and edit are offered and nothing is ever typed', { timeout: 10_000 }, async () => {
@@ -310,10 +380,9 @@ test('FR-DEC-006 AC-5 with bracketed paste off only Copy text, Choose another se
   h.set('key-a', { bracketedPaste: false });
   const id = h.decide();
   await h.service.deliveriesSettled();
-  h.advance(DECISION_INSERT_NOW_EMPHASIS_MS * 2);
+  h.advance(120_000);
   const view = h.view(id);
   assert.deepEqual([...view.actions].sort(), ['cancel-and-edit', 'choose-session', 'copy-text', 'record-only']);
-  assert.equal(view.insertNowEmphasised, false);
   assert.equal(view.text, resultTextOf(h, id), 'Copy text copies the result as it is, its lines not joined');
   assert.ok(view.text?.includes('\n'));
   const refused = await h.service.deliveryAction(id, { action: 'insert-now' });
@@ -397,7 +466,7 @@ test('FR-DEC-006 AC-8 awaitingInput turning false retries the held deliveries of
   assert.deepEqual(h.pasted.map((p) => p.sessionKey), ['key-a']);
   assert.equal(h.row(a).delivery_state, 'delivered');
   assert.equal(h.row(b).delivery_state, 'waiting', 'key-b waits for its own signal or the backstop tick');
-  assert.ok(DECISION_DELIVERY_BACKSTOP_MS >= 10_000, 'the backstop is a slow tick');
+  assert.equal(DECISION_DELIVERY_BACKSTOP_MS, 2_000, 'a short hold is over soon, so the tick comes soon');
   h.service.retryHeldDeliveries();
   await h.service.deliveriesSettled();
   assert.equal(h.row(b).delivery_state, 'delivered', 'the backstop tick retries every held delivery');
@@ -619,4 +688,33 @@ test('FR-DEC-007 AC-1 the delivery view of a pending request carries the server-
   assert.equal(view.text, resultTextOf(h, id), 'the preview is the one formatter output for the draft');
   assert.ok(String(view.text).includes('Cookie'), String(view.text));
   assert.equal(h.pasted.length, 0, 'nothing is typed for a preview');
+});
+
+test('FR-DEC-006 AC-3 FR-TGS-002 AC-2: a working agent holds no text of the user, all else still does; reports keep every reason', () => {
+  const ready = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: false };
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true }), []);
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true, awaitingInput: true }), ['AWAITING_INPUT']);
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true, agentForeground: false }), ['AGENT_NOT_FOREGROUND']);
+  assert.deepEqual(typingHoldReasons({ ...ready, busy: true, agentForeground: false, agentLookedFor: true }), ['AGENT_LOOKED_FOR']);
+  assert.deepEqual(decisionHoldReasons({ ...ready, busy: true }), ['SESSION_BUSY']);
+});
+
+test('FR-DEC-005 AC-2 where a decision was made survives a restart, and a later correction or a new decision in the window clears it', { timeout: 10_000 }, async () => {
+  const first = await harness();
+  first.set('key-a', { awaitingInput: true });
+  const registered = first.service.register({ body, requester: requester('key-a') });
+  const id = (registered as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(first.service.submit(id, { requestVersion: 1, answers }, 'telegram').ok, true);
+  const again = await harness(first.db);
+  again.service.retryHeldDeliveries();
+  await again.service.deliveriesSettled();
+  assert.match(again.pasted[0].text.split('\n')[0], /from Telegram\.$/);
+  assert.equal(again.service.submit(id, { requestVersion: 1, expectedRevision: 1, answers }).ok, true);
+  await again.service.deliveriesSettled();
+  assert.doesNotMatch(again.pasted[1].text, /Telegram/);
+  again.set('key-b', { awaitingInput: true });
+  const other = (again.service.register({ body: body.replace('Login', 'Other'), requester: requester('key-b') }) as { ok: true; decision: { id: string } }).decision.id;
+  assert.equal(again.service.submit(other, { requestVersion: 1, answers }, 'telegram').ok, true);
+  assert.equal(again.service.cancelDelivery(other).ok, true);
+  assert.doesNotMatch(resultTextOf(again, other), /Telegram/);
 });

@@ -3,7 +3,7 @@
 // one queue of its session. Everything said to Telegram goes through one outbox, in order.
 import type { WorkspaceState } from '../../types/workspace.types.js';
 import {
-  decisionHoldReasons, failureOf, NOT_READY_CODE, type DecisionDeliveryQueue, type DecisionTerminal, type DecisionTerminalSignals, type TrustedPaste,
+  CHOICE_SHOWN_CODE, failureOf, NOT_READY_CODE, typingHoldReasons, type DecisionDeliveryQueue, type DecisionTerminal, type DecisionTerminalSignals, type TrustedPaste,
 } from '../decision/decisionDelivery.js';
 import { isFilledText } from '../decision/decisionRequestText.js';
 import { decisionTerminalLang, frameLangOf } from '../decision/decisionTerminalText.js';
@@ -28,6 +28,10 @@ const STALE_AFTER_MS = 10 * 60_000;
 const CLOCK_DIFFERENCE_MS = 30_000;
 /** The files of an album come one by one, and nothing says which is the last. */
 const ALBUM_QUIET_MS = 1_500;
+// @req FR-TGS-002 AC-11
+/** What passes by itself in a moment, as a rule; a text held longer for it is given back to the user. */
+const PASSING_HOLDS: ReadonlySet<SessionTextHold> = new Set(['AGENT_LOOKED_FOR', 'BRACKETED_PASTE_OFF', 'REPLAY_PENDING']);
+const PASSING_HOLD_MAX_MS = 30_000;
 const REPORTS_PER_WINDOW = 10;
 /** Less than the 60 seconds after which usual MCP clients give up on a tool call. */
 const REPORT_MAX_MS = 50_000;
@@ -105,10 +109,10 @@ export type TelegramReportResult =
   /** The text was sent, and these of the files; an unsure one got no answer, so it may have arrived. */
   | { ok: false; code: 'TELEGRAM_FILES_NOT_SENT'; sent: string[]; notSent: string[]; unsure?: string[] };
 
-type Readiness = { is: 'ready' } | { is: 'held'; hold: SessionTextHold } | { is: 'refused'; failure: SessionTextFailure };
+type Readiness = { is: 'ready' } | { is: 'held'; hold: SessionTextHold; /** An agent is on its way, which has a time limit of its own. */ starting?: boolean } | { is: 'refused'; failure: SessionTextFailure };
 
 /** Refusals before anything was typed that pass by themselves. */
-const HOLDING_CODES: ReadonlyMap<string, SessionTextHold> = new Map([[NOT_READY_CODE, 'BRACKETED_PASTE_OFF'], ['INPUT_REJECTED_REPLAY_PENDING', 'REPLAY_PENDING']]);
+const HOLDING_CODES: ReadonlyMap<string, SessionTextHold> = new Map([[NOT_READY_CODE, 'BRACKETED_PASTE_OFF'], ['INPUT_REJECTED_REPLAY_PENDING', 'REPLAY_PENDING'], [CHOICE_SHOWN_CODE, 'AWAITING_INPUT']]);
 
 const COMMAND = /^\/(sessions|start|lead|pending)(@\w+)?$/i;
 const PRESS = /^ts:([a-z]+)(?::([0-9a-f]+))?(?::([0-9a-f]+))?$/;
@@ -138,6 +142,8 @@ export class TelegramSessionChat implements TelegramSideChat {
   private readonly inSubagentView = new Set<string>();
   /** Statuses that got no answer, by text. */
   private readonly unanswered = new Map<number, { tries: number; again: number }>();
+  /** Since when a text is held for something that passes, by id. */
+  private readonly passingSince = new Map<number, number>();
   /** Texts whose first try is not over, by id; nothing is said about them yet. */
   private readonly firstTries = new Map<number, { over: Promise<void>; end: () => void }>();
   /** The receiver at the last tick, when it was not the one told. */
@@ -681,7 +687,8 @@ export class TelegramSessionChat implements TelegramSideChat {
     this.pumps.add(tracked);
   }
 
-  /** Types the first waiting text that can go; the ones behind it wait, as the session is busy with it then. */
+  // @req FR-TGS-002 AC-6
+  /** Types the waiting texts one after another, until one cannot go; the ones behind it wait. */
   private async typeNext(sessionKey: string): Promise<void> {
     for (;;) {
       const text = Object.values(this.store.state.texts).find((waiting) => waiting.state === 'waiting' && waiting.sessionKey === sessionKey);
@@ -689,7 +696,7 @@ export class TelegramSessionChat implements TelegramSideChat {
       if (!text || (this.downloads.has(text.id) && this.mayStillGo(text))) return;
       if (text.state === 'waiting' && this.isReady(text)) {
         if (text.files.some(({ path }) => path === null)) return this.download(text, sessionKey);
-        if (await this.deps.exclusive(sessionKey, () => this.type(text, sessionKey))) return;
+        await this.deps.exclusive(sessionKey, () => this.type(text, sessionKey));
       }
       if (text.state === 'waiting') return;
     }
@@ -789,17 +796,16 @@ export class TelegramSessionChat implements TelegramSideChat {
 
   // @req FR-TGS-002 AC-2 AC-7
   // @req SEC-TGS-001 AC-3
-  /** True when it was typed, or may have been. */
-  private async type(text: SessionText, sessionKey: string): Promise<boolean> {
+  private async type(text: SessionText, sessionKey: string): Promise<void> {
     if (!await this.showsMainConversation(sessionKey, text.sessionId ?? '')) {
       if (text.state === 'waiting') this.hold(text, 'SUBAGENT_VIEW');
-      return false;
+      return;
     }
     const words = typedText(text, this.texts());
-    if (text.state !== 'waiting' || !this.isReady(text)) return false;
+    if (text.state !== 'waiting' || !this.isReady(text)) return;
     if (words === null) {
       this.fail(text, 'PASTE_NOT_ACCEPTED');
-      return false;
+      return;
     }
     // Stored first: a text that may have gone in is never typed again by itself.
     text.state = 'typing';
@@ -808,15 +814,15 @@ export class TelegramSessionChat implements TelegramSideChat {
     } catch (error) {
       if (text.hold !== 'NOT_STORED') this.log(`a text is held, as the state could not be written: ${messageOf(error)}`);
       this.hold(text, 'NOT_STORED');
-      return false;
+      return;
     }
     if (!this.isReady(text)) {
       await this.store.keep();
-      return false;
+      return;
     }
-    const held = await this.settle(text, () => this.deps.paste(sessionKey, words, true));
+    text.whileWorking = this.deps.terminal.read(sessionKey).busy;
+    await this.settle(text, () => this.deps.paste(sessionKey, words, true));
     await this.store.keep();
-    return !held;
   }
 
   // @req FR-TGS-002 AC-2
@@ -829,28 +835,27 @@ export class TelegramSessionChat implements TelegramSideChat {
     return shown;
   }
 
-  /** True when it waits again. */
-  private async settle(text: SessionText, paste: () => ReturnType<TrustedPaste>): Promise<boolean> {
+  private async settle(text: SessionText, paste: () => ReturnType<TrustedPaste>): Promise<void> {
     let answer: Awaited<ReturnType<TrustedPaste>>;
     try {
       answer = await paste();
     } catch (error) {
       this.log(`it is not known whether a text went in: ${messageOf(error)}`);
       this.fail(text, 'UNKNOWN');
-      return false;
+      return;
     }
     const hold = typeof answer === 'boolean' ? undefined : HOLDING_CODES.get(answer.code);
     if (hold) this.hold(text, hold);
     else if (answer === true) Object.assign(text, { state: 'delivered', text: '', dirty: true });
     else if (answer === false) this.fail(text, 'ENTER_NOT_PRESSED');
     else this.fail(text, failureOf(answer.code));
-    return hold !== undefined;
+    if (text.state !== 'waiting') this.passingSince.delete(text.id);
   }
 
   /** Whether it can be typed now; if not, the text says why. */
   private isReady(text: SessionText): boolean {
     const readiness = this.readiness(text);
-    if (readiness.is === 'held') this.hold(text, readiness.hold);
+    if (readiness.is === 'held') this.hold(text, readiness.hold, readiness.starting);
     if (readiness.is === 'refused') this.fail(text, readiness.failure);
     return readiness.is === 'ready';
   }
@@ -862,7 +867,7 @@ export class TelegramSessionChat implements TelegramSideChat {
     const key = text.sessionKey ?? '';
     if (!state.enabled) return { is: 'refused', failure: 'OFF' };
     const tabs = this.deps.tabs();
-    if (tabs === null) return { is: 'held', hold: 'BRACKETED_PASTE_OFF' };
+    if (tabs === null) return { is: 'held', hold: 'BRACKETED_PASTE_OFF', starting: true };
     const tab = tabs.find(({ sessionKey }) => sessionKey === key);
     const signals = this.deps.terminal.read(key);
     if (!tab || !signals.open) return { is: 'refused', failure: 'SESSION_GONE' };
@@ -870,19 +875,27 @@ export class TelegramSessionChat implements TelegramSideChat {
     if (text.sessionId !== null && text.sessionId !== tab.sessionId) return { is: 'refused', failure: 'SESSION_CHANGED' };
     if (text.files.length > 0 && !state.receiveFiles) return { is: 'refused', failure: 'FILES_OFF' };
     if (signals.agentLookedFor) return { is: 'held', hold: 'AGENT_LOOKED_FOR' };
-    if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF' } : { is: 'refused', failure: signals.agentUnsure ? 'AGENT_UNSURE' : 'NO_AGENT' };
+    if (!signals.agentForeground) return signals.agentStarting || (text.sessionId === null && this.deps.restoring()) ? { is: 'held', hold: 'BRACKETED_PASTE_OFF', starting: true } : { is: 'refused', failure: signals.agentUnsure ? 'AGENT_UNSURE' : 'NO_AGENT' };
     text.sessionId = tab.sessionId;
-    const [hold] = decisionHoldReasons(signals) as SessionTextHold[];
+    const [hold] = typingHoldReasons(signals) as SessionTextHold[];
     return hold ? { is: 'held', hold } : { is: 'ready' };
   }
 
-  private hold(text: SessionText, hold: SessionTextHold): void {
+  // @req FR-TGS-002 AC-2 AC-11
+  private hold(text: SessionText, hold: SessionTextHold, starting = false): void {
+    if (starting || !PASSING_HOLDS.has(hold)) this.passingSince.delete(text.id);
+    else {
+      const since = this.passingSince.get(text.id) ?? this.now();
+      this.passingSince.set(text.id, since);
+      if (this.now() - since >= PASSING_HOLD_MAX_MS) return this.fail(text, 'NOT_READY');
+    }
     if (text.state === 'waiting' && text.hold === hold) return;
     Object.assign(text, { state: 'waiting', hold, dirty: true });
   }
 
   /** A text that is in the input field already, or that was turned off, is of no more use. */
   private fail(text: SessionText, failure: SessionTextFailure): void {
+    this.passingSince.delete(text.id);
     Object.assign(text, { state: 'failed', failure, dirty: true, ...(failure === 'ENTER_NOT_PRESSED' || failure === 'OFF' ? { text: '' } : {}) });
     if (LEAVES_NO_FILES.has(failure)) this.dropFiles(text);
   }

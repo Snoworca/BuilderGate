@@ -45,7 +45,7 @@ test('FR-SBOARD-006 FR-SBOARD-008 AC-1 SEC-SBOARD-001 OBS-SBOARD-001 AC-2 index.
   for (const line of [
     'roles: rolesOf(() => (memoryFeature?.ok ? memoryFeature.roles : undefined)),',
     'assignedSupervisorOf: (sessionKey) => sessionDesk?.agents.assignedSupervisorOf(sessionKey) ?? null,',
-    'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',
+    'holdReasons: (sessionKey) => reportHoldReasons(decisionHoldReasons(readDecisionTerminal(sessionKey, { forReport: true }), false), sessionManager.getSession(mcpCurrentSessionId(sessionKey))),',
     'textNow: (sessionKey, line) => heldSessionLines().textNow(sessionKey, line),',
     'done: (sessionKey, line, outcome) => heldSessionLines().done(sessionKey, line, outcome),',
     'const heldSessionLines = (): HeldLines => sessionDesk?.agents.heldLines ?? sessionGatewayLines;',

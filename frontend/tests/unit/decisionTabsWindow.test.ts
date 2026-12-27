@@ -56,7 +56,7 @@ const anyClient = {
   list: async () => [], get: answer, saveDraft: answer, submit: answer, cancelDelivery: answer,
   delivery: async (id: string) => ({
     ok: true, decision: record(id),
-    delivery: { id, state: WAITING.has(id) ? 'waiting' : 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, insertNowEmphasised: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
+    delivery: { id, state: WAITING.has(id) ? 'waiting' : 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null, enterNotPressed: false, failure: null, deliveredAt: null, text: 'preview', actions: [] },
   }),
   deliveryAction: async () => ({ ok: false, code: 'x', message: 'x' }),
   targets: async () => [],

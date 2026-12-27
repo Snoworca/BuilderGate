@@ -16,6 +16,7 @@ import { decisionExportLang, type DecisionExportTheme } from './decisionExportFo
 import { DECISION_EXPORT_MAX_BYTES, buildDecisionExportHtml, type DecisionExportDiagram, type DecisionExportFile } from './decisionExportHtml.js';
 import { parseDecisionResultText } from './decisionResultCodec.js';
 import { randomUUID } from 'node:crypto';
+import type { SessionExclusive } from '../mainConversationDelivery.js';
 import {
   DecisionBatches,
   decisionBatchChoice,
@@ -26,14 +27,17 @@ import {
 } from './decisionBatchDelivery.js';
 import {
   DECISION_CANCELLABLE_REVISION,
+  DECISION_RETIRED_ACTION,
   DecisionDelivery,
   decisionDeliveryAccepts,
   decisionDeliveryActions,
+  ENTER_NOT_PRESSED,
   type DecisionDeliveryQueue,
   type DecisionDeliveryView,
   type DecisionExplanationAction,
   type DecisionHoldReason,
   type DecisionPaster,
+  type DecisionPrepare,
   type DecisionTerminal,
 } from './decisionDelivery.js';
 import {
@@ -65,6 +69,8 @@ import {
   markDecisionVersionSeen,
   NOT_APPLIED,
   reviseDecisionBody,
+  DECISION_FROM_TELEGRAM,
+  wasDecidedFromTelegram,
   rewriteDecisionSearchParts,
   writeDecisionAnswers,
   type DecisionAppliedMark,
@@ -72,6 +78,7 @@ import {
   type DecisionAnswerRecord,
   type DecisionAnswerVia,
   type DecisionFormType,
+  type DecisionOrigin,
   type DecisionRequestRecord,
   type DecisionStatus,
 } from './decisionDatabase.js';
@@ -122,6 +129,10 @@ export interface DecisionServiceDeps {
   terminal?: DecisionTerminal;
   /** FR-TGS-002 AC-6: the queue shared with other texts typed into sessions; its own when not given. */
   deliveryQueue?: DecisionDeliveryQueue;
+  // @req FR-DEC-006 AC-3
+  /** Leaves a subagent screen right before typing, and the lock of a session shared with what else presses keys in it. */
+  prepare?: DecisionPrepare;
+  exclusive?: SessionExclusive;
   /** IR-DEC-008 AC-4: the waits of a batch between the results of one session; a timer when not given. */
   sleep?: (ms: number) => Promise<void>;
   /** FR-DEC-027 AC-6 AC-7: the search index; without it search answers by substring. */
@@ -494,9 +505,10 @@ const draftFieldParams = (input: DecisionDraftInput): [number, string | null, st
 // @req FR-DEC-001 AC-3
 // @req FR-DEC-013 AC-2
 // @req FR-DEC-006 AC-2: Enter unless the submit turned it off.
+// @req FR-DEC-005 AC-2: where it was decided, so a correction in the window clears what Telegram set.
 /** What deciding sets, for a submit and a correction alike: a new revision, decided now, waiting to be typed; parameters from decideParams. */
-const DECIDE_FIELDS = `revision = revision + 1, decided_at = ?, delivery_state = 'waiting', delivery_enter = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`;
-const decideParams = (at: string, input: DecisionDraftInput): unknown[] => [at, input.pressEnter === false ? 0 : 1, ...draftFieldParams(input)];
+const DECIDE_FIELDS = `revision = revision + 1, decided_at = ?, delivery_state = 'waiting', delivery_enter = ?, decided_from = ?, ${KEEP_OR_SET_DRAFT_FIELDS}`;
+const decideParams = (at: string, input: DecisionDraftInput, from?: DecisionOrigin): unknown[] => [at, input.pressEnter === false ? 0 : 1, from ?? null, ...draftFieldParams(input)];
 
 // @req FR-DEC-018 AC-12
 /** SET of a decision made without a filled result: a request that already names a decider now differs from that result. */
@@ -685,7 +697,7 @@ export class DecisionService {
     this.deps = { ...deps, notifier: { changed: (id, change) => { this.rewriteSearchParts(id); notifier.changed(id, change); } } };
     this.delivery = new DecisionDelivery({
       db, clock, paster, notifier, terminal, resultText: (id) => this.resultText(id), promptText: (id, questionId) => this.promptText(id, questionId),
-      ownedByBatch: (id) => this.batches.owns(id), queue: deps.deliveryQueue,
+      ownedByBatch: (id) => this.batches.owns(id), queue: deps.deliveryQueue, prepare: deps.prepare, exclusive: deps.exclusive,
     });
     // @req IR-DEC-008 AC-4 AC-5: a batch types through the same delivery actions as one request.
     this.batches = new DecisionBatches({
@@ -859,8 +871,6 @@ export class DecisionService {
     });
     if (!stored.ok) return stored;
     notifier.changed(id);
-    // @req FR-DEC-012 AC-5: an answered question no longer holds its session.
-    this.releaseQuestionHolds(this.questionSessions(id, [stored.question]));
     return { ...stored, decision: this.record(getDecisionRequest(db, id) ?? row, document) };
   }
 
@@ -871,7 +881,7 @@ export class DecisionService {
    * Without a chosen session and with the requester session gone it answers DECISION_TARGET_GONE, so the window opens
    * the target picker. A question over DECISION_QUESTION_MAX_CHARS is refused; a refused question stores nothing.
    */
-  ask(id: string, item: unknown, input: DecisionAskInput): DecisionAskOutcome {
+  ask(id: string, item: unknown, input: DecisionAskInput, from?: DecisionOrigin): DecisionAskOutcome {
     const { db, clock, notifier, sessions } = this.deps;
     const row = getDecisionRequest(db, id);
     if (!row) return { ok: false, code: 'DECISION_NOT_FOUND', id };
@@ -902,8 +912,8 @@ export class DecisionService {
         .run(frameLangOf(input.uiLang) ?? null, id).changes;
       if (Number(open) === 0) return 'closed';
       const questionId = this.nextQuestionId(id);
-      db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state, delivered_session_key)
-        VALUES (?, ?, ?, ?, ?, 'asked', 'waiting', ?)`).run(questionId, id, itemNo, question, at, target);
+      db.prepare(`INSERT INTO decision_explanations (id, request_id, item_no, question, asked_at, state, delivery_state, delivered_session_key, asked_from)
+        VALUES (?, ?, ?, ?, ?, 'asked', 'waiting', ?, ?)`).run(questionId, id, itemNo, question, at, target, from ?? null);
       return { ok: true, questionId };
     });
     if (stored === 'closed') return this.refusal(id);
@@ -914,7 +924,7 @@ export class DecisionService {
   }
 
   // @req FR-DEC-012 AC-10
-  /** Withdraws a question still waiting for its answer: it is not typed, and it no longer holds its session. */
+  /** Withdraws a question still waiting for its answer; it is not typed. */
   withdrawExplanation(id: string, questionId: string): DecisionExplanationsOutcome {
     const { db, notifier } = this.deps;
     if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
@@ -924,37 +934,32 @@ export class DecisionService {
     if (Number(changes) === 0) return this.refusal(id);
     this.delivery.forgetQuestion(id, questionId);
     notifier.changed(id);
-    this.releaseQuestionHolds(this.questionSessions(id, [questionId]));
     return { ok: true, explanations: this.explanationViewsOf(id) };
   }
 
   // @req FR-DEC-012 AC-5 AC-6 AC-9 AC-12
   /**
-   * Insert now, Ask again or Choose another session for one question; accepted only where the question offers it, else
+   * Ask again or Choose another session for one question; accepted only where the question offers it, else
    * refused with the current state. Ask again types the same Q id again, on the user's action only.
    */
   async explanationAction(id: string, questionId: string, input: DecisionExplanationActionInput): Promise<DecisionExplanationsOutcome> {
     const { action } = input;
-    if (action !== 'insert-now' && action !== 'ask-again' && action !== 'choose-session') {
-      return invalid('action must be one of insert-now, ask-again, choose-session');
+    if (action !== DECISION_RETIRED_ACTION && action !== 'ask-again' && action !== 'choose-session') {
+      return invalid('action must be one of ask-again, choose-session');
     }
     const { db, notifier, sessions } = this.deps;
     if (!getDecisionRequest(db, id)) return { ok: false, code: 'DECISION_NOT_FOUND', id };
     const current = this.explanationViewsOf(id).find((view) => view.id === questionId);
     if (!current) return { ok: false, code: 'DECISION_NOT_FOUND', id: questionId };
-    if (!current.actions.includes(action) || this.delivery.isQuestionTyping(id, questionId)) return this.refusal(id);
-    if (action === 'insert-now') {
-      await this.delivery.enqueueQuestion(id, questionId, { force: true });
-      return { ok: true, explanations: this.explanationViewsOf(id) };
-    }
+    if (action === DECISION_RETIRED_ACTION || !current.actions.includes(action) || this.delivery.isQuestionTyping(id, questionId)) return this.refusal(id);
     let changes: number | bigint;
     if (action === 'ask-again') {
-      changes = db.prepare(`UPDATE decision_explanations SET delivery_state = 'waiting'
+      changes = db.prepare(`UPDATE decision_explanations SET delivery_state = 'waiting', delivery_failure_code = NULL
         WHERE request_id = ? AND id = ? AND state = 'asked' AND delivery_state = 'delivered'`).run(id, questionId).changes;
     } else {
       const { sessionKey } = input;
       if (typeof sessionKey !== 'string' || !sessions.isOpen(sessionKey)) return invalid('sessionKey must name an open session');
-      changes = db.prepare(`UPDATE decision_explanations SET delivery_state = 'waiting', delivered_session_key = ?, delivered_at = NULL, delivered_text = NULL
+      changes = db.prepare(`UPDATE decision_explanations SET delivery_state = 'waiting', delivered_session_key = ?, delivered_at = NULL, delivered_text = NULL, delivery_failure_code = NULL
         WHERE request_id = ? AND id = ? AND state = 'asked' AND delivery_state = ?`).run(sessionKey, id, questionId, current.deliveryState).changes;
     }
     if (Number(changes) === 0) return this.refusal(id);
@@ -1003,7 +1008,7 @@ export class DecisionService {
   }
 
   private explanationViewsOf(id: string): DecisionExplanationView[] {
-    const delivery = new Map((this.deps.db.prepare(`SELECT id, delivered_session_key, delivered_at, delivered_text, read_at FROM decision_explanations
+    const delivery = new Map((this.deps.db.prepare(`SELECT id, delivered_session_key, delivered_at, delivered_text, delivery_failure_code, read_at FROM decision_explanations
       WHERE request_id = ?`).all(id) as Array<Record<string, unknown>>).map((row) => [String(row.id), row]));
     return this.explanations(id).map((question) => {
       const row = delivery.get(question.id) ?? {};
@@ -1013,7 +1018,7 @@ export class DecisionService {
         targetSessionKey: textOrNull(row.delivered_session_key),
         deliveredAt: textOrNull(row.delivered_at),
         readAt: textOrNull(row.read_at),
-        ...this.delivery.questionView(id, { id: question.id, state: question.state, deliveryState: question.deliveryState, deliveredText }),
+        ...this.delivery.questionView(id, { id: question.id, state: question.state, deliveryState: question.deliveryState, deliveredText, failureCode: textOrNull(row.delivery_failure_code) }),
       };
     });
   }
@@ -1022,33 +1027,20 @@ export class DecisionService {
   /** The explanation prompt of a question, framed in the request lang, else the uiLang of the latest call. */
   private promptText(id: string, questionId: string): { ok: true; text: string } | { ok: false } {
     const read = this.readDocument(id);
-    const question = this.deps.db.prepare('SELECT item_no, question FROM decision_explanations WHERE request_id = ? AND id = ?')
-      .get(id, questionId) as { item_no: number; question: string } | undefined;
+    const question = this.deps.db.prepare('SELECT item_no, question, asked_from FROM decision_explanations WHERE request_id = ? AND id = ?')
+      .get(id, questionId) as { item_no: number; question: string; asked_from: string | null } | undefined;
     if (!read.ok || !question) return { ok: false };
     return {
       ok: true,
       text: formatExplanationPrompt({
         id, request: read.request, itemNo: Number(question.item_no), questionId, question: String(question.question), uiLang: getDecisionUiLang(this.deps.db, id),
+        fromTelegram: question.asked_from === DECISION_FROM_TELEGRAM,
       }),
     };
   }
 
   private hasQuestion(id: string, questionId: string): boolean {
     return this.deps.db.prepare('SELECT 1 AS found FROM decision_explanations WHERE request_id = ? AND id = ?').get(id, questionId) !== undefined;
-  }
-
-  // @req FR-DEC-012 AC-5
-  /** The sessions these questions went to, whose held deliveries they may have been holding. */
-  private questionSessions(id: string, questionIds?: readonly string[]): string[] {
-    const rows = this.deps.db.prepare('SELECT id, delivered_session_key FROM decision_explanations WHERE request_id = ? AND delivered_session_key IS NOT NULL')
-      .all(id) as Array<{ id: string; delivered_session_key: string }>;
-    return [...new Set(rows.filter((row) => questionIds === undefined || questionIds.includes(row.id)).map((row) => row.delivered_session_key))];
-  }
-
-  // @req FR-DEC-012 AC-5
-  /** A question no longer unanswered releases its session: what waited there is tried again. */
-  private releaseQuestionHolds(sessionKeys: readonly string[]): void {
-    for (const sessionKey of sessionKeys) this.delivery.retryWaiting(sessionKey);
   }
 
   pendingCount(): number {
@@ -1296,30 +1288,26 @@ export class DecisionService {
   // @req FR-DEC-006 AC-2
   // @req FR-DEC-013 AC-2
   // @req FR-DEC-026 AC-14
-  submit(id: string, input: DecisionDraftInput = {}): DecisionOutcome {
+  // @req FR-DEC-005 AC-2: from is told by the caller inside this server, never by a request body.
+  submit(id: string, input: DecisionDraftInput = {}, from?: DecisionOrigin): DecisionOutcome {
     const version = this.checkRequestVersion(id, input);
     if (!version.ok) return version;
-    if (input.expectedRevision !== undefined) return this.correct(id, input, version.requestVersion);
+    if (input.expectedRevision !== undefined) return this.correct(id, input, version.requestVersion, from);
     const checked = this.checkDecision(id, input, 'pending');
     if (!checked.ok) return checked;
     const { db, clock } = this.deps;
     const at = clock.now().toISOString();
     // @req FR-DEC-012 AC-11: deciding at once supersedes the questions still waiting, and drops the ones not typed yet.
-    const held = this.questionSessions(id);
     const submitted = this.transition(id, 'decided', {
       set: `${DECIDE_FIELDS}, delivery_target_session_key = requester_session_key`,
-      setParams: decideParams(at, input),
+      setParams: decideParams(at, input, from),
       where: 'request_version = ?', whereParams: [version.requestVersion],
     }, () => {
       this.writeRevision(id, checked.answers, at);
       this.settleImport(id);
       this.supersedeWaitingQuestions(id);
     });
-    // @req FR-DEC-006 AC-1 AC-6: what the questions held goes first, so one session gets its deliveries in the order they came.
-    if (submitted.ok) {
-      this.releaseQuestionHolds(held);
-      void this.delivery.enqueue(id);
-    }
+    if (submitted.ok) void this.delivery.enqueue(id);
     return submitted;
   }
 
@@ -1331,7 +1319,7 @@ export class DecisionService {
    * correction is delivered again to the session the decision went to. The earlier typed text is cleared with it, so
    * a delivery record never pairs the correction's answers with text the agent got for the earlier ones.
    */
-  private correct(id: string, input: DecisionDraftInput, requestVersion: number): DecisionOutcome {
+  private correct(id: string, input: DecisionDraftInput, requestVersion: number, from?: DecisionOrigin): DecisionOutcome {
     const expected = input.expectedRevision;
     if (!isRevision(expected)) return invalid(EXPECTED_REVISION_REASON);
     const checked = this.checkDecision(id, input, 'decided');
@@ -1346,7 +1334,7 @@ export class DecisionService {
           delivery_failure_code = NULL, delivered_at = NULL, delivered_text = NULL, delivered_revision = ?, ${DECIDER_CHANGED}, ${DECISION_APPLIED_CLEARED},
           delivery_target_session_key = COALESCE(delivery_target_session_key, requester_session_key)
         WHERE id = ? AND ${CORRECTABLE} AND request_version = ?`)
-        .run(...decideParams(at, input), received, id, expected, requestVersion).changes;
+        .run(...decideParams(at, input, from), received, id, expected, requestVersion).changes;
       if (Number(changes) === 0) return false;
       this.writeRevision(id, checked.answers, at);
       return true;
@@ -1396,7 +1384,7 @@ export class DecisionService {
   // @req FR-DEC-013 AC-3
   /** The typed text of a revision's answers: the one formatting the delivery and the correction preview share. */
   // @req FR-DEC-012 AC-11
-  private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers' | 'decidedBy'>): string {
+  private formatRevision(id: string, request: unknown, revision: Pick<DecisionResultSource, 'answers' | 'overallNote' | 'uiLang' | 'previousAnswers' | 'decidedBy' | 'fromTelegram'>): string {
     return formatDecisionResult({
       id, request, ...revision, ...this.revisedOf(id), explanationItems: this.askedExplanationItemNos(id), withdrawnQuestions: this.withdrawnByDeciding(id),
     });
@@ -1521,6 +1509,7 @@ export class DecisionService {
         answers: listDecisionAnswers(db, id, row.revision),
         overallNote: row.overallNote,
         uiLang: getDecisionUiLang(db, id),
+        fromTelegram: wasDecidedFromTelegram(db, id),
         ...(corrected ? { previousAnswers: this.correctedAnswers(row, row.revision) } : {}),
         ...this.deciderOf(row),
       }),
@@ -1540,7 +1529,7 @@ export class DecisionService {
     if (this.delivery.isTyping(id)) return this.refusal(id);
     const cancelled = this.transition(id, 'pending', {
       set: `revision = revision - 1, decided_at = NULL, delivery_state = 'none', delivery_failure_code = NULL,
-        delivery_target_session_key = NULL, delivery_enter = NULL, ${DECISION_APPLIED_CLEARED}`,
+        delivery_target_session_key = NULL, delivery_enter = NULL, decided_from = NULL, ${DECISION_APPLIED_CLEARED}`,
       where: `delivery_state = 'waiting' AND revision = ${DECISION_CANCELLABLE_REVISION}`,
     }, () => {
       db.prepare('DELETE FROM decision_answers WHERE request_id = ? AND revision = (SELECT revision + 1 FROM decision_requests WHERE id = ?)')
@@ -1648,23 +1637,18 @@ export class DecisionService {
   // @req FR-DEC-006 AC-4 AC-5 AC-9 AC-12 AC-13
   // @req FR-DEC-007 AC-4 AC-5
   /**
-   * Insert now, Retry, Choose another session or Record only; any other value is DECISION_INVALID. An action is accepted
+   * Retry, Choose another session or Record only; any other value is DECISION_INVALID. An action is accepted
    * when the delivery view offers it. An action not accepted, or any action while the result is being typed, is refused
-   * with the current state.
-   * Insert now only queues a forced attempt; the others change the delivery through one conditional update.
+   * with the current state. Each changes the delivery through one conditional update.
    */
   async deliveryAction(id: string, input: DecisionDeliveryActionInput): Promise<DecisionDeliveryOutcome> {
     const { action } = input;
-    if (action !== 'insert-now' && action !== 'retry' && action !== 'choose-session' && action !== 'record-only') {
-      return invalid('action must be one of insert-now, retry, choose-session, record-only');
+    if (action !== DECISION_RETIRED_ACTION && action !== 'retry' && action !== 'choose-session' && action !== 'record-only') {
+      return invalid('action must be one of retry, choose-session, record-only');
     }
     const current = this.deliveryView(id);
     if (!current.ok) return current;
-    if (this.delivery.isTyping(id) || !decisionDeliveryAccepts(current.delivery.actions, action)) return this.refusal(id);
-    if (action === 'insert-now') {
-      await this.delivery.enqueue(id, { force: true });
-      return this.deliveryView(id);
-    }
+    if (action === DECISION_RETIRED_ACTION || this.delivery.isTyping(id) || !decisionDeliveryAccepts(current.delivery.actions, action)) return this.refusal(id);
     // The state the offered actions were read from; a delivery that changed meanwhile matches no row.
     const unchanged = { where: "status = 'decided' AND delivery_state = ?", params: [current.delivery.state] };
     if (action === 'record-only') {
@@ -1734,7 +1718,8 @@ export class DecisionService {
     const reasons = state === 'waiting' ? this.delivery.heldBy(id) : [];
     return {
       state, reasons, actions: decisionDeliveryActions(state, reasons), failure: state === 'failed' ? row.deliveryFailureCode : null,
-      targetSessionKey: row.deliveryTargetSessionKey, decidedAt: row.decidedAt, deliveredAt: row.deliveredAt, enter: row.deliveryEnter === true,
+      targetSessionKey: row.deliveryTargetSessionKey, decidedAt: row.decidedAt, deliveredAt: row.deliveredAt,
+      enter: row.deliveryEnter === true && row.deliveryFailureCode !== ENTER_NOT_PRESSED,
     };
   }
 
@@ -1770,7 +1755,7 @@ export class DecisionService {
 
   // @req IR-DEC-008 AC-3
   /** Starts a Send all batch; it answers at once and runs on. */
-  startDeliveryBatch(input: { ids?: unknown; modes?: unknown }): DecisionBatchOutcome {
+  startDeliveryBatch(input: { ids?: unknown }): DecisionBatchOutcome {
     const started = this.batches.start(input);
     return started.ok ? started : invalid(started.reason);
   }
@@ -1836,13 +1821,10 @@ export class DecisionService {
   /** Closing without a decision needs no request content, and the questions still waiting are superseded. */
   // @req FR-DEC-012 AC-5
   private closeUndecided(id: string, to: 'dismissed' | 'cancelled'): DecisionOutcome {
-    const held = this.questionSessions(id);
-    const closed = this.transition(id, to, { closesWithoutDocument: true }, () => {
+    return this.transition(id, to, { closesWithoutDocument: true }, () => {
       this.dropImport(id);
       this.supersedeWaitingQuestions(id);
     });
-    if (closed.ok) this.releaseQuestionHolds(held);
-    return closed;
   }
 
   // @req FR-DEC-013 AC-4 AC-5
@@ -1862,8 +1844,6 @@ export class DecisionService {
     });
     if (!superseded) return;
     notifier.changed(id);
-    // @req FR-DEC-012 AC-5
-    this.releaseQuestionHolds(this.questionSessions(id));
   }
 
   // @req FR-DEC-001 AC-5

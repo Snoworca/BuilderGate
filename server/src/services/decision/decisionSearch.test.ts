@@ -310,7 +310,9 @@ test('FR-DEC-027 AC-1 AC-3 DR-DEC-001 AC-16: a request stored before the version
   const made = newService(oldDb).register({ body: JSON.stringify(REQUEST), requester: requesterA });
   assert.equal(made.ok, true);
   const id = (made as { ok: true; decision: { id: string } }).decision.id;
-  oldDb.exec('DROP TABLE decision_search_parts; PRAGMA user_version = 6');
+  oldDb.exec(`DROP TABLE decision_search_parts; DROP INDEX decision_requests_to_type; DROP INDEX decision_explanations_to_type;
+    ALTER TABLE decision_requests DROP COLUMN decided_from; ALTER TABLE decision_explanations DROP COLUMN asked_from;
+    ALTER TABLE decision_explanations DROP COLUMN delivery_failure_code; PRAGMA user_version = 6`);
   oldDb.close();
 
   const second = await openDecisionDatabase(file);

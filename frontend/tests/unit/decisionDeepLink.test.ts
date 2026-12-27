@@ -291,7 +291,7 @@ function fakeClient(): FakeClient {
     delivery: async () => ({
       ok: true, decision: structuredClone(current), delivery: {
         id: 'DR-0042', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null,
-        insertNowEmphasised: false, failure: null, deliveredAt: null, text: null, actions: [],
+        enterNotPressed: false, failure: null, deliveredAt: null, text: null, actions: [],
       },
     }),
     deliveryAction: async () => ({ ok: false, code: 'UNUSED', message: 'unused' }),

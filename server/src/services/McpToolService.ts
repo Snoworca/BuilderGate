@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { Handoff } from './sessionBoard/handoffLog.js';
-import type { McpCallerRecheck, McpCallerSession } from './mcpCallerSession.js';
+import type { McpCallerProcessResolver, McpCallerRecheck, McpCallerSession } from './mcpCallerSession.js';
+import { createMcpProcessClaims, type McpProcessClaimRequest, type McpProcessClaims } from './mcpProcessClaims.js';
 import net from 'node:net';
 import {
   createDefaultMcpSecurityConfig,
@@ -217,6 +218,8 @@ type McpHttpHandlerInput = {
   maxSessions?: number;
   /** FR-MCP-026: the BuilderGate terminal session the client was started in, if any. */
   resolveCallerSession?: (request: { remoteAddress: string; listenerPort: number; clientPort: number }) => Promise<McpCallerSession | McpCallerRecheck | undefined>;
+  /** FR-MCP-025 AC-7: the agent process behind a request, which a claim of the stateless protocol is kept for. */
+  resolveCallerProcess?: McpCallerProcessResolver;
 };
 
 const MCP_SESSION_HEADER = 'mcp-session-id';
@@ -613,7 +616,7 @@ export function issueMcpClaimCode(
 // @req SEC-MCP-001
 export function createMcpHttpHandler(input: McpHttpHandlerInput): StringRecord {
   const sessions = new Map<string, McpHttpTransportSession>();
-  const callers = createMcpCallerCache();
+  const callers = createMcpCallerCache(createMcpProcessClaims(input.resolveCallerProcess));
   return {
     handleRequest: async (request: unknown) => handleMcpHttpRequest(input, asRecord(request), sessions, callers),
   };
@@ -1138,8 +1141,7 @@ async function handleClaim(deps: McpToolServiceDeps, actor: StringRecord, args: 
   // FR-MCP-025: an agent already connected with the MCP key binds that connection with the one-time
   // code the UI issued; the code is the proof of which session, so the key needs no extra scope.
   // FR-MCP-026 review M4: inside a terminal the actor is the session, with the key verified on top.
-  const fixedKeyActor = actor.type === 'mcp-fixed-access-key' || actor.viaFixedKey === true;
-  const scope = fixedKeyActor ? undefined : requireScope(actor, 'mcp:session.claim');
+  const scope = holdsFixedKey(actor) ? undefined : requireScope(actor, 'mcp:session.claim');
   if (scope) {
     return scope;
   }
@@ -2562,8 +2564,7 @@ async function handleMcpHttpRequest(
       if (actorToken) {
         transportSession.credential = { type: 'mcp-capability', token: actorToken };
         // FR-MCP-025 AC-3: bound from the MCP key, so the key must keep verifying on every request.
-        transportSession.boundFromFixedKey = asString(asRecord(transport.actor).type) === 'mcp-fixed-access-key'
-          || asRecord(transport.actor).viaFixedKey === true;
+        transportSession.boundFromFixedKey = holdsFixedKey(asRecord(transport.actor));
         const boundResult = { ...result };
         delete boundResult.actorToken;
         return jsonRpcResult(id, toMcpToolResult(boundResult), responseHeaders);
@@ -2679,6 +2680,11 @@ async function reopenMcpHttpSession(
   return reopened;
 }
 
+/** Whether a valid MCP key came with the request, alone or on top of a session. */
+function holdsFixedKey(actor: StringRecord): boolean {
+  return actor.type === 'mcp-fixed-access-key' || actor.viaFixedKey === true;
+}
+
 /** The actor's scopes with more added. */
 function withScopes(transport: StringRecord, extra: readonly string[]): StringRecord {
   const actor = asRecord(transport.actor);
@@ -2721,12 +2727,46 @@ async function callerTransport(
     if (asString(evaluated.code) !== 'TOKEN_REVOKED') callers.forget(caller);
     return undefined;
   }
-  if (!keyActor) return evaluated;
-  const withKey = withScopes(evaluated, stringArray(keyActor.scopes));
+  return keyActor ? withFixedKey(evaluated, keyActor) : evaluated;
+}
+
+/** The session's actor with the scopes of the MCP key verified on this request. */
+function withFixedKey(sessionTransport: StringRecord, keyActor: StringRecord): StringRecord {
+  const withKey = withScopes(sessionTransport, stringArray(keyActor.scopes));
   return { ...withKey, actor: { ...asRecord(withKey.actor), viaFixedKey: true } };
 }
 
+function claimRequestOf(request: StringRecord): McpProcessClaimRequest {
+  return {
+    remoteAddress: asString(request.remoteAddress) ?? '',
+    listenerPort: Number(request.localPort),
+    clientPort: Number(request.remotePort),
+    connectionId: asString(request.connectionId),
+  };
+}
+
+// @req FR-MCP-025 AC-7
+/** The session the agent process of this request claimed. Needs the MCP key on every request; it wins over the terminal. */
+async function claimedTransport(
+  input: McpHttpHandlerInput,
+  request: StringRecord,
+  keyTransport: StringRecord,
+  callers: McpCallerCache,
+): Promise<StringRecord | undefined> {
+  const keyActor = asRecord(keyTransport.actor);
+  if (keyTransport.ok === false || asString(keyActor.type) !== 'mcp-fixed-access-key') return undefined;
+  const token = await callers.claims.tokenOf(claimRequestOf(request));
+  if (!token) return undefined;
+  const evaluated = await evaluateMcpHttpTransport(input, { ...request, credential: { type: 'mcp-capability', token }, allowClaimBootstrap: false });
+  if (evaluated.ok === false) {
+    callers.claims.forget(token);
+    return undefined;
+  }
+  return withFixedKey(evaluated, keyActor);
+}
+
 type McpCallerCache = {
+  claims: McpProcessClaims;
   callerFor: (input: McpHttpHandlerInput, request: StringRecord) => Promise<McpCallerSession | undefined>;
   tokenFor: (input: McpHttpHandlerInput, caller: McpCallerSession) => Promise<string | undefined>;
   forget: (caller: McpCallerSession) => void;
@@ -2744,11 +2784,12 @@ const CALLER_CACHE_MAX_ENTRIES = 512;
  * token per terminal session (key + PTY session id), so a restarted terminal gets a fresh token
  * while a revoked one is not minted again for the same terminal (review H2).
  */
-function createMcpCallerCache(): McpCallerCache {
+function createMcpCallerCache(claims: McpProcessClaims): McpCallerCache {
   const bySocket = new Map<string, { expiresAt: number; caller: Promise<McpCallerSession | undefined> }>();
   const tokenByTerminal = new Map<string, Promise<string | undefined>>();
   const terminalKey = (caller: McpCallerSession) => `${caller.sessionKey}|${caller.sessionId}`;
   return {
+    claims,
     callerFor: async (input, request) => {
       const resolve = input.resolveCallerSession;
       const listenerPort = Number(request.localPort);
@@ -2872,7 +2913,10 @@ async function handleModernMcpRequest(
   }
   if (!isClaimBootstrap) {
     // FR-MCP-026: stateless requests are matched to their terminal session one by one (cached per socket).
-    transport = (await callerTransport(input, { ...transportRequest, credential }, transport, callers)) ?? transport;
+    const callerRequest = { ...transportRequest, credential };
+    transport = (await claimedTransport(input, callerRequest, transport, callers))
+      ?? (await callerTransport(input, callerRequest, transport, callers))
+      ?? transport;
   }
   if (transport.ok === false) {
     return jsonRpcTransportError(id, transport);
@@ -2911,8 +2955,13 @@ async function handleModernMcpRequest(
       sourceIp: request.remoteAddress,
       origin: request.origin,
     }));
-    // A claimed actorToken is returned: there is no session to keep it in, so the client sends
-    // it as its Bearer from the next request on.
+    // @req FR-MCP-025 AC-5 AC-7
+    // Without an agent process to keep the claim for, the client sends the returned token as its Bearer.
+    const actorToken = requestedToolName === 'buildergate.session.claim' && result.ok === true ? asString(result.actorToken) : undefined;
+    if (actorToken && holdsFixedKey(asRecord(transport.actor)) && await callers.claims.keep(claimRequestOf(request), actorToken)) {
+      const { actorToken: _kept, ...bound } = result;
+      return jsonRpcResult(id, modernResult(toMcpToolResult(bound)));
+    }
     return jsonRpcResult(id, modernResult(toMcpToolResult(result)));
   }
   // @req IR-DEC-005 AC-3 AC-4 AC-5 AC-6
@@ -3412,7 +3461,7 @@ function listenerRuntimeStatus(handle: unknown): StringRecord {
 function toolDescription(name: string): string {
   const descriptions: Record<string, string> = {
     'buildergate.session.whoami': 'Return the current MCP session binding' + MCP_BOARD_REMARKS.whoami + '. Needs a session-bound connection (BUILDERGATE_MCP_TOKEN); the fixed access key gets UNBOUND_ACTOR.',
-    'buildergate.session.claim': 'Bind this MCP connection to a BuilderGate session with the one-time code and session key from MCP settings (Sessions tab). Works over the MCP key; afterwards whoami, room and session tools act as that session.',
+    'buildergate.session.claim': 'Bind this MCP connection to a BuilderGate session with the one-time code and session key from MCP settings (Sessions tab). Works over the MCP key; afterwards whoami, room and session tools act as that session. If the answer holds an actorToken, the connection could not be bound: send that token as the Bearer instead, and keep it out of files and chat.',
     [MCP_SYSTEM_STATS_TOOL]: 'CPU (model, cores, usage now and over the last minute, load average), memory, volume space, '
       + 'disk read/write speed and busy share, and how many sessions and agents run -- for this server and every connected '
       + 'linked server, one item each in servers. Use it to pick the least loaded server before starting work there.',

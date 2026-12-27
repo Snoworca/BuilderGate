@@ -42,6 +42,15 @@ export interface McpCallerRecheck {
   agent?: undefined;
 }
 
+// @req FR-MCP-025 AC-7
+/** An agent CLI at the client end of a connection; the start time tells a reused pid. */
+export interface McpCallerProcess {
+  pid: number;
+  startedAtMs?: number;
+}
+
+export type McpCallerProcessResolver = (request: McpCallerRequest) => Promise<McpCallerProcess | undefined>;
+
 export type McpCallerSessionResolver = (request: McpCallerRequest) => Promise<McpCallerSession | McpCallerRecheck | undefined>;
 
 /** FR-MCP-033 AC-4 */
@@ -55,20 +64,55 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 /** AC-8: how long one process listing answers every lookup (it is the slow part). */
 export const PROCESS_LIST_TTL_MS = 5_000;
 
-export function createMcpCallerSessionResolver(deps: McpCallerSessionDeps): McpCallerSessionResolver {
+type ClientLookupDeps = Pick<McpCallerSessionDeps, 'findClientPid' | 'listProcesses'>;
+
+interface FoundClient {
+  clientPid: number;
+  client: ProcessInfo | undefined;
+  /** Whether the client itself is an agent CLI. */
+  agent: boolean;
+  processes: ProcessInfo[];
+}
+
+function createClientLookup(deps: ClientLookupDeps): (request: McpCallerRequest) => Promise<FoundClient | undefined> {
   const listProcesses = shared(deps.listProcesses, PROCESS_LIST_TTL_MS);
   return async (request) => {
-    // AC-3: only a client on this machine can be under one of its terminals.
+    // AC-3: only a client on this machine has a process here.
     if (!LOOPBACK.has(request.remoteAddress.toLowerCase())) return undefined;
+    const clientPid = await deps.findClientPid(request);
+    if (clientPid === undefined) return undefined;
+    let processes = await listProcesses();
+    // A client that started after the shared listing is not in it yet: read once more.
+    if (!processes.some((info) => info.pid === clientPid)) processes = await listProcesses.fresh();
+    const client = processes.find((info) => info.pid === clientPid);
+    return { clientPid, client, agent: client !== undefined && detectAgentFromProcesses([client]) !== null, processes };
+  };
+}
+
+// @req FR-MCP-025 AC-7
+/** Only an agent CLI itself: a tunnel or proxy speaks for others, who must not share one claim. */
+export function createMcpCallerProcessResolver(deps: ClientLookupDeps): McpCallerProcessResolver {
+  const findClient = createClientLookup(deps);
+  return async (request) => {
     try {
-      const clientPid = await deps.findClientPid(request);
-      if (clientPid === undefined) return undefined;
-      let processes = await listProcesses();
-      // A client that started after the shared listing is not in it yet: read once more.
-      if (!processes.some((info) => info.pid === clientPid)) processes = await listProcesses.fresh();
+      const found = await findClient(request);
+      if (!found?.agent) return undefined;
+      const startedAtMs = found.client?.createdAtMs;
+      return { pid: found.clientPid, ...(startedAtMs === undefined ? {} : { startedAtMs }) };
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+export function createMcpCallerSessionResolver(deps: McpCallerSessionDeps): McpCallerSessionResolver {
+  const findClient = createClientLookup(deps);
+  return async (request) => {
+    try {
+      const found = await findClient(request);
+      if (!found) return undefined;
+      const { clientPid, agent, processes } = found;
       const shells = deps.listShells();
-      const client = processes.find((info) => info.pid === clientPid);
-      const agent = client !== undefined && detectAgentFromProcesses([client]) !== null;
       const sessionId = findShellAncestor(processes, clientPid, shells);
       if (sessionId !== undefined) {
         const sessionKey = deps.sessionKeyFor(sessionId);
@@ -240,25 +284,51 @@ export function parseSsClientPid(text: string, ports: McpConnectionPorts): numbe
   return undefined;
 }
 
+// @req FR-MCP-026 AC-1 AC-3
+/** `lsof -Fpn` (macOS): a line p<pid>, then n<local>-><remote> for each connection. Both ends are on this machine. */
+export function parseLsofClientPid(text: string, ports: McpConnectionPorts): number | undefined {
+  let pid: number | undefined;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
+    const match = /^n(\S+)->(\S+)$/u.exec(line);
+    if (!match || portOf(match[1]!) !== ports.clientPort || portOf(match[2]!) !== ports.listenerPort) continue;
+    if (LOOPBACK.has(hostOf(match[2]!))) return pid;
+  }
+  return undefined;
+}
+
+function hostOf(address: string): string {
+  return address.slice(0, address.lastIndexOf(':')).replace(/^\[|\]$/g, '').toLowerCase();
+}
+
 function portOf(address: string): number {
   return Number(address.slice(address.lastIndexOf(':') + 1));
 }
 
-const readWindowsConnections = shared(() => run('netstat.exe', ['-ano', '-p', 'TCP'], 10_000), 1_000);
-const readLinuxConnections = shared(() => run('ss', ['-Htnp'], 10_000), 1_000);
+interface ConnectionTable {
+  read: () => Promise<string>;
+  shared: () => Promise<string>;
+  clientPid: (text: string, ports: McpConnectionPorts) => number | undefined;
+}
+
+function connectionTable(read: () => Promise<string>, clientPid: ConnectionTable['clientPid']): ConnectionTable {
+  return { read, shared: shared(read, 1_000), clientPid };
+}
+
+// @req FR-MCP-026 AC-1 AC-8
+const CONNECTION_TABLES: Partial<Record<NodeJS.Platform, ConnectionTable>> = {
+  win32: connectionTable(() => run('netstat.exe', ['-ano', '-p', 'TCP'], 10_000), parseNetstatClientPid),
+  linux: connectionTable(() => run('ss', ['-Htnp'], 10_000), parseSsClientPid),
+  // The full path: a login service may have no /usr/sbin in its PATH.
+  darwin: connectionTable(() => run('/usr/sbin/lsof', ['-w', '-nP', '-iTCP', '-sTCP:ESTABLISHED', '-Fpn'], 10_000), parseLsofClientPid),
+};
 
 /** The client pid from the OS connection table of this platform (one read shared per second, AC-8). */
 export async function findClientPidFromOs(ports: McpConnectionPorts): Promise<number | undefined> {
-  if (process.platform === 'win32') {
-    const found = parseNetstatClientPid(await readWindowsConnections(), ports);
-    // A socket newer than the shared read is not in it yet: read once more.
-    return found ?? parseNetstatClientPid(await run('netstat.exe', ['-ano', '-p', 'TCP'], 10_000), ports);
-  }
-  if (process.platform === 'linux') {
-    const found = parseSsClientPid(await readLinuxConnections(), ports);
-    return found ?? parseSsClientPid(await run('ss', ['-Htnp'], 10_000), ports);
-  }
-  return undefined;
+  const table = CONNECTION_TABLES[process.platform];
+  if (!table) return undefined;
+  // A socket newer than the shared read is not in it yet: read once more.
+  return table.clientPid(await table.shared(), ports) ?? table.clientPid(await table.read(), ports);
 }
 
 function run(file: string, args: string[], timeoutMs: number): Promise<string> {

@@ -1198,7 +1198,7 @@ test('FR-DEC-013 AC-7 a correction is typed into the session the earlier decisio
   const opened = await openDecisionDatabase(':memory:');
   assert.equal(opened.ok, true, JSON.stringify(opened));
   const db = (opened as { ok: true; db: SqliteDatabase }).db;
-  const signals: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: false, replayPending: false, busy: true };
+  const signals: DecisionTerminalSignals = { open: true, agentForeground: true, bracketedPaste: true, awaitingInput: true, replayPending: false, busy: false };
   const typedTo: string[] = [];
   const service = new DecisionService({
     db, clock: { now: () => START },
@@ -1210,8 +1210,8 @@ test('FR-DEC-013 AC-7 a correction is typed into the session the earlier decisio
   const id = (service.register({ body: body(), requester: requesterA }) as { ok: true; decision: { id: string } }).decision.id;
   assert.equal(service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }] }).ok, true);
   await service.deliveriesSettled();
-  assert.deepEqual(typedTo, [], 'held while the requester is busy');
-  signals.busy = false;
+  assert.deepEqual(typedTo, [], 'held while the requester shows a choice prompt');
+  signals.awaitingInput = false;
   const moved = await service.deliveryAction(id, { action: 'choose-session', sessionKey: 'key-b' });
   assert.equal(moved.ok, true, JSON.stringify(moved).slice(0, 300));
   await service.deliveriesSettled();
@@ -1281,15 +1281,15 @@ test('FR-DEC-013 AC-3 the changed-items line of a correction is relative to the 
   assert.equal(service.submit(id, { requestVersion: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['cookie'] }, { itemNo: 2, selectedOptionKeys: ['linux'] }, { itemNo: 3, selectedOptionKeys: [], text: 'No' }] }).ok, true);
   await service.deliveriesSettled();
   assert.equal(typed.length, 1, 'revision 1 reached the agent');
-  // Revision 2 changes item 1, waits on a busy terminal and is recorded without typing.
-  signals.busy = true;
+  // Revision 2 changes item 1, waits on a choice prompt and is recorded without typing.
+  signals.awaitingInput = true;
   assert.equal(service.submit(id, { requestVersion: 1, expectedRevision: 1, answers: [{ itemNo: 1, selectedOptionKeys: ['local'] }] }).ok, true);
   await service.deliveriesSettled();
   const recorded = await service.deliveryAction(id, { action: 'record-only' });
   assert.equal(recorded.ok, true, JSON.stringify(recorded).slice(0, 300));
   assert.equal(typed.length, 1, 'revision 2 was never typed');
   // Revision 3 changes item 2 and is typed.
-  signals.busy = false;
+  signals.awaitingInput = false;
   const preview = service.correctionPreview(id, { expectedRevision: 2, answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] }) as { ok: true; text: string };
   assert.equal(preview.ok, true, JSON.stringify(preview).slice(0, 300));
   assert.equal(service.submit(id, { requestVersion: 1, expectedRevision: 2, answers: [{ itemNo: 2, selectedOptionKeys: ['win'] }] }).ok, true);

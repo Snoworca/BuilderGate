@@ -175,3 +175,14 @@ test('IR-MCP-007 AC-7: a refused Enter tells that the text is typed already; a r
   const accepted = recorder();
   assert.equal('textWritten' in await submitWithSeparateEnter(accepted.submit, submitRequest('task'), { sleep: accepted.sleep }), false);
 });
+
+test('FR-DEC-006 AC-16 FR-TGS-002 AC-10: Enter is not pressed when the last look before it says no; the text stays written', async () => {
+  const written: string[] = [];
+  const submit = (request: Record<string, unknown>) => { written.push(String(request.data)); return { accepted: true }; };
+  const request = { data: 'deploy it', delivery: { mode: 'submit', submit: true } };
+  const sleep = async () => {};
+  assert.deepEqual(await submitWithSeparateEnter(submit, request, { sleep, mayPressEnter: async () => false }), { accepted: false, textWritten: true });
+  assert.deepEqual(written, ['deploy it']);
+  assert.deepEqual(await submitWithSeparateEnter(submit, request, { sleep, mayPressEnter: async () => true }), { accepted: true });
+  assert.deepEqual(written, ['deploy it', 'deploy it', '\r']);
+});

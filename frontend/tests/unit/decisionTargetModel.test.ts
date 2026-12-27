@@ -15,7 +15,7 @@ const candidate = (sessionKey: string, fields: Partial<DecisionTargetCandidate> 
 
 const delivery = (fields: Partial<DecisionDeliveryView> = {}): DecisionDeliveryView => ({
   id: 'DR-0042', state: 'failed', targetSessionKey: 'k-api', enter: false, reason: null, reasons: [], waitingSince: null,
-  elapsedMs: null, insertNowEmphasised: false, failure: 'SESSION_GONE', deliveredAt: null, text: 'typed', actions: ['retry', 'choose-session', 'record-only', 'copy-text'],
+  elapsedMs: null, enterNotPressed: false, failure: 'SESSION_GONE', deliveredAt: null, text: 'typed', actions: ['retry', 'choose-session', 'record-only', 'copy-text'],
   ...fields,
 });
 

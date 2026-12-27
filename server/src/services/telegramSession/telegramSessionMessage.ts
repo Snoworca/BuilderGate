@@ -145,7 +145,7 @@ export function renderSessionList(
 }
 
 /** Failures after which the same session may still take the text. */
-const RETRYABLE: ReadonlySet<SessionTextFailure> = new Set(['NO_AGENT', 'AGENT_UNSURE', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY', 'FILES_OFF', 'FILES_REFUSED', 'UNKNOWN']);
+const RETRYABLE: ReadonlySet<SessionTextFailure> = new Set(['NO_AGENT', 'AGENT_UNSURE', 'PASTE_NOT_ACCEPTED', 'INPUT_BUSY', 'NOT_READY', 'FILES_OFF', 'FILES_REFUSED', 'UNKNOWN']);
 /** Failures after which there is nothing left to send. */
 const USED_UP: ReadonlySet<SessionTextFailure> = new Set(['OFF', 'ENTER_NOT_PRESSED']);
 type Sendable = Pick<SessionText, 'state' | 'failure' | 'files'>;
@@ -201,6 +201,9 @@ function countOf(files: readonly SessionFile[], texts: TelegramSessionTexts): st
   return texts.filesCount(photos, files.length - photos);
 }
 
+/** A file of an earlier version may name a hold there is no more. */
+const holdReason = ({ hold }: SessionText, texts: TelegramSessionTexts): string => (hold && texts.hold[hold]) ?? texts.goingIn;
+
 // @req FR-TGS-002 AC-1 AC-2 AC-3 AC-5
 // @req FR-TGS-001 AC-2 AC-3 AC-4 AC-5 AC-7
 // @req FR-TGS-006 AC-1 AC-3 AC-4
@@ -223,9 +226,9 @@ export function renderSessionText(text: SessionText, view: { sessions: readonly 
     return compose([texts.receivedAgo(Math.floor((view.now - text.sentAt) / 60_000), hasFiles), { text: text.label, as: 'bold' }, count, texts.staleQuestion, notes[1]], [[button(texts.insertNow, 'retry', text.id), button(texts.dontInsert, 'no', text.id)]]);
   }
   const label: Line = { text: text.label, as: 'bold' };
-  if (text.state === 'delivered') return compose([texts.delivered, label, hasFiles ? withCount(texts.filesSaved) : '', ...notes]);
+  if (text.state === 'delivered') return compose([texts.delivered, label, hasFiles ? withCount(texts.filesSaved) : '', text.whileWorking ? texts.readsLater : '', ...notes]);
   if (text.state === 'cancelled') return compose([texts.cancelled, label]);
-  if (text.state !== 'failed') return compose([texts.waiting, label, withCount(texts.hold[text.hold ?? 'SESSION_BUSY']), ...notes], [[button(texts.dontSend, 'no', text.id)]]);
+  if (text.state !== 'failed') return compose([texts.waiting, label, withCount(holdReason(text, texts)), ...notes], [[button(texts.dontSend, 'no', text.id)]]);
   const lead = text.failure === 'SESSION_GONE' && text.viaReply && otherSessions(text, view.sessions).some(({ role }) => role === 'lead');
   const received = receivedOnly(text).length;
   const without = received > 0 ? [[button(texts.onlyReceived(received), 'only', text.id), button(texts.dontSend, 'no', text.id)]] : [];

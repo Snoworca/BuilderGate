@@ -38,7 +38,7 @@ const NOT_AGENT: Caller = { ...AGENT, agent: false };
 
 type Recheck = { recheckAfterMs: number };
 
-function setup(options: { resolveCallerSession?: (request: Rec) => Promise<Caller | (Caller & Recheck) | Recheck | undefined>; tokenStore?: Rec } = {}) {
+function setup(options: { resolveCallerSession?: (request: Rec) => Promise<Caller | (Caller & Recheck) | Recheck | undefined>; tokenStore?: Rec; resolveCallerProcess?: (request: Rec) => Promise<{ pid: number; startedAtMs?: number } | undefined> } = {}) {
   let fixedKey = 'bgmcp_old';
   const claimCodes = new Map<string, Rec>();
   const issue = (code: string, sessionKey = SESSION.sessionKey) => claimCodes.set(code, {
@@ -57,7 +57,7 @@ function setup(options: { resolveCallerSession?: (request: Rec) => Promise<Calle
       : undefined),
     ...(options.tokenStore ? { isCredentialRevoked: options.tokenStore.isRevoked } : {}),
   } as never);
-  const handler = createMcpHttpHandler({ service, listenerController, resolveCallerSession: options.resolveCallerSession } as never) as Rec;
+  const handler = createMcpHttpHandler({ service, listenerController, resolveCallerSession: options.resolveCallerSession, resolveCallerProcess: options.resolveCallerProcess } as never) as Rec;
   let id = 0;
   const post = async (body: Rec, sessionId?: string, bearer: string | null = fixedKey): Promise<Rec> => (await (handler.handleRequest as (r: unknown) => Promise<Rec>)({
     method: 'POST',
@@ -88,7 +88,34 @@ function setup(options: { resolveCallerSession?: (request: Rec) => Promise<Calle
     const result = body.result as Rec;
     return (result.structuredContent ?? result) as Rec;
   };
-  return { issue, connect, call, rotate: (next: string) => { fixedKey = next; } };
+  /** IR-MCP-006: a request of the stateless protocol, on a socket of its own. */
+  const modern = async (name: string, args: Rec = {}, socket = 'm1', bearer = fixedKey): Promise<Rec> => {
+    const response = await (handler.handleRequest as (r: unknown) => Promise<Rec>)({
+      method: 'POST',
+      path: '/mcp',
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        accept: 'application/json, text/event-stream',
+        authorization: `Bearer ${bearer}`,
+        'mcp-protocol-version': '2026-07-28',
+        'mcp-method': 'tools/call',
+        'mcp-name': name,
+      },
+      credential: classifyMcpBearerCredential(bearer),
+      body: Buffer.from(JSON.stringify({
+        jsonrpc: '2.0', id: ++id, method: 'tools/call',
+        params: {
+          name, arguments: args,
+          _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'c', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} },
+        },
+      }), 'utf8'),
+      remoteAddress: '127.0.0.1', localPort: 3333, remotePort: Number(socket.slice(1)) + 50_000, connectionId: socket,
+    });
+    const body = response.body as Rec;
+    if (body.error) return { transportError: body.error, status: response.status };
+    return ((body.result as Rec).structuredContent ?? body.result) as Rec;
+  };
+  return { issue, connect, call, modern, rotate: (next: string) => { fixedKey = next; } };
 }
 
 test('FR-MCP-025 AC-1: claim over the MCP-key connection binds that connection; no token in the answer', async () => {
@@ -292,4 +319,58 @@ test('FR-MCP-033 AC-6: a background session bound to its attached tab may use th
   const request = await mcp.call(sessionId, 'buildergate.decision.request', { title: 't', items: [{ type: 'text', question: 'q' }] });
   assert.notEqual(request.code, 'DECISION_REQUESTER_REQUIRED', JSON.stringify(request));
   assert.equal((await mcp.call(sessionId, 'buildergate.session.whoami')).sessionKey, SESSION.sessionKey);
+});
+
+const CLAIM = 'buildergate.session.claim';
+const WHOAMI = 'buildergate.session.whoami';
+
+test('FR-MCP-025 AC-7: over the stateless protocol a claim holds for the agent process, on every socket of it, and shows no token', async () => {
+  const mcp = setup({ resolveCallerProcess: async () => ({ pid: 40, startedAtMs: 1_000 }) });
+  assert.equal((await mcp.modern(WHOAMI)).code, 'UNBOUND_ACTOR');
+  mcp.issue('claim_m');
+  const claimed = await mcp.modern(CLAIM, { claimCode: 'claim_m', sessionKey: SESSION.sessionKey });
+  assert.equal(claimed.ok, true, JSON.stringify(claimed));
+  assert.equal(claimed.actorToken, undefined);
+  assert.equal((await mcp.modern(WHOAMI)).sessionKey, SESSION.sessionKey);
+  assert.equal((await mcp.modern(WHOAMI, {}, 'm2')).sessionKey, SESSION.sessionKey, 'another socket of the same process');
+  assert.notEqual((await mcp.modern(KEY_ONLY_TOOL, KEY_ONLY_ARGS)).code, 'INVALID_SCOPE', 'the key scopes stay');
+});
+
+test('FR-MCP-025 AC-7: another process, or a later one with the same pid, does not act as the claimed session', async () => {
+  let caller = { pid: 40, startedAtMs: 1_000 };
+  const mcp = setup({ resolveCallerProcess: async () => caller });
+  mcp.issue('claim_n');
+  assert.equal((await mcp.modern(CLAIM, { claimCode: 'claim_n', sessionKey: SESSION.sessionKey })).ok, true);
+  caller = { pid: 41, startedAtMs: 1_000 };
+  assert.equal((await mcp.modern(WHOAMI, {}, 'm2')).code, 'UNBOUND_ACTOR');
+  caller = { pid: 40, startedAtMs: 900_000 };
+  assert.equal((await mcp.modern(WHOAMI, {}, 'm3')).code, 'UNBOUND_ACTOR');
+});
+
+test('FR-MCP-025 AC-7: the claim adds nothing to a request whose key is not valid', async () => {
+  const mcp = setup({ resolveCallerProcess: async () => ({ pid: 40, startedAtMs: 1_000 }) });
+  mcp.issue('claim_k');
+  assert.equal((await mcp.modern(CLAIM, { claimCode: 'claim_k', sessionKey: SESSION.sessionKey })).ok, true);
+  assert.ok((await mcp.modern(WHOAMI, {}, 'm1', 'bgmcp_wrong')).transportError);
+});
+
+test('FR-MCP-025 AC-7: the claim ends when the token of the session is revoked', async () => {
+  let revoked = false;
+  const mcp = setup({
+    resolveCallerProcess: async () => ({ pid: 40, startedAtMs: 1_000 }),
+    tokenStore: { mint: (request: Rec) => mintMcpCapabilityToken(request as never), isRevoked: () => revoked },
+  });
+  mcp.issue('claim_r');
+  assert.equal((await mcp.modern(CLAIM, { claimCode: 'claim_r', sessionKey: SESSION.sessionKey })).ok, true);
+  revoked = true;
+  assert.equal((await mcp.modern(WHOAMI)).code, 'UNBOUND_ACTOR');
+});
+
+test('FR-MCP-025 AC-5: with no agent process to bind, the token is returned as before', async () => {
+  const mcp = setup({ resolveCallerProcess: async () => undefined });
+  mcp.issue('claim_t');
+  const claimed = await mcp.modern(CLAIM, { claimCode: 'claim_t', sessionKey: SESSION.sessionKey });
+  assert.equal(typeof claimed.actorToken, 'string');
+  assert.equal((await mcp.modern(WHOAMI)).code, 'UNBOUND_ACTOR');
+  assert.equal((await mcp.modern(WHOAMI, {}, 'm1', String(claimed.actorToken))).sessionKey, SESSION.sessionKey);
 });

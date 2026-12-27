@@ -146,7 +146,7 @@ const CORRECTION_PREVIEW = '[server correction preview]\nChanged item: 1';
 function deliveryOf(fields: Partial<DecisionDeliveryView> = {}): DecisionDeliveryView {
   return {
     id: 'DR-0042', state: 'none', targetSessionKey: null, enter: false, reason: null, reasons: [], waitingSince: null, elapsedMs: null,
-    insertNowEmphasised: false, failure: null, deliveredAt: null, text: SERVER_PREVIEW, actions: [], ...fields,
+    enterNotPressed: false, failure: null, deliveredAt: null, text: SERVER_PREVIEW, actions: [], ...fields,
   };
 }
 
@@ -1455,7 +1455,6 @@ async function selectAction(value: string) {
   await settle();
 }
 const ACTION_KEY = {
-  'insert-now': 'decision.delivery.action.insertNow',
   retry: 'decision.delivery.action.retry',
   'choose-session': 'decision.delivery.action.chooseSession',
   'record-only': 'decision.delivery.action.recordOnly',
@@ -1463,7 +1462,6 @@ const ACTION_KEY = {
   'copy-text': 'decision.delivery.action.copyText',
 } as const;
 const HELP_KEY = {
-  'insert-now': 'decision.delivery.actionHelp.insertNow',
   retry: 'decision.delivery.actionHelp.retry',
   'choose-session': 'decision.delivery.actionHelp.chooseSession',
   'record-only': 'decision.delivery.actionHelp.recordOnly',
@@ -1471,14 +1469,13 @@ const HELP_KEY = {
   'copy-text': 'decision.delivery.actionHelp.copyText',
 } as const;
 const DELIVERY_ACTION_KEY = 'buildergate.decision.deliveryAction';
-const HELD_ACTIONS: DecisionDeliveryView['actions'] = ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
-const PASTE_OFF_ACTIONS: DecisionDeliveryView['actions'] = ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
+const HELD_ACTIONS: DecisionDeliveryView['actions'] = ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'];
 const FAILED_ACTIONS: DecisionDeliveryView['actions'] = ['retry', 'choose-session', 'record-only', 'copy-text'];
 const heldView = (fields: Partial<DecisionDeliveryView> = {}) => deliveryOf({
-  state: 'waiting', targetSessionKey: 'k-api', reason: 'SESSION_BUSY', reasons: ['SESSION_BUSY'], waitingSince: '2026-12-02T03:05:00.000Z',
+  state: 'waiting', targetSessionKey: 'k-api', reason: 'AWAITING_INPUT', reasons: ['AWAITING_INPUT'], waitingSince: '2026-12-02T03:05:00.000Z',
   elapsedMs: 5_000, actions: [...HELD_ACTIONS], ...fields,
 });
-const pasteOffView = (fields: Partial<DecisionDeliveryView> = {}) => heldView({ reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], actions: [...PASTE_OFF_ACTIONS], ...fields });
+const pasteOffView = (fields: Partial<DecisionDeliveryView> = {}) => heldView({ reason: 'BRACKETED_PASTE_OFF', reasons: ['BRACKETED_PASTE_OFF'], ...fields });
 const failedView = (failure: NonNullable<DecisionDeliveryView['failure']>) => deliveryOf({ state: 'failed', targetSessionKey: 'k-api', failure, actions: [...FAILED_ACTIONS] });
 const failedRecord = (failure: string) => decidedRecord({ deliveryState: 'failed', deliveryFailureCode: failure });
 const picker = () => document.querySelector('.decision-target-picker');
@@ -1571,15 +1568,15 @@ test('FR-DEC-007 AC-2: the decision window, the address page and the phone all s
 
 test('FR-DEC-007 AC-3 AC-17: a waiting delivery shows its reason, the elapsed wait and the action box with the actions offered in their order', async () => {
   const client = fakeClient(decidedRecord());
-  client.deliveryView = heldView({ reason: 'AGENT_NOT_FOREGROUND', reasons: ['AGENT_NOT_FOREGROUND'], elapsedMs: 75_000, insertNowEmphasised: true });
+  client.deliveryView = heldView({ reason: 'AGENT_NOT_FOREGROUND', reasons: ['AGENT_NOT_FOREGROUND'], elapsedMs: 75_000 });
   await openWindow(client);
   assert.equal(banner()?.getAttribute('data-delivery-state'), 'waiting');
   has(banner()?.textContent, 'decision.delivery.reason.AGENT_NOT_FOREGROUND');
   assert.ok(banner()?.textContent?.includes(fill('decision.delivery.elapsedMinutes', { minutes: 1, seconds: 15 })), banner()?.textContent ?? '');
   assert.deepEqual(boxActions(), HELD_ACTIONS, 'FR-DEC-007 AC-17: one option per action, in the order of the actions list');
   assert.deepEqual([...(actionBox()?.options ?? [])].filter((entry) => entry.value !== '').map((entry) => entry.textContent), HELD_ACTIONS.map((action) => msg(ACTION_KEY[action])));
-  assert.deepEqual([...(deliveryBar()?.querySelectorAll('button') ?? [])].map((button) => button.classList.contains('decision-delivery-submit')), [true], 'Submit is the one button: no action buttons');
-  assert.equal(boxSelected(), 'insert-now', 'FR-DEC-007 AC-18: Insert now once the wait reached a minute');
+  assert.deepEqual([...(deliveryBar()?.querySelectorAll('button') ?? [])].map((button) => /decision-(delivery-submit|go-to-terminal)/.exec(button.className)?.[0]), ['decision-delivery-submit', 'decision-go-to-terminal'], 'no action buttons, no Insert now');
+  assert.equal(boxSelected(), '', 'FR-DEC-007 AC-18: nothing is chosen for the user, however long it waits');
 });
 
 test('FR-DEC-007 AC-3: a delivered bar shows the time, and Go to terminal and View typed text as two buttons outside any action box', async () => {
@@ -1674,8 +1671,7 @@ test('FR-DEC-007 AC-5 AC-17: Record only selected and Submit end the delivery as
   }
 });
 
-test('FR-DEC-007 AC-6: insert now, retry and another session are POST /api/decisions/:id/delivery, cancel and edit is DELETE', () => {
-  assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'insert-now'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'insert-now' } });
+test('FR-DEC-007 AC-6: retry and another session are POST /api/decisions/:id/delivery, cancel and edit is DELETE', () => {
   assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'retry'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'retry' } });
   assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'choose-session', 'k-2'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'choose-session', sessionKey: 'k-2' } });
   assert.deepEqual(model.decisionDeliveryCall('DR-0042', 'record-only'), { method: 'POST', path: '/api/decisions/DR-0042/delivery', body: { action: 'record-only' } });
@@ -1695,12 +1691,11 @@ test('FR-DEC-007 AC-6: the HTTP client reads the delivery, posts the actions, de
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   try {
     const current = decidedRecord();
-    const delivery = deliveryOf({ state: 'waiting', actions: ['insert-now'] });
-    for (let n = 0; n < 5; n += 1) replies.push(json(200, { decision: current, delivery }));
+    const delivery = deliveryOf({ state: 'waiting', actions: ['cancel-and-edit'] });
+    for (let n = 0; n < 4; n += 1) replies.push(json(200, { decision: current, delivery }));
     replies.push(json(200, { decision: record() }));
     replies.push(json(200, { includeSelf: true, sessions: [{ sessionKey: 'k-1', alias: 'one', cwd: '/work', agentKind: 'claude', workspaceId: 'w1', status: 'idle' }, { sessionKey: 'k-2', alias: 'two' }] }));
     assert.deepEqual(await decisionApi.delivery('DR-0042'), { ok: true, decision: current, delivery });
-    assert.equal((await decisionApi.deliveryAction('DR-0042', 'insert-now')).ok, true);
     assert.equal((await decisionApi.deliveryAction('DR-0042', 'retry')).ok, true);
     assert.equal((await decisionApi.deliveryAction('DR-0042', 'choose-session', 'k-2')).ok, true);
     assert.equal((await decisionApi.deliveryAction('DR-0042', 'record-only')).ok, true);
@@ -1709,9 +1704,8 @@ test('FR-DEC-007 AC-6: the HTTP client reads the delivery, posts the actions, de
       { sessionKey: 'k-1', alias: 'one', cwd: '/work', agentKind: 'claude', workspaceId: 'w1' },
       { sessionKey: 'k-2', alias: 'two', cwd: null, agentKind: null, workspaceId: null },
     ]);
-    assert.deepEqual(calls.slice(0, 6).map((call) => [call.method, call.url, call.body]), [
+    assert.deepEqual(calls.slice(0, 5).map((call) => [call.method, call.url, call.body]), [
       ['GET', '/api/decisions/DR-0042/delivery', undefined],
-      ['POST', '/api/decisions/DR-0042/delivery', { action: 'insert-now' }],
       ['POST', '/api/decisions/DR-0042/delivery', { action: 'retry' }],
       ['POST', '/api/decisions/DR-0042/delivery', { action: 'choose-session', sessionKey: 'k-2' }],
       ['POST', '/api/decisions/DR-0042/delivery', { action: 'record-only' }],
@@ -1728,9 +1722,9 @@ test('FR-DEC-007 AC-6 AC-17: the action selected in the box calls the delivery e
   const client = fakeClient(decidedRecord());
   client.deliveryView = heldView();
   await openWindow(client);
-  await selectAction('insert-now');
+  await selectAction('record-only');
   await click(submitButton());
-  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'insert-now' }]);
+  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'record-only' }]);
   await selectAction('cancel-and-edit');
   await click(submitButton());
   assert.deepEqual(client.cancels, ['DR-0042']);
@@ -1741,7 +1735,7 @@ test('FR-DEC-007 AC-6 AC-17: the action selected in the box calls the delivery e
   await settle();
   assert.equal(boxSelected(), 'retry', 'FR-DEC-007 AC-18 AC-21: Cancel and edit is not offered for a failed delivery, so INPUT_BUSY preselects Retry');
   await click(submitButton());
-  assert.deepEqual(client.deliveryCalls.map((call) => call.action), ['insert-now', 'retry']);
+  assert.deepEqual(client.deliveryCalls.map((call) => call.action), ['record-only', 'retry']);
 });
 
 test('FR-DEC-007 AC-7: when recovery replaced the requester session the user picks the new session and the result is inserted there', async () => {
@@ -1780,10 +1774,9 @@ test('FR-DEC-007 AC-5: a decision recorded without typing says so where the prev
 
 
 test('FR-DEC-007 AC-18: with nothing remembered the action box preselects by the state of the delivery', () => {
-  const pick = (shown: DecisionDeliveryView, targetGone = false) => model.preselectedDeliveryAction(shown, { elapsedMs: shown.elapsedMs, targetGone, remembered: null });
-  assert.equal(pick(heldView({ elapsedMs: 59_999 })), null, 'held under a minute: nothing, so Submit is disabled');
-  assert.equal(pick(heldView({ elapsedMs: 60_000 })), 'insert-now', 'held a minute');
-  assert.equal(pick(heldView({ elapsedMs: 10, insertNowEmphasised: true })), 'insert-now', 'insertNowEmphasised from the server');
+  const pick = (shown: DecisionDeliveryView, targetGone = false) => model.preselectedDeliveryAction(shown, { targetGone, remembered: null });
+  assert.equal(pick(heldView({ elapsedMs: 10 })), null, 'held: nothing, so Submit is disabled');
+  assert.equal(pick(heldView({ elapsedMs: 600_000 })), null, 'however long it waits');
   assert.equal(pick(pasteOffView({ elapsedMs: 90_000 })), 'choose-session', 'bracketed paste off');
   assert.equal(pick(failedView('SESSION_GONE')), 'choose-session', 'SESSION_GONE');
   assert.equal(pick(failedView('PASTE_NOT_ACCEPTED')), 'retry', 'PASTE_NOT_ACCEPTED');
@@ -1791,15 +1784,13 @@ test('FR-DEC-007 AC-18: with nothing remembered the action box preselects by the
   assert.equal(pick(heldView({ elapsedMs: 5_000 }), true), 'choose-session', 'FR-DEC-007 AC-4: the requester session it types into is gone');
 });
 
-test('FR-DEC-007 AC-20: a remembered action is preselected where the state offers it, Insert now only from a minute, and otherwise AC-18 decides', () => {
-  const pick = (shown: DecisionDeliveryView, remembered: DecisionDeliveryView['actions'][number]) => model.preselectedDeliveryAction(shown, { elapsedMs: shown.elapsedMs, targetGone: false, remembered });
+test('FR-DEC-007 AC-20: a remembered action is preselected where the state offers it, and otherwise AC-18 decides', () => {
+  const pick = (shown: DecisionDeliveryView, remembered: DecisionDeliveryView['actions'][number]) => model.preselectedDeliveryAction(shown, { targetGone: false, remembered });
   assert.equal(pick(heldView({ elapsedMs: 5_000 }), 'record-only'), 'record-only');
   assert.equal(pick(failedView('PASTE_NOT_ACCEPTED'), 'record-only'), 'record-only', 'over Retry');
   assert.equal(pick(failedView('SESSION_GONE'), 'copy-text'), 'copy-text', 'over Choose another session');
-  assert.equal(pick(heldView({ elapsedMs: 5_000 }), 'insert-now'), null, 'Insert now is not preselected before a minute');
-  assert.equal(pick(heldView({ elapsedMs: 60_000 }), 'insert-now'), 'insert-now');
   assert.equal(pick(failedView('INPUT_BUSY'), 'cancel-and-edit'), 'retry', 'not offered: AC-18');
-  assert.equal(pick(pasteOffView(), 'insert-now'), 'choose-session', 'not offered: AC-18');
+  assert.equal(pick(pasteOffView(), 'retry'), 'choose-session', 'not offered: AC-18');
 });
 
 test('FR-DEC-007 AC-12 AC-16: once decided the delivery bar takes the fixed bottom row: the last child of the scrolling view, with no Decide row and no bar at the top', async () => {
@@ -1875,7 +1866,7 @@ test('FR-DEC-007 AC-17: the labels, Submit and the description lines come from k
   has(submitButton()?.textContent, 'decision.delivery.submit');
   assert.equal(actionBox()?.getAttribute('aria-label'), msg('decision.delivery.actionBox'));
   assert.equal(actionHelp()?.textContent, msg('decision.delivery.actionHelp.none'), 'nothing selected: what waiting does');
-  for (const action of ['record-only', 'copy-text', 'choose-session', 'cancel-and-edit', 'insert-now'] as const) {
+  for (const action of ['record-only', 'copy-text', 'choose-session', 'cancel-and-edit'] as const) {
     await selectAction(action);
     assert.equal(actionHelp()?.textContent, msg(HELP_KEY[action]), action + ': its one-line description');
   }
@@ -1886,15 +1877,15 @@ test('FR-DEC-007 AC-17: the labels, Submit and the description lines come from k
   assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'record-only' }]);
 });
 
-test('FR-DEC-007 AC-18: a held delivery shows nothing selected with Submit disabled, turns to Insert now when the wait reaches a minute, and keeps a selection the user made', async () => {
+test('FR-DEC-007 AC-18: a held delivery shows nothing selected with Submit disabled, also after a minute, and keeps a selection the user made', async () => {
   const client = fakeClient(decidedRecord());
   client.deliveryView = heldView({ elapsedMs: 59_200 });
   const first = await openWindow(client);
-  assert.equal(boxSelected(), '', 'nothing selected under a minute');
+  assert.equal(boxSelected(), '', 'nothing selected');
   assert.equal(submitButton()?.disabled, true, 'Submit disabled');
   await settle(1_100);
-  assert.equal(boxSelected(), 'insert-now', 'a minute reached: Insert now');
-  assert.equal(submitButton()?.disabled, false);
+  assert.equal(boxSelected(), '', 'a minute reached: still the choice of the user');
+  assert.equal(submitButton()?.disabled, true);
   await first.cleanup();
   view().localStorage.clear();
   const again = fakeClient(decidedRecord());
@@ -1936,10 +1927,10 @@ test('FR-DEC-007 AC-20: the action the user selects is stored under buildergate.
   const second = await openWindow(later);
   assert.equal(boxSelected(), 'record-only', 'preselected over Retry');
   await second.cleanup();
-  for (const [stored, expected] of [['explode', 'insert-now'], ['', 'insert-now'], ['retry', 'insert-now']] as const) {
+  for (const [stored, expected] of [['explode', ''], ['', ''], ['insert-now', ''], ['retry', '']] as const) {
     storage.setItem(DELIVERY_ACTION_KEY, stored);
     const other = fakeClient(decidedRecord());
-    other.deliveryView = heldView({ elapsedMs: 75_000, insertNowEmphasised: true });
+    other.deliveryView = heldView({ elapsedMs: 75_000 });
     const shown = await openWindow(other);
     assert.equal(boxSelected(), expected, 'stored ' + JSON.stringify(stored) + ': AC-18');
     await shown.cleanup();
@@ -1950,10 +1941,10 @@ test('FR-DEC-007 AC-20: the action the user selects is stored under buildergate.
   Object.defineProperty(proto, 'getItem', { configurable: true, writable: true, value: () => { throw new Error('blocked'); } });
   try {
     const blocked = fakeClient(decidedRecord());
-    blocked.deliveryView = heldView({ elapsedMs: 75_000, insertNowEmphasised: true });
+    blocked.deliveryView = heldView({ elapsedMs: 75_000 });
     // The page surface: the window frame reads its own geometry from the storage, which this test blocks too.
     await openWindow(blocked, 'page');
-    assert.equal(boxSelected(), 'insert-now', 'a blocked storage falls back to AC-18');
+    assert.equal(boxSelected(), '', 'a blocked storage falls back to AC-18');
   } finally {
     Object.defineProperty(proto, 'getItem', getItem);
   }
@@ -1981,27 +1972,43 @@ test('FR-DEC-007 AC-21: when the delivery changes the selected action stays whil
   assert.equal(boxSelected(), 'retry', 'Cancel and edit is not offered for a failed delivery: the AC-20 and AC-18 preselection');
 });
 
-test('FR-DEC-007 AC-22: Insert now selected shows its description as a warning, and Submit inserts at once with no confirmation', async () => {
+test('FR-DEC-006 AC-4: a result held by a choice prompt says why, leads to the terminal, and its action box warns of nothing', async () => {
   const client = fakeClient(decidedRecord());
-  client.deliveryView = heldView({ elapsedMs: 75_000, insertNowEmphasised: true });
-  await openWindow(client);
-  assert.equal(boxSelected(), 'insert-now');
-  assert.equal(actionHelp()?.textContent, msg(HELP_KEY['insert-now']));
-  assert.equal(actionHelp()?.getAttribute('data-tone'), 'warning', 'the warning text colour');
-  await selectAction('copy-text');
-  assert.equal(actionHelp()?.getAttribute('data-tone') === 'warning', false, 'only Insert now warns');
-  await selectAction('insert-now');
-  await click(submitButton());
-  assert.deepEqual(client.deliveryCalls, [{ id: 'DR-0042', action: 'insert-now' }], 'inserted at once');
-  assert.deepEqual(confirms, [], 'no confirm()');
-  assert.equal(document.querySelector('[role="dialog"][aria-modal="true"]') === null, true, 'no dialog');
+  client.deliveryView = heldView({ elapsedMs: 75_000 });
+  const went: string[] = [];
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => undefined, onGoToTerminal: (key: string) => { went.push(key); } }));
+  has(banner()?.textContent, 'decision.delivery.waiting');
+  has(banner()?.textContent, 'decision.delivery.reason.AWAITING_INPUT');
+  assert.equal(actionHelp()?.getAttribute('data-tone') === 'warning', false);
+  await click(banner()?.querySelector('button.decision-go-to-terminal'));
+  assert.deepEqual(went, ['k-api']);
+});
+
+test('FR-DEC-006 AC-15: a delivered result whose Enter was not pressed says so with Go to terminal, and a window that decided it stays open', async () => {
+  const client = fakeClient(record({ draft: fullDraft() }));
+  const went: string[] = [];
+  let closed = 0;
+  await render(h(DecisionWindow, { id: 'DR-0042', surface: 'window', client, onClose: () => { closed += 1; }, onGoToTerminal: (key: string) => { went.push(key); } }));
+  client.deliveryView = waitingView();
+  await click(decide(document));
+  await settle();
+  deliverTo(client, 'k-api');
+  client.deliveryView = { ...client.deliveryView, enterNotPressed: true };
+  await act(async () => { store.noteDecisionChanged('DR-0042'); });
+  await settle();
+  has(banner()?.textContent, 'decision.delivery.enterLeft');
+  has(banner()?.textContent, 'decision.delivery.enterLeftHelp');
+  assert.deepEqual([closed, went], [0, []], 'the user reads it first');
+  await click(banner()?.querySelector('button.decision-go-to-terminal'));
+  assert.deepEqual(went, ['k-api']);
 });
 
 test('FR-DEC-007 AC-23: no keyboard shortcut runs Submit, the Decide shortcut included', async () => {
   const client = fakeClient(decidedRecord());
-  client.deliveryView = heldView({ elapsedMs: 75_000, insertNowEmphasised: true });
+  client.deliveryView = heldView({ elapsedMs: 75_000 });
   await render(h(DecisionWindow, { id: 'DR-0042', surface: 'page', client, onClose: () => undefined }));
-  assert.equal(submitButton()?.disabled, false, 'Submit could run Insert now');
+  await selectAction('record-only');
+  assert.equal(submitButton()?.disabled, false, 'Submit could run Record only');
   await press(actionBox(), 'Enter', { ctrlKey: true });
   await press(actionBox(), 'Enter', { metaKey: true });
   await press(document.querySelector('.decision-view'), 'Enter', { ctrlKey: true });
@@ -2040,7 +2047,7 @@ test('FR-DEC-007 AC-25: the elapsed wait is outside every live region of the bar
   const live = deliveryBar()?.querySelector('[role="status"]');
   assert.ok(live, 'the state is announced');
   has(live.textContent, 'decision.delivery.waiting');
-  has(live.textContent, 'decision.delivery.reason.SESSION_BUSY');
+  has(live.textContent, 'decision.delivery.reason.AWAITING_INPUT');
   await shown.cleanup();
   const failed = fakeClient(failedRecord('PASTE_NOT_ACCEPTED'));
   failed.deliveryView = failedView('PASTE_NOT_ACCEPTED');
@@ -2834,7 +2841,7 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 function explanationOf(fields: Partial<DecisionExplanationView> = {}): DecisionExplanationView {
   return {
     id: 'Q1', itemNo: 2, question: 'Why two devices?', state: 'asked', askedAt: minutesAgo(1), deliveryState: 'delivered',
-    targetSessionKey: 'k-api', deliveredAt: minutesAgo(1), readAt: null, reasons: [], actions: ['withdraw', 'ask-again'], text: 'prompt', answers: [], ...fields,
+    targetSessionKey: 'k-api', deliveredAt: minutesAgo(1), readAt: null, reasons: [], actions: ['withdraw', 'ask-again'], text: 'prompt', enterNotPressed: false, answers: [], ...fields,
   };
 }
 
@@ -3073,14 +3080,14 @@ test('FR-DEC-012 AC-6: a prompt held because bracketed paste is off offers Copy 
   assert.deepEqual(actions, ['copy-text', 'choose-session', 'withdraw']);
 });
 
-test('FR-DEC-012 AC-5 AC-7: a question the server holds after answering the ask shows its hold and Insert now without a reload', async () => {
+test('FR-DEC-012 AC-5 AC-7: a question the server holds after answering the ask shows its hold and what it offers without a reload', async () => {
   const client = explainClient(record());
   const waitingFields = { deliveryState: 'waiting', deliveredAt: null } as const;
   const replied = hold();
   client.calls.askAnswer = async () => {
     const asked = [explanationOf({ ...waitingFields, reasons: [], actions: ['withdraw'] })];
     // The server holds the prompt after it built this reply, and its broadcast reaches the window first.
-    client.calls.list = [explanationOf({ ...waitingFields, reasons: ['AGENT_NOT_FOREGROUND'], actions: ['insert-now', 'copy-text', 'choose-session', 'withdraw'] })];
+    client.calls.list = [explanationOf({ ...waitingFields, reasons: ['AGENT_NOT_FOREGROUND'], actions: ['copy-text', 'choose-session', 'withdraw'] })];
     emit('decisions:changed', { id: 'DR-0042', pending: 1 });
     await replied.promise;
     return { ok: true as const, explanations: asked };
@@ -3090,7 +3097,7 @@ test('FR-DEC-012 AC-5 AC-7: a question the server holds after answering the ask 
   replied.release();
   await settle();
   const actions = [...(card(document, 2)?.querySelectorAll('[data-explain-action]') ?? [])].map((button) => button.getAttribute('data-explain-action'));
-  assert.deepEqual(actions, ['insert-now', 'copy-text', 'choose-session', 'withdraw'], card(document, 2)?.textContent ?? '');
+  assert.deepEqual(actions, ['copy-text', 'choose-session', 'withdraw'], card(document, 2)?.textContent ?? '');
   has(card(document, 2)?.querySelector('.decision-explain-status')?.textContent, 'decision.explain.status.notDelivered');
 });
 
@@ -3404,7 +3411,7 @@ test('FR-DEC-003 AC-16: typing or pasting into the middle of a full text answer 
 // ---- FR-DEC-007 AC-13 to AC-15, FR-DEC-010 AC-7, FR-DEC-013 AC-8: a decision delivered from this screen closes it and goes to the terminal ----
 
 const waitingView = (targetSessionKey = 'k-api') => deliveryOf({ state: 'waiting', targetSessionKey, reason: 'AGENT_NOT_FOREGROUND', reasons: ['AGENT_NOT_FOREGROUND'], elapsedMs: 0,
-  actions: ['insert-now', 'copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
+  actions: ['copy-text', 'choose-session', 'record-only', 'cancel-and-edit'] });
 /** The server now reports the decision this screen made (decided at 03:05) as typed into targetSessionKey at deliveredAt. */
 function deliverTo(client: FakeClient, targetSessionKey: string, deliveredAt = '2026-12-02T03:06:00.000Z', fields: Partial<DecisionRecord> = {}) {
   client.current = decidedRecord({ deliveryState: 'delivered', deliveryTargetSessionKey: targetSessionKey, deliveredAt, deliveredText: 'TYPED TEXT', ...fields });
