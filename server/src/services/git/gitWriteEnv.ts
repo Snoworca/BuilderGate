@@ -2,9 +2,10 @@
  * The environment and fixed options of a git write.
  *
  * - The environment is the one a terminal session gets: the server's own variables are left
- *   behind by the same rule as SessionManager (the host agent's identity, NODE_ENV, PORT), so
- *   hooks run as they would from a shell. The rule is copied rather than imported, because
- *   SessionManager loads the whole server; gitWriteEnv.parity.test.ts keeps the two equal.
+ *   behind by the same rule as SessionManager (the host agent's identity, NODE_ENV, PORT,
+ *   BuilderGate's own), so hooks run as they would from a shell. The rule is copied rather than
+ *   imported, because SessionManager loads the whole server; gitWriteEnv.parity.test.ts keeps
+ *   the two equal.
  * - git never asks for credentials: no terminal prompt, no GCM window, and GIT_ASKPASS and
  *   SSH_ASKPASS set to empty strings. Removed instead, git would run core.askPass or
  *   SSH_ASKPASS (git 2.45, measured).
@@ -17,6 +18,7 @@
  * @req SEC-GIT-002 AC-7
  * @req REL-GIT-001 AC-4
  */
+import { isServerOnlyBuilderGateEnv } from '../../utils/constants.js';
 
 /** Before the subcommand of every write. No --no-optional-locks: a write takes the locks it needs. */
 export const WRITE_GIT_OPTIONS: readonly string[] = [
@@ -52,7 +54,7 @@ export function terminalLikeEnv(source: NodeJS.ProcessEnv = process.env): Record
     if (value === undefined) continue;
     if (key.startsWith(HOST_AGENT_ENV_PREFIX) && !HOST_AGENT_ENV_KEPT_NAMES.includes(key)) continue;
     if (HOST_AGENT_ENV_NAMES.includes(key)) continue;
-    if (SERVER_RUNTIME_ENV_NAMES.includes(key.toUpperCase())) continue;
+    if (SERVER_RUNTIME_ENV_NAMES.includes(key.toUpperCase()) || isServerOnlyBuilderGateEnv(key)) continue;
     env[key] = value;
   }
   return env;

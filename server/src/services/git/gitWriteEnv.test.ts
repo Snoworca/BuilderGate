@@ -2,6 +2,7 @@
 // Run: cwd=server/, npx tsx --test src/services/git/gitWriteEnv.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildGitCommand } from './gitRunner.js';
 import {
   NO_PROMPT_ENV,
   WRITE_GIT_OPTIONS,
@@ -48,6 +49,21 @@ test('SEC-GIT-002 AC-4: the environment is the terminal one, without the server\
   const env = terminalLikeEnv(source);
   assert.deepEqual(env, { PATH: 'C:\\bin', HOME: '/home/u', GIT_SSH_COMMAND: 'ssh -i k', MY_CLAUDE_CODE_SETTING: 'keep', CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1' });
   assert.equal(source.NODE_ENV, 'production', 'the source is not changed');
+});
+
+// @req SEC-BGSTAB-011 AC-1
+// @req SEC-BGSTAB-011 AC-2
+test('SEC-BGSTAB-011 AC-1, AC-2: hooks and filters get no BuilderGate variable of the server, and keep the user\'s', () => {
+  const env = terminalLikeEnv({ BUILDERGATE_SHUTDOWN_TOKEN: 'x', BUILDERGATE_CONFIG_PATH: 'x', Buildergate_Root: 'x', BUILDERGATE_PASSWORD: 'mine', SOME_API_KEY: 'mine' });
+  assert.deepEqual(env, { BUILDERGATE_PASSWORD: 'mine', SOME_API_KEY: 'mine' });
+  const saved = process.env.BUILDERGATE_SHUTDOWN_TOKEN;
+  process.env.BUILDERGATE_SHUTDOWN_TOKEN = 'x';
+  try {
+    // The filters a write's checks run (cat-file --filters) are started from this one.
+    assert.equal(buildGitCommand({ kind: 'native', cwd: '.' }, ['status']).env.BUILDERGATE_SHUTDOWN_TOKEN, undefined);
+  } finally {
+    if (saved === undefined) delete process.env.BUILDERGATE_SHUTDOWN_TOKEN; else process.env.BUILDERGATE_SHUTDOWN_TOKEN = saved;
+  }
 });
 
 // @req SEC-GIT-002 AC-7

@@ -114,7 +114,8 @@ function deferredRunner() {
   const run: RunGitFile = (file, args) => new Promise((resolve, reject) => { calls.push({ file, args, resolve, reject }); });
   return { calls, run };
 }
-const tick = () => new Promise((r) => setImmediate(r));
+/** Long enough for the look at the repository's files that comes before a git process (SEC-GIT-003). */
+const tick = () => new Promise((r) => setTimeout(r, 100));
 
 // @req PERF-GIT-001
 test('PERF-GIT-001: at most 2 processes per repository and 4 on the server at once', async () => {
@@ -164,6 +165,7 @@ test('REL-GIT-001 AC-8: requests of different epochs never share a process (a wr
   const runGit = createGitRunner({ run });
   const t = { kind: 'native' as const, cwd: 'C:\\r' };
   const a = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 1 });
+  await tick(); // so that calls[0] is a's
   const b = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 2 });
   const c = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 2 });
   await tick();
@@ -240,7 +242,7 @@ test('PERF-GIT-001 AC-9: WSL targets go through the resident helper; without it,
   assert.equal(await run({ kind: 'wsl', cwd: '/home/u/r', distro: 'Ubuntu' }, ['status'], { repoKey: 'r' }), 'via helper');
   assert.equal(helperCalls[0].distro, 'Ubuntu');
   assert.deepEqual(helperCalls[0].args.slice(0, 2), ['-C', '/home/u/r']);
-  assert.equal(helperCalls[0].args.at(-1), 'status');
+  assert.equal(helperCalls.at(-1)?.args.at(-1), 'status');
   assert.ok(helperCalls[0].args.includes('--no-optional-locks'), 'the fixed safety options still apply');
   assert.equal(await run({ kind: 'native', cwd: 'C:\\r' }, ['status'], { repoKey: 'n' }), 'via wsl.exe', 'native targets never use the helper');
   available = false;

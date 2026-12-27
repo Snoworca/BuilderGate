@@ -3,7 +3,9 @@
  *
  * - No shell: execFile with an argument list the server builds.
  * - Fixed options: no optional locks (an agent may hold the index), no fsmonitor,
- *   no external diff, raw paths, no colour.
+ *   no external diff, raw paths, no colour, and nothing a repository can name to run: no hook,
+ *   signature program, askpass program or ext:: transport, no bare repository found by its files.
+ *   What cannot be turned off without its name (a filter) is looked up first (gitRepoGuard).
  * - A session launched with wsl.exe runs git inside WSL, in the session's own
  *   (default) distro; a Windows shell standing in a \\wsl.localhost share runs that
  *   distro's git. The shell type cannot tell: on Windows the "wsl" and "bash"
@@ -14,12 +16,17 @@
  * @req FR-GIT-001
  * @req PERF-GIT-001
  * @req SEC-GIT-001
+ * @req SEC-GIT-003 AC-1
+ * @req SEC-GIT-003 AC-2
+ * @req SEC-GIT-003 AC-3
  * @req REL-GIT-001 AC-8
  */
 
 import path from 'node:path';
 import { GIT_QUICK_TIMEOUT_MS_DEFAULT, GIT_TIMEOUT_MS_DEFAULT } from '../../schemas/config.schema.js';
+import { repoGuardOptions } from './gitRepoGuard.js';
 import { createWorkerRunGitFile, type WorkerRunGitFile } from './gitWorkerRunner.js';
+import { terminalLikeEnv } from './gitWriteEnv.js';
 import { createWslGitHelper, type WslGitHelper } from './gitWslHelper.js';
 
 export type GitErrorCode =
@@ -59,6 +66,15 @@ export const COMMON_GIT_OPTIONS: readonly string[] = [
   '-c', 'color.ui=never',
   '-c', 'core.fsmonitor=false',
   '-c', 'diff.external=',
+  // "diff" starts a git diff inside a submodule, without --no-ext-diff and --no-textconv.
+  '-c', 'diff.submodule=short',
+  '-c', 'safe.bareRepository=explicit',
+  '-c', 'log.showSignature=false',
+  // A read runs post-index-change when it refreshes the index.
+  '-c', 'core.hooksPath=/dev/null',
+  // A partial clone fetches the objects a read lacks.
+  '-c', 'core.askPass=',
+  '-c', 'protocol.ext.allow=never',
 ];
 
 const GIT_ENV = { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' } as const;
@@ -71,7 +87,8 @@ export interface GitCommand {
 }
 
 export function buildGitCommand(target: GitTarget, args: readonly string[]): GitCommand {
-  const env = { ...process.env, ...GIT_ENV };
+  // The user's filters run from here.
+  const env = { ...terminalLikeEnv(), ...GIT_ENV };
   if (target.kind === 'native') {
     return { file: 'git', args: [...COMMON_GIT_OPTIONS, ...args], cwd: target.cwd, env };
   }
@@ -125,7 +142,7 @@ export function classifyGitError(err: unknown): GitError {
   if (e.code === 'ENOENT' || /execvpe\(git\) failed|git: (?:command )?not found/i.test(stderr)) return new GitError('GIT_UNAVAILABLE');
   if (e.killed || e.code === 'ETIMEDOUT') return new GitError('GIT_TIMEOUT');
   if (/dubious ownership/i.test(stderr)) return new GitError('GIT_UNSAFE_REPO');
-  if (/not a git repository/i.test(stderr)) return new GitError('NOT_A_REPO');
+  if (/not a git repository|cannot use bare repository/i.test(stderr)) return new GitError('NOT_A_REPO');
   const first = stderr.split(/\r?\n/).find((l) => l.trim()) ?? e.message ?? '';
   return new GitError('GIT_FAILED', first.trim());
 }
@@ -222,35 +239,32 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
     pump();
   };
 
+  const start = async (target: GitTarget, args: readonly string[], limits: { timeout: number; maxBuffer?: number; raw?: boolean }): Promise<string | Buffer> => {
+    const { timeout, maxBuffer = 32 * 1024 * 1024 } = limits;
+    const encoding = limits.raw ? 'buffer' : 'utf8';
+    if (target.kind === 'wsl' && wslHelper?.available(target.distro)) {
+      try {
+        const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args], { timeout, maxBuffer, encoding });
+        return stdout;
+      } catch (err) {
+        // A helper that could not start: this and later commands use one wsl.exe each.
+        if (wslHelper.available(target.distro)) throw err;
+      }
+    }
+    const cmd = buildGitCommand(target, args);
+    const { stdout } = await run(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env, timeout, maxBuffer, windowsHide: true, encoding });
+    return stdout;
+  };
+
   const execute = async (target: GitTarget, args: readonly string[], opts: RunGitOptions): Promise<string | Buffer> => {
     await acquire(opts.repoKey);
-    const started = Date.now();
+    let started = Date.now();
     const limits = timeouts();
     const timeout = opts.quick ? limits.quickMs : limits.ms;
     try {
-      if (target.kind === 'wsl' && wslHelper?.available(target.distro)) {
-        try {
-          const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args], {
-            timeout,
-            maxBuffer: opts.maxBuffer ?? 32 * 1024 * 1024,
-            encoding: opts.raw ? 'buffer' : 'utf8',
-          });
-          return stdout;
-        } catch (err) {
-          // A helper that could not start: this and later commands use one wsl.exe each.
-          if (wslHelper.available(target.distro)) throw err;
-        }
-      }
-      const cmd = buildGitCommand(target, args);
-      const { stdout } = await run(cmd.file, cmd.args, {
-        cwd: cmd.cwd,
-        env: cmd.env,
-        timeout,
-        maxBuffer: opts.maxBuffer ?? 32 * 1024 * 1024,
-        windowsHide: true,
-        encoding: opts.raw ? 'buffer' : 'utf8',
-      });
-      return stdout;
+      const guard = await repoGuardOptions(target, args, async (at, guardArgs, maxBuffer) => String(await start(at, guardArgs, { timeout, maxBuffer })));
+      started = Date.now();
+      return await start(target, [...guard, ...args], { timeout, maxBuffer: opts.maxBuffer, raw: opts.raw });
     } catch (err) {
       throw classifyGitError(err);
     } finally {

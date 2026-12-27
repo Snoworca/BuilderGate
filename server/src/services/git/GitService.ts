@@ -64,7 +64,7 @@ import {
 import {
   REMOTE_BRANCH_TIMEOUT_MS, remoteDeleteJob, remoteDeleteSnapshot, remotePruneJob, remoteRestoreJob, type RemoteBranchRequest, type RemoteDeleteCheck,
 } from './gitRemoteBranches.js';
-import { checkNode, discoverTree, readNodeStates, TREE_LIMITS, treeTools, type RepoNode, type RepoNodeState, type RepoTree, type TreeContext, type TreeLimits } from './gitRepoTree.js';
+import { checkNode, discoverTree, readDotGit, readNodeStates, TREE_LIMITS, treeTools, type RepoNode, type RepoNodeState, type RepoTree, type TreeContext, type TreeLimits } from './gitRepoTree.js';
 import {
   SUBMODULE_TIMEOUT_MS, submoduleJob, submoduleKeys, submoduleSnapshot, type SubmoduleCheck, type SubmoduleJob, type SubmoduleReads, type SubmoduleRequest,
 } from './gitSubmodules.js';
@@ -330,13 +330,29 @@ export class GitService {
     try {
       const out = await this.runGit(target, ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-prefix'], { repoKey: target.cwd, quick: true, join: true });
       const [root, gitDir, commonDir, subdir = ''] = out.replace(/\r/g, '').split('\n');
-      info = { root, gitDir, commonDir, subdir };
+      info = await this.isFoundByDotGit(target, root, gitDir) ? { root, gitDir, commonDir, subdir } : null;
     } catch (err) {
       if (err instanceof GitError && err.code === 'NOT_A_REPO') info = null;
       else throw err;
     }
     if (this.writeEpoch === epoch) this.repoCache.set(key, { info, at: this.now() });
     return info;
+  }
+
+  /**
+   * False for a bare repository made of ordinary files, which git before 2.38 (no safe.bareRepository)
+   * takes as the repository of the folder: no .git leads to such a git directory.
+   * @req SEC-GIT-003 AC-2
+   */
+  private async isFoundByDotGit(target: GitTarget, root: string, gitDir: string): Promise<boolean> {
+    if (gitDir.split('/').includes('.git')) return true;
+    const host = (p: string) => this.hostPath(target, p);
+    // A link that is .git itself (git-repo makes them) is git's to follow.
+    const st = await host(root + '/.git').then((p) => fs.lstat(p)).catch(() => null);
+    if (st?.isSymbolicLink()) return true;
+    const dot = await readDotGit(root, { win32: target.kind === 'native' && this.platform === 'win32', host });
+    const key = async (p: string) => writeLockKey(target, target.kind === 'native' ? await fs.realpath(p).catch(() => p) : p, this.platform);
+    return dot !== null && (await key(dot.gitDir)) === (await key(gitDir));
   }
 
   /** FR-GIT-020 AC-4: repo, a node of the tree; kept and asked for once per session and node. */
