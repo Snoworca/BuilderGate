@@ -13,7 +13,7 @@
  * NFR-101: Timing-safe verification (otplib internal)
  * NFR-102: Encrypted secret storage
  * NFR-104: Max 3 verification attempts
- * NFR-105: Replay prevention via OTPData.totpLastUsedStep
+ * NFR-105: Replay prevention, for every login of this service (SEC-BGSTAB-006)
  */
 
 import { generateSecret, generateURI, verifySync } from 'otplib';
@@ -64,8 +64,8 @@ export class TOTPService {
   private readonly printConsoleQr: boolean;
   private readonly qrCodeWriter: ConsoleQrWriter;
   private readonly otpStore = new Map<string, OTPData>();
-  // ⚠️ lastUsedStep은 TOTPService 멤버가 아님 — OTPData.totpLastUsedStep 필드로 관리 (NFR-105)
-  // 이유: tempToken마다 별도 추적 필요, TOTPService 멤버로 관리 시 단일 세션만 지원
+  /** The time step of the last code that passed. One account has one secret, so one value holds for every temp token. */
+  private lastUsedStep = 0;
 
   constructor(
     private readonly config: Pick<TwoFactorConfig, 'enabled' | 'issuer' | 'accountName'>,
@@ -274,14 +274,13 @@ export class TOTPService {
 
   /**
    * FR-101 + NFR-101 + NFR-104 + NFR-105: Verify a TOTP code.
-   * Uses OTPData.totpLastUsedStep for per-session replay prevention.
+   * @req SEC-BGSTAB-006 AC-1 AC-2 AC-3: a code is refused once a code of its step or a later one passed.
    *
    * Side effects on otpData (caller-owned, passed by reference):
    *   - Increments otpData.attempts on each invalid verification (NFR-104)
-   *   - Sets otpData.totpLastUsedStep on successful verification (NFR-105)
    *
    * @param code - 6-digit TOTP code from authenticator app
-   * @param otpData - Current session OTP data (mutated: attempts++, totpLastUsedStep set)
+   * @param otpData - Current session OTP data (mutated: attempts++)
    * @returns { valid: boolean } — true if code is correct and not replayed
    */
   verifyTOTP(code: string, otpData: OTPData): { valid: boolean } {
@@ -292,7 +291,7 @@ export class TOTPService {
 
     // NFR-105: replay prevention via afterTimeStep (rejects codes at or before lastUsedStep)
     // NFR-101: otplib verifySync uses timing-safe comparison internally
-    const lastUsed = otpData.totpLastUsedStep ?? 0;
+    const lastUsed = this.lastUsedStep;
     const result = verifySync({
       token: code,
       secret: this.secret,
@@ -308,7 +307,7 @@ export class TOTPService {
     }
 
     // NFR-105: record used step to prevent replay in subsequent calls
-    otpData.totpLastUsedStep = Math.floor(Date.now() / 30000);
+    this.lastUsedStep = (result as { timeStep: number }).timeStep; // the TOTP strategy always reports it
     return { valid: true };
   }
 

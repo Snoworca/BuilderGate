@@ -1703,12 +1703,12 @@ function testRuntimeConfigPlatformNormalization(): void {
 
 function testPasswordPolicyContract(): void {
   const validCases = [
-    'Abc1',
+    'Abcdefg1',
     'Aa1!@#$%^&*()_+=/-',
     'Aa1!'.repeat(32),
   ];
   const invalidCases = [
-    'Ab3',
+    'Abcdef1',
     'Abc1 ',
     'Abc1\t',
     '한글Pass1',
@@ -21632,9 +21632,7 @@ function testTOTPServiceReplay(): void {
   const result1 = service.verifyTOTP(code, makeOTPData({ attempts: 0 }));
   assert.equal(result1.valid, true, 'First use should succeed');
 
-  // Simulate reply: use the same time step as lastUsedStep
-  const currentStep = Math.floor(Date.now() / 30000);
-  const result2 = service.verifyTOTP(code, makeOTPData({ attempts: 0, totpLastUsedStep: currentStep }));
+  const result2 = service.verifyTOTP(code, makeOTPData({ attempts: 0 }));
   assert.equal(result2.valid, false, 'Replay with same timeStep should be rejected (NFR-105)');
 }
 

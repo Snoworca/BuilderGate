@@ -164,7 +164,7 @@ Port priority: `-p` / `--port` → `server.port` in `config.json5` → default `
 
 When `auth.password` in `config.json5` is empty, the first visit shows an **initial password** screen instead of the login screen. This is allowed from localhost only; to do it from another device, start with `--bootstrap-allow-ip 192.168.0.50` (comma-separated for several).
 
-Password rules: 4–128 characters of `A-Z a-z 0-9 !@#$%^&*()_+=/-` (no spaces, Hangul or emoji).
+Password rules: 8–128 characters of `A-Z a-z 0-9 !@#$%^&*()_+=/-` (no spaces, Hangul or emoji).
 
 To reset the password:
 
@@ -627,7 +627,7 @@ curl -k https://localhost:2002/health
 
 `config.json5` 의 `auth.password` 가 비어 있으면 첫 접속 때 로그인 화면 대신 **초기 비밀번호 설정** 화면이 뜹니다. 이 설정은 localhost 에서만 허용되며, 다른 장치에서 해야 한다면 `--bootstrap-allow-ip 192.168.0.50` 으로 시작합니다(여러 개는 쉼표로 구분).
 
-비밀번호 규칙: `A-Z a-z 0-9 !@#$%^&*()_+=/-` 중 4~128자(공백·한글·이모지 불가).
+비밀번호 규칙: `A-Z a-z 0-9 !@#$%^&*()_+=/-` 중 8~128자(공백·한글·이모지 불가).
 
 비밀번호 초기화:
 

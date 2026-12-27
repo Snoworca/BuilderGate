@@ -522,3 +522,9 @@ test('FR-PASSKEY-002 AC-4: off by default, and off leaves password login and del
     assert.equal(legacy.isPasskeyOnly(), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('SEC-BGSTAB-004 AC-1: the passkey login refuses attempts beyond the open limit', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('./passkeyRoutes.ts', import.meta.url), 'utf8');
+  for (const route of ['/login/options', '/login/verify']) assert.ok(source.includes(`router.post('${route}', throttle,`), route);
+});

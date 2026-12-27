@@ -114,8 +114,6 @@ export interface OTPData {
   attempts: number;
   /** Current 2FA stage */
   stage: TwoFAStage;
-  /** Last used TOTP time step for replay prevention (NFR-105) */
-  totpLastUsedStep?: number;
 }
 
 export interface PendingAuth {

@@ -24,7 +24,7 @@ import { evaluateLocalLogin } from '../utils/localLoginPolicy.js';
 import { createPasskeyRoutes } from './passkeyRoutes.js';
 import { getDefaultPasskeyService, type PasskeyService } from '../services/PasskeyService.js';
 import {
-  authAttemptThrottleKey, clearAuthFailures, createAuthAttemptThrottle, recordAuthFailure,
+  admitAuthAttempt, authAttemptThrottleKey, clearAuthFailures, createAuthAttemptThrottle, recordAuthFailure, TOTP_ACCOUNT_KEY,
 } from '../middleware/authAttemptThrottle.js';
 
 // ============================================================================
@@ -321,10 +321,14 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
         return;
       }
 
+      // @req SEC-BGSTAB-004 AC-4 AC-5: only a sender who already passed the password reaches this.
+      if (!(await admitAuthAttempt(TOTP_ACCOUNT_KEY, res))) return;
+
       // TOTP verification
       const result = totpService.verifyTOTP(otpCode, otpData);
       if (!result.valid) {
         recordAuthFailure(authAttemptThrottleKey(req));
+        recordAuthFailure(TOTP_ACCOUNT_KEY);
         if (otpData.attempts >= 3) totpService.invalidatePendingAuth(tempToken);
         res.status(401).json({
           success: false,
@@ -334,12 +338,13 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
         return;
       }
 
-      // TOTP success — verifyTOTP already set totpLastUsedStep (NFR-105)
+      // TOTP success — verifyTOTP recorded the used step (NFR-105)
       totpService.invalidatePendingAuth(tempToken);
       const { token } = authService.issueToken();
       // #61: a success clears the counter. Without this a user who mistypes a few times and
       // then gets in keeps paying the delay, which trains people to blame the product.
       clearAuthFailures(authAttemptThrottleKey(req));
+      clearAuthFailures(TOTP_ACCOUNT_KEY);
       console.log(`[Auth] TOTP verification successful from ${req.ip}`);
       res.json({ success: true, token, expiresIn: authService.getSessionDuration() } as VerifyResponse);
     } catch (error) {
