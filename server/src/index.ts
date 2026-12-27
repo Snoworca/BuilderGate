@@ -74,6 +74,7 @@ import { createTelegramSessionFiles } from './services/telegramSession/telegramS
 import { createDecisionExportWriter } from './services/decision/decisionExportWriter.js';
 import {
   createDecisionPaster,
+  createDecisionPrepare,
   DECISION_PASTE_SOURCE,
   DecisionDeliveryQueue,
   decisionHoldReasons,
@@ -2042,6 +2043,8 @@ async function startServer(): Promise<void> {
       paster: createDecisionPaster(createTrustedPaster(DECISION_PASTE_SOURCE, 'decision', 'Decision', { avoidChoices: true })),
       terminal: { read: readDecisionTerminal },
       deliveryQueue: sessionTypingQueue,
+      prepare: createDecisionPrepare(mcpMainConversationGate, mcpCurrentSessionId),
+      exclusive: mcpSessionExclusive,
       searchIndex: decisionSearchIndexOn(searchHost),
     });
     if (decisionFeature.ok) console.log('[Decision] decisions.db opened');
