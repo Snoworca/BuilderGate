@@ -159,7 +159,7 @@ import {
 } from './services/TerminalAuthorityDebugService.js';
 import { SSLService } from './services/SSLService.js';
 import type { CryptoService } from './services/CryptoService.js';
-import { createInstallationFileGuard, type InstallationFiles } from './services/installationFiles.js';
+import { createInstallationFileGuard, daemonStateFiles, type InstallationFiles } from './services/installationFiles.js';
 import { openInstallationCrypto } from './services/masterKey.js';
 import { protectStoredSecrets } from './services/storedSecrets.js';
 import { AuthService } from './services/AuthService.js';
@@ -442,8 +442,11 @@ const INSTALLED_DATA_ROOT = PACKAGED_EXECUTABLE_DIR !== null
 const INSTALLATION_FILES: InstallationFiles = {
   configPath: getConfigPath(),
   folders: [path.join(process.cwd(), 'data'), path.join(getServerRoot(), SSL_DEFAULTS.CERT_DIRECTORY)],
-  files: [resolveTotpSecretFilePath(TOTP_SECRET_FILE_PATH), config.ssl?.keyPath && path.resolve(getServerRoot(), config.ssl.keyPath)]
-    .filter((file): file is string => Boolean(file)),
+  files: [
+    ...daemonStateFiles(process.env.BUILDERGATE_DAEMON_STATE_PATH, getServerRoot()),
+    resolveTotpSecretFilePath(TOTP_SECRET_FILE_PATH),
+    config.ssl?.keyPath && path.resolve(getServerRoot(), config.ssl.keyPath),
+  ].filter((file): file is string => Boolean(file)),
 };
 
 const RUNTIME_PROVENANCE = describeRuntimeProvenance({
@@ -527,6 +530,7 @@ function applyTwoFactorRuntime(
     secretFilePath: TOTP_SECRET_FILE_PATH,
     printConsoleQr: PRINT_TOTP_QR,
     initialStartup: options.initialStartup ?? false,
+    usedSteps: authService, // @req SEC-BGSTAB-006 AC-4
   });
   totpService = result.service;
   return result.warnings;
@@ -1841,6 +1845,8 @@ function setupRoutes(): void {
   });
   app.use('/api/sessions', authMiddleware, htmlViewRoutes.sessionRouter);
   app.use('/api/html-view', htmlViewRoutes.viewRouter);
+  // @req SEC-BGSTAB-008 AC-7: these links work without a login token, so ending the logins does not end them.
+  authService.onPasswordChanged(() => { for (const tokens of [messengerFileTokens, downloadTokens, htmlViewTokens]) tokens.clear(); });
 
   // File job routes (auth required) — 복사·이동·삭제 작업. 진행은 WebSocket 세션 방송으로 간다.
   app.use('/api/file-jobs', authMiddleware, createFileJobRoutes(fileJobManager, fileJobPathPolicy));
@@ -2343,6 +2349,15 @@ async function startServer(): Promise<void> {
           console.warn('[MCP Peer]', JSON.stringify({ event: 'peer.key_proof.save_failed', message: error instanceof Error ? error.message : String(error) }));
         });
       },
+      // @req SEC-MSG-003 AC-6
+      onKeyReplaced: async (link, newKey) => {
+        const result = await peerLinkControl?.replaceKey(link, newKey).catch((error) => {
+          console.warn('[MCP Peer]', JSON.stringify({ event: 'peer.new_key.save_failed', message: error instanceof Error ? error.message : String(error) }));
+        });
+        return result?.ok === true;
+      },
+      // @req SEC-MSG-003 AC-6
+      onNewKeyKept: (hello) => messengerKeys.keepNewKey(hello),
       callTool: async (tool, args, actor) => {
         // FR-MSG-008 AC-10 (D-008): the contact peer tools go to the messenger.
         const contactTool = CONTACT_PEER_TOOLS.get(tool);

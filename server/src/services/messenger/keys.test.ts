@@ -302,19 +302,29 @@ test('FR-MSG-018 AC-5: a relayed pairing token issued with the 20-second lifetim
   assert.equal(keys.authenticate(late.token, 'choi'), null, 'past 20 seconds the token is gone');
 });
 
-/** What a hello that proves `key` is checked with. */
-const proofOf = (key: string) => ({ matches: (keyHash: Buffer) => keyHash.equals(peerKeyHash(key)) });
+/** What a hello that proves `key` is checked with; `newKey` is the one its exchange makes. */
+const proofOf = (key: string, newKey = `new-${key}`) => ({
+  matches: (keyHash: Buffer) => keyHash.equals(peerKeyHash(key)),
+  newKeyHash: () => peerKeyHash(newKey),
+});
+
+/** What the first proofs of a key answer, once the new key is on disk. */
+async function admitted(keys: ReturnType<typeof createMessengerKeys>, credential: Parameters<typeof keys.authenticate>[0], node: string) {
+  const { newKeySaved, ...auth } = keys.authenticate(credential, node) ?? {};
+  return { ...auth, offersNewKey: await newKeySaved === true };
+}
+const asContact = { kind: 'contact', scopes: CONTACT_SCOPES };
 
 test('SEC-MSG-003 AC-1: a pairing token, a contact key and a room ticket work by proof as they do in the clear', async () => {
   const { keys } = await makeKeys();
   const { token } = keys.issuePairingToken();
   assert.equal(keys.authenticate(proofOf('another'), 'corp'), null);
-  assert.deepEqual(keys.authenticate(proofOf(token), 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
-  assert.deepEqual(keys.authenticate(proofOf(token), 'corp'), { kind: 'contact', scopes: CONTACT_SCOPES });
+  assert.deepEqual(await admitted(keys, proofOf(token), 'corp'), { ...asContact, offersNewKey: true });
+  assert.deepEqual(await admitted(keys, proofOf(token), 'corp'), { ...asContact, offersNewKey: true });
   assert.equal(keys.authenticate(proofOf(token), 'home'), null);
   assert.deepEqual(keys.bound(proofOf(token)), { node: 'corp', kind: 'contact' });
   const ticket = keys.issueRoomTicket({ roomId: 'rm_a', invitee: 'guest' });
-  assert.deepEqual(keys.authenticate(proofOf(ticket.token), 'guest'), { kind: 'room', scopes: ROOM_SCOPES, rooms: ['rm_a'] });
+  assert.deepEqual(await admitted(keys, proofOf(ticket.token), 'guest'), { kind: 'room', scopes: ROOM_SCOPES, rooms: ['rm_a'], offersNewKey: true });
   assert.deepEqual(keys.bound(proofOf(ticket.token)), { node: 'guest', kind: 'room' });
 });
 
@@ -333,4 +343,98 @@ test('SEC-MSG-003 AC-4: a key that was proved once is refused in the clear, also
   assert.equal(reloaded.authenticate(key, 'corp'), null);
   assert.ok(reloaded.authenticate(proofOf(key), 'corp'));
   assert.ok(reloaded.authenticate(reloaded.issueContactKey('corp'), 'corp'));
+});
+
+// ---- SEC-MSG-003 AC-6 (#509): a one-time token does not stay the key ----
+
+test('SEC-MSG-003 AC-6: the first use of the new key ends the token, also after a restart', async () => {
+  const { keys, keysPath } = await makeKeys();
+  const { token } = keys.issuePairingToken();
+  assert.deepEqual(await admitted(keys, proofOf(token, 'K1'), 'corp'), { ...asContact, offersNewKey: true });
+  assert.deepEqual(keys.bound(proofOf('K1')), { node: 'corp', kind: 'contact' });
+  assert.equal(keys.authenticate(proofOf('K1'), 'home'), null, 'the new key is bound to the same node');
+  assert.deepEqual(await admitted(keys, proofOf('K1', 'K2'), 'corp'), { ...asContact, offersNewKey: false });
+  await keys.whenSaved();
+  for (const store of [keys, createMessengerKeys({ path: keysPath })]) {
+    assert.equal(store.authenticate(proofOf(token), 'corp'), null);
+    assert.equal(store.authenticate(token, 'corp'), null);
+    assert.equal(store.authenticate('K1', 'corp'), null, 'and it is not taken in the clear');
+    assert.deepEqual(await admitted(store, proofOf('K1', 'K2'), 'corp'), { ...asContact, offersNewKey: false }, 'one change is enough');
+    assert.equal(store.authenticate(proofOf('K2'), 'corp'), null);
+  }
+});
+
+test('SEC-MSG-003 AC-6: a node that lost its answers may use the token again, and any key it was offered', async () => {
+  const { keys, keysPath } = await makeKeys();
+  const { token } = keys.issuePairingToken();
+  await admitted(keys, proofOf(token, 'K1'), 'corp');
+  const restarted = createMessengerKeys({ path: keysPath, now: () => 0 });
+  assert.deepEqual(await admitted(restarted, proofOf(token, 'K2'), 'corp'), { ...asContact, offersNewKey: true });
+  assert.deepEqual(await admitted(restarted, proofOf('K1'), 'corp'), { ...asContact, offersNewKey: false }, 'the save of K1 was only slow');
+  for (const gone of [token, 'K2']) assert.equal(restarted.authenticate(proofOf(gone), 'corp'), null, gone);
+});
+
+test('SEC-MSG-003 AC-6: the token ends too when the node says it saved the new key', async () => {
+  const { keys } = await makeKeys();
+  const { token } = keys.issuePairingToken();
+  const hello = proofOf(token, 'K1');
+  await admitted(keys, hello, 'corp');
+  keys.keepNewKey(hello);
+  assert.equal(keys.authenticate(proofOf(token), 'corp'), null);
+  assert.deepEqual(await admitted(keys, proofOf('K1'), 'corp'), { ...asContact, offersNewKey: false });
+  keys.keepNewKey(proofOf('K1', 'never offered'));
+  assert.ok(keys.authenticate(proofOf('K1'), 'corp'));
+});
+
+test('SEC-MSG-003 AC-6: a token whose new key was never used still ends at its own time; the new key does not', async () => {
+  const { keys, clock } = await makeKeys();
+  const pairing = keys.issuePairingToken({ ttlMs: 20_000 });
+  const ticket = keys.issueRoomTicket({ roomId: 'rm_a', invitee: 'guest' });
+  await admitted(keys, proofOf(pairing.token, 'K1'), 'corp');
+  await admitted(keys, proofOf(ticket.token, 'R1'), 'guest');
+  clock.t += 20_001;
+  assert.equal(keys.authenticate(proofOf(pairing.token), 'corp'), null);
+  assert.deepEqual(await admitted(keys, proofOf('K1'), 'corp'), { ...asContact, offersNewKey: false });
+  assert.ok(keys.authenticate(proofOf(ticket.token), 'guest'));
+  clock.t += 7 * DAY;
+  assert.equal(keys.authenticate(proofOf(ticket.token), 'guest'), null);
+  assert.ok(keys.authenticate(proofOf('R1'), 'guest'));
+});
+
+test('SEC-MSG-003 AC-6: a room ticket gives way to a new room key, and a kick ends both', async () => {
+  const { keys } = await makeKeys();
+  const first = keys.issueRoomTicket({ roomId: 'rm_a', invitee: 'guest' });
+  await admitted(keys, proofOf(first.token, 'R1'), 'guest');
+  assert.deepEqual(await admitted(keys, proofOf('R1'), 'guest'), { kind: 'room', scopes: ROOM_SCOPES, rooms: ['rm_a'], offersNewKey: false });
+  assert.equal(keys.authenticate(proofOf(first.token), 'guest'), null);
+  const second = keys.issueRoomTicket({ roomId: 'rm_b', invitee: 'guest' });
+  assert.deepEqual(await admitted(keys, proofOf(second.token, 'R2'), 'guest'), { kind: 'room', scopes: ROOM_SCOPES, rooms: ['rm_a', 'rm_b'], offersNewKey: true });
+  assert.equal(keys.authenticate(proofOf('R1'), 'guest'), null, 'the key before the second ticket is replaced');
+  keys.revokeRoomKey({ roomId: 'rm_a', node: 'guest' });
+  assert.deepEqual(keys.allowedRooms('guest'), ['rm_b']);
+  keys.revokeRoomKey({ roomId: 'rm_b', node: 'guest' });
+  for (const gone of [second.token, 'R2']) assert.equal(keys.authenticate(proofOf(gone), 'guest'), null);
+});
+
+test('SEC-MSG-003 AC-6: a key that was used in the clear before both sides were upgraded is replaced as well, without a time limit', async () => {
+  const { keys, clock } = await makeKeys();
+  const { token } = keys.issuePairingToken();
+  assert.deepEqual(keys.authenticate(token, 'corp'), asContact, 'an older server uses the token as its key');
+  clock.t += 30 * DAY;
+  assert.deepEqual(keys.authenticate(token, 'corp'), asContact);
+  assert.deepEqual(await admitted(keys, proofOf(token, 'K1'), 'corp'), { ...asContact, offersNewKey: true });
+  clock.t += 30 * DAY;
+  assert.deepEqual(await admitted(keys, proofOf(token, 'K2'), 'corp'), { ...asContact, offersNewKey: true });
+  assert.ok(keys.authenticate(proofOf('K2'), 'corp'));
+  assert.equal(keys.authenticate(proofOf(token), 'corp'), null);
+});
+
+test('SEC-MSG-003 AC-6: a new key that did not reach the disk is not offered', async (t) => {
+  const { keys, keysPath } = await makeKeys();
+  const { token } = keys.issuePairingToken();
+  await keys.whenSaved();
+  await fs.rm(keysPath);
+  await fs.mkdir(path.join(keysPath, 'in-the-way'), { recursive: true });
+  t.mock.method(console, 'warn', () => {});
+  assert.deepEqual(await admitted(keys, proofOf(token), 'corp'), { ...asContact, offersNewKey: false });
 });

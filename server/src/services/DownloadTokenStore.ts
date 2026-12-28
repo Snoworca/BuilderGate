@@ -75,6 +75,11 @@ export class DownloadTokenStore {
     return { sessionId: entry.sessionId, path: entry.path, name: entry.name };
   }
 
+  /** SEC-BGSTAB-008 AC-7: a password change revokes them all. */
+  clear(): void {
+    this.entries.clear();
+  }
+
   size(): number {
     this.sweep();
     return this.entries.size;

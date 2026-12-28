@@ -55,3 +55,15 @@ test('FR-MSG-039 AC-2: a blob-source token names one room file, is used and revo
   const session = store.issue(target(9));
   assert.equal(isBlobTarget(store.use(session)!), false);
 });
+
+test('SEC-BGSTAB-008 AC-7: clear() revokes every token and drops its draft', () => {
+  const store = new HtmlViewTokenStore();
+  const file = store.issue(target(1));
+  const blob = store.issue({ kind: 'blob', userId: 'u', roomId: 'r', id: 'f' });
+  store.setDraft(file, 's', 'u', Buffer.from('draft'));
+  store.clear();
+  assert.equal(store.use(file), null);
+  assert.equal(store.draft(file), null);
+  assert.equal(store.use(blob), null);
+  assert.notEqual(store.use(store.issue(target(2))), null, 'a new one works');
+});

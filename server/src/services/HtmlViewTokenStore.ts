@@ -62,6 +62,7 @@ export const HTML_VIEW_DRAFT_BUDGET_BYTES = 64 * 1024 * 1024;
 
 export class HtmlViewTokenStore {
   private readonly entries = new Map<string, Entry>();
+  private clearCount = 0;
   private readonly now: () => number;
   private readonly idleMs: number;
   private readonly capacity: number;
@@ -150,6 +151,17 @@ export class HtmlViewTokenStore {
     if (entry === null || entry.target.userId !== userId) return false;
     this.entries.delete(token);
     return true;
+  }
+
+  /** SEC-BGSTAB-008 AC-7: a password change revokes them all. */
+  clear(): void {
+    this.entries.clear();
+    this.clearCount += 1;
+  }
+
+  /** How often clear() ran: a request that began before the last one gets no token any more. */
+  get clears(): number {
+    return this.clearCount;
   }
 
   record(token: string, path: string, result: HtmlViewResult): void {

@@ -4,6 +4,7 @@ import type { Duplex } from 'stream';
 import type { SSLConfig } from '../types/config.types.js';
 import { SSLService } from './SSLService.js';
 import { parseRequestUrl } from '../utils/requestUrl.js';
+import { guardUpgradeSocket } from '../ws/upgradeDispatch.js';
 import { armRequestIdleTimeout, DEFAULT_UPLOAD_IDLE_TIMEOUT_MS } from '../middleware/requestBodyDeadline.js';
 import {
   buildMcpNodeRequestErrorResponse,
@@ -61,6 +62,7 @@ export async function createMcpNodeHttpListener(
     upgradedSockets,
   };
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    guardUpgradeSocket(socket);
     if (!takenUpgrade(request, socket, head, options.onUpgrade)) {
       socket.destroy();
       return;

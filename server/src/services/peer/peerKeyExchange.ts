@@ -7,9 +7,11 @@
 //   dialer -> acceptor   hello: nonce, kx, proof = HMAC(SHA-256(key), 'dialer', every value above, node, epoch, heartbeatMs)
 //   acceptor -> dialer   welcome: proof = HMAC(SHA-256(key), 'acceptor', the same values, its own node, epoch, heartbeatMs)
 // Both then hold a link cipher made from the X25519 secret and SHA-256(key); it seals the keys sent inside the link.
+// The welcome may also offer a new key, which both sides make from the same values and neither sends. It takes the place of
+// a one-time token, which may have been read on its way to the dialer.
 //
 // What this does not do: someone who can change the traffic can still take over a connection after the hello, or a contact
-// while it is being made. That needs https.
+// while it is being made. That needs https. And SHA-256(key) is all a proof needs, so whoever reads keys.json can make one.
 import {
   createCipheriv, createDecipheriv, createHash, createHmac, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, timingSafeEqual,
 } from 'node:crypto';
@@ -103,6 +105,12 @@ export interface PeerKeyProof {
   matches(keyHash: Buffer): boolean;
 }
 
+/** The proof of a hello, which can also replace the key it proved. */
+export interface PeerHelloProof extends PeerKeyProof {
+  /** @req SEC-MSG-003 AC-6: the hash of the key this connection makes to follow the one that matched. */
+  newKeyHash(): Buffer;
+}
+
 /** Seals what this side sends over one connection and opens what the other side sent. */
 export interface LinkCipher {
   seal(text: string, context: string): string;
@@ -127,8 +135,11 @@ function transcriptOf(challengeText: string, nonce: string, kx: string, dialer: 
 }
 
 const dialerProof = (keyHash: Buffer, transcript: string) => macOf(keyHash, 'dialer', transcript);
-const acceptorProof = (keyHash: Buffer, transcript: string, acceptor: PeerFacts) =>
-  macOf(keyHash, 'acceptor', transcript, acceptor.node, acceptor.epoch, acceptor.heartbeatMs);
+const acceptorProof = (keyHash: Buffer, transcript: string, acceptor: PeerFacts, offersNewKey: boolean) =>
+  macOf(keyHash, 'acceptor', transcript, acceptor.node, acceptor.epoch, acceptor.heartbeatMs, offersNewKey ? 1 : 0);
+/** Knowing the old key is not enough to make it: it takes the X25519 secret of this connection. */
+const newKeyOf = (shared: Buffer, keyHash: Buffer, transcript: string) =>
+  deriveKey(Buffer.concat([shared, keyHash]), 'new-key', transcript).toString('base64url');
 
 function linkCipher(shared: Buffer, keyHash: Buffer, transcript: string, role: 'dialer' | 'acceptor'): LinkCipher {
   const secret = Buffer.concat([shared, keyHash]);
@@ -143,8 +154,8 @@ function linkCipher(shared: Buffer, keyHash: Buffer, transcript: string, role: '
 /** The dialer's side: the hello fields that answer a challenge, and the check of the welcome. Undefined for a malformed challenge. */
 export function answerPeerChallenge(challengeText: string, key: string, dialer: PeerFacts): {
   fields: { nonce: string; kx: string; proof: string };
-  /** The link cipher when the acceptor proved it knows the key too. */
-  confirm(acceptor: PeerFacts, proof: unknown): LinkCipher | undefined;
+  /** The link cipher, and the new key when one is offered, if the acceptor proved it knows the key too. */
+  confirm(acceptor: PeerFacts, proof: unknown, offersNewKey: boolean): { cipher: LinkCipher; newKey?: string } | undefined;
 } | undefined {
   const [remoteNonce, remoteKey, ...rest] = challengeText.split('.');
   if (rest.length > 0 || !remoteNonce || !NONCE_PATTERN.test(remoteNonce)) return undefined;
@@ -156,16 +167,18 @@ export function answerPeerChallenge(challengeText: string, key: string, dialer: 
   const transcript = transcriptOf(challengeText, nonce, exchange.publicKey, dialer);
   return {
     fields: { nonce, kx: exchange.publicKey, proof: dialerProof(keyHash, transcript) },
-    confirm: (acceptor, proof) =>
-      (sameMac(acceptorProof(keyHash, transcript, acceptor), proof) ? linkCipher(shared, keyHash, transcript, 'dialer') : undefined),
+    confirm: (acceptor, proof, offersNewKey) => {
+      if (!sameMac(acceptorProof(keyHash, transcript, acceptor, offersNewKey), proof)) return undefined;
+      return { cipher: linkCipher(shared, keyHash, transcript, 'dialer'), ...(offersNewKey ? { newKey: newKeyOf(shared, keyHash, transcript) } : {}) };
+    },
   };
 }
 
 /** The acceptor's side: the proof a hello carries, and the welcome for the key it was found to match. Undefined for a malformed hello. */
 export function readHelloProof(challenge: PeerChallenge, hello: Record<string, unknown>, dialer: PeerFacts): {
-  proof: PeerKeyProof;
+  proof: PeerHelloProof;
   /** Undefined while no key matched. */
-  welcome(acceptor: PeerFacts): { proof: string; cipher: LinkCipher } | undefined;
+  welcome(acceptor: PeerFacts, offersNewKey: boolean): { proof: string; cipher: LinkCipher } | undefined;
 } | undefined {
   const { nonce, kx } = hello;
   if (typeof nonce !== 'string' || !NONCE_PATTERN.test(nonce) || typeof hello.proof !== 'string') return undefined;
@@ -180,8 +193,14 @@ export function readHelloProof(challenge: PeerChallenge, hello: Record<string, u
         if (matches) matched = keyHash;
         return matches;
       },
+      newKeyHash: () => {
+        if (!matched) throw new Error('newKeyHash() before a key matched');
+        return peerKeyHash(newKeyOf(shared, matched, transcript));
+      },
     },
-    welcome: (acceptor) => (matched ? { proof: acceptorProof(matched, transcript, acceptor), cipher: linkCipher(shared, matched, transcript, 'acceptor') } : undefined),
+    welcome: (acceptor, offersNewKey) => (matched
+      ? { proof: acceptorProof(matched, transcript, acceptor, offersNewKey), cipher: linkCipher(shared, matched, transcript, 'acceptor') }
+      : undefined),
   };
 }
 

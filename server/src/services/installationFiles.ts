@@ -15,7 +15,18 @@ export interface InstallationFiles {
 /** Decides for a path whose links are already followed. */
 export type InstallationFileGuard = (realPath: string) => Promise<boolean>;
 
-const CONFIG_FOLDER_SECRET = /^(config\b.*\.json5|master\.key)/i;
+const CONFIG_FOLDER_SECRET = /^(config.*\.json5|master\.key)/i;
+
+/**
+ * The daemon's state file, which holds its shutdown token: where the launcher says it is, and where
+ * tools/daemon/runtime-paths.js puts it for a server started without the launcher's variable, in
+ * runtime/ under the server's folder (packaged) or beside it (a checkout, the portable build).
+ * @req SEC-BGSTAB-007 AC-6
+ */
+export function daemonStateFiles(launcherStatePath: string | undefined, serverRoot: string): string[] {
+  const byLayout = [serverRoot, path.dirname(path.resolve(serverRoot))].map((root) => path.join(root, 'runtime', 'buildergate.daemon.json'));
+  return launcherStatePath ? [launcherStatePath, ...byLayout] : byLayout;
+}
 
 export function createInstallationFileGuard(installation: InstallationFiles): InstallationFileGuard {
   const configPath = path.resolve(installation.configPath);

@@ -1232,7 +1232,10 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       if (event.code === LOGIN_ENDED_CLOSE_CODE) {
         // @req SEC-BGSTAB-008 AC-1 AC-2: a refused status leads to the login screen. The delay lets
         // another tab of this browser store the login that replaces this one after a password change.
-        setTimeout(() => { authApi.getStatus().catch(() => undefined); }, LOGIN_ENDED_CHECK_DELAY_MS);
+        // AC-9: after a logout here this page is gone by then and asks nothing.
+        setTimeout(() => {
+          if (mountedRef.current) authApi.getStatus().catch(() => undefined);
+        }, LOGIN_ENDED_CHECK_DELAY_MS);
       }
       attemptReconnectRef.current();
     };

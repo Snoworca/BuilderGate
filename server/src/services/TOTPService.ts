@@ -21,7 +21,7 @@ import qrcode from 'qrcode-terminal';
 import QRCode from 'qrcode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { randomUUID, webcrypto } from 'crypto';
+import { createHash, randomUUID, webcrypto } from 'crypto';
 import type { CryptoService } from './CryptoService.js';
 import type { TwoFactorConfig } from '../types/config.types.js';
 import type { OTPData } from '../types/auth.types.js';
@@ -33,10 +33,20 @@ const TOTP_WINDOW = 1; // NFR-304: ±1 time step (±30 seconds)
 
 const OTP_EXPIRY_MS = 300000; // 5 minutes
 const MAX_PENDING_AUTH = 100;
+/** Apart from the 100, so that whoever knows the password cannot use up the room of a known device. */
+const MAX_PENDING_PER_DEVICE = 4;
 
 export type ConsoleQrWriter = (uri: string, options: { small: boolean }) => void;
 
+/** Where the last used time step outlives this service. AuthService keeps it with the login state. */
+export interface TotpUsedSteps {
+  lastTotpStep(secretId: string): number;
+  rememberTotpStep(secretId: string, step: number): void;
+}
+
 export interface TOTPServiceOptions {
+  /** Without it a used code is only remembered by this service. */
+  usedSteps?: TotpUsedSteps;
   printConsoleQr?: boolean;
   qrCodeWriter?: ConsoleQrWriter;
 }
@@ -64,7 +74,8 @@ export class TOTPService {
   // one you had to ask for. Now printing is the state you ask for.
   private readonly printConsoleQr: boolean;
   private readonly qrCodeWriter: ConsoleQrWriter;
-  private readonly otpStore = new Map<string, OTPData>();
+  private readonly usedSteps: TotpUsedSteps | undefined;
+  private readonly otpStore = new Map<string, OTPData & { device?: string }>();
   /** The time step of the last code that passed. One account has one secret, so one value holds for every temp token. */
   private lastUsedStep = 0;
 
@@ -76,6 +87,7 @@ export class TOTPService {
   ) {
     this.printConsoleQr = options.printConsoleQr ?? false;
     this.qrCodeWriter = options.qrCodeWriter ?? DEFAULT_CONSOLE_QR_WRITER;
+    this.usedSteps = options.usedSteps;
   }
 
   /**
@@ -99,6 +111,15 @@ export class TOTPService {
       }
       this.printQRCode();
     }
+    // @req SEC-BGSTAB-006 AC-4 AC-5 AC-6: a step no code can have yet was used while the clock was wrong,
+    // and would refuse every code until that time comes.
+    const lastStep = this.usedSteps?.lastTotpStep(this.secretId()) ?? 0;
+    if (lastStep <= Math.floor(Date.now() / 30_000) + TOTP_WINDOW) this.lastUsedStep = lastStep;
+  }
+
+  /** Tells one secret from another without giving it away. */
+  private secretId(): string {
+    return createHash('sha256').update(`totp step ${this.secret}`).digest('hex').slice(0, 16);
   }
 
   /**
@@ -210,18 +231,23 @@ export class TOTPService {
   /**
    * Create a pending auth session for TOTP verification.
    * Returns a tempToken to be sent to the client.
+   * @req SEC-BGSTAB-004 AC-9: a known device has room of its own, where a new session replaces its oldest.
    */
-  createPendingAuth(): { tempToken: string } {
+  createPendingAuth(device?: string): { tempToken: string } {
     this.cleanupExpiredOTPs();
-    if (this.otpStore.size >= MAX_PENDING_AUTH) {
+    const sameRoom = [...this.otpStore].filter(([, pending]) => pending.device === device);
+    if (device !== undefined) {
+      if (sameRoom.length >= MAX_PENDING_PER_DEVICE) this.otpStore.delete(sameRoom[0][0]);
+    } else if (sameRoom.length >= MAX_PENDING_AUTH) {
       throw new Error('[TOTP] Too many pending auth sessions');
     }
     const tempToken = randomUUID();
-    const otpData: OTPData = {
+    const otpData = {
+      device,
       otp: '',
       expiresAt: Date.now() + OTP_EXPIRY_MS,
       attempts: 0,
-      stage: 'totp',
+      stage: 'totp' as const,
     };
     this.otpStore.set(tempToken, otpData);
     return { tempToken };
@@ -289,6 +315,7 @@ export class TOTPService {
 
     // NFR-105: record used step to prevent replay in subsequent calls
     this.lastUsedStep = (result as { timeStep: number }).timeStep; // the TOTP strategy always reports it
+    this.usedSteps?.rememberTotpStep(this.secretId(), this.lastUsedStep); // @req SEC-BGSTAB-006 AC-4
     return { valid: true };
   }
 

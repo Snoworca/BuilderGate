@@ -169,3 +169,69 @@ test('SEC-BGSTAB-004 AC-6: the window runs from the last failure', () => {
   assert.ok(currentAuthDelayMs('slow', last) > 0, 'spacing guesses 14 minutes apart must not reset the count');
   assert.equal(currentAuthDelayMs('slow', last + 16 * 60_000), 0);
 });
+
+// SEC-BGSTAB-004 AC-9 to AC-12 (#504): a device that logged in before has a quota of its own.
+
+import { countByDevice, totpAttemptKey } from './authAttemptThrottle.js';
+
+const fromDevice = (deviceId: string, remoteAddress = '198.51.100.1') => {
+  const req = requestFrom(remoteAddress);
+  countByDevice(req, deviceId);
+  return req;
+};
+const answered = async (req: Request, sleep = async (_ms: number) => {}) => {
+  const res = fakeResponse();
+  let passed = false;
+  await createAuthAttemptThrottle(sleep)(req, res as unknown as Response, () => { passed = true; });
+  return { res, passed };
+};
+
+test('SEC-BGSTAB-004 AC-9: a known device gets in while its address, the whole server and the TOTP account are used up', async () => {
+  resetAuthThrottleForTests();
+  const address = authAttemptThrottleKey(requestFrom('198.51.100.1'));
+  for (let i = 0; i < 500; i += 1) { recordAuthFailure(address); recordAuthFailure(TOTP_ACCOUNT_KEY); }
+  for (let i = 0; i < 4; i += 1) await answered(requestFrom('198.51.100.1'));
+  for (let i = 0; i < 4; i += 1) await admitAuthAttempt(TOTP_ACCOUNT_KEY, fakeResponse() as unknown as Response, async () => {});
+  for (let i = 0; i < 200; i += 1) await answered(requestFrom(`10.0.${i}.1`));
+  assert.equal((await answered(requestFrom('203.0.113.9'))).res.statusCode, 429, 'the server is full for everyone else');
+
+  const waits: number[] = [];
+  const req = fromDevice('laptop');
+  assert.equal((await answered(req, async (ms) => { waits.push(ms); })).passed, true);
+  assert.equal(await admitAuthAttempt(totpAttemptKey(req), fakeResponse() as unknown as Response, async (ms) => { waits.push(ms); }), true);
+  assert.deepEqual(waits, [], 'and waits for nobody else\'s failures');
+  assert.equal(totpAttemptKey(requestFrom('198.51.100.1')), TOTP_ACCOUNT_KEY);
+});
+
+test('SEC-BGSTAB-004 AC-10: a device, so also a stolen cookie, has the same cap and the same growing delay', async () => {
+  resetAuthThrottleForTests();
+  const open = await Promise.all(Array.from({ length: 5 }, (_, i) => answered(fromDevice('laptop', `198.51.100.${i + 1}`))));
+  assert.deepEqual(open.map((a) => a.passed), [true, true, true, true, false], 'whatever address it comes from');
+  assert.equal(open[4].res.statusCode, 429);
+  open[0].res.emit('close');
+  for (let i = 0; i < 500; i += 1) recordAuthFailure(authAttemptThrottleKey(fromDevice('laptop')));
+  // A spray over many addresses pushes the oldest failures out, but not those of a device.
+  for (let i = 0; i < 10_050; i += 1) recordAuthFailure(`spray-${i}`);
+  const waits: number[] = [];
+  await answered(fromDevice('laptop'), async (ms) => { waits.push(ms); });
+  assert.deepEqual(waits, [10_000]);
+});
+
+test('SEC-BGSTAB-004 AC-11: collecting cookies does not multiply the attempts', () => {
+  resetAuthThrottleForTests();
+  for (let i = 0; i < 8; i += 1) recordAuthFailure(authAttemptThrottleKey(fromDevice(`device-${i}`)));
+  const ninth = fromDevice('device-8', '192.0.2.7');
+  assert.equal(authAttemptThrottleKey(ninth), '192.0.2.7', 'one more device counts by its address');
+  assert.equal(totpAttemptKey(ninth), TOTP_ACCOUNT_KEY);
+  assert.notEqual(authAttemptThrottleKey(fromDevice('device-0', '192.0.2.7')), '192.0.2.7', 'a counted device stays one');
+  assert.equal(totpAttemptKey(fromDevice('device-0')), totpAttemptKey(fromDevice('device-1')), 'wrong codes add up over all devices');
+  clearAuthFailures(authAttemptThrottleKey(fromDevice('device-0')));
+  assert.notEqual(authAttemptThrottleKey(fromDevice('device-8', '192.0.2.7')), '192.0.2.7', 'a place is free again');
+});
+
+test('SEC-BGSTAB-004: a request without a device counts by its address as before', () => {
+  resetAuthThrottleForTests();
+  const req = requestFrom('192.0.2.7');
+  countByDevice(req, null);
+  assert.equal(authAttemptThrottleKey(req), '192.0.2.7');
+});

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { FakeNetwork, standaloneFileTransfer, type FakeServer } from './testHarness.js';
 import { createMemoryRoomStore } from './roomStore.js';
 import { createMemoryBlobFs } from './blobFsMemory.js';
@@ -426,4 +427,26 @@ test('SEC-MSG-001 AC-3 AC-5: a peer that claims image/png for bytes that are not
   assert.equal((opened.attachment as Rec).mime, 'application/octet-stream');
   assert.equal((opened.attachment as Rec).kind, 'file');
   assert.equal((opened.attachment as Rec).name, 'cat.png');
+});
+
+test('FR-MSG-037 AC-3: an agent file that cannot be opened fails its own send only, also when that shows before the store reads it', async () => {
+  const net = new FakeNetwork();
+  const folder = path.resolve('/work/a1');
+  const alice = await net.add('alice', [{ sessionKey: 'a1', name: 'worker' }], undefined, { files: true, agentFolders: { a1: folder } });
+  await alice.blobFs!.mkdir(folder);
+  await alice.blobFs!.writeFile(path.join(folder, 'locked.txt'), 'in use');
+  await alice.svc.createRoom({ name: 'team', sessions: ['a1'], people: [] });
+  // The memory store cannot follow a path with a Windows drive.
+  alice.blobFs!.realpath = async (target) => target;
+  const source = new Readable({ read() {} });
+  alice.blobFs!.createReadStream = () => source;
+  const put = alice.files!.put.bind(alice.files!);
+  alice.files!.put = async (bytes, options) => {
+    assert.ok(source.listenerCount('error') > 0, 'nobody listens for the error yet');
+    source.destroy(new Error('EBUSY'));
+    await new Promise((resolve) => setImmediate(resolve));
+    return put(bytes, options);
+  };
+  const sent = alice.svc.postFromSession('a1', 'team', 'x', undefined, ['locked.txt']);
+  await assert.rejects(sent.then((answer) => assert.fail(JSON.stringify(answer))), /EBUSY/u);
 });

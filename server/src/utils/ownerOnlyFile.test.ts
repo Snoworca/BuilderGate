@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { restrictToOwnerSync, writeOwnerOnlyFileSync } from './ownerOnlyFile.js';
 
 const POSIX = process.platform !== 'win32';
@@ -69,6 +69,39 @@ test('SEC-BGSTAB-012 AC-1: a rename refused for a moment is tried again', (t) =>
 
   assert.equal(calls, 3);
   assert.equal(fs.readFileSync(file, 'utf-8'), 'next');
+});
+
+function refuseRename(t: TestContext, code: string): void {
+  t.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error(`refused: ${code}`), { code }); });
+}
+
+test('SEC-BGSTAB-012 AC-4: on POSIX a file that is a mount point of its own is written in place', (t) => {
+  refuseRename(t, 'EBUSY');
+  for (const [previous, next] of [['short', 'a longer text'], ['a much longer text than the next', 'next']]) {
+    const dir = tempDir(t);
+    const file = path.join(dir, 'config.json5');
+    fs.writeFileSync(file, previous);
+    const { ino } = fs.statSync(file, { bigint: true });
+
+    writeOwnerOnlyFileSync(file, next, 'linux');
+
+    assert.equal(fs.readFileSync(file, 'utf-8'), next, 'nothing of the previous text is left behind it');
+    assert.equal(fs.statSync(file, { bigint: true }).ino, ino, 'the same file, which is the mounted one');
+    assert.deepEqual(fs.readdirSync(dir), ['config.json5']);
+  }
+});
+
+test('SEC-BGSTAB-012 AC-4: a file held open on Windows, and any other refusal, still leaves the previous file', (t) => {
+  for (const [code, platform] of [['EBUSY', 'win32'], ['EPERM', 'win32'], ['EPERM', 'linux'], ['EACCES', 'linux'], ['ENOSPC', 'linux']] as const) {
+    const dir = tempDir(t);
+    const file = path.join(dir, 'config.json5');
+    fs.writeFileSync(file, 'previous');
+    refuseRename(t, code);
+    assert.throws(() => writeOwnerOnlyFileSync(file, 'next', platform), { code }, `${code} on ${platform}`);
+    t.mock.restoreAll();
+    assert.equal(fs.readFileSync(file, 'utf-8'), 'previous', `${code} on ${platform}`);
+    assert.deepEqual(fs.readdirSync(dir), ['config.json5']);
+  }
 });
 
 test('SEC-BGSTAB-012 AC-1: a symbolic link stays a link and its target is replaced', { skip: !POSIX }, (t) => {

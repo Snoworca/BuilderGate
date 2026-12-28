@@ -20,7 +20,7 @@ import {
   type LinkCipher,
   type PeerChallenge,
   type PeerFacts,
-  type PeerKeyProof,
+  type PeerHelloProof,
 } from './peerKeyExchange.js';
 import {
   effectivePeerTimeoutMs,
@@ -78,6 +78,9 @@ export interface PeerActor {
 
 export type PeerResult = Record<string, unknown>;
 
+/** `offersNewKey`: the hello earned the key that follows the one it proved (SEC-MSG-003 AC-6). */
+export type PeerHelloResult = { ok: true; scopes: string[]; offersNewKey?: true } | { ok: false; code: string };
+
 export interface PeerLinkManagerDeps {
   clock?: PeerClock;
   random?: () => number;
@@ -87,11 +90,18 @@ export interface PeerLinkManagerDeps {
    * FR-MCP-016 AC-4: checks the key a dialer sent in hello. `node` is the name the hello carries,
    * so a messenger key can be bound to the node that first used it (FR-MSG-008/009).
    */
-  authenticate: (key: string, request: unknown, node: string) => Promise<{ ok: true; scopes: string[] } | { ok: false; code: string }>;
+  authenticate: (key: string, request: unknown, node: string) => Promise<PeerHelloResult>;
   /** SEC-MSG-003 AC-1: the same check of a dialer that proves its key instead of sending it. Left out, no challenge is given. */
-  authenticateProof?: (proof: PeerKeyProof, request: unknown, node: string) => Promise<{ ok: true; scopes: string[] } | { ok: false; code: string }>;
+  authenticateProof?: (proof: PeerHelloProof, request: unknown, node: string) => Promise<PeerHelloResult>;
   /** SEC-MSG-003 AC-4: a dialed link proved this key for the first time; the caller saves that its key is never sent again. */
   onKeyProven?: (accessKey: string) => void;
+  /**
+   * SEC-MSG-003 AC-6: the dialed `link` agreed on `newKey` to follow its key; the caller saves it on the link and applies the
+   * settings. Resolves true only when it is on disk: the remote then forgets the key before it.
+   */
+  onKeyReplaced?: (link: PeerLinkEntry, newKey: string) => Promise<boolean>;
+  /** SEC-MSG-003 AC-6: the dialer of this hello saved the key it was offered. */
+  onNewKeyKept?: (hello: PeerHelloProof) => void;
   /** A link came up. `remoteNode` is the name the remote calls itself (its hello or welcome). */
   onConnected?: (info: { name: string; direction: 'outbound' | 'inbound'; remoteNode: string }) => void;
   /** A dial of this server was refused with bye before the link came up. */
@@ -204,9 +214,13 @@ interface Connection {
   /** Acceptor: what the hello must prove its key against. */
   challenge?: PeerChallenge;
   /** Dialer: checks the welcome that answers a hello with a proof. */
-  confirm?: (acceptor: PeerFacts, proof: unknown) => LinkCipher | undefined;
+  confirm?: NonNullable<ReturnType<typeof answerPeerChallenge>>['confirm'];
   /** Both sides proved the key: seals the keys sent inside calls. */
   cipher?: LinkCipher;
+  /** Acceptor: the hello that was offered a new key, until the dialer says it saved it. */
+  offered?: PeerHelloProof;
+  /** Dialer: done when the new key was saved and confirmed, or could not be saved. */
+  keepingKey?: Promise<void>;
   keyInClear?: boolean;
 }
 
@@ -241,6 +255,8 @@ interface Peer {
   link?: PeerLinkEntry;
   /** FR-MCP-024 AC-3: a certificate remembered in memory and not yet saved with the settings. */
   unsavedFingerprint?: string;
+  /** SEC-MSG-003 AC-6: the key agreed on to follow the link's, used once the settings carry it. */
+  newKey?: string;
   conn?: Connection;
   dialing?: Connection;
   state: PeerLinkState;
@@ -298,6 +314,9 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       const link = withKeyProven(peer, withUnsavedFingerprint(peer, wanted.get(peer.name)));
       if (!link) {
         removePeer(peer);
+      } else if (peer.newKey === link.accessKey && sameLink({ ...peer.link!, accessKey: link.accessKey }, link)) {
+        // @req SEC-MSG-003 AC-6: both sides know it already, so the connection stays.
+        peer.link = link;
       } else if (!sameLink(peer.link!, link)) {
         peer.link = link;
         peer.unsavedFingerprint = undefined;
@@ -385,6 +404,44 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
   /** Puts sealed keys back into `field`; false when the frame carries some that cannot be read. */
   const openCallFrame = (conn: Connection, frame: Frame, field: 'arguments' | 'result'): boolean =>
     frame.sealed === undefined || (conn.cipher !== undefined && openSecrets(conn.cipher, frame[field], frame.sealed, sealContext(frame)));
+
+  // @req SEC-MSG-003 AC-1 AC-4 AC-6
+  /** Dialer: reads the proof in the answer to its hello, and takes what the answer brings; false when it proves nothing. */
+  const takeAnswer = (conn: Connection, frame: Frame): boolean => {
+    const peer = conn.peer!;
+    const { node, epoch, heartbeatMs } = frame;
+    if (typeof node !== 'string' || typeof epoch !== 'string' || typeof heartbeatMs !== 'number') return false;
+    const answer = conn.confirm!({ node, epoch, heartbeatMs }, frame.proof, frame.newKey === true);
+    if (!answer) return false;
+    conn.cipher = answer.cipher;
+    // Remembered here first, so a save that fails does not matter while this server runs.
+    if (!peer.link!.requiresKeyProof) {
+      peer.link = { ...peer.link!, requiresKeyProof: true };
+      deps.onKeyProven?.(peer.link.accessKey);
+    }
+    if (answer.newKey !== undefined) conn.keepingKey = keepNewKey(conn, peer.link!, answer.newKey);
+    return true;
+  };
+
+  /** Unlike the above, a new key is used only once it is saved: after a restart this server must not come with the old one. */
+  const keepNewKey = async (conn: Connection, link: PeerLinkEntry, newKey: string): Promise<void> => {
+    if (!deps.onKeyReplaced) return;
+    const peer = conn.peer!;
+    peer.newKey = newKey;
+    if (await deps.onKeyReplaced(link, newKey)) return send(conn, { t: 'key-saved', sealed: conn.cipher!.seal('', KEY_SAVED_CONTEXT) });
+    // The old key may be a token that ends soon, and the remote takes the new one also after this connection.
+    clock.setTimeout(() => {
+      if (started && peers.get(peer.name) === peer && peer.newKey === newKey && peer.link?.accessKey === link.accessKey) void keepNewKey(conn, link, newKey);
+    }, KEY_SAVE_RETRY_MS);
+  };
+
+  /** Acceptor: the dialer saved the key it was offered; false for a frame that is not from it. */
+  const receiveKeySaved = (conn: Connection, frame: Frame): boolean => {
+    if (!conn.offered || conn.cipher?.open(frame.sealed, KEY_SAVED_CONTEXT) === undefined) return false;
+    deps.onNewKeyKept?.(conn.offered);
+    conn.offered = undefined;
+    return true;
+  };
 
   /** Gives up a dial for a reason that will not change by itself. */
   const refuseAcceptor = (conn: Connection, code: string) => {
@@ -608,11 +665,26 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       return;
     }
     conn.socket.authenticated?.();
+    // The first proof of a key may earn a new one (SEC-MSG-003 AC-6). A refusal below brings it too: by the time the reason
+    // for it is gone, a token may have run out.
+    const offersNewKey = auth.offersNewKey === true;
+    const answerAs = (epoch: string) => {
+      const facts = ownFacts(epoch);
+      const answer = proven?.welcome(facts, offersNewKey);
+      return { cipher: answer?.cipher, fields: { ...facts, ...(answer ? { proof: answer.proof } : {}), ...(offersNewKey ? { newKey: true } : {}) } };
+    };
     // FR-MSG-008 AC-9: names compare without case, as the messenger compares them.
     const outbound = [...peers.values()].find((candidate) => candidate.direction === 'outbound' && candidate.name.toLowerCase() === node.toLowerCase());
     if (outbound) {
       // @req FR-MSG-008 AC-15
-      bye(conn, 'PEER_NAME_IN_USE', { kind: outbound.link?.kind ?? 'none' });
+      const kind = outbound.link?.kind ?? 'none';
+      if (!offersNewKey) return bye(conn, 'PEER_NAME_IN_USE', { kind });
+      const { cipher, fields } = answerAs(outbound.epoch);
+      conn.cipher = cipher;
+      conn.offered = proven!.proof;
+      send(conn, { t: 'bye', code: 'PEER_NAME_IN_USE', kind, ...fields });
+      // Stays open for the dialer's key-saved: it may drop this link for good and never use the key, which must end the token.
+      watch(conn, PEER_HELLO_WAIT_MS);
       return;
     }
     const existing = peers.get(node);
@@ -621,11 +693,11 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     peers.set(node, peer);
     const scopes = [...auth.scopes];
     conn.linkScopes = () => scopes;
-    const facts = ownFacts(peer.epoch);
-    const welcome = proven?.welcome(facts);
-    conn.cipher = welcome?.cipher;
+    const { cipher, fields } = answerAs(peer.epoch);
+    conn.cipher = cipher;
+    if (offersNewKey) conn.offered = proven!.proof;
     conn.keyInClear = !proven && isRecord(conn.request) && conn.request.encrypted === false;
-    send(conn, { t: 'welcome', v: PROTOCOL_VERSION, ...facts, ...(welcome ? { proof: welcome.proof } : {}) });
+    send(conn, { t: 'welcome', v: PROTOCOL_VERSION, ...fields });
     becomeReady(conn, peer, frame.heartbeatMs as number, node);
   };
 
@@ -661,6 +733,9 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       case 'call-result':
         receiveCallResult(conn, peer, frame);
         return;
+      case 'key-saved':
+        if (!receiveKeySaved(conn, frame)) bye(conn, 'PEER_PROTOCOL_ERROR');
+        return;
       default:
         bye(conn, 'PEER_PROTOCOL_ERROR');
     }
@@ -668,6 +743,11 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
 
   const receiveBeforeReady = (conn: Connection, frame: Frame) => {
     if (conn.role === 'acceptor') {
+      if (conn.offered) {
+        receiveKeySaved(conn, frame);
+        closeAndRetry(conn);
+        return;
+      }
       if (frame.t !== 'hello' || conn.helloSeen) {
         bye(conn, 'PEER_PROTOCOL_ERROR');
         return;
@@ -682,7 +762,8 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       peer.lastError = code;
       // @req FR-MCP-017 AC-4 AC-6
       peer.waitLongest = code === 'PEER_AUTH_FAILED' || code === 'PEER_NAME_IN_USE' || code === 'PEER_NAME_IS_SELF';
-      closeAndRetry(conn);
+      if (conn.confirm && frame.newKey === true && takeAnswer(conn, frame)) void conn.keepingKey?.then(() => onClosed(conn));
+      else closeAndRetry(conn);
       deps.onRefused?.({ code, name: peer.name, refusingKind: refusingKindOf(code, frame.kind) });
       return;
     }
@@ -692,16 +773,8 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
       return;
     }
     const remoteNode = typeof frame.node === 'string' ? frame.node : peer.name;
-    if (conn.confirm) {
-      // @req SEC-MSG-003 AC-1: a server that cannot prove it knows the key gets nothing over this link.
-      conn.cipher = conn.confirm({ node: remoteNode, epoch: String(frame.epoch), heartbeatMs: frame.heartbeatMs as number }, frame.proof);
-      if (!conn.cipher) return refuseAcceptor(conn, 'PEER_AUTH_FAILED');
-      // @req SEC-MSG-003 AC-4: remembered here first, so a save that fails does not matter while this server runs.
-      if (!peer.link!.requiresKeyProof) {
-        peer.link = { ...peer.link!, requiresKeyProof: true };
-        deps.onKeyProven?.(peer.link.accessKey);
-      }
-    }
+    // @req SEC-MSG-003 AC-1: a server that cannot prove it knows the key gets nothing over this link.
+    if (conn.confirm && !takeAnswer(conn, frame)) return refuseAcceptor(conn, 'PEER_AUTH_FAILED');
     becomeReady(conn, peer, frame.heartbeatMs as number, remoteNode);
   };
 
@@ -828,7 +901,7 @@ export function createPeerLinkManager(deps: PeerLinkManagerDeps, initial: PeerLi
     const tool = queuedToolOf(frame.tool, args);
     const run = tool
       ? peer.runChain.then(() => runTool(tool, args, actor))
-      : Promise.resolve<PeerResult>({ ok: false, code: 'PEER_UNKNOWN_TOOL', tool: String(frame.tool) });
+      : Promise.resolve<PeerResult>({ ok: false, code: 'PEER_UNKNOWN_TOOL', tool: asString(frame.tool) });
     peer.runChain = run;
     box.results.set(seq, run);
     while (box.results.size > INBOX_RESULTS) box.results.delete(box.results.keys().next().value!);
@@ -1011,6 +1084,9 @@ function dialedLinkScopes(kind: PeerLinkKind | undefined, inboundScopes: string[
 }
 
 const ROOM_SCOPE = 'mcp:room';
+/** What the seal of a key-saved frame is for. */
+const KEY_SAVED_CONTEXT = 'key-saved';
+const KEY_SAVE_RETRY_MS = 30_000;
 
 /** FR-MCP-019 AC-5: the caller's scopes only narrow the link's. */
 function intersect(linkScopes: string[], callerScopes: unknown): string[] {

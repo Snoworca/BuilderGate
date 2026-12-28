@@ -172,3 +172,72 @@ test('SEC-BGSTAB-008 AC-6: a token from before the upgrade counts as generation 
   auth.replaceAllLogins();
   assert.deepEqual(auth.verifyToken(other), refused, 'a password change ends generation 0');
 });
+
+test('SEC-BGSTAB-008 AC-7: a password change is announced once it holds; a logout is not a password change', () => {
+  const { auth } = service();
+  const old = auth.issueToken();
+  const seen: boolean[] = [];
+  auth.onPasswordChanged(() => { seen.push(auth.verifyToken(old.token).valid); });
+  auth.endLogin(auth.issueToken().payload);
+  assert.deepEqual(seen, []);
+  auth.replaceAllLogins();
+  assert.deepEqual(seen, [false]);
+});
+
+const SWEEP_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
+
+test('SEC-BGSTAB-008 AC-8: a login whose last token ran out is announced as ended', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { auth, clock } = service({ auth: { durationMs: 1_800_000 } });
+  const ended: boolean[] = [];
+  const left = auth.issueToken();
+  auth.onLoginsEnded(() => { ended.push(auth.isLoginActive(left.payload)); });
+  const pass = (ms: number) => { for (let i = 0; i < ms; i += SWEEP_MS) { clock.now += SWEEP_MS; t.mock.timers.tick(SWEEP_MS); } };
+  pass(1_500_000);
+  assert.deepEqual(ended, []);
+  assert.equal(auth.isLoginActive(left.payload), true);
+  pass(SWEEP_MS);
+  assert.deepEqual(ended, [false]);
+  pass(1_800_000);
+  assert.equal(ended.length, 1, 'once');
+});
+
+test('SEC-BGSTAB-008 AC-8: a login that goes on refreshing ends after 30 days and not before', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { auth, clock } = service({ auth: { durationMs: 7 * DAY_MS } });
+  const opened = auth.issueToken();
+  const start = clock.now;
+  let endedAt = 0;
+  auth.onLoginsEnded(() => { endedAt ||= clock.now; });
+  let current = opened;
+  while (endedAt === 0 && clock.now < start + 31 * DAY_MS) {
+    clock.now += HOUR_MS;
+    current = auth.refreshToken(current.token) ?? current;
+    t.mock.timers.tick(SWEEP_MS);
+  }
+  assert.ok(endedAt >= start + 30 * DAY_MS - 1000 && endedAt <= start + 30 * DAY_MS + HOUR_MS, String((endedAt - start) / DAY_MS));
+  assert.equal(auth.isLoginActive(opened.payload), false);
+});
+
+test('SEC-BGSTAB-008 AC-8: after a restart the login of a token that was presented ends too, and a later token of it still counts', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { auth, clock } = service({ auth: { durationMs: 1_800_000 } });
+  const first = auth.issueToken();
+  clock.now += 600_000;
+  const second = auth.refreshToken(first.token);
+  assert.ok(second);
+  const restarted = service({ clock }).auth;
+  let ended = 0;
+  restarted.onLoginsEnded(() => { ended += 1; });
+  assert.equal(restarted.verifyToken(first.token).valid, true);
+  clock.now = first.payload.exp * 1000;
+  assert.equal(restarted.isLoginActive(first.payload), false);
+  assert.equal(restarted.verifyToken(second.token).valid, true, 'a token this process has not seen yet');
+  assert.equal(restarted.isLoginActive(first.payload), true);
+  t.mock.timers.tick(SWEEP_MS);
+  assert.equal(ended, 0);
+  clock.now = second.payload.exp * 1000;
+  t.mock.timers.tick(SWEEP_MS);
+  assert.equal(ended, 1);
+});

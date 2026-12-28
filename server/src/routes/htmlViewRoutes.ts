@@ -2,10 +2,11 @@
 //
 // POST /api/sessions/:id/files/html-view (JWT) checks an .html/.htm file with the file API rules and
 // issues a token. GET /api/html-view/<token>/<path> serves that session folder's files without a JWT,
-// so the page in the editor's sandboxed iframe can load its stylesheets, scripts, images and fetches
+// so the page in the editor's sandboxed iframe can load its stylesheets, scripts, images and fonts
 // by relative URL. Every response of that route forces a sandboxed, opaque origin (CSP sandbox
-// without allow-same-origin): the page's scripts run but cannot read the application's storage or
-// call its API as the user. The application keeps frame-ancestors 'none' everywhere else.
+// without allow-same-origin): the page's scripts run but cannot read the application's storage,
+// call its API as the user or read the folder's files. The application keeps frame-ancestors 'none'
+// everywhere else.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -16,13 +17,14 @@ import { isBlobTarget, type HtmlViewBlobToken, type HtmlViewResult, type HtmlVie
 import type { OpenedRoomFile } from '../services/messenger/roomService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 
-/** @req SEC-BGSTAB-007 AC-7: no allow-popups: a page that reads the folder could carry it out in the address of a new window. */
+/** @req SEC-BGSTAB-007 AC-7: no allow-popups: the address of a new window is one more way out for what a page holds. */
 export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals';
 /**
  * @req SEC-BGSTAB-007 AC-7: inline code, data and the files of this route work; no other address is
- * reached. connect-src, img-src, font-src, media-src and frame-src fall back to default-src.
+ * reached. connect-src 'none': no fetch, not even of the page's own folder. img-src, font-src,
+ * media-src and frame-src fall back to default-src.
  */
-export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
+export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'; default-src 'self' data: blob:; connect-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
 
 /** @req FR-MSG-039 AC-3: the one path a blob-source token answers. */
 export const HTML_VIEW_BLOB_PATH = 'decision.html';
@@ -116,6 +118,21 @@ export function htmlViewContentType(filePath: string): string {
   return CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream';
 }
 
+/**
+ * What the opaque origin loads only with a CORS grant, by Sec-Fetch-Dest: module scripts, fonts, and
+ * scripts and stylesheets marked crossorigin. Nothing else gets the grant, because it is also what
+ * lets a script read a file, and a page can carry out what it reads by ways no policy covers (a
+ * prerendered link, the address it moves to, WebRTC). The type is checked too: a browser may ask for
+ * a JSON module as a script. What stays readable is what a .js or .css file shows once it is loaded
+ * (its exports, globals, function text and rules), and the size of an image.
+ * @req SEC-BGSTAB-007 AC-7
+ */
+const CORS_GRANTS: ReadonlyMap<string, RegExp> = new Map([['script', /^text\/javascript/], ['style', /^text\/css/], ['font', /^font\//]]);
+
+function needsCorsGrant(req: Request, contentType: string): boolean {
+  return CORS_GRANTS.get(String(req.headers['sec-fetch-dest']))?.test(contentType) ?? false;
+}
+
 /** Each segment URL-encoded, '/' kept. */
 function encodePath(relative: string): string {
   return relative.split('/').filter((s) => s !== '').map(encodeURIComponent).join('/');
@@ -147,10 +164,9 @@ const isolationHeaders: RequestHandler = (_req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
-    // The sandboxed page has an opaque origin, so its resource loads and fetches are cross-origin.
+    // The sandboxed page has an opaque origin, so its resource loads are cross-origin.
     // The token in the path is the only credential; no cookie or header is honoured here.
     'Cross-Origin-Resource-Policy': 'cross-origin',
-    'Access-Control-Allow-Origin': '*',
   });
   next();
 };
@@ -185,6 +201,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
 
   // POST /api/sessions/:id/files/html-view  { path }
   sessionRouter.post('/:id/files/html-view', async (req: Request<{ id: string }>, res: Response) => {
+    const { clears } = store;
     try {
       const filePath = typeof (req.body as { path?: unknown } | undefined)?.path === 'string' ? (req.body as { path: string }).path : '';
       if (!filePath) throw new AppError(ErrorCode.INVALID_INPUT, 'path is required');
@@ -196,6 +213,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
       const root = file.root;
       const relative = toPosix(path.relative(root, file.path));
       if (relative === '' || relative.startsWith('../') || path.isAbsolute(relative)) throw new AppError(ErrorCode.PATH_TRAVERSAL);
+      if (store.clears !== clears) throw new AppError(ErrorCode.INVALID_TOKEN); // @req SEC-BGSTAB-008 AC-7: the login ended meanwhile
       const token = store.issue({ sessionId: req.params.id, userId: userOf(req), root, filePath: relative });
       const folder = path.posix.dirname(relative);
       res.set('Cache-Control', 'no-store');
@@ -354,7 +372,9 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
     }
     outcome('loaded');
     res.status(200);
-    res.set({ 'Content-Type': htmlViewContentType(file.path), 'Content-Length': String(file.size) });
+    const contentType = htmlViewContentType(file.path);
+    res.set({ 'Content-Type': contentType, 'Content-Length': String(file.size) });
+    if (needsCorsGrant(req, contentType)) res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'HEAD') {
       res.end();
       return;

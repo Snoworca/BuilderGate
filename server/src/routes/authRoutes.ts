@@ -7,7 +7,7 @@
  * Provides login, logout, and 2FA verification endpoints
  */
 
-import { Router, Request, Response } from 'express';
+import { Router, type NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import type { AuthService } from '../services/AuthService.js';
 import type { TOTPService } from '../services/TOTPService.js';
@@ -16,7 +16,6 @@ import type {
   BootstrapStatusResponse,
   LoginResponse,
   LogoutResponse,
-  VerifyResponse,
 } from '../types/auth.types.js';
 import { createAuthMiddleware } from '../middleware/authMiddleware.js';
 import { AppError, ErrorCode, createErrorResponse } from '../utils/errors.js';
@@ -25,7 +24,8 @@ import type { BootstrapRequester } from '../utils/bootstrapAccessPolicy.js';
 import { createPasskeyRoutes } from './passkeyRoutes.js';
 import { getDefaultPasskeyService, type PasskeyService } from '../services/PasskeyService.js';
 import {
-  admitAuthAttempt, authAttemptThrottleKey, clearAuthFailures, createAuthAttemptThrottle, recordAuthFailure, TOTP_ACCOUNT_KEY,
+  admitAuthAttempt, authAttemptThrottleKey, clearAuthFailures, countByDevice, countedDevice, createAuthAttemptThrottle, recordAuthFailure,
+  totpAttemptKey,
 } from '../middleware/authAttemptThrottle.js';
 
 // ============================================================================
@@ -101,6 +101,24 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
   });
   const isLocalRequest = (req: Request): boolean => whyRequestIsRemote(originOf(req)) === null;
   const bootstrapRequester = (req: Request): BootstrapRequester => ({ ip: accessors.getRequestIp(req), isLocal: isLocalRequest(req) });
+
+  // @req SEC-BGSTAB-004 AC-9: before every throttle below, the passkey one included.
+  router.use((req: Request, _res: Response, next: NextFunction): void => {
+    if (req.headers.cookie) countByDevice(req, accessors.getAuthService().knownDevice(req.headers.cookie));
+    next();
+  });
+
+  /** The end of every password login, with or without a second step. */
+  const finishLogin = (req: Request, res: Response, how: string): void => {
+    const authService = accessors.getAuthService();
+    const { token, payload } = authService.issueToken();
+    // #61: a success clears the counter. Without this a user who mistypes a few times and
+    // then gets in keeps paying the delay, which trains people to blame the product.
+    clearAuthFailures(authAttemptThrottleKey(req)); // @req SEC-BGSTAB-004 AC-14
+    res.append('Set-Cookie', authService.deviceCookie(payload, req.headers.cookie)); // @req SEC-BGSTAB-004 AC-9 AC-11
+    console.log(`[Auth] ${how} from ${req.ip}`);
+    res.json({ success: true, token, expiresIn: authService.getSessionDuration() } satisfies LoginResponse);
+  };
 
   // FR-PASSKEY-001: passkey login and management under /api/auth/passkey
   router.use('/passkey', createPasskeyRoutes({
@@ -200,26 +218,19 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       // 2. FR-602: localhostPasswordOnly bypass
       const isLocalhost = isLocalRequest(req);
       if (authService.getLocalhostPasswordOnly() && isLocalhost) {
-        const { token } = authService.issueToken();
-        clearAuthFailures(authAttemptThrottleKey(req));
-        console.log(`[Auth] Login successful (localhostPasswordOnly) from ${req.ip}`);
-        res.json({ success: true, token, expiresIn: authService.getSessionDuration() } as LoginResponse);
+        finishLogin(req, res, 'Login successful (localhostPasswordOnly)');
         return;
       }
 
       // 2b. twoFactor.externalOnly bypass: localhost 접속 시 2FA 건너뜀
       if (accessors.getTwoFactorExternalOnly() && isLocalhost) {
-        const { token } = authService.issueToken();
-        console.log(`[Auth] Login successful (twoFactor.externalOnly) from ${req.ip}`);
-        res.json({ success: true, token, expiresIn: authService.getSessionDuration() } as LoginResponse);
+        finishLogin(req, res, 'Login successful (twoFactor.externalOnly)');
         return;
       }
 
       // 3. TOTP disabled → direct login
       if (totpService == null) {
-        const { token } = authService.issueToken();
-        console.log(`[Auth] Login successful from ${req.ip}`);
-        res.json({ success: true, token, expiresIn: authService.getSessionDuration() } as LoginResponse);
+        finishLogin(req, res, 'Login successful');
         return;
       }
 
@@ -234,7 +245,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       }
 
       // 5. TOTP login
-      const { tempToken } = totpService.createPendingAuth();
+      const { tempToken } = totpService.createPendingAuth(countedDevice(req));
       handleTOTPLogin(res, totpService, tempToken);
     } catch (error) {
       console.error('[Auth] Login error:', error);
@@ -292,7 +303,6 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
   // ========================================================================
   router.post('/verify', throttle, async (req: Request, res: Response): Promise<void> => {
     try {
-      const authService = accessors.getAuthService();
       const totpService = accessors.getTOTPService();
 
       if (!totpService) {
@@ -330,13 +340,14 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       }
 
       // @req SEC-BGSTAB-004 AC-4 AC-5: only a sender who already passed the password reaches this.
-      if (!(await admitAuthAttempt(TOTP_ACCOUNT_KEY, res))) return;
+      const totpKey = totpAttemptKey(req);
+      if (!(await admitAuthAttempt(totpKey, res))) return;
 
       // TOTP verification
       const result = totpService.verifyTOTP(otpCode, otpData);
       if (!result.valid) {
         recordAuthFailure(authAttemptThrottleKey(req));
-        recordAuthFailure(TOTP_ACCOUNT_KEY);
+        recordAuthFailure(totpKey);
         if (otpData.attempts >= 3) totpService.invalidatePendingAuth(tempToken);
         res.status(401).json({
           success: false,
@@ -348,13 +359,8 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
 
       // TOTP success — verifyTOTP recorded the used step (NFR-105)
       totpService.invalidatePendingAuth(tempToken);
-      const { token } = authService.issueToken();
-      // #61: a success clears the counter. Without this a user who mistypes a few times and
-      // then gets in keeps paying the delay, which trains people to blame the product.
-      clearAuthFailures(authAttemptThrottleKey(req));
-      clearAuthFailures(TOTP_ACCOUNT_KEY);
-      console.log(`[Auth] TOTP verification successful from ${req.ip}`);
-      res.json({ success: true, token, expiresIn: authService.getSessionDuration() } as VerifyResponse);
+      clearAuthFailures(totpKey);
+      finishLogin(req, res, 'TOTP verification successful');
     } catch (error) {
       console.error('[Auth] Verify error:', error);
       res.status(500).json(createErrorResponse(ErrorCode.INTERNAL_ERROR));
@@ -378,6 +384,8 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
         res.status(401).json(createErrorResponse(ErrorCode.INVALID_TOKEN));
         return;
       }
+      // @req SEC-BGSTAB-004 AC-12: after a password change the browser holds no valid cookie.
+      if (authService.knownDevice(req.headers.cookie) === null) res.append('Set-Cookie', authService.deviceCookie(result.payload));
       res.json({ success: true, token: result.token, expiresIn: result.expiresIn });
     } catch (error) {
       console.error('[Auth] Refresh error:', error);

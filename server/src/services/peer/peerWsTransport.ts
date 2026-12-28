@@ -7,6 +7,7 @@ import type { TLSSocket } from 'node:tls';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { PeerDialHandlers, PeerLinkManager, PeerSocket } from './peerLinkManager.js';
 import { parseRequestUrl } from '../../utils/requestUrl.js';
+import { refuseUpgrade } from '../../ws/upgradeDispatch.js';
 import type { PeerChallenge } from './peerKeyExchange.js';
 import { isAllowedPeerUrl, normalizeFingerprint, type PeerLinkEntry } from './peerLinkSettings.js';
 
@@ -20,6 +21,8 @@ export const PEER_MAX_UNAUTHENTICATED = 64;
 export const PEER_MAX_UNAUTHENTICATED_PER_ADDRESS = 8;
 /** @req SEC-MSG-004 AC-3: a hello takes a few hundred bytes. */
 const PEER_MAX_UNAUTHENTICATED_BYTES = 4 * 1024;
+/** @req SEC-MSG-004 AC-2: how long such a connection may take to answer a close; ws itself would wait 30 seconds. */
+const UNAUTHENTICATED_CLOSE_MS = 1_000;
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 
 /**
@@ -119,14 +122,14 @@ export function createPeerUpgradeHandler(options: {
   return (request, socket, head) => {
     // @req SEC-BGSTAB-002 AC-2: the address is judged before anything the requester wrote is read.
     if (!options.isAllowed(request)) {
-      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      refuseUpgrade(socket, '403 Forbidden');
       return true;
     }
     if (parseRequestUrl(request.url)?.pathname !== PEER_LINK_PATH) return false;
     const remoteAddress = request.socket.remoteAddress ?? '';
     // @req SEC-MSG-004 AC-2
     if (isFull(remoteAddress)) {
-      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n', () => socket.destroy());
+      refuseUpgrade(socket, '503 Service Unavailable');
       return true;
     }
     const challenge = options.manager.createChallenge?.();
@@ -150,7 +153,11 @@ export function createPeerUpgradeHandler(options: {
         send: (text) => {
           if (ws.readyState === WebSocket.OPEN) ws.send(text);
         },
-        close: () => ws.close(),
+        close: () => {
+          // After a bye that was sent just before; the place is held until the socket is gone.
+          ws.close();
+          if (unauthenticated.has(place)) setTimeout(() => ws.terminate(), UNAUTHENTICATED_CLOSE_MS).unref();
+        },
         authenticated: release,
       }, {
         remoteAddress,

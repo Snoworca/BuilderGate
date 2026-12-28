@@ -6,6 +6,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { readFileSync } from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
+import { Duplex } from 'node:stream';
 import { test } from 'node:test';
 import WebSocket, { WebSocketServer } from 'ws';
 import selfsigned from 'selfsigned';
@@ -302,7 +303,7 @@ test('FR-MCP-016 AC-2/AC-3: with a pinned fingerprint the key goes out only to t
 test('SEC-BGSTAB-002 AC-1 AC-2: an address outside the allow list is refused before its path is read, and a bad path never throws', () => {
   const order: string[] = [];
   const written: string[] = [];
-  const socket = { end: (text: string) => { written.push(text); } } as unknown as import('node:stream').Duplex;
+  const socket = new Duplex({ read() {}, write(chunk, _encoding, done) { written.push(String(chunk)); done(); } });
   const request = (url: string) => {
     const req = { headers: {}, socket: { remoteAddress: '203.0.113.9' } } as unknown as http.IncomingMessage;
     Object.defineProperty(req, 'url', { get: () => { order.push('url'); return url; } });
@@ -312,7 +313,50 @@ test('SEC-BGSTAB-002 AC-1 AC-2: an address outside the allow list is refused bef
   const denied = createPeerUpgradeHandler({ manager, isAllowed: () => { order.push('allow'); return false; } });
   assert.equal(denied(request('//['), socket, Buffer.alloc(0)), true);
   assert.deepEqual(order, ['allow']);
-  assert.match(written[0], /^HTTP\/1\.1 403/);
+  assert.match(written[0]!, /^HTTP\/1\.1 403/);
   const open = createPeerUpgradeHandler({ manager, isAllowed: () => true });
   for (const url of ['//', '//[', 'http://[', '*', '//x/mcp/peer']) assert.equal(open(request(url), socket, Buffer.alloc(0)), false, url);
+});
+
+/** A client that opens a peer connection and says `hello`, but never answers a close. */
+async function deafClient(port: number, hello: string) {
+  const socket = net.connect(port, '127.0.0.1');
+  const state = { socket, text: '', closed: false };
+  socket.on('error', () => {});
+  socket.on('data', (chunk) => { state.text += chunk.toString('latin1'); });
+  socket.on('close', () => { state.closed = true; });
+  socket.write('GET /mcp/peer HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n');
+  await waitFor(() => state.text.includes('\r\n\r\n'));
+  // A text frame with a 16-bit length and a mask of zeros.
+  const head = Buffer.from([0x81, 0xfe, hello.length >> 8, hello.length & 0xff, 0, 0, 0, 0]);
+  socket.write(Buffer.concat([head, Buffer.from(hello)]));
+  return state;
+}
+
+test('SEC-MSG-004 AC-2: a connection refused before its hello is accepted gets its bye and gives its place back soon, also when it does not answer', async () => {
+  const { port, connect, stop } = await peerListener();
+  const deaf: Awaited<ReturnType<typeof deafClient>>[] = [];
+  try {
+    for (let i = 0; i < PEER_MAX_UNAUTHENTICATED_PER_ADDRESS; i += 1) deaf.push(await deafClient(port, '{"t":"hello","v":99}'.padEnd(200)));
+    await waitFor(() => deaf.every((client) => client.closed), 4_000);
+    for (const client of deaf) assert.match(client.text, /"t":"bye","code":"PEER_PROTOCOL_ERROR"/);
+    assert.ok(await connect() instanceof WebSocket);
+  } finally {
+    for (const client of deaf) client.socket.destroy();
+    stop();
+  }
+});
+
+test('SEC-MSG-004 AC-4: an accepted connection still gets the usual time to answer a close', async () => {
+  const { port, manager, stop } = await peerListener();
+  const client = await deafClient(port, helloOf('corp').padEnd(200));
+  try {
+    await waitFor(() => manager.hasPeer('corp'));
+    manager.dropPeer('corp');
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    assert.equal(client.closed, false);
+  } finally {
+    client.socket.destroy();
+    stop();
+  }
 });

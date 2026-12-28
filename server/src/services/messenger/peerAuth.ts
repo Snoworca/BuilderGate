@@ -5,10 +5,10 @@
 //   messenger keys only. The fixed MCP key is never accepted from the network that way.
 // - FR-MCP-016 AC-8: a messenger key that comes through the MCP listener is still accepted in this
 //   release, with a warning naming the contact each time; nothing changes the contact's address.
-import { acceptedThroughLanListener } from '../peer/peerLinkManager.js';
+import { acceptedThroughLanListener, type PeerHelloResult } from '../peer/peerLinkManager.js';
 import type { MessengerCredential, MessengerKeys } from './keys.js';
 
-export type PeerAuthResult = { ok: true; scopes: string[] } | { ok: false; code: string };
+export type PeerAuthResult = PeerHelloResult;
 
 const REFUSED: PeerAuthResult = { ok: false, code: 'PEER_AUTH_FAILED' };
 
@@ -18,7 +18,7 @@ const logMessengerKeyAtMcpListener = (contact: string): void => {
 };
 
 export function createPeerHelloAuthenticator(deps: {
-  keys: Pick<MessengerKeys, 'authenticate'>;
+  keys: Pick<MessengerKeys, 'authenticate' | 'bound'>;
   /** The MCP listener's address guard: a denial code, or null when the address may come in. */
   checkAddress: (request: unknown) => string | null;
   /** The LAN listener's per-connection check (lanListener.ts lanAddressAllowed). */
@@ -27,19 +27,26 @@ export function createPeerHelloAuthenticator(deps: {
   /** Called each time a messenger key comes through the MCP listener; logs a warning by default. */
   onMessengerKeyAtMcpListener?: (contact: string) => void;
 }): (credential: MessengerCredential, request: unknown, node: string) => Promise<PeerAuthResult> {
-  const messengerKey = (credential: MessengerCredential, node: string): PeerAuthResult | null => {
+  const messengerKey = async (credential: MessengerCredential, node: string): Promise<PeerAuthResult | null> => {
     const auth = deps.keys.authenticate(credential, node);
-    return auth ? { ok: true, scopes: [...auth.scopes] } : null;
+    if (!auth) return null;
+    if (auth.newKeySaved === undefined) return { ok: true, scopes: [...auth.scopes] };
+    // @req SEC-MSG-003 AC-6: a key that is offered before it is on disk is lost with a crash, after the other side saved it.
+    // Going on with the old key would work only until the token ends, so the dialer is to try again.
+    if (!await auth.newKeySaved) return { ok: false, code: 'PEER_KEY_NOT_SAVED' };
+    // The contact was removed, or the guest put out, while this waited for the disk.
+    if (deps.keys.bound(credential) === null) return null;
+    return { ok: true, scopes: [...auth.scopes], offersNewKey: true };
   };
   return async (credential, request, node) => {
     if (acceptedThroughLanListener(request)) {
       const { remoteAddress } = request;
       const address = typeof remoteAddress === 'string' ? remoteAddress : '';
       if (!deps.lanAddressAllowed?.(address)) return REFUSED;
-      return messengerKey(credential, node) ?? REFUSED;
+      return await messengerKey(credential, node) ?? REFUSED;
     }
     if (deps.checkAddress(request) !== null) return REFUSED;
-    const viaMessengerKey = messengerKey(credential, node);
+    const viaMessengerKey = await messengerKey(credential, node);
     if (!viaMessengerKey) return deps.fixedKey(credential, request);
     (deps.onMessengerKeyAtMcpListener ?? logMessengerKeyAtMcpListener)(node);
     return viaMessengerKey;

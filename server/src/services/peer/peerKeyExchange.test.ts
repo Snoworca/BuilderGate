@@ -14,8 +14,8 @@ function shakeHands(key = 'the-key') {
   const answer = answerPeerChallenge(challenge.text, key, alice)!;
   const hello = readHelloProof(challenge, answer.fields, alice)!;
   assert.equal(hello.proof.matches(peerKeyHash(key)), true);
-  const welcome = hello.welcome(bob)!;
-  return { challenge, answer, welcome, dialer: answer.confirm(bob, welcome.proof)!, acceptor: welcome.cipher };
+  const welcome = hello.welcome(bob, false)!;
+  return { challenge, answer, hello, welcome, dialer: answer.confirm(bob, welcome.proof, false)!.cipher, acceptor: welcome.cipher };
 }
 
 test('SEC-MSG-003 AC-2: a proof counts for its challenge, its key and its sender only', () => {
@@ -32,17 +32,17 @@ test('SEC-MSG-003 AC-2: a proof counts for its challenge, its key and its sender
 
 test('SEC-MSG-003 AC-2: a proof sent back to its sender is no proof', () => {
   const { answer, welcome } = shakeHands();
-  assert.ok(answer.confirm(bob, welcome.proof));
-  assert.equal(answer.confirm(bob, answer.fields.proof), undefined);
-  assert.equal(answer.confirm({ ...bob, node: 'mallory' }, welcome.proof), undefined);
-  assert.equal(answer.confirm(bob, undefined), undefined);
+  assert.ok(answer.confirm(bob, welcome.proof, false));
+  assert.equal(answer.confirm(bob, answer.fields.proof, false), undefined);
+  assert.equal(answer.confirm({ ...bob, node: 'mallory' }, welcome.proof, false), undefined);
+  assert.equal(answer.confirm(bob, undefined, false), undefined);
 });
 
 test('SEC-MSG-003 AC-1: no welcome is made for a hello that matched no key', () => {
   const challenge = createPeerChallenge();
   const hello = readHelloProof(challenge, answerPeerChallenge(challenge.text, 'the-key', alice)!.fields, alice)!;
   assert.equal(hello.proof.matches(peerKeyHash('another-key')), false);
-  assert.equal(hello.welcome(bob), undefined);
+  assert.equal(hello.welcome(bob, false), undefined);
 });
 
 test('SEC-MSG-003 AC-1: malformed values and a public key that gives a predictable secret are refused', () => {
@@ -95,4 +95,17 @@ test('SEC-MSG-003 AC-1: sealed keys that do not fit the payload are refused with
   }
   assert.equal(open([[['a'], 'x']], undefined), false);
   assert.equal(({} as Record<string, unknown>).x, undefined);
+});
+
+test('SEC-MSG-003 AC-6: both sides make the same new key, which the old key and the frames do not give', () => {
+  const { answer, hello } = shakeHands();
+  const offer = hello.welcome(bob, true)!;
+  const { newKey } = answer.confirm(bob, offer.proof, true)!;
+  assert.match(newKey!, /^[A-Za-z0-9_-]{43}$/u);
+  assert.deepEqual(hello.proof.newKeyHash(), peerKeyHash(newKey!));
+  assert.notEqual(shakeHands().hello.proof.newKeyHash().toString('hex'), peerKeyHash(newKey!).toString('hex'), 'another connection makes another key');
+  assert.equal(answer.confirm(bob, hello.welcome(bob, false)!.proof, false)!.newKey, undefined);
+  // Someone on the network can neither take the offer away nor make one.
+  assert.equal(answer.confirm(bob, offer.proof, false), undefined);
+  assert.equal(answer.confirm(bob, hello.welcome(bob, false)!.proof, true), undefined);
 });

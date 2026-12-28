@@ -78,9 +78,9 @@ Release assets (GitHub Releases) each contain one top-level folder. Keep the fol
 | macOS ARM64 | `BuilderGate-macos-arm64-<version>.zip` | `buildergate`, `BuilderGate.app` |
 | macOS ARM64 (Homebrew) | `brew install snoworca/tap/buildergate` | `buildergate` |
 
-The folder contains the launcher, `config.json5` (runtime configuration), `web/` (frontend), `shell-integration/`, `runtime/` (daemon state, logs, TOTP secret, created on first run) and a copy of this README.
+The folder contains the launcher, `config.json5` (runtime configuration), `web/` (frontend), `shell-integration/`, `master.key` (encryption key) and `runtime/` (daemon state, logs, TOTP secret), both created on first run, and a copy of this README.
 
-**Windows installer (MSI).** `BuilderGate-win-amd64-<version>.msi` and `BuilderGate-win-arm64-<version>.msi` install to `C:\Program Files\BuilderGate` (administrator approval required) and add *BuilderGate* and *Stop BuilderGate* to the Start Menu. An installed BuilderGate keeps `config.json5`, `data/`, `certs/` and `runtime/` in `%LOCALAPPDATA%\BuilderGate`, so installing a newer MSI over an older one keeps your settings, workspaces and saved sessions. Before it installs, the MSI stops a running BuilderGate on ports 2002 and 2001; it does not stop other programs. Uninstalling leaves the AppData folder in place; delete it yourself to remove your data. The zip (portable) build never writes to AppData: it keeps everything in its own folder as described above.
+**Windows installer (MSI).** `BuilderGate-win-amd64-<version>.msi` and `BuilderGate-win-arm64-<version>.msi` install to `C:\Program Files\BuilderGate` (administrator approval required) and add *BuilderGate* and *Stop BuilderGate* to the Start Menu. An installed BuilderGate keeps `config.json5`, `master.key`, `data/`, `certs/` and `runtime/` in `%LOCALAPPDATA%\BuilderGate`, so installing a newer MSI over an older one keeps your settings, workspaces and saved sessions. Before it installs, the MSI stops a running BuilderGate on ports 2002 and 2001; it does not stop other programs. Uninstalling leaves the AppData folder in place; delete it yourself to remove your data. The zip (portable) build never writes to AppData: it keeps everything in its own folder as described above.
 
 **macOS: Homebrew.** On an Apple Silicon Mac the command-line runtime installs from the BuilderGate tap:
 
@@ -194,7 +194,14 @@ A connection that comes through the built-in WireGuard tunnel, or through a prox
 
 ### Configuration
 
-The executable reads `config.json5` next to it (`BUILDERGATE_CONFIG_PATH` overrides the path). It is JSON5, so comments are allowed. A plain-text password written into the file is encrypted to `enc(...)` on the next start; the key is derived from the machine, so an encrypted file does not decrypt on another machine.
+The executable reads `config.json5` next to it (`BUILDERGATE_CONFIG_PATH` overrides the path). It is JSON5, so comments are allowed. A plain-text password written into the file is encrypted to `enc(...)` on the next start. BuilderGate does not change your comments: if one still holds the same password, the start log names the file, and you remove it yourself.
+
+**The master key.** The password and the other stored secrets (two-factor secret, MCP keys, Telegram, remote access) are encrypted with a random key. BuilderGate makes it on the first start and keeps it in `master.key`, in the same folder as `config.json5`.
+
+- **Back up** `master.key` together with `config.json5`, `data/` and `runtime/`. Whoever has both the key and these files can read the secrets, so keep the backup private.
+- **To move to another PC**, copy the same files together. Without its key BuilderGate does not start, and the message names the missing file. If the key is lost, set a new `auth.password` and an empty `auth.jwtSecret` in `config.json5`, start again, and set up the other secrets anew.
+- **In a container**, mount the folder that holds `config.json5`, not that file alone. Otherwise `master.key` is lost with the container.
+- **Upgrading to 0.18.0 or later** converts the stored secrets on the first start. Do it on the PC where the older version ran. Older versions cannot read a converted `config.json5`, so copy the folder before you upgrade if you may want to go back.
 
 ```json5
 {
@@ -319,7 +326,7 @@ The editor opens as a window that does not block the rest of the app:
 - **Markdown** with live preview.
 - **Code files** in code mode, with syntax highlighting and a wrap toggle.
 - **Images** in a read-only viewer. `‹ n / m ›` and the ←/→ keys move through the images of the same folder.
-- **HTML files** with a **Rendered | Source** toggle. The rendered page runs in a sandbox and has no access to your BuilderGate login.
+- **HTML files** with a **Rendered | Source** toggle. The rendered page runs in a sandbox and has no access to your BuilderGate login. It loads scripts, stylesheets, fonts and images from its folder by relative path, but its scripts cannot read files: `fetch('data.json')` fails. Put such data in a `.js` file and load it with `<script src>`. External addresses are not loaded.
 
 Line endings and the BOM are kept on save. Files that are not UTF-8 open read-only.
 
@@ -553,9 +560,9 @@ GitHub Release 의 각 파일에는 최상위 폴더 하나가 들어 있습니�
 | macOS ARM64 | `BuilderGate-macos-arm64-<version>.zip` | `buildergate`, `BuilderGate.app` |
 | macOS ARM64 (Homebrew) | `brew install snoworca/tap/buildergate` | `buildergate` |
 
-폴더에는 런처, `config.json5`(실행 설정), `web/`(프런트엔드), `shell-integration/`, `runtime/`(데몬 상태·로그·TOTP secret, 첫 실행 때 생성), 이 README 복사본이 들어 있습니다.
+폴더에는 런처, `config.json5`(실행 설정), `web/`(프런트엔드), `shell-integration/`, 첫 실행 때 생기는 `master.key`(암호화 키)와 `runtime/`(데몬 상태·로그·TOTP secret), 이 README 복사본이 들어 있습니다.
 
-**Windows 설치 프로그램(MSI).** `BuilderGate-win-amd64-<version>.msi`, `BuilderGate-win-arm64-<version>.msi` 는 `C:\Program Files\BuilderGate` 에 설치되고(관리자 승인 필요) 시작 메뉴에 *BuilderGate*·*Stop BuilderGate* 를 추가합니다. 설치형은 `config.json5`, `data/`, `certs/`, `runtime/` 을 `%LOCALAPPDATA%\BuilderGate` 에 두므로, 새 버전 MSI 를 설치해도 설정·Workspace·저장한 세션이 그대로 남습니다. 설치 전에 2002·2001 포트에서 실행 중인 BuilderGate 를 멈추며, 다른 프로그램은 멈추지 않습니다. 제거해도 AppData 폴더는 지우지 않으니 데이터까지 지우려면 직접 삭제하세요. zip(포터블) 판은 AppData 에 쓰지 않고 위처럼 자기 폴더에 모두 둡니다.
+**Windows 설치 프로그램(MSI).** `BuilderGate-win-amd64-<version>.msi`, `BuilderGate-win-arm64-<version>.msi` 는 `C:\Program Files\BuilderGate` 에 설치되고(관리자 승인 필요) 시작 메뉴에 *BuilderGate*·*Stop BuilderGate* 를 추가합니다. 설치형은 `config.json5`, `master.key`, `data/`, `certs/`, `runtime/` 을 `%LOCALAPPDATA%\BuilderGate` 에 두므로, 새 버전 MSI 를 설치해도 설정·Workspace·저장한 세션이 그대로 남습니다. 설치 전에 2002·2001 포트에서 실행 중인 BuilderGate 를 멈추며, 다른 프로그램은 멈추지 않습니다. 제거해도 AppData 폴더는 지우지 않으니 데이터까지 지우려면 직접 삭제하세요. zip(포터블) 판은 AppData 에 쓰지 않고 위처럼 자기 폴더에 모두 둡니다.
 
 **macOS: Homebrew.** Apple Silicon Mac 에서는 BuilderGate 탭에서 명령줄 실행 파일을 설치합니다.
 
@@ -669,7 +676,14 @@ BuilderGate.exe --reset-password
 
 ### 설정 파일
 
-실행 파일은 같은 폴더의 `config.json5` 를 읽습니다(`BUILDERGATE_CONFIG_PATH` 가 있으면 그 경로가 우선). JSON5 라서 주석을 쓸 수 있습니다. 평문 비밀번호를 적으면 다음 시작 때 `enc(...)` 로 암호화됩니다. 키는 실행 머신에서 유도하므로 암호화된 파일은 다른 머신에서 복호화되지 않습니다.
+실행 파일은 같은 폴더의 `config.json5` 를 읽습니다(`BUILDERGATE_CONFIG_PATH` 가 있으면 그 경로가 우선). JSON5 라서 주석을 쓸 수 있습니다. 평문 비밀번호를 적으면 다음 시작 때 `enc(...)` 로 암호화됩니다. 주석은 고치지 않습니다. 같은 비밀번호가 주석에 남아 있으면 시작 로그에 그 파일 이름이 나오니 직접 지우세요.
+
+**마스터 키.** 비밀번호와 그 밖의 비밀값(2단계 인증 secret, MCP 키, 텔레그램, 원격 접속)은 무작위로 만든 키로 암호화합니다. 이 키는 첫 실행 때 만들어 `config.json5` 와 같은 폴더의 `master.key` 에 둡니다.
+
+- **백업할 때**는 `master.key` 를 `config.json5`, `data/`, `runtime/` 과 함께 보관합니다. 키와 이 파일들을 모두 가진 사람은 비밀값을 읽을 수 있으므로 백업을 남에게 보이지 마세요.
+- **다른 PC 로 옮길 때**도 같은 파일을 함께 옮깁니다. 키가 없으면 BuilderGate 는 시작하지 않고 없는 파일의 경로를 알려 줍니다. 키를 잃어버렸다면 `config.json5` 에 새 `auth.password` 를 적고 `auth.jwtSecret` 을 비운 뒤 다시 시작하고, 나머지 비밀값은 새로 등록합니다.
+- **컨테이너**에서는 `config.json5` 파일 하나가 아니라 그 파일이 든 폴더를 마운트합니다. 그러지 않으면 컨테이너를 지울 때 `master.key` 도 사라집니다.
+- **0.18.0 이상으로 올리면** 첫 실행 때 저장된 비밀값을 새 키로 옮깁니다. 이전 버전을 쓰던 PC 에서 올리세요. 이전 버전은 옮긴 `config.json5` 를 읽지 못하므로, 되돌릴 수도 있다면 올리기 전에 폴더를 복사해 두세요.
 
 ```json5
 {
@@ -792,7 +806,7 @@ Windows 드라이브(`/mnt/c/...`) 안의 WSL 세션에서는 Windows Git 을 �
 - **마크다운**은 미리보기와 함께 엽니다.
 - **코드 파일**은 코드 모드(문법 강조, 줄바꿈 토글)로 엽니다.
 - **이미지**는 읽기 전용 뷰어로 엽니다. `‹ n / m ›` 와 ←/→ 키로 같은 폴더의 이미지를 넘깁니다.
-- **HTML 파일**은 **렌더링 | 소스** 전환과 함께 엽니다. 렌더링된 페이지는 샌드박스에서 돌며 BuilderGate 로그인 정보에 접근하지 못합니다.
+- **HTML 파일**은 **렌더링 | 소스** 전환과 함께 엽니다. 렌더링된 페이지는 샌드박스에서 돌며 BuilderGate 로그인 정보에 접근하지 못합니다. 같은 폴더의 스크립트, 스타일시트, 글꼴, 이미지는 상대 경로로 불러오지만, 페이지의 스크립트가 파일 내용을 읽을 수는 없어서 `fetch('data.json')` 은 실패합니다. 그런 데이터는 `.js` 파일에 넣고 `<script src>` 로 불러오세요. 외부 주소는 불러오지 않습니다.
 
 저장할 때 줄바꿈 방식과 BOM 을 보존합니다. UTF-8 이 아닌 파일은 읽기 전용으로 엽니다.
 

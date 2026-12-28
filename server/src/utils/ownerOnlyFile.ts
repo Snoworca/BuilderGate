@@ -32,10 +32,28 @@ function renameWithRetrySync(from: string, to: string): void {
 }
 
 /**
- * Replaces `path` with `data`, readable by the owner only. A failure leaves the previous file as it was.
- * @req SEC-BGSTAB-012 AC-1
+ * For a file that is a mount point of its own (a config bind-mounted alone into a container), which
+ * nothing can be renamed onto. Not atomic: a write cut short here can leave a damaged file. If the
+ * process is killed in it, the whole new content is still in the temp file beside it.
  */
-export function writeOwnerOnlyFileSync(path: string, data: string | Buffer): void {
+function writeInPlaceSync(file: string, data: string | Buffer): void {
+  restrictToOwnerSync(file);
+  const fd = fs.openSync(file, 'r+');
+  try {
+    fs.writeFileSync(fd, data);
+    fs.ftruncateSync(fd, Buffer.byteLength(data));
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Replaces `path` with `data`, readable by the owner only. A failure leaves the previous file as it
+ * was, except in writeInPlaceSync.
+ * @req SEC-BGSTAB-012 AC-1 AC-4
+ */
+export function writeOwnerOnlyFileSync(path: string, data: string | Buffer, platform: NodeJS.Platform = process.platform): void {
   const destination = realDestination(path);
   const temp = `${destination}.${process.pid}.${randomUUID()}.tmp`;
   try {
@@ -46,7 +64,14 @@ export function writeOwnerOnlyFileSync(path: string, data: string | Buffer): voi
     } finally {
       fs.closeSync(fd);
     }
-    renameWithRetrySync(temp, destination);
+    try {
+      renameWithRetrySync(temp, destination);
+    } catch (error) {
+      // On Windows EBUSY means a program holds the file, and the previous file must stay.
+      if (platform === 'win32' || (error as NodeJS.ErrnoException).code !== 'EBUSY') throw error;
+      writeInPlaceSync(destination, data);
+      fs.rmSync(temp, { force: true });
+    }
   } catch (error) {
     fs.rmSync(temp, { force: true });
     throw error;

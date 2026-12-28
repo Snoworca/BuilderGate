@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import JSON5 from 'json5';
 import { AuthService } from './AuthService.js';
 import { CryptoService } from './CryptoService.js';
@@ -234,6 +234,68 @@ test('SEC-BGSTAB-013 AC-2: a plaintext password an older version left in the bac
   start(install);
   assert.equal(fs.readFileSync(install.backupPath, 'utf8').includes('left in the backup'), false);
   assert.deepEqual(opened(keyOf(install), install.backupPath), ['left in the backup']);
+});
+
+/** The start's warnings about a password left readable, and everything it printed. */
+function startWarnings(t: TestContext, install: Install): { left: string[]; printed: string } {
+  const lines: string[] = [];
+  const mocks = (['log', 'warn', 'error'] as const).map((level) => t.mock.method(console, level, (...args: unknown[]) => { lines.push(args.join(' ')); }));
+  try {
+    start(install);
+  } finally {
+    for (const { mock } of mocks) mock.restore();
+  }
+  return { left: lines.filter((line) => /still holds the password as readable text/.test(line)), printed: lines.join('\n') };
+}
+
+const withAuth = (auth: string, before = ''): string => `{\n  server: { port: 2002 }, session: { idleDelayMs: 200 }, pty: {},\n  ${before}\n  auth: {\n    ${auth}\n  },\n}\n`;
+
+test('SEC-BGSTAB-013 AC-4: a password left in a comment or a second password entry is reported by file, never changed or printed', (t) => {
+  const cases: Array<[string, string, string]> = [
+    ['a comment with the same value', 'plain-Pass-word1', withAuth('password: "plain-Pass-word1", // it is plain-Pass-word1')],
+    ['a comment that keeps the old line', '1234', withAuth('// password: "1234",\n    password: "1234",')],
+    ['a comment in Korean', '1234', withAuth('password: "1234", // 비밀번호는 1234')],
+    ['a block comment', 'plain-Pass-word1', withAuth('password: "plain-Pass-word1",', '/* note\n   plain-Pass-word1\n */')],
+    ['a repeated key', "it's 4", withAuth(`password: 'it\\'s 4', "password": "it's 4",`)],
+  ];
+  for (const [what, plain, text] of cases) {
+    const install = emptyInstall(t);
+    fs.writeFileSync(install.configPath, text);
+    const { left, printed } = startWarnings(t, install);
+    assert.equal(left.length, 2, `${what}: the config and its backup, once each\n${printed}`);
+    assert.ok(left[0].includes(`${install.configPath} `) && left[1].includes(`${install.backupPath} `), what);
+    if (plain !== '1234') assert.equal(printed.includes(plain), false, `${what}: the value is not printed`);
+    assert.equal(keyOf(install).decrypt(loadConfigFromPath(install.configPath).auth!.password), plain, what);
+    const kept = fs.readFileSync(install.configPath, 'utf8');
+    assert.equal(startWarnings(t, install).left.length, 2, `${what}: said again until it is removed`);
+    assert.equal(fs.readFileSync(install.configPath, 'utf8'), kept, `${what}: the file is the user's`);
+  }
+});
+
+test('SEC-BGSTAB-013 AC-4: a backup that cannot be read does not stop the start or hide the config', (t) => {
+  const install = emptyInstall(t);
+  fs.mkdirSync(install.backupPath);
+  fs.writeFileSync(install.configPath, withAuth('password: "plain-Pass-word1", // plain-Pass-word1'));
+  const { left, printed } = startWarnings(t, install);
+  assert.equal(left.length, 1, printed);
+  assert.ok(left[0].includes(`${install.configPath} `));
+});
+
+test('SEC-BGSTAB-013 AC-4: a value that only happens to look like the password is not reported', (t) => {
+  const cases: Array<[string, string]> = [
+    ['1234', withAuth('durationMs: 1800000, // not 1234 ms\n    password: "1234",', '// port 1234, see 12345')],
+    ['auto', withAuth('password: "auto",', 'pty: { shell: "auto" }, // shell: auto picks one')],
+    ['localhost', withAuth('password: "localhost",', '// localhost only')],
+    ['password', withAuth('password: "password", // the login password')],
+    ['login-Pass1', withAuth('password: "login-Pass1", // password: login-Pass12 or my-login-Pass1x')],
+  ];
+  for (const [plain, text] of cases) {
+    const install = emptyInstall(t);
+    fs.writeFileSync(install.configPath, text);
+    const { left, printed } = startWarnings(t, install);
+    assert.match(loadConfigFromPath(install.configPath).auth!.password, /^enc\(/, plain);
+    assert.deepEqual(left, [], `${plain}\n${printed}`);
+  }
 });
 
 test('SEC-BGSTAB-013 AC-3: a failure while encrypting leaves the config as it was', (t) => {

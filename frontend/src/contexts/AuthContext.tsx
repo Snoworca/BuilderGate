@@ -5,7 +5,7 @@
  * Global authentication state management
  */
 
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStorage } from '../services/tokenStorage';
 import { trackRefresh, waitForRefreshInFlight } from '../services/refreshInFlight.ts';
@@ -54,6 +54,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       bootstrapStatus: null,
       bootstrapError: null,
     });
+  // SEC-BGSTAB-008 AC-9: false from the start of a logout here to the next login.
+  const loggedInRef = useRef(false);
+  useEffect(() => { loggedInRef.current = state.isAuthenticated; }, [state.isAuthenticated]);
 
   const fetchBootstrapStatus = useCallback(async (): Promise<{
     bootstrapStatus: BootstrapStatusResponse | null;
@@ -160,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Listen for auth-expired events from API layer (e.g. 401 responses)
   useEffect(() => {
     const handleAuthExpired = () => {
+      // @req SEC-BGSTAB-008 AC-9: a request refused because the user logged out is no expired login.
+      if (!loggedInRef.current) return;
       void (async () => {
         tokenStorage.clearToken();
         const local = await localLoginState();
@@ -331,6 +336,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Logout handler
   const logout = useCallback(async (): Promise<void> => {
+    loggedInRef.current = false;
     try {
       await authApi.logout();
     } catch {

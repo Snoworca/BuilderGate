@@ -24,7 +24,10 @@ export interface LocalLoginRequest extends RequestOrigin {
 }
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-const PROXY_HEADER = /^(?:x-forwarded-.+|forwarded|via|x-real-ip|x-client-ip|true-client-ip|cf-connecting-ip)$/;
+const PROXY_HEADER = new RegExp(`^(?:${[
+  'x-forwarded.*', 'x-original-forwarded-for', 'forwarded', 'via', 'x-real-ip', 'x-client-ip', 'x-cluster-client-ip', 'true-client-ip',
+  'cf-connecting-ip', 'cf-ray', 'fastly-client-ip', 'x-envoy-external-address', 'x-azure-clientip', 'tailscale-user-login',
+].join('|')})$`);
 
 function header(headers: RequestOrigin['headers'], name: string): string | undefined {
   const value = headers[name];

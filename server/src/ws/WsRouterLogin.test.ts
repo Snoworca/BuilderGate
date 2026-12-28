@@ -172,3 +172,31 @@ test('SEC-BGSTAB-008 AC-4: a refresh leaves the connection opened with the old t
     assert.equal(await isAnswering(client), true);
   });
 });
+
+test('SEC-BGSTAB-008 AC-8: a connection whose login ran out is closed, one that kept refreshing stays', async (t) => {
+  // The router has intervals of its own, so only the one of the login service runs early.
+  const realSetInterval = setInterval;
+  let sweep = () => {};
+  t.mock.method(globalThis, 'setInterval', (run: () => void, ms: number) => {
+    if (ms === 5 * 60_000) sweep = run;
+    return realSetInterval(run, ms);
+  });
+  const real = Date.now;
+  await withRouter(async ({ auth, open }) => {
+    const left = await open(auth.issueToken());
+    const issued = auth.issueToken();
+    const kept = await open(issued);
+    try {
+      Date.now = () => real() + 40_000; // tokens last 60 s here
+      const refreshed = auth.refreshToken(issued.token);
+      assert.ok(refreshed);
+      Date.now = () => real() + 70_000;
+      sweep();
+    } finally {
+      Date.now = real;
+    }
+    assert.equal(await isAnswering(left), false);
+    assert.equal(await left.closed, LOGIN_ENDED_CLOSE_CODE);
+    assert.equal(await isAnswering(kept), true);
+  });
+});

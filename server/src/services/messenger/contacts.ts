@@ -41,7 +41,7 @@ import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
 import {
   CONTACT_PROOF_HEADER, joinContactExchange, openContactKey, pollProof, pollTurn, sealContactKey, startContactExchange,
 } from './contactExchange.js';
-import { isAllowedPeerUrl, normalizeFingerprint, PEER_NAME_PATTERN, type PeerLinkEntry, type PeerLinkSettings } from '../peer/peerLinkSettings.js';
+import { isAllowedPeerUrl, normalizeFingerprint, PEER_NAME_PATTERN, replacedKeyHash, type PeerLinkEntry, type PeerLinkSettings } from '../peer/peerLinkSettings.js';
 import type { PeerRefusal, PeerStatus } from '../peer/peerLinkManager.js';
 import type { MessengerKeys } from './keys.js';
 import type { LanProtocol, LanSetInput, LanSetResult, LanStatus } from './lanListener.js';
@@ -391,6 +391,16 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
   };
 
   // FR-MSG-008 AC-8: a room link's name stays free; adding that person as a contact converts the link.
+  /**
+   * @req SEC-MSG-003 AC-6: a code or an invitation used again. A link has its token, or the key that followed it, so that link is
+   * switched on and otherwise stays as it is: whoever read the token could write other addresses beside it. Undefined for a new token.
+   */
+  const reuseLinkOf = async (token: string): Promise<{ link: PeerLinkEntry; saved: NetResult } | undefined> => {
+    const link = links().find((entry) => entry.accessKey === token || entry.replacedKeyHash === replacedKeyHash(token));
+    if (!link) return undefined;
+    return { link, saved: link.enabled ? { ok: true } : await saveLinks(links().map((entry) => (entry === link ? { ...link, enabled: true } : entry))) };
+  };
+
   /** FR-MSG-008 AC-8 (M1): host:port a link reaches -- its own address and the other addresses of its code. */
   const serverAddresses = (link: PeerLinkEntry): string[] =>
     [link.url, ...(state.candidates[link.name]?.urls ?? [])].map(addressOfUrl).filter((address): address is string => address !== undefined);
@@ -663,6 +673,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (sameName(name, myName())) return { ok: false, code: 'NAME_IS_SELF' };
     // FR-MSG-008 AC-11: a messenger link connected inbound does not stop the dial (AC-12 settles the pair); an MCP remote link does.
     if (inboundIsMcpLink(name)) return { ok: false, code: 'PEER_HAS_MCP_LINK' };
+    const reused = await reuseLinkOf(token);
+    if (reused) return reused.saved.ok ? { ok: true, kind: 'contact', contact: linkContact(reused.link) } : reused.saved;
     const fingerprint = typeof payload.fp === 'string' ? normalizeFingerprint(payload.fp) : undefined;
     const codeAddresses = urls.map(addressOfUrl).filter((address): address is string => address !== undefined);
     if (roomLinkElsewhere(name, { addresses: codeAddresses, fp: fingerprint })) return { ok: false, code: 'NAME_TAKEN' };
@@ -825,7 +837,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
       if (now() - since < ADDRESS_ROTATE_AFTER_MS) return link;
       candidates.index = (candidates.index + 1) % candidates.urls.length;
       tryingSince.set(link.name, now());
-      return { ...link, url: candidates.urls[candidates.index]! };
+      // Without a key the link keeps the one it has when this is saved: it may be getting a new one now (SEC-MSG-003 AC-6).
+      return { ...link, accessKey: '', url: candidates.urls[candidates.index]! };
     });
     if (next.every((link, index) => link === links()[index])) return;
     save();
@@ -1384,6 +1397,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (isContact(input.hostNode)) return { ok: true };
     const urls = input.urls.filter(isAllowedPeerUrl);
     if (!PEER_NAME_PATTERN.test(input.hostNode) || urls.length === 0 || input.token === '') return { ok: false, code: 'ROOM_LINK_INVALID' };
+    const reused = await reuseLinkOf(input.token);
+    if (reused) return reused.saved;
     const fingerprint = normalizeFingerprint(input.fp);
     // @req SEC-MSG-003 AC-4: a new ticket for the same PC does not reopen the old hello.
     const proved = findLink(input.hostNode)?.requiresKeyProof;

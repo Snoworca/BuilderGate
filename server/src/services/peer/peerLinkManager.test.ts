@@ -9,6 +9,7 @@ import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUE
 import { createMessengerKeys, type MessengerCredential, type MessengerKeyStore } from '../messenger/keys.js';
 import { ROOM_PEER, type RoomService } from '../messenger/roomService.js';
 import { callRoomPeerTool } from '../messenger/roomPeerTools.js';
+import { createPeerChallenge, peerKeyHash } from './peerKeyExchange.js';
 import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from './peerLinkSettings.js';
 
@@ -106,6 +107,7 @@ function makeNode(clock: FakeClock, opts: {
   onConnected?: PeerLinkManagerDeps['onConnected'];
   onRefused?: PeerLinkManagerDeps['onRefused'];
   onDisconnected?: PeerLinkManagerDeps['onDisconnected'];
+  deps?: Partial<PeerLinkManagerDeps>;
   /** The upgrade request the acceptor sees for this node's dials (who opened it, through which listener). */
   acceptRequest?: Rec;
 }): Node {
@@ -127,6 +129,7 @@ function makeNode(clock: FakeClock, opts: {
     onConnected: opts.onConnected,
     onRefused: opts.onRefused,
     onDisconnected: opts.onDisconnected,
+    ...opts.deps,
   }, { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: opts.name, ...opts.settings });
   return node;
 }
@@ -1126,4 +1129,57 @@ test('FR-MSG-008 AC-10 AC-17 (FND-102): onConnected runs in the same turn as aut
   await settle();
   assert.equal(sent[0]?.t, 'welcome');
   assert.deepEqual(seen, ['this hello']);
+});
+
+test('SEC-BGSTAB-002 AC-1: a frame whose fields are not of their type closes one connection and throws nothing', async () => {
+  // JSON can carry an object that String() throws on.
+  const odd = { toString: 1, valueOf: 1 };
+  for (const frame of [
+    { t: 'welcome', heartbeatMs: 5_000, node: 'azure', epoch: odd },
+    { t: 'welcome', heartbeatMs: 5_000, node: odd, epoch: 'e', newKey: true, proof: odd },
+    { t: 'bye', code: 'PEER_NAME_IN_USE', newKey: true, node: odd, epoch: 'e', heartbeatMs: 5_000 },
+    { t: 'bye', code: 'PEER_NAME_IN_USE', newKey: true, node: 'azure', epoch: 'e', heartbeatMs: odd },
+  ]) {
+    let remote!: PeerDialHandlers;
+    const corp = makeNode(new FakeClock(), {
+      name: 'corp', settings: { links: [LINK] },
+      deps: { dial: (_link, handlers) => { remote = handlers; return { send: () => {}, close: () => {} }; } },
+    });
+    corp.manager.start();
+    remote.onOpen(createPeerChallenge().text);
+    assert.doesNotThrow(() => remote.onText(JSON.stringify(frame)), JSON.stringify(frame));
+    assert.notEqual(statusOf(corp.manager, 'azure')?.state, 'connected');
+  }
+  const azure = makeNode(new FakeClock(), { name: 'azure' });
+  const sent: Rec[] = [];
+  const handlers = azure.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, {});
+  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'corp', epoch: 'e', heartbeatMs: 15_000, key: 'good-key' }));
+  await settle();
+  assert.doesNotThrow(() => handlers.onText(JSON.stringify({ t: 'msg', epoch: 'e', seq: 1, args: {}, tool: odd })));
+  await settle();
+  assert.equal((sent.at(-1)?.result as Rec).code, 'PEER_UNKNOWN_TOOL');
+  assert.doesNotThrow(() => handlers.onText(JSON.stringify({ t: 'key-saved', sealed: odd })));
+  assert.equal(sent.at(-1)?.code, 'PEER_PROTOCOL_ERROR');
+});
+
+test('SEC-MSG-003 AC-6: a new key that could not be saved is saved later, while the link stays up', async () => {
+  const clock = new FakeClock();
+  let kept = 0;
+  const azure = makeNode(clock, { name: 'azure', deps: {
+    authenticateProof: async (proof) => (proof.matches(peerKeyHash('good-key')) ? { ok: true, scopes: ALL, offersNewKey: true } : { ok: false, code: 'PEER_AUTH_FAILED' }),
+    onNewKeyKept: () => { kept += 1; },
+  } });
+  const saves: boolean[] = [];
+  const wires: Wire[] = [];
+  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, wires, settings: { links: [LINK] }, deps: {
+    onKeyReplaced: async (link, newKey) => { assert.deepEqual([link.url, newKey === link.accessKey], [LINK.url, false]); saves.push(saves.length > 0); return saves.at(-1)!; },
+  } });
+  corp.manager.start();
+  await clock.advance(0);
+  assert.equal(statusOf(corp.manager, 'azure')?.state, 'connected');
+  assert.deepEqual([saves, kept], [[false], 0]);
+  await clock.advance(60_000);
+  assert.deepEqual([saves, kept], [[false, true], 1]);
+  await clock.advance(120_000);
+  assert.deepEqual([saves, kept, wires.length], [[false, true], 1, 1]);
 });

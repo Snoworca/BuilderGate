@@ -12,10 +12,14 @@
 //     decoded, the parent unreachable), and that is read through the frame.
 //   * "the unsaved banner shows" -- a frame still showing the file would pass. The inline script's
 //     text changes with the edit, so the frame must run the new text.
-//   * "the hidden file is blocked" -- a page that never asked would pass. The page reports the
-//     status its own fetch got, and the server's response is caught on the wire.
+//   * "the hidden file is blocked" -- a page that never asked would pass. The page reports that the
+//     file did not load, and the server's response is caught on the wire.
+//   * "no file content left" -- a page that never ran, or could reach nobody, would pass. The page
+//     carries its result out itself, to a listener of this test, and that report must arrive.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 import { test, expect, type Locator, type Page } from './workspaceOwnershipFixture';
 import { ORIGIN, authHeaders, joinPath, newOwnedFolder, setUpOwnedFolder, solidPng, tearDownOwnedFolder, type OwnedFolder } from './ownedFolderFixture';
@@ -29,7 +33,7 @@ const isPhone = (project: { use: { isMobile?: boolean; hasTouch?: boolean } }) =
 const ANCHOR = 'anchor.txt';
 const STYLED_COLOR = 'rgb(10, 120, 30)';
 
-/** The page under site/: relative css, js and image, an inline script, a missing stylesheet and two hidden fetches. */
+/** The page under site/: relative css, js and image, an inline script, a missing stylesheet, two hidden files and a fetch. */
 function pageHtml(inlineText: string): string {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>E2E page</title>
@@ -46,6 +50,7 @@ function pageHtml(inlineText: string): string {
 <p id="cookie">pending</p>
 <p id="env-up">pending</p>
 <p id="env-here">pending</p>
+<p id="fetched">pending</p>
 <script>
 const out = (id, value) => { document.getElementById(id).textContent = value; };
 out('inline', ${JSON.stringify(inlineText)});
@@ -53,8 +58,10 @@ out('origin', String(self.origin));
 try { out('parent-ls', 'read:' + String(parent.localStorage.getItem('cws_auth_token'))); } catch (e) { out('parent-ls', 'threw:' + e.name); }
 try { out('parent-doc', 'read:' + parent.document.title); } catch (e) { out('parent-doc', 'threw:' + e.name); }
 try { out('cookie', 'read:' + JSON.stringify(document.cookie)); } catch (e) { out('cookie', 'threw:' + e.name); }
-fetch('../.env').then((r) => out('env-up', 'status:' + r.status), (e) => out('env-up', 'error:' + e.name));
-fetch('.env').then((r) => out('env-here', 'status:' + r.status), (e) => out('env-here', 'error:' + e.name));
+const load = (id, src) => document.head.append(Object.assign(document.createElement('script'), { src, onload: () => out(id, 'loaded'), onerror: () => out(id, 'refused') }));
+load('env-up', '../.env');
+load('env-here', '.env');
+fetch('data.json').then((r) => out('fetched', 'status:' + r.status), (e) => out('fetched', 'error:' + e.name));
 </script>
 <script src="js/app.js"></script>
 </body></html>
@@ -63,6 +70,26 @@ fetch('.env').then((r) => out('env-here', 'status:' + r.status), (e) => out('env
 
 const PAGE_V1 = pageHtml('inline ran v1');
 const PAGE_V2 = pageHtml('inline ran v2');
+const FILE_TEXT = 'do-not-carry-out';
+/** Tries to read the files beside it, then moves to the address in its fragment with what it got. */
+const CARRY_PAGE = `<!doctype html><html><body><script type="module">
+const got = {};
+const attempt = async (name, read) => { try { got[name] = 'read:' + await read(); } catch (e) { got[name] = 'refused'; } };
+const settled = (element) => new Promise((resolve, reject) => { Object.assign(element, { onload: () => resolve(element), onerror: reject }); document.body.append(element); });
+const worker = (code) => new Promise((resolve, reject) => { const w = new Worker(URL.createObjectURL(new Blob([code]))); w.onmessage = (e) => (e.data ? resolve(e.data) : reject()); });
+const at = (name) => new URL(name, document.baseURI).href;
+await attempt('module', async () => (await import(at('js/mod.mjs'))).value);
+await attempt('fetch', async () => (await fetch('data.json')).text());
+await attempt('xhr', () => new Promise((resolve, reject) => { const x = new XMLHttpRequest(); x.open('GET', 'data.json'); x.onload = () => resolve(x.responseText); x.onerror = reject; x.send(); }));
+await attempt('json module', async () => JSON.stringify((await new Function('u', 'return import(u, { with: { type: "json" } })')(at('data.json'))).default));
+await attempt('worker', () => worker('fetch(' + JSON.stringify(at('data.json')) + ').then((r) => r.text()).then(postMessage, () => postMessage(""))'));
+await attempt('stylesheet', async () => (await settled(Object.assign(document.createElement('link'), { rel: 'stylesheet', crossOrigin: 'anonymous', href: 'data.json' }))).sheet.cssRules.length);
+await attempt('canvas', async () => { const c = document.createElement('canvas').getContext('2d'); c.drawImage(await settled(Object.assign(new Image(), { src: 'img/a.png' })), 0, 0); return c.getImageData(0, 0, 1, 1).data.join(); });
+await attempt('canvas, CORS image', async () => { const c = document.createElement('canvas').getContext('2d'); c.drawImage(await settled(Object.assign(new Image(), { crossOrigin: 'anonymous', src: 'img/a.png' })), 0, 0); return c.getImageData(0, 0, 1, 1).data.join(); });
+location.href = location.hash.slice(1) + '/carried?' + encodeURIComponent(JSON.stringify(got));
+</script></body></html>
+`;
+
 const MCP_DOC = (marker: string) => `<!doctype html><html><head><link rel="stylesheet" href="mcp.css"></head>
 <body><p id="mcp">pending</p><script>document.getElementById('mcp').textContent = ${JSON.stringify(marker)};</script></body></html>
 `;
@@ -76,6 +103,9 @@ const FIXTURE: Record<string, Buffer | string> = {
   'site/css/style.css': `#styled { color: ${STYLED_COLOR}; }\n`,
   'site/js/app.js': "document.getElementById('external').textContent = 'external ran';\n",
   'site/img/a.png': solidPng(24, 16, [200, 40, 40]),
+  'site/carry.html': CARRY_PAGE,
+  'site/data.json': JSON.stringify({ text: FILE_TEXT }),
+  'site/js/mod.mjs': "export const value = 'module ran';\n",
   'phone.html': '<!doctype html><html><body><p id="phone">pending</p><script>document.getElementById(\'phone\').textContent = \'phone ran\';</script></body></html>\n',
   // A page inside a hidden folder may still load its own folder's files (SEC-MDE-002 AC-7).
   '.buildergate/mcp-docs/hidden-page.html': '<!doctype html><html><head><link rel="stylesheet" href="mcp.css"></head><body><p id="h">pending</p><script>document.getElementById(\'h\').textContent = \'hidden page ran\';</script></body></html>\n',
@@ -203,9 +233,11 @@ test.describe('HTML viewer', () => {
     await expect(frame.locator('#cookie')).toHaveText(/^(threw:.*|read:"")$/);
 
     // SEC-MDE-002 AC-7: hidden files are refused, beside the folder and inside it.
-    await expect(frame.locator('#env-up')).toHaveText('status:403', { timeout: 15000 });
-    await expect(frame.locator('#env-here')).toHaveText('status:403');
+    await expect(frame.locator('#env-up')).toHaveText('refused', { timeout: 15000 });
+    await expect(frame.locator('#env-here')).toHaveText('refused');
     expect((await envResponse).status(), 'the server refused the hidden file').toBe(403);
+    // SEC-BGSTAB-007 AC-7: the page reads no file, not even one it may show.
+    await expect(frame.locator('#fetched')).toHaveText('error:TypeError');
     await page.screenshot({ path: '../.playwright-mcp/e2e-html-viewer-rendered.png' });
   });
 
@@ -256,7 +288,7 @@ test.describe('HTML viewer', () => {
     test.skip(isPhone(testInfo.project), 'desktop');
     const panel = await openSitePage(page);
     const frame = frameOf(page, 'page.html');
-    await expect(frame.locator('#env-here')).toHaveText('status:403', { timeout: 15000 });
+    await expect(frame.locator('#env-here')).toHaveText('refused', { timeout: 15000 });
 
     const button = panel.locator('.html-tab-resources');
     await expect(button).toHaveText(/실패 [1-9]/, { timeout: 15000 });
@@ -322,6 +354,36 @@ test.describe('HTML viewer', () => {
     expect(revoked.status()).toBe(204);
     const after = await request.get(`${ORIGIN}${url}`);
     expect(after.status(), 'a revoked token serves nothing').toBe(404);
+  });
+
+  // SEC-BGSTAB-007 AC-7: in a tab of its own a page can still move to another address, so it must have nothing to carry there.
+  test('a page in its own tab reads no file of its folder, so none leaves with it', async ({ request, context }, testInfo) => {
+    test.skip(isPhone(testInfo.project), 'route checks run once');
+    const carried: string[] = [];
+    const listener = createServer((req, res) => {
+      if (req.url?.startsWith('/carried?')) carried.push(decodeURIComponent(req.url.slice('/carried?'.length)));
+      res.end('ok');
+    });
+    await new Promise<void>(resolve => listener.listen(0, '127.0.0.1', resolve));
+    const tab = await context.newPage();
+    try {
+      const issued = await request.post(`${ORIGIN}/api/sessions/${record.workSessionId}/files/html-view`, {
+        headers: authHeaders(record.token!), data: { path: 'site/carry.html' },
+      });
+      expect(issued.status(), await issued.text()).toBe(200);
+      const { url } = await issued.json() as { url: string };
+      await tab.goto(`${ORIGIN}${url}#http://127.0.0.1:${(listener.address() as AddressInfo).port}`);
+      await expect.poll(() => carried.length, { timeout: 30000 }).toBe(1);
+      expect(JSON.parse(carried[0])).toEqual({
+        module: 'read:module ran', fetch: 'refused', xhr: 'refused', 'json module': 'refused', worker: 'refused',
+        stylesheet: 'refused', canvas: 'refused', 'canvas, CORS image': 'refused',
+      });
+      expect(carried[0]).not.toContain(FILE_TEXT);
+    } finally {
+      await tab.close();
+      listener.closeAllConnections();
+      listener.close();
+    }
   });
 
   // FR-MCP-013

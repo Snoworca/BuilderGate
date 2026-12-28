@@ -2,6 +2,8 @@
 // remotes it dials, heartbeat, timeout and queue limits, and the scopes given to requests that
 // arrive over a link this server dialed.
 
+import { createHash } from 'node:crypto';
+
 export interface PeerLinkEntry {
   /** The name this server uses for the remote, as in "azure/worker". */
   name: string;
@@ -17,6 +19,11 @@ export interface PeerLinkEntry {
    * again. It goes with the key: a link given another key starts without it.
    */
   requiresKeyProof?: true;
+  /**
+   * @req SEC-MSG-003 AC-6: names the one-time token this key took the place of (replacedKeyHash()), so a save that still
+   * gives the token, or the same connection code pasted again, keeps the key.
+   */
+  replacedKeyHash?: string;
   /**
    * FR-MSG-009: 'room' is a link opened with a room ticket, hidden from contact lists; 'contact' a
    * messenger contact link. Absent (a link from the MCP panel) is listed as a contact too.
@@ -114,6 +121,11 @@ export function normalizeFingerprint(value: string): string | undefined {
   return /^[0-9a-f]{64}$/u.test(hex) ? hex : undefined;
 }
 
+/** Not the hash a proof is made with (peerKeyHash): this one is stored in plain text. */
+export function replacedKeyHash(accessKey: string): string {
+  return createHash('sha256').update(`replaced-key:${accessKey}`).digest('hex');
+}
+
 type Result = { ok: true; settings: PeerLinkSettings } | { ok: false; fieldErrors: Record<string, string> };
 
 /**
@@ -202,7 +214,7 @@ function validateLink(
   const url = address.ok ? address.url : '';
   const previous = current.links.find((link) => link.name === name);
   const given = typeof record.accessKey === 'string' ? record.accessKey.trim() : '';
-  const accessKey = given || (previous?.accessKey ?? '');
+  let accessKey = given || (previous?.accessKey ?? '');
   if (!accessKey) {
     errors[field('accessKey')] = 'required';
     ok = false;
@@ -219,6 +231,13 @@ function validateLink(
   } else if (record.tlsFingerprintSha256 === undefined && previous?.url === url) {
     tlsFingerprintSha256 = previous.tlsFingerprintSha256;
   }
+  // Only for the server it was made with: others may know the token, and would be given the key that server takes.
+  const follower = given && current.links.find((link) => link.replacedKeyHash === replacedKeyHash(given) && link.url === url
+    && (tlsFingerprintSha256 === undefined || tlsFingerprintSha256 === link.tlsFingerprintSha256));
+  if (follower) {
+    accessKey = follower.accessKey;
+    tlsFingerprintSha256 = follower.tlsFingerprintSha256;
+  }
   // Review H3: a save that leaves kind out (the MCP settings panel) keeps the link's kind.
   const kind = record.kind ?? current.links.find((link) => link.name === name)?.kind;
   if (kind !== undefined && kind !== 'contact' && kind !== 'room') {
@@ -226,6 +245,9 @@ function validateLink(
     ok = false;
   }
   if (!ok) return undefined;
+  const replaced = typeof record.replacedKeyHash === 'string'
+    ? record.replacedKeyHash
+    : current.links.find((link) => link.accessKey === accessKey)?.replacedKeyHash;
   return {
     name: name as string,
     url,
@@ -236,6 +258,7 @@ function validateLink(
     ...(record.requiresKeyProof === true || current.links.some((link) => link.requiresKeyProof && link.accessKey === accessKey)
       ? { requiresKeyProof: true as const }
       : {}),
+    ...(replaced ? { replacedKeyHash: replaced } : {}),
     // FR-MSG-008 AC-8 (M1): a messenger link says so; a link without a kind is one set up in the MCP panel.
     ...(kind === 'room' || kind === 'contact' ? { kind } : {}),
   };

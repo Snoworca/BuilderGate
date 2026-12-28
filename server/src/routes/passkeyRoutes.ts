@@ -105,8 +105,9 @@ export function createPasskeyRoutes(accessors: PasskeyRouteAccessors): Router {
         return;
       }
       const authService = accessors.getAuthService();
-      const { token } = authService.issueToken();
+      const { token, payload } = authService.issueToken();
       clearAuthFailures(authAttemptThrottleKey(req));
+      res.append('Set-Cookie', authService.deviceCookie(payload, req.headers.cookie)); // @req SEC-BGSTAB-004 AC-9 AC-11
       console.log(`[Auth] Login successful (passkey) from ${req.socket.remoteAddress}`);
       res.json({ success: true, token, expiresIn: authService.getSessionDuration() } as LoginResponse);
     } catch (error) {

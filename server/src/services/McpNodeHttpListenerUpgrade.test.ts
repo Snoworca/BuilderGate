@@ -125,3 +125,23 @@ test('SEC-BGSTAB-002 AC-1 AC-3: a handler that throws closes that socket only, a
     await closeMcpNodeHttpListener(handle);
   }
 });
+
+test('SEC-BGSTAB-002 AC-1: a connection reset while its upgrade is handled, or after it was refused, does not throw', async () => {
+  const { Duplex } = await import('node:stream');
+  let answer = true;
+  const guarded: boolean[] = [];
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, () => ({ status: 200, body: {} }), {
+    onUpgrade: (_request, socket) => { guarded.push(socket.listenerCount('error') > 0); return answer; },
+  });
+  try {
+    for (answer of [true, false]) {
+      const socket = new Duplex({ read() {}, write(_chunk, _encoding, done) { done(); } });
+      handle.server.emit('upgrade', { url: '/mcp/peer', headers: {}, socket }, socket, Buffer.alloc(0));
+      assert.doesNotThrow(() => socket.emit('error', Object.assign(new Error('write ECONNRESET'), { code: 'ECONNRESET' })));
+      socket.destroy();
+    }
+    assert.deepEqual(guarded, [true, true], 'guarded before the handler runs');
+  } finally {
+    await closeMcpNodeHttpListener(handle);
+  }
+});

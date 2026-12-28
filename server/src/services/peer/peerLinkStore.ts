@@ -8,6 +8,7 @@ import {
   PEER_INBOUND_SCOPE_CHOICES,
   PEER_TIMEOUT_RATIO,
   peerNodeNameFrom,
+  replacedKeyHash,
   validatePeerLinkSettings,
   type PeerLinkEntry,
   type PeerLinkSettings,
@@ -106,7 +107,7 @@ async function readJson(dataPath: string, warn: (event: Record<string, unknown>)
 export function peerSettingsView(settings: PeerLinkSettings): Record<string, unknown> {
   return {
     ...settings,
-    links: settings.links.map(({ accessKey, ...entry }) => ({ ...entry, hasAccessKey: accessKey !== '' })),
+    links: settings.links.map(({ accessKey, replacedKeyHash: _replaced, ...entry }) => ({ ...entry, hasAccessKey: accessKey !== '' })),
   };
 }
 
@@ -122,6 +123,11 @@ export interface PeerLinkControl {
   learnFingerprint(name: string, url: string, fingerprint: string): Promise<Record<string, unknown>>;
   /** @req SEC-MSG-003 AC-4: remembers that the links with this key proved it, so it is never sent again. */
   learnKeyProof(accessKey: string): Promise<Record<string, unknown>>;
+  /**
+   * @req SEC-MSG-003 AC-6: `link` uses `newKey` from now on. It is found by its key and server, as its name may have changed;
+   * a link to another server that was given the same token does not get the key. ok: false when there is none.
+   */
+  replaceKey(link: PeerLinkEntry, newKey: string): Promise<Record<string, unknown>>;
   /** FR-MCP-024 AC-4: "trust the new certificate" -- forgets the remembered one, so the link reconnects. */
   forgetFingerprint(name: string): Promise<Record<string, unknown>>;
 }
@@ -181,6 +187,13 @@ export function createPeerLinkControl(deps: {
       const learns = (link: PeerLinkEntry) => link.accessKey === accessKey && !link.requiresKeyProof;
       if (!current.links.some(learns)) return get();
       return commit({ ...current, links: current.links.map((link) => (learns(link) ? { ...link, requiresKeyProof: true } : link)) });
+    }),
+    replaceKey: ({ accessKey, url, tlsFingerprintSha256: pin }, newKey) => serially(async () => {
+      const agreed = (link: PeerLinkEntry) => link.accessKey === accessKey && link.url === url
+        && (pin === undefined || link.tlsFingerprintSha256 === undefined || link.tlsFingerprintSha256 === pin);
+      if (!current.links.some(agreed)) return { ok: false, code: 'PEER_LINK_NOT_FOUND' };
+      const change = { accessKey: newKey, requiresKeyProof: true as const, replacedKeyHash: replacedKeyHash(accessKey) };
+      return commit({ ...current, links: current.links.map((link) => (agreed(link) ? { ...link, ...change } : link)) });
     }),
     forgetFingerprint: (name) => serially(async () => {
       if (!current.links.some((entry) => entry.name === name)) return { ok: false, code: 'PEER_LINK_NOT_FOUND' };

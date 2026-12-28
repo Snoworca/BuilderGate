@@ -1757,6 +1757,8 @@ export class RoomService {
     const entries: Rec[] = [];
     for (const file of found) {
       const source = storage.fs.createReadStream(file.path);
+      // A file that cannot be opened shows before the store reads it; without a listener that would end the server.
+      source.on('error', () => {});
       const stored = await this.storeFile(storage.files, source, file.size).finally(() => source.destroy());
       if (stored.ok !== true) return { ...(stored as Fail), path: file.path };
       const same = entries.findIndex((entry) => entry.id === stored.id);

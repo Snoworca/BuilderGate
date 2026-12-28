@@ -508,6 +508,7 @@
     "./tests/unit/sessionRolesWiring.test.ts",
     "./tests/unit/sessionRoleIconDom.test.ts",
     "./tests/unit/useSessionRolesDom.test.ts",
+    "./tests/unit/logoutStaysLoggedOutDom.test.ts",
     "./tests/unit/sessionRoleMenuDom.test.ts",
     "./tests/unit/sessionRoleNoticeDom.test.ts",
     "./tests/unit/workspaceTabRoleIconDom.test.ts",

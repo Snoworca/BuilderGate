@@ -23,7 +23,7 @@ const SESSION = 'session-html';
 const OTHER = 'session-other';
 const SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
 // SEC-BGSTAB-007 AC-7: the page's own origin, inline code and data; no other address.
-const PAGE_CSP = `sandbox allow-scripts allow-forms allow-modals; frame-ancestors 'self'; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
+const PAGE_CSP = `sandbox allow-scripts allow-forms allow-modals; frame-ancestors 'self'; default-src 'self' data: blob:; connect-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
 
 interface Res { status: number; headers: IncomingHttpHeaders; body: Buffer }
 
@@ -31,8 +31,11 @@ interface Ctx {
   cwd: string;
   outside: string;
   clock: { now: number };
+  store: HtmlViewTokenStore;
+  /** Runs while a file is being checked. */
+  checks: { before?: () => void };
   /** user: the JWT subject, or null for no Authorization at all. */
-  send: (method: string, url: string, options?: { body?: unknown; raw?: { data: Buffer; type: string }; user?: string | null }) => Promise<Res>;
+  send: (method: string, url: string, options?: { body?: unknown; raw?: { data: Buffer; type: string }; user?: string | null; dest?: string }) => Promise<Res>;
   issue: (filePath: string, user?: string) => Promise<{ token: string; url: string; baseUrl: string }>;
 }
 
@@ -66,9 +69,11 @@ async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<Fil
   };
   // The BuilderGate installation, checked out inside the session folder as it is for its developers.
   const app_ = path.join(cwd, 'app');
-  const isInstallationFile = createInstallationFileGuard({
+  const checks: Ctx['checks'] = {};
+  const guard = createInstallationFileGuard({
     configPath: path.join(app_, 'config.json5'), folders: [path.join(app_, 'data'), path.join(app_, 'certs')], files: [path.join(app_, 'runtime', 'totp.secret')],
   });
+  const isInstallationFile = (file: string): Promise<boolean> => { checks.before?.(); return guard(file); };
   const routes = createHtmlViewRoutes(service, store, { auth, isInstallationFile });
   const app = express();
   app.use(createSecurityHeadersMiddleware({ enableHSTS: true }));
@@ -86,6 +91,7 @@ async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<Fil
         }
         const user = options.user === undefined ? 'alice' : options.user;
         if (user !== null) headers['x-test-user'] = user;
+        if (options.dest !== undefined) headers['sec-fetch-dest'] = options.dest;
         const req = request({ socketPath: fixture.endpoint, agent: false, method, path: url, headers }, (res) => {
           const chunks: Buffer[] = [];
           res.on('data', (c: Buffer) => chunks.push(c));
@@ -100,7 +106,7 @@ async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<Fil
         assert.equal(res.status, 200, res.body.toString());
         return JSON.parse(res.body.toString()) as { token: string; url: string; baseUrl: string };
       };
-      await run({ cwd, outside, clock, send, issue });
+      await run({ cwd, outside, clock, store, checks, send, issue });
     });
   } finally {
     await fs.rm(root, { recursive: true, force: true });
@@ -238,9 +244,9 @@ test('SEC-MDE-002 AC-3: every response of the view route carries the sandbox CSP
       assert.equal(res.headers['cache-control'], 'no-store');
       assert.equal(res.headers['referrer-policy'], 'no-referrer');
       assert.equal(res.headers['x-frame-options'], undefined, 'framing is governed by frame-ancestors here');
-      // The sandboxed page has an opaque origin; its resource loads and fetches are cross-origin.
+      // The sandboxed page has an opaque origin; its resource loads are cross-origin.
       assert.equal(res.headers['cross-origin-resource-policy'], 'cross-origin');
-      assert.equal(res.headers['access-control-allow-origin'], '*');
+      assert.equal(res.headers['access-control-allow-origin'], undefined, 'no grant without a destination that needs one');
     }
   });
 });
@@ -421,7 +427,7 @@ test('SEC-MDE-002 AC-7: hidden segments are refused unless they lie on the page 
 async function seedInstallation(cwd: string): Promise<string[]> {
   const app = path.join(cwd, 'app');
   const files = {
-    'config.json5': 'top secret', 'config.json5.bak': 'top secret', 'config.other.json5': 'top secret', 'master.key': 'top secret',
+    'config.json5': 'top secret', 'config.json5.bak': 'top secret', 'config.other.json5': 'top secret', 'config_win.json5': 'top secret', 'master.key': 'top secret',
     'data/passkeys.json': 'top secret', 'data/messenger/keys.json': 'top secret', 'certs/self-signed.key': 'top secret', 'runtime/totp.secret': 'top secret',
     'page.html': '<p>app page</p>', 'package.json': '{}', 'docs/data/chart.json': '{}',
   };
@@ -530,10 +536,32 @@ test('SEC-BGSTAB-007 AC-7: the page policy names no address but its own origin, 
       assert.deepEqual(values.filter((v) => !v.startsWith("'") && v !== 'data:' && v !== 'blob:'), [], `${name} allows no other address`);
     }
     for (const name of ['script-src', 'style-src']) assert.ok(directives.get(name)!.includes("'unsafe-inline'"), name);
+    // The page reads no file: fetch, XMLHttpRequest, WebSocket and beacons reach nothing, its own folder included.
+    assert.deepEqual(directives.get('connect-src'), ["'none'"]);
     assert.equal(directives.get('sandbox')!.includes('allow-same-origin'), false);
     // A page that reads the folder could put what it read in the address of a window it opens.
     assert.equal(directives.get('sandbox')!.some((v) => v.startsWith('allow-popups')), false, 'no new window');
     assert.equal(new Set(csp.split(';').map((part) => part.trim().split(' ')[0])).size, csp.split(';').length, 'a repeated directive would be ignored');
+  });
+});
+
+test('SEC-BGSTAB-007 AC-7: only a module script, a stylesheet and a font are granted to the opaque origin, each with its own type', async () => {
+  await withApp(async ({ cwd, send, issue }) => {
+    await seedSite(cwd);
+    await fs.writeFile(path.join(cwd, 'report', 'assets', 't.vtt'), 'WEBVTT');
+    const { url, baseUrl, token } = await issue('report/보고서 1.html');
+    await send('PUT', `/api/sessions/${SESSION}/files/html-view/${token}/draft`, { raw: { data: Buffer.from('<p>draft</p>'), type: 'text/plain' } });
+    const granted = new Map([['script', ['a.js', 'm.mjs']], ['style', ['s.css']], ['font', ['f.woff2']]]);
+    const files = ['a.js', 'm.mjs', 's.css', 'f.woff2', 'd.json', 'n.txt', 'p.png', 'i.svg', 't.vtt', 'w.wasm', 'blob.xyz', 'missing.js'].map((name) => [name, `${baseUrl}assets/${name}`]);
+    files.push(['page', url], ['draft', `${url}?draft=1`]);
+    // What a browser names for fetch, a CORS image, a text track, JSON and text modules, workers, XSLT and documents; and none.
+    for (const dest of ['script', 'style', 'font', undefined, 'empty', 'image', 'track', 'json', 'text', 'worker', 'audioworklet', 'xslt', 'video', 'document', 'iframe']) {
+      for (const [name, target] of files) {
+        const res = await send('GET', target, { user: null, dest });
+        const expected = granted.get(dest ?? '')?.includes(name) ? '*' : undefined;
+        assert.equal(res.headers['access-control-allow-origin'], expected, `${dest} ${name}`);
+      }
+    }
   });
 });
 
@@ -642,6 +670,8 @@ test('FR-MSG-039 AC-3: a blob-source token answers its one document with nosniff
     assert.equal(res.headers['content-security-policy'], HTML_VIEW_BLOB_CSP);
     assert.equal(HTML_VIEW_BLOB_CSP, `${SANDBOX}; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`);
     assert.equal(res.headers['x-frame-options'], undefined);
+    // The client may have the whole body before the route's own cleanup runs.
+    for (let i = 0; i < 100 && released() === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(released(), 1, 'the opened file is released');
   });
 });
@@ -657,5 +687,15 @@ test('FR-MSG-039 AC-3: any other path under a blob-source token is 404, and a fi
     }
     const gone = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: 'c'.repeat(64) });
     assert.equal((await get(`/api/html-view/${gone}/${HTML_VIEW_BLOB_PATH}`)).status, 404);
+  });
+});
+
+test('SEC-BGSTAB-008 AC-7: a link asked for before a password change is not issued after it', async () => {
+  await withApp(async ({ cwd, send, store, checks }) => {
+    await seedSite(cwd);
+    checks.before = () => store.clear(); // the password changes while the file is being checked
+    const res = await send('POST', `/api/sessions/${SESSION}/files/html-view`, { body: { path: 'index.htm' } });
+    assert.equal(res.status, 401, res.body.toString());
+    assert.equal(json(res).token, undefined);
   });
 });

@@ -14,7 +14,8 @@ import type { JWTPayload, TokenBlacklistEntry } from '../types/auth.types.js';
 import { CryptoService } from './CryptoService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 import { AUTH_DEFAULTS } from '../utils/constants.js';
-import { readAuthState, writeAuthState } from './authStateFile.js';
+import { readAuthState, writeAuthState, type AuthState } from './authStateFile.js';
+import { DeviceCookie } from './deviceCookie.js';
 
 // ============================================================================
 // Constants
@@ -54,9 +55,14 @@ export class AuthService {
   private readonly revokedFrom = new Map<string, number>();
   // SEC-BGSTAB-008: login id -> the time (s) after which none of its tokens can be valid.
   private readonly endedLogins = new Map<string, number>();
+  // SEC-BGSTAB-008 AC-8: login id -> the expiry (s) of the last of its tokens issued or seen here.
+  private readonly loginExpiry = new Map<string, number>();
   private generation = 0;
+  private totpStep: AuthState['totpStep'];
+  private readonly deviceCookies: DeviceCookie;
   private readonly statePath: string | undefined;
   private readonly loginsEndedListeners: Array<(kept?: KeptScreen) => void> = [];
+  private readonly passwordChangedListeners: Array<() => void> = [];
   private cryptoService: CryptoService;
   private cleanupInterval: NodeJS.Timeout | null = null;
   private decryptedPassword: string | null = null;
@@ -71,6 +77,7 @@ export class AuthService {
 
     // Initialize JWT secret
     this.jwtSecret = this.initializeJwtSecret();
+    this.deviceCookies = new DeviceCookie(this.jwtSecret);
 
     // Decrypt and cache password for validation
     this.initializePassword();
@@ -162,6 +169,7 @@ export class AuthService {
       gen: this.generation,
       loginAt,
     };
+    this.noteExpiry(payload);
 
     const token = jwt.sign(payload, this.jwtSecret, {
       algorithm: AUTH_DEFAULTS.JWT_ALGORITHM as jwt.Algorithm
@@ -187,9 +195,10 @@ export class AuthService {
 
       // Check if token is revoked
       // @req SEC-BGSTAB-008 AC-1 AC-2
-      if (this.isTokenRevoked(payload.jti) || !this.isLoginActive(payload)) {
+      if (this.isTokenRevoked(payload.jti) || this.isLoginRevoked(payload)) {
         return { valid: false, error: ErrorCode.TOKEN_REVOKED };
       }
+      this.noteExpiry(payload);
 
       return { valid: true, payload };
     } catch (error) {
@@ -233,12 +242,30 @@ export class AuthService {
   }
 
   /**
-   * Whether the login of these claims still stands: neither logged out nor older than the password.
-   * A refreshed token keeps its login, so a connection opened with it stays (AC-4).
-   * @req SEC-BGSTAB-008 AC-4 AC-6
+   * Whether the login of these claims still stands: neither logged out, nor older than the password, nor
+   * past its last token. A refreshed token keeps its login, so a connection opened with it stays (AC-4).
+   * @req SEC-BGSTAB-008 AC-4 AC-6 AC-8
    */
   isLoginActive(claims: LoginClaims): boolean {
-    return (claims.gen ?? 0) === this.generation && !this.endedLogins.has(loginIdOf(claims));
+    const expiresAt = this.loginExpiry.get(loginIdOf(claims)) ?? 0; // every token that got in was noted
+    return !this.isLoginRevoked(claims) && this.now() < expiresAt * 1000;
+  }
+
+  private isLoginRevoked(claims: LoginClaims): boolean {
+    return (claims.gen ?? 0) !== this.generation || this.endedLogins.has(loginIdOf(claims));
+  }
+
+  private noteExpiry(payload: JWTPayload): void {
+    const loginId = loginIdOf(payload);
+    this.loginExpiry.set(loginId, Math.max(payload.exp, this.loginExpiry.get(loginId) ?? 0));
+  }
+
+  /** A connection sends no token after it opened, so the end of its login has to be announced. @req SEC-BGSTAB-008 AC-8 */
+  private endExpiredLogins(): void {
+    const expired = [...this.loginExpiry].filter(([, expiresAt]) => expiresAt * 1000 <= this.now());
+    if (expired.length === 0) return;
+    this.notifyLoginsEnded();
+    for (const [loginId] of expired) this.loginExpiry.delete(loginId);
   }
 
   /**
@@ -261,7 +288,37 @@ export class AuthService {
     this.saveState();
     const issued = this.issueToken();
     this.notifyLoginsEnded(screen && { clientId: screen.clientId, from: screen.login, to: issued.payload });
+    for (const listener of this.passwordChangedListeners) listener();
     return issued;
+  }
+
+  /** Called after a password change, for links that work without a login token. @req SEC-BGSTAB-008 AC-7 */
+  onPasswordChanged(listener: () => void): void {
+    this.passwordChangedListeners.push(listener);
+  }
+
+  /** The device the Cookie header names, or null. It says nothing about being logged in. @req SEC-BGSTAB-004 AC-9 AC-13 */
+  knownDevice(cookieHeader: string | undefined): string | null {
+    return this.deviceCookies.read(cookieHeader, this.generation, this.now());
+  }
+
+  /**
+   * The Set-Cookie value for a finished login. A known device keeps its id and a new one takes the id of
+   * the login, so one login never makes two devices.
+   * @req SEC-BGSTAB-004 AC-9 AC-11
+   */
+  deviceCookie(login: LoginClaims, cookieHeader?: string): string {
+    return this.deviceCookies.create(this.knownDevice(cookieHeader) ?? loginIdOf(login), this.generation, this.now());
+  }
+
+  /** The time step of the last TOTP code that passed for this secret, 0 when there is none. @req SEC-BGSTAB-006 AC-4 AC-5 */
+  lastTotpStep(secretId: string): number {
+    return this.totpStep?.secretId === secretId ? this.totpStep.step : 0;
+  }
+
+  rememberTotpStep(secretId: string, step: number): void {
+    this.totpStep = { secretId, step };
+    this.saveState();
   }
 
   /** Called whenever logins ended, with the screen that goes on under a new login, if there is one. */
@@ -277,6 +334,7 @@ export class AuthService {
     if (!this.statePath) return;
     const state = readAuthState(this.statePath, Math.floor(this.now() / 1000));
     this.generation = state.generation;
+    this.totpStep = state.totpStep;
     for (const [loginId, expiresAt] of Object.entries(state.endedLogins)) this.endedLogins.set(loginId, expiresAt);
     for (const [jti, { expiresAt, from }] of Object.entries(state.revokedTokens)) {
       this.tokenBlacklist.set(jti, expiresAt);
@@ -295,6 +353,7 @@ export class AuthService {
         const from = this.revokedFrom.get(jti);
         return [jti, from === undefined ? { expiresAt } : { expiresAt, from }];
       })),
+      ...(this.totpStep ? { totpStep: this.totpStep } : {}),
     });
   }
 
@@ -327,6 +386,7 @@ export class AuthService {
   private startBlacklistCleanup(): void {
     this.cleanupInterval = setInterval(() => {
       this.cleanupBlacklist();
+      this.endExpiredLogins();
     }, BLACKLIST_CLEANUP_INTERVAL);
 
     // Don't keep the process alive just for cleanup

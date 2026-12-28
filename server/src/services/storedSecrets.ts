@@ -28,6 +28,7 @@ export interface StoredSecretFiles {
  */
 export function protectStoredSecrets(files: StoredSecretFiles, crypto: InstallationCrypto): void {
   eachWithWarning([files.configPath], (file) => protectConfigFiles(file, crypto));
+  warnOfPasswordLeftReadable([files.configPath, `${files.configPath}.bak`], crypto);
   eachWithWarning(installationStateFiles(files), (file) => {
     resealFile(file, crypto);
     restrictToOwnerSync(file);
@@ -94,6 +95,65 @@ function parsesTo(content: string, expected: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Names each config file where a comment or a repeated password entry still holds the password in
+ * use there or in the other file. Those are the user's text, so they are not changed.
+ * @req SEC-BGSTAB-013 AC-4
+ */
+function warnOfPasswordLeftReadable(files: string[], crypto: InstallationCrypto): void {
+  const contents = files.map(readTextIfPossible);
+  const passwords = contents.map((content) => sealedPasswordOf(content, crypto)).filter((password) => password !== null);
+  files.forEach((file, index) => {
+    if (!passwords.some((password) => holdsReadable(contents[index], password))) return;
+    console.warn(`[Config] ${file} still holds the password as readable text, in a comment or a second password entry. BuilderGate does not change those; remove it from the file.`);
+  });
+}
+
+/** Empty for a missing file, and for one that cannot be read, which protectConfigFiles has said. */
+function readTextIfPossible(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf-8');
+  } catch {
+    return '';
+  }
+}
+
+/** The password behind auth.password; null without one. */
+function sealedPasswordOf(content: string, crypto: InstallationCrypto): string | null {
+  try {
+    const password = (JSON5.parse(content) as { auth?: { password?: unknown } } | null)?.auth?.password;
+    return typeof password === 'string' && isSealed(password) ? crypto.decrypt(password) : null;
+  } catch {
+    return null; // a file that does not parse, or a value no key opens: protectConfigFiles has said so
+  }
+}
+
+const AFTER_PASSWORD_KEY = /password['"]?\s*:\s*$/;
+const ABOUT_A_PASSWORD = /pass|\bpw\b|비밀번호|암호/i;
+
+function holdsReadable(content: string, password: string): boolean {
+  for (const match of content.matchAll(JSON5_COMMENT_OR_STRING)) {
+    const token = match[0];
+    if (token.startsWith('/')) {
+      if (token.split('\n').some((line) => commentNames(line, password))) return true;
+    } else if (AFTER_PASSWORD_KEY.test(content.slice(0, match.index)) && JSON5.parse(token) === password) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether a comment line writes the password as a word of its own. A short or plain word turns up
+ * in comments by chance, so it counts only on a line that speaks of a password.
+ */
+function commentNames(line: string, password: string): boolean {
+  const pieces = line.split(password);
+  const standsAlone = pieces.slice(1).some((after, index) => !/[\p{L}\p{N}_]$/u.test(pieces[index]) && !/^[\p{L}\p{N}_]/u.test(after));
+  if (!standsAlone) return false;
+  return (password.length >= 8 && /\P{L}/u.test(password)) || ABOUT_A_PASSWORD.test(pieces.join(' '));
 }
 
 /** Seals every enc(...) value of a file with the installation's key; the other bytes stay. */
