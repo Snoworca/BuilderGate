@@ -310,6 +310,8 @@ test.describe('HTML viewer', () => {
 
     await context.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.9' });
     expect((await page.request.get(before.href)).status(), 'the old address of the page is refused from here').toBe(404);
+    // The frame asks for the page before the draft of the new token is there.
+    await page.route('**/html-view/*/draft', async (route) => { await new Promise((r) => setTimeout(r, 800)); await route.continue(); });
     await editTo('inline ran v2', PAGE_V2.replaceAll('v2', 'v3'));
     await expect(frame.locator('#inline')).toHaveText('inline ran v3', { timeout: 15000 });
     await expect(frame.locator('#external')).toHaveText('external ran');
