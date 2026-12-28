@@ -262,8 +262,9 @@ textarea.command-preset-item-textarea {
   transform: translateX(-50%);
   padding: 9px 14px;
   background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--ok);
+  border-style: solid;
+  border-width: 1px 1px 1px 3px;
+  border-color: var(--line-strong) var(--line-strong) var(--line-strong) var(--ok);
   border-radius: var(--r-md);
   color: var(--fg-strong);
   font-size: var(--fs-sm);

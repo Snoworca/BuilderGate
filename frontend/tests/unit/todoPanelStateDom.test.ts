@@ -347,3 +347,31 @@ test('FR-TODO-010 AC-3: both catalogues say in progress only of the in-progress 
   assert.deepEqual(saying(en, /in progress/iu), ['todo.doingHidden.one', 'todo.doingHidden.other', 'todo.state.doing']);
   assert.deepEqual([ko['todo.state.open'], ko['todo.state.doing'], ko['todo.state.done']], ['미완료', '진행 중', '완료']);
 });
+
+// @req FR-TODO-003 AC-15
+test('FR-TODO-003 AC-15: the list scrolls as far as its rows, also after entries are gone', async (t: TestContext) => {
+  const ROW = 30;
+  const many = [entry(1, null, 'A'), ...Array.from({ length: 19 }, (_, index) => entry(index + 2, 1, `x${index}`))];
+  // jsdom lays nothing out: each mark is on its own 30px row, and the list is as tall as the taller of
+  // its rows and the dotted tree laid over them, as in a browser.
+  t.mock.method(view().HTMLElement.prototype, 'getBoundingClientRect', function rect(this: HTMLElement) {
+    const marks = [...document.querySelectorAll('[data-todo-anchor]')];
+    const index = marks.indexOf(this);
+    const top = index < 0 ? 0 : index * ROW + 8;
+    return { left: 10, right: 24, top, bottom: top + 14, width: 14, height: 14, x: 10, y: top, toJSON: () => null };
+  });
+  const rowsHeight = () => document.querySelectorAll('[data-todo-anchor]').length * ROW;
+  const treeHeight = () => Number(document.querySelector('.todo-tree-lines')?.getAttribute('height'));
+  t.mock.getter(view().Element.prototype, 'scrollHeight', function scrollHeight(this: Element) {
+    return this.classList.contains('todo-panel__list') ? Math.max(rowsHeight(), treeHeight() || 0) : 0;
+  });
+  const list = () => document.querySelector('.todo-panel__list')!;
+
+  await renderTodo(many);
+  assert.equal(list().scrollHeight, 20 * ROW);
+  assert.ok(treeHeight() >= 19 * ROW + 8, 'the tree reaches the mark of the last row');
+  await broadcast(many.slice(0, 3));
+  assert.equal(rowsHeight(), 3 * ROW, 'the entries are gone');
+  assert.equal(list().scrollHeight, 3 * ROW, 'and so is the room they took');
+  assert.ok(treeHeight() >= 2 * ROW + 8, 'the tree still reaches the last row');
+});

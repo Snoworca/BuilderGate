@@ -184,7 +184,7 @@
 .git-notice { margin: 16px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); color: var(--fg-muted); font-family: var(--font-sans); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; line-height: 1.5; }
 .git-notice b { color: var(--fg); }
 .git-diff-loading { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.git-skel { height: 12px; border-radius: 6px; width: 65%; background: linear-gradient(90deg, var(--bg-raised), var(--line-strong), var(--bg-raised)); background-size: 200% 100%; animation: git-sh 1.2s infinite linear; }
+.git-skel { height: 12px; border-radius: 6px; width: 65%; background: 0 0 / 200% 100% linear-gradient(90deg, var(--bg-raised), var(--line-strong), var(--bg-raised)); animation: git-sh 1.2s infinite linear; }
 @keyframes git-sh { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .git-skel { animation: none; } }
 .git-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r-sm); overflow: hidden; }

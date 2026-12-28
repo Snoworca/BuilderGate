@@ -166,7 +166,7 @@
 .ui-progress-fill { height: 100%; border-radius: var(--r-pill); background: var(--accent); transition: width 0.3s ease; }
 .ui-progress-fill-ok { background: var(--ok); }
 
-.ui-spinner { width: 16px; height: 16px; box-sizing: border-box; flex-shrink: 0; border: 2px solid var(--line); border-top-color: var(--accent-text); border-radius: var(--r-pill); animation: ui-spin 0.8s linear infinite; }
+.ui-spinner { width: 16px; height: 16px; box-sizing: border-box; flex-shrink: 0; border-style: solid; border-width: 2px; border-color: var(--accent-text) var(--line) var(--line); border-radius: var(--r-pill); animation: ui-spin 0.8s linear infinite; }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 /* On a filled button: the arc in the button's text colour, no grey track. */
 .ui-spinner-on-fill { border-color: transparent; border-top-color: currentColor; border-right-color: currentColor; }

@@ -421,20 +421,20 @@ test('FR-TODO-009 AC-10: detaching and docking move the same list, with the entr
 });
 
 // @req FR-TODO-009 AC-11
-test('FR-TODO-009 AC-11: in a separate window whose stylesheet has not arrived, the list update finishes', async () => {
+test('FR-TODO-009 AC-11: in a separate window whose stylesheet has not arrived, the list update finishes', async (t) => {
   await renderTodo();
   const list = treeOf(document) as HTMLElement;
-  // jsdom lays nothing out. In a browser the dotted-tree svg adds its own height to the list's while it
-  // is in the flow, as it is in a document without the panel's stylesheet: the separate window, until
+  // jsdom lays nothing out. In a browser the dotted-tree svg pushes the rows down by its own height while
+  // it is in the flow, as it is in a document without the panel's stylesheet: the separate window, until
   // the stylesheet copied there has loaded. The page has its stylesheet.
-  Object.defineProperty(list, 'scrollHeight', {
-    configurable: true,
-    get() {
-      const svg = list.querySelector('svg');
-      if (svg === null || list.ownerDocument === document) return 300;
-      const position = (svg.ownerDocument.defaultView as View).getComputedStyle(svg).position;
-      return 300 + (position === 'absolute' ? 0 : Number(svg.getAttribute('height') ?? 0));
-    },
+  t.mock.method(view().HTMLElement.prototype, 'getBoundingClientRect', function rect(this: HTMLElement) {
+    const svg = list.querySelector('.todo-tree-lines');
+    const isMark = this.hasAttribute('data-todo-anchor');
+    const inFlow = svg !== null && list.ownerDocument !== document
+      && (svg.ownerDocument.defaultView as View).getComputedStyle(svg).position !== 'absolute';
+    const top = isMark ? 8 + (inFlow ? Number(svg.getAttribute('height') ?? 0) : 0) : 0;
+    const size = isMark ? 14 : 0;
+    return { left: 0, right: size, top, bottom: top + size, width: size, height: size, x: 0, y: top, toJSON: () => null };
   });
   const popup = await popOut();
   assert.deepEqual(uncaught.map((error) => String(error).slice(0, 200)), [], 'every update finished');

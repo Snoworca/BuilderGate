@@ -183,8 +183,9 @@
   align-items: center;
   flex: 0 0 auto;
   max-width: 220px;
-  border: 1px solid var(--line-strong);
-  border-bottom: none;
+  border-style: solid solid none;
+  border-width: 1px;
+  border-color: var(--line-strong);
   border-radius: var(--r-sm) var(--r-sm) 0 0;
   background: var(--line);
 }
