@@ -182,7 +182,8 @@ async function look(cwd: string, submodule: boolean, links: boolean, fetch: bool
   try {
     const found = await ifPresent(fs.realpath(cwd));
     if (found === null) {
-      if (!submodule) throw new Error('a folder for git to find');
+      // git cannot start in a folder that is absent, unless Windows reads the name otherwise than this.
+      if (!submodule && onWindows && !isPlainPath(cwd.replaceAll('\\', '/'))) throw new Error('a folder for git to find');
       return { config: false, links: false, repo: false, ...NO_KEYS };
     }
     const gitDirs: string[] = [];

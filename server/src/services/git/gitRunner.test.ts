@@ -18,7 +18,8 @@ test('SEC-GIT-001: a native target runs git directly with the fixed options befo
   const cmd = buildGitCommand({ kind: 'native', cwd: 'C:\\work\\repo' }, ['status', '--porcelain=v2']);
   assert.equal(cmd.file, 'git');
   assert.equal(cmd.cwd, 'C:\\work\\repo');
-  assert.deepEqual(cmd.args, [...COMMON_GIT_OPTIONS, 'status', '--porcelain=v2']);
+  // SEC-GIT-003 AC-4: a file in place of the hook folder, which Windows has no /dev/null for.
+  assert.deepEqual(cmd.args, [...COMMON_GIT_OPTIONS, '-c', 'core.hooksPath=' + (process.platform === 'win32' ? process.execPath : '/dev/null'), 'status', '--porcelain=v2']);
   assert.ok(COMMON_GIT_OPTIONS.includes('--no-optional-locks'), 'status must not take the index lock an agent may need');
   for (const opt of ['core.fsmonitor=false', 'diff.external=', 'core.quotepath=off', 'color.ui=never']) {
     assert.ok(COMMON_GIT_OPTIONS.includes(opt), opt);
@@ -43,7 +44,7 @@ test('SEC-GIT-003 AC-1: a read fetches nothing unless the user opened what it sh
 test('FR-GIT-001: a WSL target runs git inside WSL with -C, and -d only when the distro is known', () => {
   const plain = buildGitCommand({ kind: 'wsl', cwd: '/home/beom/web' }, ['status']);
   assert.equal(plain.file, 'wsl.exe');
-  assert.deepEqual(plain.args, ['-e', 'git', '-C', '/home/beom/web', ...COMMON_GIT_OPTIONS, 'status']);
+  assert.deepEqual(plain.args, ['-e', 'git', '-C', '/home/beom/web', ...COMMON_GIT_OPTIONS, '-c', 'core.hooksPath=/dev/null', 'status']);
   assert.equal(plain.cwd, undefined);
   assert.match(plain.env.WSLENV ?? '', /LC_ALL/);
 

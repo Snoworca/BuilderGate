@@ -552,6 +552,17 @@ test('SEC-GIT-003 AC-1: a filter does not run when a file of the repository name
 });
 
 // @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a filter does not run in a folder that Windows finds by another name', { skip: !onWindows }, async (t) => {
+  const f = fixture(t);
+  const r = filteredRepo(path.join(f.root, 'r'));
+  r.git('config', 'filter.mark.clean', f.command);
+  const run = createGitRunner({ wslHelper: null });
+  touch(r, 'a.txt');
+  await run(native(r.dir + '.'), ['status', '--porcelain'], { repoKey: 'r' }); // git finds the repository
+  assert.equal(f.ran(), false);
+});
+
+// @req SEC-GIT-003 AC-1
 test('SEC-GIT-003 AC-1: a submodule that the index places outside the repository does not have its filter run', async (t) => {
   const paths: Record<string, (evil: string) => string> = { absolute: (evil) => slash(evil) };
   if (onWindows) paths['relative to the folder of a drive'] = () => 'C:evil';
