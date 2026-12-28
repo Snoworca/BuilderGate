@@ -121,8 +121,25 @@ export function moveKeepingScroll(element: HTMLElement, parent: HTMLElement): vo
   restore();
   target.defaultView?.requestAnimationFrame(restore);
   for (const link of Array.from(target.head?.querySelectorAll('link') ?? [])) {
-    if (link.sheet === null) link.addEventListener('load', restore, { once: true });
+    if (link.sheet !== null) continue;
+    link.addEventListener('load', restore, { once: true });
+    // @req FR-UIDS-028 AC-12
+    link.addEventListener('error', restore, { once: true });
   }
+}
+
+/**
+ * A `<style>` with the rules the page holds of `link`, or null when it holds none. For a stylesheet
+ * the server no longer has: an update replaces the hashed files, and a tab opened before it goes on
+ * with the ones it loaded.
+ * @req FR-UIDS-028 AC-12
+ */
+function styleFromPage(link: HTMLLinkElement, to: Document): HTMLStyleElement | null {
+  if (link.sheet === null) return null;
+  const style = to.createElement('style');
+  if (link.media !== '') style.media = link.media;
+  style.textContent = Array.from(link.sheet.cssRules, (rule) => rule.cssText).join('\n');
+  return style;
 }
 
 /**
@@ -144,10 +161,27 @@ export function mirrorHeadStyles(from: Document, to: Document): () => void {
     const ordered = sources.map((source) => {
       let copy = copies.get(source);
       if (copy === undefined) {
-        copy = to.createElement(source.localName);
-        copies.set(source, copy);
+        const made = to.createElement(source.localName);
+        copy = made;
+        copies.set(source, made);
+        if (source.localName === 'link') {
+          // @req FR-UIDS-028 AC-12
+          const link = source as HTMLLinkElement;
+          const takeFromPage = () => {
+            const style = styleFromPage(link, to);
+            if (style === null || copies.get(source) !== made) return;
+            copies.set(source, style);
+            made.replaceWith(style);
+          };
+          made.addEventListener('error', () => {
+            // The page may still be loading the same file; it has the rules once it is done.
+            if (link.sheet === null) link.addEventListener('load', takeFromPage, { once: true });
+            else takeFromPage();
+          }, { once: true });
+        }
       }
-      syncCopy(source, copy);
+      // The rules taken from the page stand in for a link; there is nothing to keep in step.
+      if (copy.localName === source.localName) syncCopy(source, copy);
       return copy;
     });
     // Re-inserting a stylesheet link reloads it, so the copies are only moved when the order differs.

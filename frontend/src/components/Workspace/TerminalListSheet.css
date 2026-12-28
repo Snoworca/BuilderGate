@@ -19,8 +19,9 @@
   max-height: 72dvh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--bg-chrome);
-  border: 1px solid var(--line-strong);
-  border-bottom: none;
+  border-style: solid solid none;
+  border-width: 1px;
+  border-color: var(--line-strong);
   border-radius: var(--r-lg) var(--r-lg) 0 0;
   box-shadow: var(--shadow-dialog);
   overflow: hidden;

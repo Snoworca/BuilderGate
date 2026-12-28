@@ -276,7 +276,7 @@
   field-sizing: content;
 }
 .msgr-hintline { margin-top: 5px; font-size: var(--fs-2xs); color: var(--fg-faint); }
-.msgr-hintline kbd { font-family: var(--font-mono); font-size: 10px; padding: 0 4px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; color: var(--fg-muted); }
+.msgr-hintline kbd { font-family: var(--font-mono); font-size: 10px; padding: 0 4px; border-style: solid; border-width: 1px 1px 2px; border-color: var(--line-strong); border-radius: 4px; color: var(--fg-muted); }
 .msgr-picker {
   position: absolute;
   left: 10px;

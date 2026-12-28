@@ -4,12 +4,12 @@
 // for the main tab and the separate window; each jsdom window is its own realm, as a real
 // separate window is.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mustDockBack, popoutControls, popoutWindowName, popupFeatures } from '../../src/components/popout/popoutModel.ts';
 import { isElementNode, isHTMLElementNode, mainOwnerDocument } from '../../src/components/popout/ownerDocument.ts';
-import { preparePopupDocument } from '../../src/components/popout/popoutDocument.ts';
+import { moveKeepingScroll, preparePopupDocument } from '../../src/components/popout/popoutDocument.ts';
 import {
   closeAllPopouts,
   discardPopout,
@@ -395,6 +395,103 @@ test('FR-UIDS-028 AC-7: the separate window takes the page stylesheets, theme an
   home.documentElement.setAttribute('data-theme', 'light');
   await flush();
   assert.equal(popup.documentElement.getAttribute('data-theme'), 'dark', 'nothing is mirrored once stopped');
+});
+
+// An update replaces the hashed stylesheet files, so a tab opened before it can no longer load its own.
+// @req FR-UIDS-028 AC-12
+test('FR-UIDS-028 AC-12: a stylesheet the server no longer has is taken from the page, in its place', async () => {
+  const home = page().document;
+  const popup = fakePopup().win.document;
+  home.head.innerHTML = '<link rel="stylesheet" href="/assets/index-old.css"><style>.late{color:blue}</style>';
+  const link = home.head.querySelector('link')!;
+  Object.defineProperty(link, 'sheet', { value: { cssRules: [{ cssText: '.a { color: red; }' }, { cssText: '.b { color: green; }' }] } });
+  const late = '<style>.late{color:blue}</style>';
+
+  const stop = preparePopupDocument(popup, home, 'To-do');
+  try {
+    popup.head.querySelector('link')!.dispatchEvent(new popup.defaultView!.Event('error'));
+    const fromPage = '<style>.a { color: red; }\n.b { color: green; }</style>';
+    assert.deepEqual(styleNodes(popup), [fromPage, late], 'the rules the page holds, before the styles that came after them');
+
+    // The page's head changing later neither asks for the missing file again nor drops the rules.
+    const added = home.createElement('style');
+    added.textContent = '.c{}';
+    home.head.append(added);
+    await flush();
+    assert.deepEqual(styleNodes(popup), [fromPage, late, '<style>.c{}</style>']);
+  } finally {
+    stop();
+  }
+});
+
+// @req FR-UIDS-028 AC-12
+test('FR-UIDS-028 AC-12: a stylesheet the page is still loading is taken from it once it has loaded', () => {
+  const home = page().document;
+  const popup = fakePopup().win.document;
+  home.head.innerHTML = '<link rel="stylesheet" href="/assets/lazy.css">';
+  const link = home.head.querySelector('link')!;
+  let sheet: unknown = null;
+  Object.defineProperty(link, 'sheet', { get: () => sheet });
+
+  const stop = preparePopupDocument(popup, home, 'To-do');
+  try {
+    popup.head.querySelector('link')!.dispatchEvent(new popup.defaultView!.Event('error'));
+    sheet = { cssRules: [{ cssText: '.a { color: red; }' }] };
+    link.dispatchEvent(new home.defaultView!.Event('load'));
+    assert.deepEqual(styleNodes(popup), ['<style>.a { color: red; }</style>']);
+  } finally {
+    stop();
+  }
+});
+
+// @req FR-UIDS-028 AC-12
+test('FR-UIDS-028 AC-12: the scroll positions are put back once the page has given its styles', () => {
+  const home = page().document;
+  const popup = fakePopup().win.document;
+  const link = popup.createElement('link');
+  link.rel = 'stylesheet';
+  popup.head.append(link);
+  const list = home.createElement('div');
+  home.body.append(list);
+  Object.defineProperty(list, 'scrollHeight', { value: 900 });
+  Object.defineProperty(list, 'clientHeight', { value: 100 });
+  list.scrollTop = 200;
+  moveKeepingScroll(list, popup.body);
+  // An unstyled list cannot scroll: the browser takes its position away.
+  list.scrollTop = 0;
+  link.dispatchEvent(new popup.defaultView!.Event('error'));
+  assert.equal(list.scrollTop, 200);
+});
+
+// A stylesheet the server no longer has is copied as the browser writes its rules out. Chromium writes a
+// shorthand with a var() as nothing at all once a later declaration of the same rule sets part of it, so
+// such a rule would lose it in the separate window.
+// @req FR-UIDS-028 AC-12
+test('FR-UIDS-028 AC-12: no rule sets a shorthand with a var() and then a part of it', () => {
+  const partOf: Record<string, RegExp> = {
+    font: /^(font-|line-height$)/, background: /^background-/, padding: /^padding-/, margin: /^margin-/, border: /^border-(?!radius|collapse|spacing)/,
+    'border-color': /^border-(top|right|bottom|left)(-color)?$/, 'border-width': /^border-(top|right|bottom|left)(-width)?$/, 'border-style': /^border-(top|right|bottom|left)(-style)?$/,
+    'border-top': /^border-(top-)?(color|style|width)$/, 'border-right': /^border-(right-)?(color|style|width)$/, 'border-bottom': /^border-(bottom-)?(color|style|width)$/, 'border-left': /^border-(left-)?(color|style|width)$/,
+    inset: /^(top|right|bottom|left)$/, 'border-radius': /^border-.*-radius$/, overflow: /^overflow-/, flex: /^flex-(grow|shrink|basis)$/, gap: /^(row|column)-gap$/,
+    transition: /^transition-/, animation: /^animation-/, outline: /^outline-(color|style|width)$/, 'text-decoration': /^text-decoration-/, 'list-style': /^list-style-/,
+    mask: /^mask-/, grid: /^grid-(template|auto)/, 'grid-template': /^grid-template-/, 'flex-flow': /^flex-(direction|wrap)$/, 'place-items': /^(align|justify)-items$/, 'place-content': /^(align|justify)-content$/, 'place-self': /^(align|justify)-self$/,
+  };
+  const root = new URL('../../src/', import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.css'));
+  assert.ok(files.length > 20, 'the stylesheets are found');
+  const found: string[] = [];
+  for (const name of files) {
+    const css = readFileSync(new URL(name.replace(/\\/g, '/'), root), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, selector, body] of css.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+      const declarations = body.split(';').map((line) => [line.slice(0, line.indexOf(':')).trim(), line.slice(line.indexOf(':') + 1)] as const);
+      declarations.forEach(([property, value], index) => {
+        const part = value.includes('var(') ? partOf[property] : undefined;
+        const later = part && declarations.slice(index + 1).find(([next]) => part.test(next));
+        if (later) found.push(`${name}: ${selector.trim()} { ${property} … ${later[0]} }`);
+      });
+    }
+  }
+  assert.deepEqual(found, []);
 });
 
 test('FR-UIDS-028 AC-7: the separate window carries the pop-out mark the page-only layout rules key on', () => {

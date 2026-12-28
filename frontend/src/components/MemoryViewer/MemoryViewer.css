@@ -10,7 +10,7 @@
 
 .memory-tabs { display: flex; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3) 0; border-bottom: 1px solid var(--line); }
 .memory-tabs button { padding: var(--sp-2) var(--sp-3); border: 1px solid transparent; border-radius: var(--r-sm) var(--r-sm) 0 0; background: transparent; color: var(--fg-muted); font: inherit; cursor: pointer; }
-.memory-tabs button[aria-selected='true'] { border-color: var(--line); border-bottom-color: transparent; background: var(--bg-raised); color: var(--fg-strong); font-weight: var(--fw-semibold); }
+.memory-tabs button[aria-selected='true'] { border-color: var(--line) var(--line) transparent; background: var(--bg-raised); color: var(--fg-strong); font-weight: var(--fw-semibold); }
 
 .memory-tabpanel, .memory-tab { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .memory-panes { display: grid; grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr); flex: 1; min-height: 0; }

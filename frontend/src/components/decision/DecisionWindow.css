@@ -1047,8 +1047,7 @@
   z-index: 2;
   display: flex;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  padding-bottom: calc(var(--sp-2) + env(safe-area-inset-bottom));
+  padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--bg-chrome);
 }
