@@ -375,6 +375,46 @@ test('SEC-GIT-003 AC-1, AC-4: the summary of a partial clone fetches nothing, an
 });
 
 // @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-6
+test('SEC-GIT-003 AC-1, AC-6: what the user opens fetches for a partial clone in a submodule, but not with a program that one names', async (t) => {
+  const f = fixture(t);
+  const clone = partialClone(f);
+  const program = f.command.replace('; cat', '') + '; git-upload-pack';
+  const views = {
+    diff: (s: GitService) => s.diff('s', { src: 'unstaged', path: 'sub' }),
+    compare: (s: GitService) => s.compare('s', { wt: true }),
+  };
+  for (const [name, view] of Object.entries(views)) {
+    for (const named of [false, true]) {
+      const label = name + (named ? ' named' : ' plain');
+      const top = initRepo(path.join(f.root, label.replace(' ', '-')));
+      top.commit('one', { 'b.txt': 'b\n' });
+      top.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      top.git('switch', '-q', '-c', 'topic');
+      const cloned = clone(label.replace(' ', '-') + '-clone');
+      cloned.git('reset', '-q', '--soft', 'HEAD~1');
+      renameSync(cloned.dir, path.join(top.dir, 'sub'));
+      const sub = repoAt(path.join(top.dir, 'sub'));
+      sub.git('config', 'protocol.file.allow', 'always');
+      if (named) sub.git('config', 'remote.origin.uploadpack', program);
+      top.git('update-index', '--add', '--cacheinfo', '160000,' + sub.git('rev-parse', 'HEAD').trim() + ',sub');
+      top.git('commit', '-qm', 'sub');
+      if (!named) {
+        // git itself (2.48) fails the first time, when it has just fetched, and not the next.
+        await view(serviceFor(top.dir)).catch(() => {});
+        await view(serviceFor(top.dir));
+        continue;
+      }
+      await assert.rejects(view(serviceFor(top.dir)), (e: { code?: string }) => e.code === 'GIT_FAILED', label);
+      assert.equal(f.ran(), false, label);
+      top.gitMayFail('diff');
+      assert.ok(f.ran(), label + ': the fixture works');
+      f.reset();
+    }
+  }
+});
+
+// @req SEC-GIT-003 AC-1
 test('SEC-GIT-003 AC-1: a fetch for a commit the user opens starts no maintenance of the repository', async (t) => {
   const f = fixture(t);
   const r = partialClone(f)('partial');
@@ -732,6 +772,118 @@ test('SEC-GIT-003 AC-1, AC-4: submodules are listed once for the same index and 
   assert.equal(f.ran(), false, 'another work tree');
   top.gitMayFail('--no-optional-locks', 'status');
   assert.ok(f.ran(), 'the fixture works');
+});
+
+// @req PERF-GIT-001 AC-6
+// @req SEC-GIT-003 AC-1
+test('PERF-GIT-001 AC-6: inside a submodule, a nested repository or a worktree below another repository, the second status asks for nothing more', async (t) => {
+  const f = fixture(t);
+  const lib = filteredRepo(path.join(f.root, 'lib'));
+  const outer = filteredRepo(path.join(f.root, 'outer'));
+  addSubmodule(outer, lib.dir, 'sub');
+  outer.commit('sub', { 'docs/x.md': 'x' });
+  outer.git('worktree', 'add', '-q', 'tree');
+  const nested = filteredRepo(path.join(outer.dir, 'nested'));
+  nested.git('config', 'filter.mark.clean', 'cat');
+  const { commands, run } = recorder();
+  const runGit = createGitRunner({ wslHelper: null, run });
+  const status = async (dir: string) => { commands.length = 0; await runGit(native(dir), ['status', '--porcelain=v2'], { repoKey: dir }); return [...commands]; };
+  for (const name of ['sub', 'nested', 'tree']) {
+    await status(path.join(outer.dir, name));
+    assert.deepEqual(await status(path.join(outer.dir, name)), ['status'], name);
+  }
+
+  // A change of either repository is seen.
+  outer.git('config', 'filter.other.clean', 'cat');
+  assert.ok((await status(nested.dir)).includes('config'), 'the settings of the one around it');
+  nested.git('config', 'filter.mark.clean', f.command);
+  touch(nested, 'a.txt');
+  assert.ok((await status(nested.dir)).includes('config'), 'its own settings');
+  await status(nested.dir);
+  assert.equal(f.ran(), false);
+  const { child, sha } = filteredChild(f, path.join(nested.dir, 'new'));
+  nested.git('update-index', '--add', '--cacheinfo', '160000,' + sha + ',new');
+  f.reset();
+  touch(child, 'a.txt');
+  assert.ok((await status(nested.dir)).includes('ls-files'), 'its own index');
+  assert.equal(f.ran(), false);
+});
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: what is kept for a repository inside another is not used once git takes the other one', async (t) => {
+  // Each makes git pass over the inner repository, with no change to a configuration or an index.
+  const breaks: Record<string, (gitDir: string) => void> = {
+    HEAD: (d) => writeFileSync(path.join(d, 'HEAD'), 'nothing\n'),
+    objects: (d) => renameSync(path.join(d, 'objects'), path.join(d, 'gone')),
+    refs: (d) => renameSync(path.join(d, 'refs'), path.join(d, 'gone')),
+  };
+  for (const [name, broken] of Object.entries(breaks)) {
+    const f = fixture(t);
+    const outer = filteredRepo(path.join(f.root, 'outer'));
+    outer.git('config', 'filter.mark.clean', f.command);
+    const inner = filteredRepo(path.join(outer.dir, 'inner'));
+    const runGit = createGitRunner({ wslHelper: null });
+    const status = () => runGit(native(inner.dir), ['status', '--porcelain=v2'], { repoKey: inner.dir });
+    await status();
+    await status();
+    broken(path.join(inner.dir, '.git'));
+    f.reset();
+    touch(outer, 'a.txt');
+    await status();
+    assert.equal(f.ran(), false, name);
+    inner.git('--no-optional-locks', 'status');
+    assert.ok(f.ran(), name + ': the fixture works, git takes the outer repository');
+  }
+});
+
+/** The git processes running at once, each held a while so that those started together overlap. */
+function counter() {
+  const seen = { now: 0, most: 0 };
+  const run: RunGitFile = async (file, args, options) => {
+    seen.now += 1;
+    seen.most = Math.max(seen.most, seen.now);
+    try { return await defaultRunGitFile(file, args, options); } finally {
+      await new Promise((done) => setTimeout(done, 100));
+      seen.now -= 1;
+    }
+  };
+  return { seen, run };
+}
+
+// @req PERF-GIT-001 AC-4
+test('PERF-GIT-001 AC-4: what a read asks first counts too: 2 git processes per repository, and with one place a read still ends', { timeout: 60_000 }, async (t) => {
+  const f = fixture(t);
+  const lib = filteredRepo(path.join(f.root, 'lib'));
+  for (const [maxGlobal, most] of [[4, 2], [1, 1]]) {
+    const top = filteredRepo(path.join(f.root, 'top' + maxGlobal));
+    addSubmodule(top, lib.dir, 'one').git('config', 'filter.mark.clean', 'cat');
+    addSubmodule(top, lib.dir, 'two').git('config', 'filter.mark.clean', 'cat');
+    top.commit('subs');
+    top.git('config', 'filter.mark.clean', 'cat');
+    const { seen, run } = counter();
+    const runGit = createGitRunner({ wslHelper: null, run, maxGlobal });
+    await runGit(native(top.dir), ['status', '--porcelain=v2'], { repoKey: 'r' });
+    assert.equal(seen.most, most, 'one read, ' + maxGlobal);
+    top.git('config', 'filter.mark.required', 'false');
+    await Promise.all([['status'], ['diff'], ['diff', 'HEAD'], ['status', '-uno']].map((args) => runGit(native(top.dir), args, { repoKey: 'r' })));
+    assert.equal(seen.most, most, 'several reads, ' + maxGlobal);
+  }
+});
+
+// @req PERF-GIT-001 AC-4
+test('PERF-GIT-001 AC-4: a read that fails gives its place back only when the processes it started have ended', { timeout: 60_000 }, async (t) => {
+  const f = fixture(t);
+  const lib = filteredRepo(path.join(f.root, 'lib'));
+  const top = filteredRepo(path.join(f.root, 'top'));
+  addSubmodule(top, lib.dir, 'lib');
+  top.commit('sub');
+  top.git('config', 'filter.mark.clean', 'cat');
+  const { seen, run } = counter();
+  const failing: RunGitFile = (file, args, options) => (args.includes('--show-scope') ? Promise.reject(new Error('no')) : run(file, args, options));
+  const runGit = createGitRunner({ wslHelper: null, run: failing, maxPerRepo: 1 });
+  const failed = assert.rejects(runGit(native(top.dir), ['status'], { repoKey: 'r' }));
+  await Promise.all([failed, runGit(native(top.dir), ['log'], { repoKey: 'r' }), runGit(native(top.dir), ['log', '-1'], { repoKey: 'r' })]);
+  assert.equal(seen.most, 1);
 });
 
 const hasWsl = process.platform === 'win32' && (() => { try { execFileSync('wsl.exe', ['-e', 'git', '--version'], { timeout: 20_000, stdio: 'ignore' }); return true; } catch { return false; } })();

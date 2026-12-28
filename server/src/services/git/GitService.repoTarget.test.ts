@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { GitService } from './GitService.js';
 import { createGitRunner, GitError, type GitErrorCode, type GitTarget, type RunGit } from './gitRunner.js';
@@ -166,7 +167,7 @@ test('FR-GIT-020 AC-5: a node that went away, lost its initialization or became 
   symlinkSync(away, nested.dir, 'junction');
   await assert.rejects(svc.summary('s', 'nested'), isCode('REPO_NODE_NOT_FOUND'), 'reached through a link');
 
-  rmSync(path.join(p.dir, 'sep'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await rm(path.join(p.dir, 'sep'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   await assert.rejects(svc.summary('s', 'sep'), isCode('REPO_NODE_NOT_FOUND'), 'gone');
 });
 

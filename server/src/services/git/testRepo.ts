@@ -1,6 +1,7 @@
 // Test helper: real git repositories in a temporary folder. Test-only; uses sync calls.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -14,11 +15,12 @@ export interface TestRepo {
   commit: (message: string, files?: Record<string, string>) => string;
 }
 
-export function tempRoot(): { root: string; cleanup: () => void } {
+export function tempRoot(): { root: string; cleanup: () => Promise<void> } {
   const root = mkdtempSync(path.join(os.tmpdir(), 'bg-git-test-'));
   // Retries: a background index refresh (PERF-GIT-001 AC-5) or Windows' own file locks can
-  // still hold the folder for a moment when a test ends (EPERM/EBUSY).
-  return { root, cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 }) };
+  // still hold the folder for a moment when a test ends (EPERM/EBUSY). rmSync fails with
+  // EPERM on Windows at once, whatever its maxRetries (node 24).
+  return { root, cleanup: () => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }) };
 }
 
 export function repoAt(dir: string): TestRepo {

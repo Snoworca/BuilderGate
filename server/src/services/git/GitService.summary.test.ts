@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { GitService } from './GitService.js';
 import { createGitRunner, GitError, type RunGit } from './gitRunner.js';
 import { initRepo, repoAt, tempRoot } from './testRepo.js';
@@ -511,7 +512,7 @@ test('PERF-GIT-001 AC-10: a watch whose repository folder is deleted shuts itsel
   assert.ok(w);
   t.after(() => w.close());
   await new Promise((res) => setTimeout(res, 300));
-  rmSync(r.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await rm(r.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   const cpu0 = process.cpuUsage();
   await new Promise((res) => setTimeout(res, 2_000));
   const cpu = process.cpuUsage(cpu0);

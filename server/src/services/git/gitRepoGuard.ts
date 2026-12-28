@@ -35,9 +35,9 @@ interface Look {
   config: boolean;
   links: boolean;
   repo: boolean;
-  /** The repository's configuration files, hashed; null when there are other files or repositories to it. */
+  /** The configuration files of every repository git may take, hashed; null when there are other files to them. */
   configKey: string | null;
-  /** Everything the submodules are listed from, hashed; null when some of it is in another file. */
+  /** The same with everything the submodules are listed from; null when some of it is in another file. */
   key: string | null;
 }
 const NO_KEYS = { configKey: null, key: null };
@@ -150,6 +150,17 @@ function isPartial(index: Buffer): boolean {
   return false;
 }
 
+/**
+ * What makes git pass over a repository for one further up: no valid HEAD, no objects or no refs. Kept
+ * answers hold only while this is the same. null: a HEAD that is a link, which this does not follow.
+ */
+async function takenBy(gitDir: string, common: string): Promise<unknown[] | null> {
+  const head = path.join(gitDir, 'HEAD');
+  if ((await ifPresent(fs.lstat(head)))?.isSymbolicLink()) return null;
+  const usable = (dir: string) => fs.access(path.join(common, dir), fs.constants.X_OK).then(() => true, () => false);
+  return Promise.all([ifPresent(fs.readFile(head, 'utf8')), usable('objects'), usable('refs')]);
+}
+
 /** What git has to be asked about a native folder. Every folder above it counts, whichever git would take. */
 async function look(cwd: string, submodule: boolean, links: boolean, fetch: boolean): Promise<Look> {
   try {
@@ -167,23 +178,28 @@ async function look(cwd: string, submodule: boolean, links: boolean, fetch: bool
     const looks = await Promise.all(gitDirs.map(async (gitDir) => {
       const common = (await ifPresent(fs.readFile(path.join(gitDir, 'commondir'), 'utf8')))?.replace(/[\r\n]+$/, '') ?? '.';
       if (common.includes('\uFFFD')) throw new Error('unreadable commondir');
-      const texts = await Promise.all([path.join(path.resolve(gitDir, common), 'config'), path.join(gitDir, 'config.worktree')].map((f) => ifPresent(fs.readFile(f, 'utf8'))));
+      const commonDir = path.resolve(gitDir, common);
+      const texts = await Promise.all([path.join(commonDir, 'config'), path.join(gitDir, 'config.worktree')].map((f) => ifPresent(fs.readFile(f, 'utf8'))));
       const index = links ? await ifPresent(fs.readFile(path.join(gitDir, 'index'))) : null;
       const text = texts.join('\n').replaceAll('\\', '');
-      const hinted = index !== null && MAY_HAVE_LINKS.some((b) => index.includes(b));
-      const config = INCLUDES.test(text) ? null : createHash('sha256').update(JSON.stringify([found, gitDir, texts]));
-      const configKey = config?.copy().digest('hex') ?? null;
-      const whole = index !== null && (submodule || hinted) && !isPartial(index);
+      // With another repository around it, git may take either.
+      const taken = gitDirs.length > 1 ? await takenBy(gitDir, commonDir) : [];
       return {
         config: MAY_NAME_PROGRAM.test(text) || (fetch && MAY_FETCH.test(text)),
-        links: hinted,
-        configKey,
-        key: (whole && config?.update(index).digest('hex')) || null,
+        links: index !== null && MAY_HAVE_LINKS.some((b) => index.includes(b)),
+        state: INCLUDES.test(text) || !taken ? null : [gitDir, texts, taken],
+        index,
       };
     }));
-    // With a second repository around it, git may take either.
-    const { configKey, key } = looks.length === 1 ? looks[0] : NO_KEYS;
-    return { config: looks.some((l) => l.config), links: looks.some((l) => l.links), repo: gitDirs.length > 0, configKey, key };
+    const mayHaveLinks = looks.some((l) => l.links);
+    const hash = looks.some((l) => !l.state) ? null : createHash('sha256').update(JSON.stringify([found, looks.map((l) => l.state)]));
+    const configKey = hash?.copy().digest('hex') ?? null;
+    let key: string | null = null;
+    if (hash && (submodule || mayHaveLinks) && !looks.some((l) => l.index && isPartial(l.index))) {
+      for (const { index } of looks) hash.update((index?.length ?? 'none') + '\0').update(index ?? '');
+      key = hash.digest('hex');
+    }
+    return { config: looks.some((l) => l.config), links: mayHaveLinks, repo: gitDirs.length > 0, configKey, key };
   } catch {
     return { config: true, links, repo: true, ...NO_KEYS };
   }
@@ -237,8 +253,8 @@ async function listSubmodules(target: GitTarget, read: GuardRead, depth: number,
   return listing;
 }
 
-/** The settings of every submodule git would start itself in, at any depth; null: it must not. */
-async function submoduleSettings(target: GitTarget, read: GuardRead, key: string | null, depth = 0): Promise<Setting[] | null> {
+/** The settings of every submodule git would start itself in, at any depth; null: it must not. fetch: as for guardedArgs. */
+async function submoduleSettings(target: GitTarget, read: GuardRead, key: string | null, fetch: boolean, depth = 0): Promise<Setting[] | null> {
   if (depth > MAX_SUBMODULE_DEPTH) return null;
   const { links, top } = await listSubmodules(target, read, depth, key);
   if (!links.length) return depth ? [] : null;
@@ -247,10 +263,10 @@ async function submoduleSettings(target: GitTarget, read: GuardRead, key: string
     const sub = { ...target, cwd: top + '/' + rel };
     // Bytes that are not UTF-8: this would look at another folder than git.
     if (sub.cwd.includes('\uFFFD')) return null;
-    const ask = sub.kind === 'native' ? await look(sub.cwd, true, true, false) : { config: true, repo: true, ...NO_KEYS };
+    const ask = sub.kind === 'native' ? await look(sub.cwd, true, true, fetch) : { config: true, repo: true, ...NO_KEYS };
     if (!ask.repo) continue;
     try {
-      const [own, below] = await Promise.all([ask.config ? programSettings(sub, true, read, ask.configKey) : [], submoduleSettings(sub, read, ask.key, depth + 1)]);
+      const [own, below] = await Promise.all([ask.config ? programSettings(sub, true, read, ask.configKey) : [], submoduleSettings(sub, read, ask.key, fetch, depth + 1)]);
       if (!below) return null;
       settings.push(...own, ...below);
     } catch (err) {
@@ -272,7 +288,7 @@ export async function guardedArgs(target: GitTarget, args: readonly string[], re
   const ask = target.kind === 'native' ? await look(target.cwd, false, enters, fetch) : { config: true, links: enters, ...NO_KEYS };
   const [own, below] = await Promise.all([
     ask.config ? programSettings(target, false, read, ask.configKey) : [],
-    ask.links ? submoduleSettings(target, read, ask.key).catch((err) => { if (isNoRepository(err)) return null; throw err; }) : null,
+    ask.links ? submoduleSettings(target, read, ask.key, fetch).catch((err) => { if (isNoRepository(err)) return null; throw err; }) : null,
   ]);
   let options = optionsFor(own);
   let enter = below !== null;

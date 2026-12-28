@@ -12,8 +12,8 @@
  *   (default) distro; a Windows shell standing in a \\wsl.localhost share runs that
  *   distro's git. The shell type cannot tell: on Windows the "wsl" and "bash"
  *   settings both launch wsl.exe with shellType "bash".
- * - At most 4 git processes on the server and 2 per repository; identical requests
- *   in flight share one process.
+ * - At most 4 git processes on the server and 2 per repository, what the guard asks first
+ *   included; identical requests in flight share one process.
  *
  * @req FR-GIT-001
  * @req PERF-GIT-001
@@ -248,8 +248,9 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
       else i += 1;
     }
   };
+  const take = (repoKey: string) => { active += 1; perRepo.set(repoKey, (perRepo.get(repoKey) ?? 0) + 1); };
   const acquire = (repoKey: string) => new Promise<void>((resolve) => {
-    const start = () => { active += 1; perRepo.set(repoKey, (perRepo.get(repoKey) ?? 0) + 1); resolve(); };
+    const start = () => { take(repoKey); resolve(); };
     if (canStart(repoKey)) start(); else waiting.push({ repoKey, start });
   });
   const release = (repoKey: string) => {
@@ -257,6 +258,35 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
     const n = (perRepo.get(repoKey) ?? 1) - 1;
     if (n > 0) perRepo.set(repoKey, n); else perRepo.delete(repoKey);
     pump();
+  };
+
+  /**
+   * The slot of one request, where its processes run one after another. One that would have to wait for
+   * them runs beside them when another slot is free at that moment; as no slot is waited for while one
+   * is held, requests cannot block each other.
+   * @req PERF-GIT-001 AC-4
+   */
+  const openSlot = async (repoKey: string) => {
+    await acquire(repoKey);
+    let last: Promise<unknown> = Promise.resolve();
+    let queued = 0;
+    let closed = false;
+    return {
+      async run<T>(fn: () => Promise<T>): Promise<T> {
+        // The request has failed; what still asks for it is answered to nobody.
+        if (closed) throw new Error('the git request has ended');
+        if (queued > 0 && canStart(repoKey)) {
+          take(repoKey);
+          try { return await fn(); } finally { release(repoKey); }
+        }
+        queued += 1;
+        const mine = last.then(fn);
+        last = mine.then(() => {}, () => {});
+        try { return await mine; } finally { queued -= 1; }
+      },
+      /** After a failure a process may still run here: the slot is free when it ends. */
+      close() { closed = true; void last.then(() => release(repoKey)); },
+    };
   };
 
   const start = async (target: GitTarget, args: readonly string[], limits: { timeout: number; maxBuffer?: number; raw?: boolean; fetch?: boolean }): Promise<string | Buffer> => {
@@ -277,26 +307,28 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
   };
 
   const execute = async (target: GitTarget, args: readonly string[], opts: RunGitOptions): Promise<string | Buffer> => {
-    await acquire(opts.repoKey);
+    const slot = await openSlot(opts.repoKey);
     let started = Date.now();
     const limits = timeouts();
     const timeout = opts.quick ? limits.quickMs : limits.ms;
     try {
-      const guarded = await guardedArgs(target, args, async (at, guardArgs, maxBuffer) => String(await start(at, guardArgs, { timeout, maxBuffer })), opts.fetch);
+      const guarded = await guardedArgs(target, args, async (at, guardArgs, maxBuffer) => String(await slot.run(() => start(at, guardArgs, { timeout, maxBuffer }))), opts.fetch);
       const runOptions = { timeout, maxBuffer: opts.maxBuffer, raw: opts.raw, fetch: opts.fetch };
-      started = Date.now();
-      try {
-        return await start(target, guarded, runOptions);
-      } catch (err) {
-        const again = withoutRenames(guarded, (err as { stderr?: unknown }).stderr);
-        if (!again) throw err;
-        return await start(target, again, runOptions);
-      }
+      return await slot.run(async () => {
+        started = Date.now();
+        try {
+          return await start(target, guarded, runOptions);
+        } catch (err) {
+          const again = withoutRenames(guarded, (err as { stderr?: unknown }).stderr);
+          if (!again) throw err;
+          return await start(target, again, runOptions);
+        }
+      });
     } catch (err) {
       throw classifyGitError(err);
     } finally {
       if (opts.timing) opts.timing.ms = Date.now() - started;
-      release(opts.repoKey);
+      slot.close();
     }
   };
 
