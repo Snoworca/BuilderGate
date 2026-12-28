@@ -201,7 +201,7 @@ The executable reads `config.json5` next to it (`BUILDERGATE_CONFIG_PATH` overri
 - **Back up** `master.key` together with `config.json5`, `data/` and `runtime/`. Whoever has both the key and these files can read the secrets, so keep the backup private.
 - **To move to another PC**, copy the same files together. Without its key BuilderGate does not start, and the message names the missing file. If the key is lost, set a new `auth.password` and an empty `auth.jwtSecret` in `config.json5`, start again, and set up the other secrets anew.
 - **In a container**, mount the folder that holds `config.json5`, not that file alone. Otherwise `master.key` is lost with the container.
-- **Upgrading to 0.18.0 or later** converts the stored secrets on the first start. Do it on the PC where the older version ran. Older versions cannot read a converted `config.json5`, so copy the folder before you upgrade if you may want to go back.
+- **Upgrading to 0.18.1 or later** converts the stored secrets on the first start. Do it on the PC where the older version ran. Older versions cannot read a converted `config.json5`, so copy the folder before you upgrade if you may want to go back.
 
 ```json5
 {
@@ -446,7 +446,7 @@ npm run build:linux-amd64
 npm run build:macos-arm64
 ```
 
-Output goes to `dist/bin/<target>-<version>/`, e.g. `dist/bin/win-amd64-0.18.0/BuilderGate.exe`. Pushing a `v*.*.*` tag runs the GitHub Actions release workflow, which builds every target and publishes the release.
+Output goes to `dist/bin/<target>-<version>/`, e.g. `dist/bin/win-amd64-0.18.1/BuilderGate.exe`. Pushing a `v*.*.*` tag runs the GitHub Actions release workflow, which builds every target and publishes the release.
 
 The Windows MSI is built from that folder with `node tools/build-msi.js --profile win-amd64` (or `win-arm64`) and lands in `dist/msi/`. It needs the WiX Toolset v5 CLI: `dotnet tool install --global wix --version 5.0.2`.
 
@@ -683,7 +683,7 @@ BuilderGate.exe --reset-password
 - **백업할 때**는 `master.key` 를 `config.json5`, `data/`, `runtime/` 과 함께 보관합니다. 키와 이 파일들을 모두 가진 사람은 비밀값을 읽을 수 있으므로 백업을 남에게 보이지 마세요.
 - **다른 PC 로 옮길 때**도 같은 파일을 함께 옮깁니다. 키가 없으면 BuilderGate 는 시작하지 않고 없는 파일의 경로를 알려 줍니다. 키를 잃어버렸다면 `config.json5` 에 새 `auth.password` 를 적고 `auth.jwtSecret` 을 비운 뒤 다시 시작하고, 나머지 비밀값은 새로 등록합니다.
 - **컨테이너**에서는 `config.json5` 파일 하나가 아니라 그 파일이 든 폴더를 마운트합니다. 그러지 않으면 컨테이너를 지울 때 `master.key` 도 사라집니다.
-- **0.18.0 이상으로 올리면** 첫 실행 때 저장된 비밀값을 새 키로 옮깁니다. 이전 버전을 쓰던 PC 에서 올리세요. 이전 버전은 옮긴 `config.json5` 를 읽지 못하므로, 되돌릴 수도 있다면 올리기 전에 폴더를 복사해 두세요.
+- **0.18.1 이상으로 올리면** 첫 실행 때 저장된 비밀값을 새 키로 옮깁니다. 이전 버전을 쓰던 PC 에서 올리세요. 이전 버전은 옮긴 `config.json5` 를 읽지 못하므로, 되돌릴 수도 있다면 올리기 전에 폴더를 복사해 두세요.
 
 ```json5
 {
@@ -926,7 +926,7 @@ npm run build:linux-amd64
 npm run build:macos-arm64
 ```
 
-결과는 `dist/bin/<target>-<version>/` 에 생깁니다(예: `dist/bin/win-amd64-0.18.0/BuilderGate.exe`). `v*.*.*` 태그를 푸시하면 GitHub Actions 릴리즈 워크플로가 모든 대상을 빌드해 릴리즈에 올립니다.
+결과는 `dist/bin/<target>-<version>/` 에 생깁니다(예: `dist/bin/win-amd64-0.18.1/BuilderGate.exe`). `v*.*.*` 태그를 푸시하면 GitHub Actions 릴리즈 워크플로가 모든 대상을 빌드해 릴리즈에 올립니다.
 
 Windows MSI 는 그 폴더로 `node tools/build-msi.js --profile win-amd64`(또는 `win-arm64`)를 실행해 만들며 `dist/msi/` 에 생깁니다. WiX Toolset v5 CLI 가 필요합니다: `dotnet tool install --global wix --version 5.0.2`.
 
