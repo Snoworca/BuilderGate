@@ -14,12 +14,13 @@ import {
   createDraftScheduler,
   externalUrlsOf,
   isHtmlFile,
+  mayRenewToken,
   nextFrameKey,
   renderUrl,
   setHtmlViewHint,
   summarizeResources,
 } from '../../src/components/editor/htmlTabModel.ts';
-import { createHtmlViewClient } from '../../src/components/editor/htmlViewClient.ts';
+import { HtmlViewTokenGoneError, createHtmlViewClient } from '../../src/components/editor/htmlViewClient.ts';
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const TAB = '../../src/components/editor/HtmlFileTab.tsx';
@@ -181,4 +182,33 @@ test('SEC-MDE-002 AC-1/AC-4/AC-5 (client): the token is asked with JWT, resource
   ]);
   assert.deepEqual(JSON.parse(calls[0].body ?? '{}'), { path: '/w/a.html' });
   assert.equal(calls[1].body, '<p>draft</p>', 'the draft body is the text itself');
+});
+
+test('SEC-BGSTAB-007 AC-8: a token the server no longer takes from this device is told apart from other errors', async () => {
+  let status = 404;
+  const client = createHtmlViewClient({
+    apiBase: '/api',
+    authFetch: async () => new Response(null, { status }),
+    getAuthHeaders: () => ({}),
+    parseError: async (res) => new Error(`HTTP ${res.status}`),
+  });
+  const gone = (error: unknown) => error instanceof HtmlViewTokenGoneError && error.message === 'HTTP 404';
+  await assert.rejects(client.draft('s1', 't1', 'x'), gone);
+  await assert.rejects(client.resources('s1', 't1'), gone);
+  await assert.rejects(client.open('s1', '/w/a.html'), (error) => !(error instanceof HtmlViewTokenGoneError), 'a missing file is no lost token');
+  status = 500;
+  await assert.rejects(client.draft('s1', 't1', 'x'), (error) => !(error instanceof HtmlViewTokenGoneError));
+});
+
+test('SEC-BGSTAB-007 AC-8: the tab asks for a new token by itself, but not over and over', () => {
+  assert.equal(mayRenewToken(null, 50_000), true);
+  assert.equal(mayRenewToken(50_000, 50_700), false, 'the new token was refused as well');
+  assert.equal(mayRenewToken(50_000, 60_000), true, 'the network changed again later');
+  const tab = read(TAB);
+  const load = /const onFrameLoad = [\s\S]*?\n  \};/.exec(tab)?.[0] ?? '';
+  assert.match(load, /refreshResources\(\{ renew: true \}\)/, 'after the page loaded, or failed to');
+  const button = /setPanelOpen\(\(open\) => !open\);\s*void ([^;]*);/.exec(tab)?.[1];
+  assert.equal(button, 'refreshResources()', 'looking at the list does not restart a page that runs');
+  const draft = /const sendDraft = [\s\S]*?\n  \}, \[/.exec(tab)?.[0] ?? '';
+  assert.match(draft, /catch \(err\) \{\s*if \(renewGoneToken\(err, current\)\) return;/);
 });

@@ -10,7 +10,7 @@
 import { Router, type NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import type { AuthService } from '../services/AuthService.js';
-import type { TOTPService } from '../services/TOTPService.js';
+import type { PendingLogin, TOTPService } from '../services/TOTPService.js';
 import type {
   BootstrapPasswordResponse,
   BootstrapStatusResponse,
@@ -245,7 +245,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       }
 
       // 5. TOTP login
-      const { tempToken } = totpService.createPendingAuth(countedDevice(req));
+      const { tempToken } = totpService.createPendingAuth(countedDevice(req), authService.passwordGeneration);
       handleTOTPLogin(res, totpService, tempToken);
     } catch (error) {
       console.error('[Auth] Login error:', error);
@@ -298,6 +298,12 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
     }
   });
 
+  /** The login that waits for its code, while the password it was begun with holds. @req SEC-BGSTAB-008 AC-11 */
+  const pendingLogin = (totpService: TOTPService, tempToken: string): PendingLogin | undefined => {
+    const pending = totpService.getOTPData(tempToken);
+    return pending?.passwordGeneration === accessors.getAuthService().passwordGeneration ? pending : undefined;
+  };
+
   // ========================================================================
   // POST /api/auth/verify (2FA + TOTP stage routing)
   // ========================================================================
@@ -327,7 +333,7 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
 
       const { tempToken, otpCode } = parseResult.data;
 
-      const otpData = totpService.getOTPData(tempToken);
+      const otpData = pendingLogin(totpService, tempToken);
       if (!otpData) {
         res.status(401).json(createErrorResponse(ErrorCode.INVALID_TEMP_TOKEN));
         return;
@@ -342,6 +348,11 @@ export function createAuthRoutes(accessors: AuthRouteAccessors): Router {
       // @req SEC-BGSTAB-004 AC-4 AC-5: only a sender who already passed the password reaches this.
       const totpKey = totpAttemptKey(req);
       if (!(await admitAuthAttempt(totpKey, res))) return;
+      // It may have ended while this attempt waited for its turn.
+      if (pendingLogin(totpService, tempToken) === undefined) {
+        res.status(401).json(createErrorResponse(ErrorCode.INVALID_TEMP_TOKEN));
+        return;
+      }
 
       // TOTP verification
       const result = totpService.verifyTOTP(otpCode, otpData);

@@ -145,3 +145,23 @@ test('SEC-BGSTAB-002 AC-1: a connection reset while its upgrade is handled, or a
     await closeMcpNodeHttpListener(handle);
   }
 });
+
+test('FR-MCP-016 SEC-BGSTAB-002: an upgrade whose rest arrives while the listener closes is not taken, and the close ends', async () => {
+  const net = await import('node:net');
+  const taken: string[] = [];
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, () => ({ status: 200, body: {} }), {
+    onUpgrade: (request) => { taken.push(request.url ?? ''); return true; },
+  });
+  const socket = net.connect(handle.port, '127.0.0.1');
+  socket.on('error', () => {});
+  const arrived = new Promise<void>((resolve) => { handle.server.once('connection', (accepted) => accepted.once('data', () => resolve())); });
+  socket.write('GET /mcp/peer HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\n');
+  await arrived;
+  const closed = closeMcpNodeHttpListener(handle).then(() => 'closed');
+  socket.write('Upgrade: websocket\r\n\r\n');
+  let timer: NodeJS.Timeout | undefined;
+  const result = await Promise.race([closed, new Promise((resolve) => { timer = setTimeout(() => resolve('still open'), 3_000); })]);
+  clearTimeout(timer);
+  socket.destroy();
+  assert.deepEqual([result, taken], ['closed', []]);
+});

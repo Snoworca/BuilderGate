@@ -177,6 +177,8 @@ export interface SubagentAwareDeliveryDeps {
   sessionIdOf: (sessionKey: string) => string;
   /** @req FR-MCP-002 AC-11: whether it is known that something else than an agent is in front. askedAt: when the message came. */
   agentIsAway?: (sessionKey: string, askedAt: number) => Promise<false | AgentAway>;
+  /** @req SEC-MCP-007 AC-2: whether an agent is known to be in front without a new look, which on Windows takes seconds. */
+  agentStillRuns?: (sessionKey: string) => Promise<boolean>;
   // @req FR-MCP-003 AC-6
   /** Settles, for all in the order they asked, when no first prompt of an agent has to go in before; false when that takes too long. */
   kickoffIsOver?: (sessionKey: string) => Promise<boolean>;
@@ -208,7 +210,8 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
     if (sessionKey === '' || !(forAgent || gated)) return deps.deliverNow(delivery);
     return deps.exclusive(sessionKey, async () => {
       // Before the keys of the gate: the screen of an ended agent can still show a subagent view.
-      const away = forAgent && (await deps.agentIsAway?.(sessionKey, askedAt));
+      const isKnown = isFromWebhook(delivery) && (await deps.agentStillRuns?.(sessionKey)) === true;
+      const away = forAgent && !isKnown && (await deps.agentIsAway?.(sessionKey, askedAt));
       if (away) {
         return {
           ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, ...(away === 'away' ? {} : { agentMayCome: away }),

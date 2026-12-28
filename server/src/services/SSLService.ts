@@ -6,14 +6,14 @@
  * and TLS configuration.
  */
 
-import { readFileSync, existsSync, mkdirSync } from 'fs';
+import { readFileSync, existsSync, mkdirSync, realpathSync } from 'fs';
 import { isAbsolute, join, dirname, relative, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import * as tls from 'tls';
 import * as crypto from 'crypto';
 import type { SSLConfig, SSLCredentials, CertExpiryInfo } from '../types/config.types.js';
 import { SSL_DEFAULTS, TLS_CONFIG, CIPHER_SUITES } from '../utils/constants.js';
-import { restrictToOwnerSync, writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
+import { restrictToOwnerSync, warnIfOthersCanRead, writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 
 const MODULE_DIR = typeof __dirname === 'string'
   ? __dirname
@@ -86,7 +86,9 @@ export class SSLService {
     }
 
     // A key kept elsewhere (Let's Encrypt, a shared group) may be read by other services on purpose.
+    // @req SEC-BGSTAB-012 AC-2
     if (this.isInServerRoot(resolvedKeyPath)) restrictToOwnerSync(resolvedKeyPath);
+    else warnIfOthersCanRead(resolvedKeyPath);
 
     // Load certificate and key
     const cert = readFileSync(resolvedCertPath, 'utf-8');
@@ -285,8 +287,9 @@ export class SSLService {
     }
   }
 
+  /** By the file itself: a link in the server folder may name a key that is kept elsewhere. */
   private isInServerRoot(path: string): boolean {
-    const fromRoot = relative(this.serverRoot, path);
+    const fromRoot = relative(realpathSync(this.serverRoot), realpathSync(path));
     return !isAbsolute(fromRoot) && fromRoot.split(sep)[0] !== '..';
   }
 

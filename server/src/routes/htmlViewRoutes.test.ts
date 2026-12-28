@@ -11,7 +11,7 @@ import { request, type IncomingHttpHeaders } from 'node:http';
 import express, { type RequestHandler } from 'express';
 import { FileService } from '../services/FileService.js';
 import { createInstallationFileGuard } from '../services/installationFiles.js';
-import { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
+import { HtmlViewTokenStore, type HtmlViewClientRequest } from '../services/HtmlViewTokenStore.js';
 import { createHtmlViewRoutes, HTML_VIEW_BLOB_CSP, HTML_VIEW_BLOB_PATH } from './htmlViewRoutes.js';
 import { Readable } from 'node:stream';
 import { createSecurityHeadersMiddleware } from '../middleware/securityHeaders.js';
@@ -35,7 +35,7 @@ interface Ctx {
   /** Runs while a file is being checked. */
   checks: { before?: () => void };
   /** user: the JWT subject, or null for no Authorization at all. */
-  send: (method: string, url: string, options?: { body?: unknown; raw?: { data: Buffer; type: string }; user?: string | null; dest?: string }) => Promise<Res>;
+  send: (method: string, url: string, options?: { body?: unknown; raw?: { data: Buffer; type: string }; user?: string | null; dest?: string; address?: string; origin?: string }) => Promise<Res>;
   issue: (filePath: string, user?: string) => Promise<{ token: string; url: string; baseUrl: string }>;
 }
 
@@ -76,6 +76,11 @@ async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<Fil
   const isInstallationFile = (file: string): Promise<boolean> => { checks.before?.(); return guard(file); };
   const routes = createHtmlViewRoutes(service, store, { auth, isInstallationFile });
   const app = express();
+  // The fixture listens on a pipe, which has no address: the test names one.
+  app.use((req, _res, next) => {
+    Object.defineProperty(req.socket, 'remoteAddress', { configurable: true, value: req.header('x-test-address') ?? '192.168.0.10' });
+    next();
+  });
   app.use(createSecurityHeadersMiddleware({ enableHSTS: true }));
   app.use(express.json());
   app.use('/api/sessions', auth, routes.sessionRouter);
@@ -92,6 +97,8 @@ async function withApp(run: (ctx: Ctx) => Promise<void>, fileConfig: Partial<Fil
         const user = options.user === undefined ? 'alice' : options.user;
         if (user !== null) headers['x-test-user'] = user;
         if (options.dest !== undefined) headers['sec-fetch-dest'] = options.dest;
+        if (options.address !== undefined) headers['x-test-address'] = options.address;
+        if (options.origin !== undefined) headers.origin = options.origin;
         const req = request({ socketPath: fixture.endpoint, agent: false, method, path: url, headers }, (res) => {
           const chunks: Buffer[] = [];
           res.on('data', (c: Buffer) => chunks.push(c));
@@ -628,6 +635,8 @@ test('SEC-FOP-003 AC-2: an HTML file in the session folder carries no outside fi
 
 // FR-MSG-039 AC-3: a blob-source token serves one room file through a port; no session folder is involved.
 const BLOB_ROOM = 'rm_decide';
+/** What the fixture's pipe gives the route as well. */
+const NO_ADDRESS = { socket: {}, headers: {} } as unknown as HtmlViewClientRequest;
 const BLOB_ID = 'b'.repeat(64);
 const BLOB_HTML = Buffer.from('<!doctype html><html><body><script type="application/json" id="bgdr-request">{}</script></body></html>');
 
@@ -661,7 +670,7 @@ async function withBlobApp(run: (ctx: { store: HtmlViewTokenStore; get: (url: st
 test('FR-MSG-039 AC-3: a blob-source token answers its one document with nosniff, the sandbox CSP and a CSP that reaches no network', async () => {
   await withBlobApp(async ({ store, get, released }) => {
     assert.equal(HTML_VIEW_BLOB_PATH, 'decision.html');
-    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID });
+    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID }, NO_ADDRESS);
     const res = await get(`/api/html-view/${token}/${HTML_VIEW_BLOB_PATH}`);
     assert.equal(res.status, 200);
     assert.equal(res.body.equals(BLOB_HTML), true);
@@ -678,14 +687,14 @@ test('FR-MSG-039 AC-3: a blob-source token answers its one document with nosniff
 
 test('FR-MSG-039 AC-3: any other path under a blob-source token is 404, and a file that is gone is 404', async () => {
   await withBlobApp(async ({ store, get }) => {
-    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID });
+    const token = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: BLOB_ID }, NO_ADDRESS);
     for (const tail of ['', '/', '/style.css', '/sub/decision.html', '/decision.html/x', '/..%2Fdecision.html']) {
       const res = await get(`/api/html-view/${token}${tail}`);
       assert.equal(res.status, 404, tail);
       assert.equal(res.headers['x-content-type-options'], 'nosniff', tail);
       assert.equal(res.body.includes('bgdr-request'), false, tail);
     }
-    const gone = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: 'c'.repeat(64) });
+    const gone = store.issue({ kind: 'blob', userId: 'u', roomId: BLOB_ROOM, id: 'c'.repeat(64) }, NO_ADDRESS);
     assert.equal((await get(`/api/html-view/${gone}/${HTML_VIEW_BLOB_PATH}`)).status, 404);
   });
 });
@@ -697,5 +706,26 @@ test('SEC-BGSTAB-008 AC-7: a link asked for before a password change is not issu
     const res = await send('POST', `/api/sessions/${SESSION}/files/html-view`, { body: { path: 'index.htm' } });
     assert.equal(res.status, 401, res.body.toString());
     assert.equal(json(res).token, undefined);
+  });
+});
+
+test('SEC-BGSTAB-007 AC-8: the page address opens nothing on another device; the tab learns there that it needs a new token', async () => {
+  await withApp(async ({ cwd, send, issue }) => {
+    await seedSite(cwd);
+    const { url, baseUrl, token } = await issue('report/보고서 1.html');
+    const other = '192.168.0.11';
+    for (const target of [url, `${url}?draft=1`, `${baseUrl}assets/a.js`]) {
+      const res = await send('GET', target, { user: null, address: other });
+      assert.equal(res.status, 404, target);
+      assert.equal(code(res), 'HTML_VIEW_TOKEN_INVALID');
+    }
+    const own = `/api/sessions/${SESSION}/files/html-view/${token}`;
+    assert.equal(code(await send('GET', `${own}/resources`, { address: other })), 'HTML_VIEW_TOKEN_INVALID');
+    assert.equal(code(await send('PUT', `${own}/draft`, { address: other, raw: { data: Buffer.from('x'), type: 'text/plain' } })), 'HTML_VIEW_TOKEN_INVALID');
+    assert.deepEqual(json(await send('GET', `${own}/resources`)).entries, [], 'the refused requests are not in the list');
+    // A sandboxed page asks for its fonts and module scripts with the opaque origin.
+    assert.equal((await send('GET', `${baseUrl}assets/f.woff2`, { user: null, dest: 'font', origin: 'null' })).status, 200);
+    assert.equal((await send('GET', url, { user: null, address: '::ffff:192.168.0.10' })).status, 200);
+    assert.equal((await send('DELETE', `/api/html-view/${token}`, { address: other })).status, 204, 'the login that asked for it may still end it');
   });
 });

@@ -315,7 +315,7 @@ test('SEC-BGSTAB-013 AC-2: a backup that does not parse is named and the config 
   const warnings: string[] = [];
   t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args.join(' ')); });
   start(install);
-  assert.ok(warnings.some((line) => line.includes(install.backupPath)), warnings.join('\n'));
+  assert.ok(warnings.some((line) => line.includes(install.backupPath) && line.includes('not valid JSON5')), warnings.join('\n'));
   assert.deepEqual(opened(keyOf(install), install.configPath), ['login password', 'jwt secret of this install']);
 });
 
@@ -345,4 +345,100 @@ test('SEC-BGSTAB-012 AC-1 AC-2: config, backup, TOTP secret and state files are 
   for (const file of [...install.files, plainState]) fs.chmodSync(file, 0o644);
   start(install);
   for (const file of all) assert.equal(fs.statSync(file).mode & 0o777, 0o600, `${file}, with nothing left to move`);
+});
+
+test('SEC-BGSTAB-013 AC-2: a broken backup is said to be broken, with the place and not the text, and does not stop the start', (t) => {
+  const install = legacyInstall(t);
+  const old = legacy.encrypt('jwt of the backup');
+  fs.writeFileSync(install.backupPath, `{\n  auth: {\n    jwtSecret: "${old}",\n    password: "plain-Pass\n-word1", oops\n  }\n`);
+  const { left, printed } = startWarnings(t, install);
+  const about = printed.split('\n').filter((line) => line.includes(install.backupPath) && !line.includes('Moved the stored secrets'));
+  assert.equal(about.length, 1, printed);
+  assert.match(about[0], /is not valid JSON5 \(line \d+, column \d+\).*could not be encrypted/);
+  assert.equal(printed.includes('plain-Pass'), false, 'the text of the file is not printed');
+  assert.equal(left.some((line) => line.includes(install.backupPath)), false, 'nothing is claimed about a text that cannot be read');
+  assert.deepEqual(opened(keyOf(install), install.backupPath), ['jwt of the backup'], 'the values that are encrypted are still moved');
+});
+
+test('SEC-BGSTAB-013 AC-1: no plaintext password is written to any file while a config is protected', (t) => {
+  const install = emptyInstall(t);
+  // A config of an older version whose password was typed in again: one value to move, one to encrypt.
+  fs.writeFileSync(install.configPath, configText('plain-Pass-word', legacy.encrypt('jwt')));
+  fs.writeFileSync(install.backupPath, configText('older-Pass-word', legacy.encrypt('jwt')));
+  const written: string[] = [];
+  const original = fs.writeFileSync;
+  t.mock.method(fs, 'writeFileSync', ((file: fs.PathOrFileDescriptor, data: string | Buffer, options?: fs.WriteFileOptions) => {
+    written.push(data.toString());
+    original(file, data, options);
+  }) as typeof fs.writeFileSync);
+  start(install);
+  t.mock.restoreAll();
+  assert.equal(written.filter((text) => /auth:/.test(text)).length, 2, 'the config and the backup, once each');
+  assert.equal(written.some((text) => /(plain|older)-Pass-word/.test(text)), false);
+  assert.deepEqual(opened(keyOf(install), install.configPath), ['plain-Pass-word', 'jwt']);
+  assert.deepEqual(opened(keyOf(install), install.backupPath), ['older-Pass-word', 'jwt']);
+});
+
+test('SEC-BGSTAB-013 AC-1: a start removes the temp files that a killed one left beside the config and its backup', (t) => {
+  const install = legacyInstall(t);
+  const temp = (file: string, pid: number) => `${file}.${pid}.01234567-89ab-cdef-0123-456789abcdef.tmp`;
+  const own = [install.configPath, install.backupPath].map((file) => temp(file, process.pid));
+  const running = temp(install.configPath, process.ppid);
+  for (const file of [...own, running]) fs.writeFileSync(file, configText('plain-Pass-word', ''));
+  const { printed } = startWarnings(t, install);
+  assert.deepEqual(own.map((file) => fs.existsSync(file)), [false, false]);
+  assert.equal(fs.existsSync(running), true, 'the process of that number runs: it may be writing');
+  assert.ok(printed.includes(running));
+  // Written in place (SEC-BGSTAB-012 AC-4) and cut short: the temp file is the only whole copy.
+  fs.writeFileSync(own[1], configText('plain-Pass-word', ''));
+  fs.writeFileSync(install.backupPath, '{ auth: ');
+  startWarnings(t, install);
+  assert.equal(fs.existsSync(own[1]), true);
+});
+
+/** What an older version made of a config with `auth: { password: "…", jwtSecret: "" }` on one line. */
+const twoBlocks = (first: string, added: string): string => `{\r\n  // mine\r\n  server: { port: 2002 }, session: { idleDelayMs: 200 },\r\n  auth: { ${first} }, // the login\r\n  pty: {},\r\n  auth: {\r\n    ${added},\r\n  },\r\n}\r\n`;
+
+test('SEC-BGSTAB-013 AC-5: a block an older version added is put back into the one it hid, and the login works at that start', (t) => {
+  for (const [password, jwtBefore] of [['plain-Pass-word1', ', jwtSecret: ""'], [legacy.encrypt('plain-Pass-word1'), '']]) {
+    const install = emptyInstall(t);
+    const text = twoBlocks(`password: "${password}"${jwtBefore}`, `jwtSecret: "${legacy.encrypt('jwt')}"`);
+    fs.writeFileSync(install.configPath, text);
+    fs.writeFileSync(install.backupPath, text);
+    assert.equal(loadConfigFromPath(install.configPath).auth!.password, '', 'the password is hidden');
+    const crypto = openInstallationCrypto(install.configPath);
+    const files = { configPath: install.configPath, dataDir: install.dataDir };
+    assert.equal(protectStoredSecrets(files, crypto), true, 'the caller has to read auth again');
+    for (const file of [install.configPath, install.backupPath]) {
+      const kept = fs.readFileSync(file, 'utf8');
+      assert.deepEqual(opened(keyOf(install), file), ['plain-Pass-word1', 'jwt'], file);
+      assert.equal(kept.replace(ANY_SEALED, 'x'), '{\r\n  // mine\r\n  server: { port: 2002 }, session: { idleDelayMs: 200 },\r\n  auth: { password: "x", jwtSecret: "x" }, // the login\r\n  pty: {},\r\n}\r\n');
+    }
+    assert.equal(crypto.decrypt(loadConfigFromPath(install.configPath).auth!.password), 'plain-Pass-word1');
+    assert.equal(protectStoredSecrets(files, crypto), false, 'once');
+  }
+});
+
+test('SEC-BGSTAB-013 AC-5: a hidden block is only sealed when the block in use has a password or the user may have written both', (t) => {
+  const jwt = `jwtSecret: "${legacy.encrypt('jwt')}"`;
+  const cases: Array<[string, string, string[]]> = [
+    ['a password set since', twoBlocks('password: "plain-Pass-word1", jwtSecret: ""', `${jwt}, password: "${legacy.encrypt('new')}"`), ['plain-Pass-word1', 'jwt', 'new']],
+    ['a hidden block with a secret of its own', twoBlocks(`password: "plain-Pass-word1", ${jwt}`, jwt), ['plain-Pass-word1', 'jwt', 'jwt']],
+    ['no password in the hidden block', twoBlocks('password: ""', jwt), ['jwt']],
+  ];
+  for (const [what, text, values] of cases) {
+    const install = emptyInstall(t);
+    fs.writeFileSync(install.configPath, text);
+    const before = loadConfigFromPath(install.configPath);
+    const crypto = openInstallationCrypto(install.configPath);
+    assert.equal(protectStoredSecrets({ configPath: install.configPath, dataDir: install.dataDir }, crypto), false, what);
+    const after = fs.readFileSync(install.configPath, 'utf8');
+    assert.equal(after.includes('plain-Pass-word1'), false, what);
+    assert.deepEqual(opened(keyOf(install), install.configPath), values, what);
+    assert.equal(after.replace(ANY_SEALED, 'x'), text.replace(ANY_SEALED, 'x').replace('plain-Pass-word1', 'x'), `${what}: the rest stays`);
+    const { password, ...rest } = loadConfigFromPath(install.configPath).auth!;
+    const { password: passwordBefore, ...restBefore } = before.auth!;
+    assert.equal(password === '', passwordBefore === '', what);
+    assert.deepEqual(Object.keys(rest), Object.keys(restBefore), what);
+  }
 });

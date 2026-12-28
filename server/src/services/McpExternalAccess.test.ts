@@ -113,3 +113,13 @@ test('SEC-MCP-008 AC-3: an address that cannot be read refuses the request, for 
   }
   assert.deepEqual(guardCodes('unknown, 203.0.113.9'), LET_IN, 'what is left of the caller address is not read');
 });
+
+test('SEC-MCP-008 AC-1 AC-2 AC-3: a port that a proxy put behind an address is left out; anything else that is no address is refused', () => {
+  for (const forwardedFor of ['203.0.113.7:51000', '203.0.113.7:51000, 10.0.0.7:443', '[::ffff:203.0.113.7]:443']) assert.deepEqual(guardCodes(forwardedFor), LET_IN, forwardedFor);
+  assert.deepEqual(guardCodes('203.0.113.9:1, 198.51.100.9:51000'), WHITELIST_DENIED);
+  assert.deepEqual(guardCodes('[2001:db8::1]:443'), WHITELIST_DENIED, 'read, and not on the list');
+  assert.deepEqual(guardCodes('[2001:db8::1]:443', undefined, ['*']), LET_IN);
+  for (const forwardedFor of ['203.0.113.7:', '203.0.113.7:65536', '203.0.113.7:0', '203.0.113.7:12:34', '203.0.113.7:x', '203.0.113:80', '[2001:db8::1]', '[2001:db8::1]:', '[2001:db8::1]443', '[203.0.113.7]:443', '2001:db8::1]:443', ':443', '[]:443']) {
+    assert.deepEqual(guardCodes(forwardedFor, undefined, ['*']), PROXY_DENIED, forwardedFor);
+  }
+});

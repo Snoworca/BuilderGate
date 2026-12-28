@@ -1,7 +1,8 @@
 /**
  * SEC-BGSTAB-008, SEC-BGSTAB-006: what has to outlive a restart for a revoked login to stay revoked and
- * a used TOTP code to stay used. It holds ids and times only, no token and no key.
+ * a used TOTP code to stay used. It holds ids, times and a salted hash of the password, no token and no key.
  */
+import { randomBytes, scryptSync } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -17,11 +18,26 @@ const authStateSchema = z.object({
   endedLogins: z.record(z.string(), z.number()),
   /** Token id -> its own expiry (s) and, for a refreshed token, the end (ms) of its grace. */
   revokedTokens: z.record(z.string(), z.object({ expiresAt: z.number(), from: z.number().optional() })),
-  /** The time step of the last TOTP code that passed, and a fingerprint of the secret it belongs to. */
-  totpStep: z.object({ secretId: z.string(), step: z.number().int().min(0) }).optional(),
+  /** The time steps of the last TOTP codes that passed, and a fingerprint of the secret they belong to. */
+  totpSteps: z.object({ secretId: z.string(), steps: z.array(z.number().int().min(0)) }).optional(),
+  /** The password these logins were made with (markPassword). */
+  password: z.object({ salt: z.string(), hash: z.string() }).optional(),
 });
 
 export type AuthState = z.infer<typeof authStateSchema>;
+export type PasswordMark = NonNullable<AuthState['password']>;
+
+/** Slow, so that the file is of little use for guessing the password. With other values here everyone logs in once more. */
+const SCRYPT = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
+
+/** Tells whether the password is still the same, without giving it away. @req SEC-BGSTAB-008 AC-10 */
+export function markPassword(password: string, salt = randomBytes(16).toString('base64')): PasswordMark {
+  return { salt, hash: scryptSync(password, salt, 32, SCRYPT).toString('base64') };
+}
+
+export function isMarkOf(mark: PasswordMark, password: string): boolean {
+  return markPassword(password, mark.salt).hash === mark.hash;
+}
 
 /**
  * A missing file is a first start. A file that cannot be read says nothing about which tokens were

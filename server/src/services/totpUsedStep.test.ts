@@ -8,7 +8,7 @@ import { generateSync } from 'otplib';
 import type { Config } from '../types/config.types.js';
 import { AuthService } from './AuthService.js';
 import { CryptoService } from './CryptoService.js';
-import type { TOTPService } from './TOTPService.js';
+import { TOTPService } from './TOTPService.js';
 import { reconcileTotpRuntime } from './twoFactorRuntime.js';
 
 const STEP_MS = 30_000;
@@ -41,6 +41,13 @@ function withServer(run: (h: { start: () => { auth: AuthService; settings: (issu
     for (const auth of started) auth.destroy();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Runs with the clock of this computer off by so much. */
+function withClock<T>(offsetMs: number, run: () => T): T {
+  const real = Date.now;
+  Date.now = () => real() + offsetMs;
+  try { return run(); } finally { Date.now = real; }
 }
 
 const codeOf = (totp: TOTPService, ms = Date.now()) => generateSync({ secret: (totp as unknown as { secret: string }).secret, epoch: Math.floor(ms / 1000) });
@@ -76,7 +83,8 @@ test('SEC-BGSTAB-006 AC-5: a new secret starts without the step of the old one, 
 
 test('SEC-BGSTAB-006 AC-6: a step that cannot be stored does not stop the login', () => withServer(({ start, statePath }) => {
   const { settings } = start();
-  fs.mkdirSync(statePath, { recursive: true }); // a directory where the file should go
+  fs.rmSync(statePath);
+  fs.mkdirSync(statePath); // a directory where the file should go
   const totp = settings('A');
   const code = codeOf(totp);
   assert.equal(use(totp, code), true);
@@ -97,3 +105,43 @@ test('SEC-BGSTAB-006 AC-6: a step used while the clock was wrong locks nobody ou
   const after = start().settings('A');
   assert.equal(use(after, codeOf(after)), true);
 }));
+
+for (const restart of [false, true]) {
+  const how = restart ? 'after a restart' : 'in the running server';
+  test(`SEC-BGSTAB-006 AC-6 AC-1: a clock that is put back locks nobody out ${how}, and a code used before is still refused`, () => withServer(({ start }) => {
+    const now = Date.now();
+    const { settings } = start();
+    let totp = settings('A');
+    const used = codeOf(totp, now);
+    assert.equal(use(totp, used), true);
+    withClock(60 * 60_000, () => assert.equal(use(totp, codeOf(totp)), true, 'an hour ahead'));
+    if (restart) totp = start().settings('A');
+    assert.equal(use(totp, used), false, 'the code used before the clock was wrong');
+    assert.equal(use(totp, codeOf(totp, now + STEP_MS)), true);
+  }));
+}
+
+test('SEC-BGSTAB-006 AC-1: a code used while the clock was ahead is refused when its own time comes', () => withServer(({ start }) => {
+  const now = Date.now();
+  const at = (steps: number, run: () => void) => withClock(now + steps * STEP_MS - Date.now(), run);
+  const totp = start().settings('A');
+  const ahead = codeOf(totp, now + 3 * STEP_MS);
+  at(3, () => assert.equal(use(totp, ahead), true));
+  at(0, () => assert.equal(use(totp, codeOf(totp)), true));
+  at(3, () => assert.equal(use(totp, ahead), false));
+}));
+
+test('SEC-BGSTAB-006 AC-1: what is remembered of used codes does not grow without end', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-totp-many-'));
+  try {
+    let stored: readonly number[] = [];
+    const usedSteps = { usedTotpSteps: () => stored, rememberTotpSteps: (_secretId: string, steps: readonly number[]) => { stored = steps; } };
+    const totp = new TOTPService({ enabled: true, issuer: 'T', accountName: 'a' }, new CryptoService('totp-step-test'), path.join(dir, 'totp.secret'), { usedSteps });
+    totp.initialize();
+    for (let i = 0; i < 150; i += 1) withClock(i * STEP_MS, () => assert.equal(use(totp, codeOf(totp)), true));
+    assert.equal(stored.length, 100);
+    withClock(149 * STEP_MS, () => assert.equal(use(totp, codeOf(totp)), false, 'the newest ones stay'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

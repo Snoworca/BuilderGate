@@ -58,7 +58,11 @@ export type MessengerKeyAuth = {
   rooms?: string[];
   /** Set when the hello earned a new key: whether it is on disk, without which it must not be offered (SEC-MSG-003 AC-6). */
   newKeySaved?: Promise<boolean>;
+  /** With newKeySaved: the key it proved has no end, so the node may go on with it when the new one is not saved. */
+  oldKeyStays?: true;
 };
+
+type NewKeyOffer = Pick<MessengerKeyAuth, 'newKeySaved' | 'oldKeyStays'>;
 
 export const CONTACT_SCOPES: readonly string[] = Object.freeze(['mcp:sessions.list', 'mcp:sessions.search', 'mcp:message.paste', 'mcp:room']);
 export const ROOM_SCOPES: readonly string[] = Object.freeze(['mcp:room']);
@@ -205,15 +209,15 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   };
 
   /** Offers the node the key that follows the one its hello proved. */
-  const offerNewKey = (key: NodeKey, hello: PeerHelloProof): Pick<MessengerKeyAuth, 'newKeySaved'> => {
+  const offerNewKey = (key: NodeKey, hello: PeerHelloProof): NewKeyOffer => {
     key.provesKey = true;
     key.offered = [...(key.offered ?? []), hello.newKeyHash().toString('hex')].slice(-MAX_OFFERED_KEYS);
-    return { newKeySaved: save() };
+    return { newKeySaved: save(), ...(key.expiresAt === undefined ? { oldKeyStays: true } : {}) };
   };
 
   // @req SEC-MSG-003 AC-1 AC-4 AC-6
   /** Whether `node` may use its key this way, and the new key it gets for it. A key once proved is refused in the clear. */
-  const admit = (key: NodeKey, node: string, credential: MessengerCredential): Pick<MessengerKeyAuth, 'newKeySaved'> | null => {
+  const admit = (key: NodeKey, node: string, credential: MessengerCredential): NewKeyOffer | null => {
     if (!sameNode(key.node, node)) return null;
     if (typeof credential === 'string') return key.provesKey ? null : {};
     const used = key.offered?.find((hash) => credential.matches(Buffer.from(hash, 'hex')));
@@ -227,7 +231,7 @@ export function createMessengerKeys(deps: { path?: string; now?: () => number; r
   };
 
   /** A token has just become `key`. Sent in the clear, by an older server, it stays the key: that server knows no other. */
-  const firstUse = (key: NodeKey, tokenExpiresAt: string, credential: MessengerCredential): Pick<MessengerKeyAuth, 'newKeySaved'> => {
+  const firstUse = (key: NodeKey, tokenExpiresAt: string, credential: MessengerCredential): NewKeyOffer => {
     if (typeof credential !== 'string') {
       key.expiresAt = tokenExpiresAt;
       return offerNewKey(key, credential);

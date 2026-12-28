@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { restrictToOwnerSync, writeOwnerOnlyFileSync } from './ownerOnlyFile.js';
+import { removeAbandonedTempFilesSync, restrictToOwnerSync, warnIfOthersCanRead, writeOwnerOnlyFileSync } from './ownerOnlyFile.js';
 
 const POSIX = process.platform !== 'win32';
 
@@ -156,4 +156,47 @@ test('SEC-BGSTAB-012 AC-3: a refused chmod is a warning that names the file, not
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /\/srv\/config\.json5/);
   assert.match(warnings[0], /EPERM/);
+});
+
+test('SEC-BGSTAB-013 AC-1: temp files of writes that were cut short are removed, those of a running process are not', (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, 'config.json5');
+  const uuid = '01234567-89ab-cdef-0123-456789abcdef';
+  const gone = [`config.json5.4001.${uuid}.tmp`, `config.json5.${process.pid}.${uuid}.tmp`];
+  const kept = ['config.json5', `config.json5.4002.${uuid}.tmp`, `config.json5.bak.4001.${uuid}.tmp`, `other.json5.4001.${uuid}.tmp`, 'config.json5.1.cut.tmp', `config.json5.4001.${uuid}.tmp.txt`];
+  for (const name of [...gone, ...kept]) fs.writeFileSync(path.join(dir, name), 'x');
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => { warnings.push(line); });
+
+  removeAbandonedTempFilesSync(file, (pid) => pid === 4002 || pid === process.pid);
+
+  assert.deepEqual(fs.readdirSync(dir).sort(), [...kept].sort());
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes(`config.json5.4002.${uuid}.tmp`), 'the one that stays is named');
+});
+
+test('SEC-BGSTAB-013 AC-1: a temp file that cannot be removed is a warning, and a missing folder is nothing', (t) => {
+  const dir = tempDir(t);
+  const stuck = `config.json5.4001.01234567-89ab-cdef-0123-456789abcdef.tmp`;
+  fs.mkdirSync(path.join(dir, stuck, 'inside'), { recursive: true });
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => { warnings.push(line); });
+  removeAbandonedTempFilesSync(path.join(dir, 'config.json5'), () => false);
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes(stuck));
+  removeAbandonedTempFilesSync(path.join(dir, 'not here', 'config.json5'), () => false);
+  assert.equal(warnings.length, 1);
+});
+
+test('SEC-BGSTAB-012 AC-2: a key others can read is named and its mode stays', (t) => {
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (line: string) => { warnings.push(line); });
+  const look = (mode: number, platform: NodeJS.Platform = 'linux') => {
+    warnings.length = 0;
+    warnIfOthersCanRead('/etc/ssl/private/key.pem', { platform, statSync: () => ({ mode }) });
+    return warnings.join('\n');
+  };
+  assert.match(look(0o100644), /\/etc\/ssl\/private\/key\.pem.*every account.*0644/);
+  assert.match(look(0o100640), /\/etc\/ssl\/private\/key\.pem.*its group.*0640/);
+  for (const quiet of [look(0o100600), look(0o100400), look(0o100611), look(0o100666, 'win32')]) assert.equal(quiet, '');
 });

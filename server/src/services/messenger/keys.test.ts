@@ -310,7 +310,7 @@ const proofOf = (key: string, newKey = `new-${key}`) => ({
 
 /** What the first proofs of a key answer, once the new key is on disk. */
 async function admitted(keys: ReturnType<typeof createMessengerKeys>, credential: Parameters<typeof keys.authenticate>[0], node: string) {
-  const { newKeySaved, ...auth } = keys.authenticate(credential, node) ?? {};
+  const { newKeySaved, oldKeyStays: _stays, ...auth } = keys.authenticate(credential, node) ?? {};
   return { ...auth, offersNewKey: await newKeySaved === true };
 }
 const asContact = { kind: 'contact', scopes: CONTACT_SCOPES };
@@ -437,4 +437,30 @@ test('SEC-MSG-003 AC-6: a new key that did not reach the disk is not offered', a
   await fs.mkdir(path.join(keysPath, 'in-the-way'), { recursive: true });
   t.mock.method(console, 'warn', () => {});
   assert.deepEqual(await admitted(keys, proofOf(token), 'corp'), { ...asContact, offersNewKey: false });
+});
+
+test('SEC-MSG-003 AC-6: while the new key cannot be saved a key without an end goes on and is changed later, a one-time token does not', async (t) => {
+  const { keys, keysPath, clock } = await makeKeys();
+  const contactKey = keys.issueContactKey('corp');
+  const { token } = keys.issuePairingToken({ ttlMs: 20_000 });
+  await keys.whenSaved();
+  await fs.rm(keysPath);
+  await fs.mkdir(path.join(keysPath, 'in-the-way'), { recursive: true });
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (...parts: unknown[]) => { warnings.push(parts.join(' ')); });
+  for (const newKey of ['K1', 'K2']) {
+    const auth = keys.authenticate(proofOf(contactKey, newKey), 'corp')!;
+    assert.deepEqual([await auth.newKeySaved, auth.oldKeyStays], [false, true]);
+  }
+  assert.match(warnings[0]!, /\[MessengerKeys\] save failed: \S+/);
+  for (let tries = 0; tries < 2; tries += 1) {
+    const auth = keys.authenticate(proofOf(token), 'home')!;
+    assert.deepEqual([await auth.newKeySaved, auth.oldKeyStays], [false, undefined]);
+  }
+  clock.t += 20_001;
+  assert.equal(keys.authenticate(proofOf(token), 'home'), null, 'it ends at its own time');
+  await fs.rm(keysPath, { recursive: true });
+  assert.deepEqual(await admitted(keys, proofOf(contactKey, 'K3'), 'corp'), { ...asContact, offersNewKey: true });
+  assert.ok(keys.authenticate(proofOf('K3'), 'corp'));
+  assert.equal(keys.authenticate(proofOf(contactKey), 'corp'), null);
 });

@@ -29,6 +29,7 @@ import {
   htmlFrameLayout,
   htmlFrameTransform,
   externalUrlsOf,
+  mayRenewToken,
   nextFrameKey,
   panHtmlFrame,
   pinchHtmlFrame,
@@ -43,7 +44,7 @@ import {
   type HtmlResourceEntry,
   type HtmlView,
 } from './htmlTabModel.ts';
-import type { HtmlViewToken } from './htmlViewClient.ts';
+import { HtmlViewTokenGoneError, type HtmlViewToken } from './htmlViewClient.ts';
 
 export interface HtmlFileTabProps {
   filePath: string;
@@ -290,6 +291,19 @@ export function HtmlFileTab({ filePath, tabId, resolveTabSession, initialView, d
     }
   }, [filePath, sessionId]);
 
+  // SEC-BGSTAB-007 AC-8: a phone that changed its network needs a new token; the page then loads anew.
+  const renewedAtRef = useRef<number | null>(null);
+  /** False when the error is not about a lost token, or a new one was asked for a moment ago. */
+  const renewGoneToken = useCallback((err: unknown, used: HtmlViewToken): boolean => {
+    if (!(err instanceof HtmlViewTokenGoneError)) return false;
+    if (tokenRef.current !== used) return true; // replaced meanwhile
+    const now = Date.now();
+    if (!mayRenewToken(renewedAtRef.current, now)) return false;
+    renewedAtRef.current = now;
+    void issue();
+    return true;
+  }, [issue]);
+
   // The token is asked for when the page is first shown and revoked with the tab (SEC-MDE-002 AC-4).
   useEffect(() => {
     if (renderedOnce && tokenRef.current === null) void issue();
@@ -330,22 +344,23 @@ export function HtmlFileTab({ filePath, tabId, resolveTabSession, initialView, d
     void issue();
   }, [getText, issue]);
 
-  const refreshResources = useCallback(async () => {
+  const refreshResources = useCallback(async ({ renew = false } = {}) => {
     const current = tokenRef.current;
     if (sessionId === undefined || current === null) return;
     try {
       setResources(await htmlViewApi.resources(sessionId, current.token));
-    } catch {
+    } catch (err) {
       // The list is a convenience; a failed read keeps the last one.
+      if (renew) renewGoneToken(err, current);
     }
-  }, [sessionId]);
+  }, [renewGoneToken, sessionId]);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
   }, []);
   const onFrameLoad = () => {
     if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
-    settleTimerRef.current = setTimeout(() => { void refreshResources(); }, RESOURCE_SETTLE_MS);
+    settleTimerRef.current = setTimeout(() => { void refreshResources({ renew: true }); }, RESOURCE_SETTLE_MS);
   };
 
   // FR-MDE-028 AC-5: unsaved text goes to the server as a draft and the frame loads it from the
@@ -360,9 +375,10 @@ export function HtmlFileTab({ filePath, tabId, resolveTabSession, initialView, d
         setRenderedText(text);
       }
     } catch (err) {
+      if (renewGoneToken(err, current)) return;
       setError(t('editor.html.openFailed', { message: messageOf(err) }));
     }
-  }, [sessionId]);
+  }, [renewGoneToken, sessionId]);
   const scheduler = useMemo(() => createDraftScheduler({
     delayMs: DRAFT_DEBOUNCE_MS,
     send: (text) => { void sendDraft(text); },

@@ -59,6 +59,7 @@ import { SESSION_BOARD_OFF, type SessionBoardFeature, type SessionBoardSource } 
 import { createSessionBoardSwitch, type SessionBoardSwitch } from './services/sessionBoard/sessionBoardSwitch.js';
 import { GatewayLines } from './services/sessionBoard/reportRouting.js';
 import { isAgentLookedFor, isAgentSession, isAgentStarting, isAgentUnsure, presentAgent, type AgentPresence } from './services/sessionBoard/agentPresence.js';
+import { LastProcesses } from './services/sessionBoard/lastProcesses.js';
 import { LOOK_LIMIT_MS, onUserEnter, SessionAgents } from './services/sessionBoard/sessionAgents.js';
 import { SessionFrontReader } from './services/sessionBoard/sessionFront.js';
 import { forwardTerminalIdToWsl, readWslProcesses } from './services/agentSession/wslProcesses.js';
@@ -109,13 +110,13 @@ import { listProcesses } from './services/agentSession/processList.js';
 import { EditorWaitMonitor } from './services/editorWait/editorWait.js';
 import { agentRootsForCwd } from './services/agentSession/agentRoots.js';
 import { createWorkspaceRoutes } from './routes/workspaceRoutes.js';
-import { createInternalShutdownRoutes, isLoopbackSocketAddress } from './routes/internalShutdownRoutes.js';
+import { createInternalShutdownRoutes } from './routes/internalShutdownRoutes.js';
 import { renderMissingWebRootPage } from './utils/missingWebRootPage.js';
 import { whyRequestIsRemote } from './utils/localLoginPolicy.js';
 import { createTunnelEntrance, type TunnelEntrance } from './utils/tunnelEntrance.js';
 import { DEFAULT_AUTH_STATE_PATH } from './services/authStateFile.js';
 import { WorkspaceService } from './services/WorkspaceService.js';
-import { config, getConfigPath, getServerRoot } from './utils/config.js';
+import { config, getConfigPath, getServerRoot, loadConfigFromPath } from './utils/config.js';
 import { SSL_DEFAULTS } from './utils/constants.js';
 import { getDefaultTerminalWireFormat } from './ws/terminalWireFormatDefault.js';
 import {
@@ -793,6 +794,11 @@ const mcpSubagentAwareDelivery = createSubagentAwareDelivery({
     const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
     return tab !== undefined && sessionAgents.isAway(tab, askedAt);
   },
+  // @req SEC-MCP-007 AC-2
+  agentStillRuns: async (sessionKey) => {
+    const tab = workspaceService.getState().tabs.find((entry) => entry.sessionKey === sessionKey);
+    return tab !== undefined && sessionAgents.stillRuns(tab);
+  },
   // @req FR-MCP-003 AC-6
   kickoffIsOver: async (sessionKey) => mcpKickoffIsOver?.(sessionKey, LOOK_LIMIT_MS) ?? true,
   deliverNow: (delivery) => deliverMcpGatewayNow(delivery),
@@ -926,8 +932,9 @@ function createMessengerAgentFiles(): AgentFileHost {
 
 // @req FR-TGS-002 AC-3
 if (process.platform === 'win32') forwardTerminalIdToWsl(process.env);
+const lastProcesses = new LastProcesses({ listProcesses });
 const sessionFront = new SessionFrontReader({
-  listProcesses,
+  listProcesses: lastProcesses.listProcesses,
   readWslProcesses: () => readWslProcesses(),
   onLooked: () => {
     if (decisionFeature?.ok) decisionFeature.service.retryHeldDeliveries();
@@ -936,7 +943,7 @@ const sessionFront = new SessionFrontReader({
   },
 });
 
-const sessionAgents = new SessionAgents({ front: sessionFront, sessions: sessionManager });
+const sessionAgents = new SessionAgents({ front: sessionFront, sessions: sessionManager, lastFront: lastProcesses.front });
 
 // @req FR-MSG-004 AC-1 AC-6 FR-SBOARD-024 AC-6 FR-MCP-034 AC-4
 function sessionAgentForTyping(sessionKey: string): AgentPresence {
@@ -1263,13 +1270,16 @@ app.use((_req, res, next) => {
 // Routes Setup Function
 // ============================================================================
 
-function setupRoutes(): void {
-  const getRequestIp = (req: express.Request) => req.socket.remoteAddress ?? req.ip ?? '';
-  const isTunnelRequest = (req: express.Request) => tunnelEntrance?.received(req) ?? false;
+const getRequestIp = (req: express.Request) => req.socket.remoteAddress ?? req.ip ?? '';
+const isTunnelRequest = (req: Pick<express.Request, 'socket'>) => tunnelEntrance?.received(req) ?? false;
+/** Whether internal details may be shown without a login. @req SEC-BGSTAB-014 AC-1 AC-4 */
+const isLocalRequest = (req: express.Request) =>
+  whyRequestIsRemote({ remoteAddress: getRequestIp(req), headers: req.headers, viaTunnel: isTunnelRequest(req) }) === null;
 
+function setupRoutes(): void {
   // GET /health (no auth) and GET /api/runtime-config
   app.use(createHealthRoutes({
-    isLocalRequest: (req) => whyRequestIsRemote({ remoteAddress: getRequestIp(req), headers: req.headers, viaTunnel: isTunnelRequest(req) }) === null,
+    isLocalRequest,
     startAttemptId: DAEMON_START_ATTEMPT_ID,
     stateGeneration: Number.isInteger(DAEMON_STATE_GENERATION) ? DAEMON_STATE_GENERATION : null,
     getProvenance: () => RUNTIME_PROVENANCE.toHealthView(SERVED_BUILD_ID),
@@ -1331,7 +1341,8 @@ function setupRoutes(): void {
   // @req FR-MSG-035 AC-4: a browser link carries no login header; the one-use token is the permission, so this goes first.
   const messengerFileTokens = new DownloadTokenStore();
   // @req FR-MSG-039 AC-2 AC-3: one HTML view token store for session files and a room's decision files.
-  const htmlViewTokens = new HtmlViewTokenStore();
+  // @req SEC-BGSTAB-007 AC-8: it tells the tunnel from a browser on this computer.
+  const htmlViewTokens = new HtmlViewTokenStore({ viaTunnel: isTunnelRequest });
   if (messengerRoomsRef) app.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms: messengerRoomsRef, tokens: messengerFileTokens }));
   if (messengerNetRef) app.use('/api/messenger', authMiddleware, createMessengerNetRoutes(messengerNetRef));
   if (messengerRoomsRef) {
@@ -1927,11 +1938,13 @@ async function startServer(): Promise<void> {
     // under the installation's key. Throws, and so stops the start, when that key is not the one
     // the config was written with.
     const installationCrypto = openInstallationCrypto(getConfigPath());
-    protectStoredSecrets({
+    const authRestored = protectStoredSecrets({
       configPath: getConfigPath(),
       dataDir: path.join(process.cwd(), 'data'),
       totpSecretPath: resolveTotpSecretFilePath(TOTP_SECRET_FILE_PATH),
     }, installationCrypto);
+    // @req SEC-BGSTAB-013 AC-5: the password was hidden when the config was loaded.
+    if (authRestored) config.auth = loadConfigFromPath(getConfigPath()).auth;
     cryptoService = installationCrypto;
     console.log('[Crypto] CryptoService initialized');
 
@@ -2992,7 +3005,7 @@ async function startServer(): Promise<void> {
           if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !res.headersSent) {
             console.warn(`[Static] Production index not found at ${PRODUCTION_INDEX_HTML}`);
             res.status(503).type('html').send(
-              renderMissingWebRootPage(PRODUCTION_INDEX_HTML, isLoopbackSocketAddress(req.socket.remoteAddress)),
+              renderMissingWebRootPage(PRODUCTION_INDEX_HTML, isLocalRequest(req)),
             );
             return;
           }

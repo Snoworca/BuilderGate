@@ -74,3 +74,27 @@ test('SEC-MCP-007 AC-3: several webhook lines are refused with the reason where 
   assert.match(String(result.message), /line/);
   assert.equal(writes.length, 0);
 });
+
+test('SEC-MCP-007 AC-2: a webhook to an agent that is known to still run waits for no look; a message between agents is looked at as before', async () => {
+  const asked: string[] = [];
+  const typed: unknown[] = [];
+  let stillRuns = true;
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => 'ready' }, exclusive: createSessionLocks(), sessionIdOf: () => 's-w',
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: null }), log: () => undefined }),
+    agentStillRuns: async () => { asked.push('known'); return stillRuns; },
+    agentIsAway: async () => { asked.push('look'); return 'away'; },
+    deliverNow: async ({ prompt }) => { typed.push(prompt); return { ok: true }; },
+  });
+  const webhook = { sessionKey: 'k-w', source: 'webhook', prompt: 'hook', deliveryMode: 'paste', actor: { type: 'webhook' } };
+  assert.equal((await deliver(webhook)).ok, true);
+  assert.deepEqual([asked.splice(0), typed.splice(0)], [['known'], ['hook']]);
+  stillRuns = false;
+  assert.equal((await deliver(webhook)).code, 'AGENT_NOT_FOREGROUND');
+  assert.deepEqual([asked.splice(0), typed], [['known', 'look'], []]);
+  stillRuns = true;
+  for (const source of ['mcp-message-send', 'mcp-reply-to-leader']) {
+    assert.equal((await deliver({ ...webhook, source, actor: { type: 'mcp' } })).code, 'AGENT_NOT_FOREGROUND');
+  }
+  assert.deepEqual([asked, typed], [['look', 'look'], []]);
+});

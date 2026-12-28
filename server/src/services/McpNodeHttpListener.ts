@@ -63,7 +63,8 @@ export async function createMcpNodeHttpListener(
   };
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     guardUpgradeSocket(socket);
-    if (!takenUpgrade(request, socket, head, options.onUpgrade)) {
+    // The rest of a request that had begun before close() still arrives here, and close() would wait for its socket.
+    if (!server.listening || !takenUpgrade(request, socket, head, options.onUpgrade)) {
       socket.destroy();
       return;
     }

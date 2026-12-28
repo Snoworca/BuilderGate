@@ -146,3 +146,20 @@ test('SEC-MSG-003 AC-6: a hello that is offered a new key is answered once the k
   finishSave(true);
   assert.deepEqual(await removed, { ok: false, code: 'PEER_AUTH_FAILED' });
 });
+
+test('SEC-MSG-003 AC-6: a contact whose key has no end is let in with it when the new one cannot be saved, unless the key was taken back meanwhile', async () => {
+  const proof = { matches: () => true, newKeyHash: () => Buffer.alloc(32) };
+  let bound = true;
+  const authenticate = createPeerHelloAuthenticator({
+    keys: {
+      authenticate: () => ({ kind: 'contact', scopes: ['mcp:room'], newKeySaved: Promise.resolve(false), oldKeyStays: true }),
+      bound: () => (bound ? { node: 'corp', kind: 'contact' } : null),
+    },
+    checkAddress: () => null,
+    fixedKey: async () => ({ ok: false, code: 'PEER_AUTH_FAILED' }),
+    onMessengerKeyAtMcpListener: () => {},
+  });
+  assert.deepEqual(await authenticate(proof, {}, 'corp'), { ok: true, scopes: ['mcp:room'] });
+  bound = false;
+  assert.deepEqual(await authenticate(proof, {}, 'corp'), { ok: false, code: 'PEER_AUTH_FAILED' });
+});

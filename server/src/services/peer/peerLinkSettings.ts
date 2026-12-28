@@ -20,10 +20,10 @@ export interface PeerLinkEntry {
    */
   requiresKeyProof?: true;
   /**
-   * @req SEC-MSG-003 AC-6: names the one-time token this key took the place of (replacedKeyHash()), so a save that still
-   * gives the token, or the same connection code pasted again, keeps the key.
+   * @req SEC-MSG-003 AC-6: names the one-time tokens and keys this key took the place of (replacedKeyHash()), so a save that
+   * still gives one, or a connection code pasted again, keeps the key.
    */
-  replacedKeyHash?: string;
+  replacedKeyHashes?: string[];
   /**
    * FR-MSG-009: 'room' is a link opened with a room ticket, hidden from contact lists; 'contact' a
    * messenger contact link. Absent (a link from the MCP panel) is listed as a contact too.
@@ -232,7 +232,7 @@ function validateLink(
     tlsFingerprintSha256 = previous.tlsFingerprintSha256;
   }
   // Only for the server it was made with: others may know the token, and would be given the key that server takes.
-  const follower = given && current.links.find((link) => link.replacedKeyHash === replacedKeyHash(given) && link.url === url
+  const follower = given && current.links.find((link) => link.replacedKeyHashes?.includes(replacedKeyHash(given)) && link.url === url
     && (tlsFingerprintSha256 === undefined || tlsFingerprintSha256 === link.tlsFingerprintSha256));
   if (follower) {
     accessKey = follower.accessKey;
@@ -245,9 +245,9 @@ function validateLink(
     ok = false;
   }
   if (!ok) return undefined;
-  const replaced = typeof record.replacedKeyHash === 'string'
-    ? record.replacedKeyHash
-    : current.links.find((link) => link.accessKey === accessKey)?.replacedKeyHash;
+  // A link given the token of a new code still knows the codes before it, unless it goes to another server now.
+  const replaced = current.links.find((link) => link.accessKey === accessKey)?.replacedKeyHashes
+    ?? (isStringList(record.replacedKeyHashes) ? record.replacedKeyHashes : previous?.url === url ? previous.replacedKeyHashes : undefined);
   return {
     name: name as string,
     url,
@@ -258,7 +258,7 @@ function validateLink(
     ...(record.requiresKeyProof === true || current.links.some((link) => link.requiresKeyProof && link.accessKey === accessKey)
       ? { requiresKeyProof: true as const }
       : {}),
-    ...(replaced ? { replacedKeyHash: replaced } : {}),
+    ...(replaced ? { replacedKeyHashes: replaced } : {}),
     // FR-MSG-008 AC-8 (M1): a messenger link says so; a link without a kind is one set up in the MCP panel.
     ...(kind === 'room' || kind === 'contact' ? { kind } : {}),
   };
@@ -278,6 +278,10 @@ function numberField(
     return fallback;
   }
   return value;
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
 }
 
 function has(record: Record<string, unknown>, key: string): boolean {

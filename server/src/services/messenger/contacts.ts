@@ -396,7 +396,7 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
    * switched on and otherwise stays as it is: whoever read the token could write other addresses beside it. Undefined for a new token.
    */
   const reuseLinkOf = async (token: string): Promise<{ link: PeerLinkEntry; saved: NetResult } | undefined> => {
-    const link = links().find((entry) => entry.accessKey === token || entry.replacedKeyHash === replacedKeyHash(token));
+    const link = links().find((entry) => entry.accessKey === token || entry.replacedKeyHashes?.includes(replacedKeyHash(token)));
     if (!link) return undefined;
     return { link, saved: link.enabled ? { ok: true } : await saveLinks(links().map((entry) => (entry === link ? { ...link, enabled: true } : entry))) };
   };
@@ -486,6 +486,8 @@ export function createMessengerNet(deps: MessengerNetDeps): MessengerNet {
     if (lastError === 'ECONNREFUSED') return 'CONNECTION_REFUSED';
     // @req SEC-MSG-003 AC-4
     if (lastError === 'PEER_KEY_PROOF_REQUIRED') return 'KEY_PROOF_REQUIRED';
+    // @req SEC-MSG-003 AC-6
+    if (lastError === 'PEER_KEY_NOT_SAVED') return 'PEER_KEY_NOT_SAVED';
     return lastError === 'PEER_NAME_IN_USE' && refusals.get(name.toLowerCase()) === 'none' ? 'PEER_HAS_MCP_LINK' : undefined;
   };
 

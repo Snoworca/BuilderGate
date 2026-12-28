@@ -25,6 +25,13 @@ test('OPS-BGSTAB-023 AC-1 AC-3: the HTML fallback answers 503 with the page and 
   const start = source.indexOf('res.sendFile(PRODUCTION_INDEX_HTML');
   const block = source.slice(start, source.indexOf('console.log(`[Static] Production assets served from', start));
   assert.match(block, /status\(503\)/u);
-  assert.match(block, /renderMissingWebRootPage\(PRODUCTION_INDEX_HTML,\s*isLoopbackSocketAddress\(req\.socket\.remoteAddress\)\)/u);
+  assert.match(block, /renderMissingWebRootPage\(PRODUCTION_INDEX_HTML,\s*isLocalRequest\(req\)\)/u);
   assert.match(block, /console\.warn\(`\[Static\] Production index not found at \$\{PRODUCTION_INDEX_HTML\}`\)/u);
+});
+
+test('SEC-BGSTAB-014 AC-4: the page and /health ask one localhost verdict, which knows the tunnel, a proxy and a foreign Host', () => {
+  const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  assert.equal(source.split('whyRequestIsRemote({').length - 1, 1);
+  assert.match(source, /const isLocalRequest = \(req: express\.Request\)[^\n]*\n?[^\n]*whyRequestIsRemote\(\{[^}]*headers: req\.headers[^}]*viaTunnel: isTunnelRequest\(req\)/u);
+  assert.match(source, /createHealthRoutes\(\{\s*isLocalRequest,/u);
 });

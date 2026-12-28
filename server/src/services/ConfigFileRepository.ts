@@ -1,6 +1,7 @@
 import JSON5 from 'json5';
 import { recordRawConfigSnapshot } from '../utils/rawConfigSnapshot.js';
 import { readFileSync } from 'fs';
+import { isDeepStrictEqual } from 'util';
 import type {
   Config,
   ResourceLimitsConfig,
@@ -17,6 +18,7 @@ import {
 } from '../schemas/config.schema.js';
 import { getConfigPath } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
+import { json5Members, setJson5Value } from '../utils/json5Text.js';
 import { writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 import { normalizeRawConfigForPlatform } from '../utils/ptyPlatformPolicy.js';
 import { registerTerminalResourceConfigProvenance } from './TerminalResourcePolicy.js';
@@ -25,8 +27,6 @@ interface SecretPatch {
   authPassword?: string;
   authJwtSecret?: string;
 }
-
-type PersistConfigKey = EditableSettingsKey | 'auth.jwtSecret';
 
 const RESOURCE_LIMIT_SECTION_NAMES = [
   'headless',
@@ -42,7 +42,7 @@ type ResourceLimitSectionName = typeof RESOURCE_LIMIT_SECTION_NAMES[number];
 
 interface PersistOptions {
   dryRun?: boolean;
-  changedKeys?: PersistConfigKey[];
+  changedKeys?: EditableSettingsKey[];
 }
 
 export interface PersistResult {
@@ -63,7 +63,7 @@ export class ConfigFileRepository {
   }
 
   persistAuthSecrets(
-    secrets: Pick<SecretPatch, 'authPassword' | 'authJwtSecret'>,
+    secrets: SecretPatch,
     options: Pick<PersistOptions, 'dryRun'> = {},
   ): PersistResult {
     try {
@@ -71,21 +71,18 @@ export class ConfigFileRepository {
       const rawConfig = JSON5.parse(originalContent) as Record<string, unknown>;
       const previousConfig = parseConfigForPlatform(rawConfig, this.platform);
       const mergedRawConfig = structuredClone(rawConfig);
-      const changedKeys: PersistConfigKey[] = [];
-
-      if (secrets.authPassword !== undefined) {
-        setPath(mergedRawConfig, ['auth', 'password'], secrets.authPassword);
-        changedKeys.push('auth.password');
-      }
-      if (secrets.authJwtSecret !== undefined) {
-        setPath(mergedRawConfig, ['auth', 'jwtSecret'], secrets.authJwtSecret);
-        changedKeys.push('auth.jwtSecret');
+      let renderedContent = originalContent;
+      for (const [key, value] of [['password', secrets.authPassword], ['jwtSecret', secrets.authJwtSecret]] as const) {
+        if (value === undefined) continue;
+        setPath(mergedRawConfig, ['auth', key], value);
+        renderedContent = setJson5Value(renderedContent, ['auth', key], renderJson5Value(value));
       }
 
       const nextConfig = parseConfigForPlatform(mergedRawConfig, this.platform);
-      const renderedContent = renderPatchedConfig(originalContent, nextConfig, secrets, changedKeys);
-      const reparsed = JSON5.parse(renderedContent);
-      parseConfigForPlatform(reparsed, this.platform);
+      // @req SEC-BGSTAB-013 AC-1: the secret goes in and nothing else changes, whatever the layout.
+      if (!isDeepStrictEqual(JSON5.parse(renderedContent), mergedRawConfig)) {
+        throw new AppError(ErrorCode.CONFIG_PERSIST_FAILED, 'The secret could not be placed in the text of the config file');
+      }
 
       if (!options.dryRun) {
         this.writePreparedResult({
@@ -116,7 +113,7 @@ export class ConfigFileRepository {
 
   persistEditableValues(
     values: EditableSettingsValues,
-    secrets: SecretPatch = {},
+    secrets: Pick<SecretPatch, 'authPassword'> = {},
     options: PersistOptions = {},
   ): PersistResult {
     try {
@@ -182,8 +179,8 @@ export class ConfigFileRepository {
 function applyEditableValues(
   rawConfig: Record<string, unknown>,
   values: EditableSettingsValues,
-  secrets: SecretPatch,
-  changedKeys?: PersistConfigKey[],
+  secrets: Pick<SecretPatch, 'authPassword'>,
+  changedKeys?: EditableSettingsKey[],
 ): Record<string, unknown> {
   const shouldApply = (key: EditableSettingsKey) => !changedKeys || changedKeys.includes(key);
   const resourceLimits = values.resourceLimits ?? resourceLimitsSchema.parse({});
@@ -285,10 +282,10 @@ function setPath(target: Record<string, unknown>, path: string[], value: unknown
 function renderPatchedConfig(
   content: string,
   config: Config,
-  secrets: SecretPatch,
-  changedKeys?: PersistConfigKey[],
+  secrets: Pick<SecretPatch, 'authPassword'>,
+  changedKeys?: EditableSettingsKey[],
 ): string {
-  const shouldRender = (key: PersistConfigKey) => !changedKeys || changedKeys.includes(key);
+  const shouldRender = (key: EditableSettingsKey) => !changedKeys || changedKeys.includes(key);
   const replacements = new Map<string, string>();
   const resourceLimits = resourceLimitsSchema.parse(config.resourceLimits);
   const stabilityModes = stabilityModesSchema.parse(config.stabilityModes);
@@ -369,9 +366,6 @@ function renderPatchedConfig(
 
   if (secrets.authPassword !== undefined) {
     replacements.set('auth.password', renderJson5Value(secrets.authPassword));
-  }
-  if (secrets.authJwtSecret !== undefined) {
-    replacements.set('auth.jwtSecret', renderJson5Value(secrets.authJwtSecret));
   }
 
   const newline = content.includes('\r\n') ? '\r\n' : '\n';
@@ -482,13 +476,6 @@ function renderPatchedConfig(
           value: renderJson5Value(diagnostics.inputLatencyLog),
         }] as const]
       : []),
-    ...(replacements.has('auth.jwtSecret')
-      ? [['auth.jwtSecret', {
-          parentPath: 'auth',
-          key: 'jwtSecret',
-          value: renderJson5Value(secrets.authJwtSecret ?? config.auth?.jwtSecret ?? ''),
-        }] as const]
-      : []),
   ]);
   for (const [path, value] of replacements.entries()) {
     if (!path.startsWith('resourceLimits.') && !path.startsWith('stabilityModes.')) {
@@ -551,6 +538,15 @@ function renderPatchedConfig(
     renderedLines.push(`${valueMatch[1]}${key}: ${replacement}${suffix.hasTrailingComma ? ',' : ''}${suffix.comment}`);
   }
 
+  // The loop above does not see into a block written on one line. A second block of the same name would
+  // hide the first one, so a section is added only where there is none.
+  const rootSections = new Set(json5Members(content).map(({ key }) => key));
+  const addRootSection = (sectionName: string, bodyLines: string[]): boolean => {
+    if (rootSections.has(sectionName) || !insertRootSection(renderedLines, sectionName, bodyLines)) return false;
+    rootSections.add(sectionName);
+    return true;
+  };
+
   const missingReplacements = [...replacements.keys()].filter((path) => !replaced.has(path));
   const missingPtyReplacements = missingReplacements.filter((path) => path.startsWith('pty.'));
   if (missingPtyReplacements.length > 0) {
@@ -558,26 +554,8 @@ function renderPatchedConfig(
       const value = replacements.get(path);
       return `${path.slice('pty.'.length)}: ${value},`;
     });
-    if (insertRootSection(renderedLines, 'pty', bodyLines)) {
+    if (addRootSection('pty', bodyLines)) {
       for (const path of missingPtyReplacements) {
-        replaced.add(path);
-      }
-    }
-  }
-
-  const missingAuthReplacements = missingReplacements.filter((path) => path.startsWith('auth.'));
-  if (missingAuthReplacements.length > 0) {
-    const bodyLines = missingAuthReplacements.map((path) => {
-      if (path === 'auth.password') {
-        return `password: ${renderJson5Value(secrets.authPassword ?? config.auth?.password ?? '')},`;
-      }
-      if (path === 'auth.jwtSecret') {
-        return `jwtSecret: ${renderJson5Value(secrets.authJwtSecret ?? config.auth?.jwtSecret ?? '')},`;
-      }
-      throw new AppError(ErrorCode.CONFIG_PERSIST_FAILED, `Unsupported auth config path: ${path}`);
-    });
-    if (insertRootSection(renderedLines, 'auth', bodyLines)) {
-      for (const path of missingAuthReplacements) {
         replaced.add(path);
       }
     }
@@ -602,7 +580,7 @@ function renderPatchedConfig(
   const missingResourceLimitReplacements = missingReplacements.filter(
     (path) => path.startsWith('resourceLimits.') && !replaced.has(path),
   );
-  if (missingResourceLimitReplacements.length > 0 && insertRootSection(renderedLines, 'resourceLimits', renderResourceLimitsRootBody(resourceLimits))) {
+  if (missingResourceLimitReplacements.length > 0 && addRootSection('resourceLimits', renderResourceLimitsRootBody(resourceLimits))) {
     for (const path of missingResourceLimitReplacements) {
       replaced.add(path);
     }
@@ -611,7 +589,7 @@ function renderPatchedConfig(
   const missingStabilityModeReplacements = missingReplacements.filter(
     (path) => path.startsWith('stabilityModes.') && !replaced.has(path),
   );
-  if (missingStabilityModeReplacements.length > 0 && insertRootSection(renderedLines, 'stabilityModes', renderStabilityModesBody(stabilityModes))) {
+  if (missingStabilityModeReplacements.length > 0 && addRootSection('stabilityModes', renderStabilityModesBody(stabilityModes))) {
     for (const path of missingStabilityModeReplacements) {
       replaced.add(path);
     }
@@ -619,20 +597,20 @@ function renderPatchedConfig(
 
   // FR-MEM-023: an older file has no memory block; it is added.
   if (replacements.has('memory.enabled') && !replaced.has('memory.enabled') && missingReplacements.includes('memory.enabled')
-    && insertRootSection(renderedLines, 'memory', [`enabled: ${renderJson5Value(memory.enabled)},`])) {
+    && addRootSection('memory', [`enabled: ${renderJson5Value(memory.enabled)},`])) {
     replaced.add('memory.enabled');
   }
 
   // FR-SBOARD-024 AC-1: an older file has no sessionBoard block; it is added.
   if (replacements.has('sessionBoard.enabled') && !replaced.has('sessionBoard.enabled') && missingReplacements.includes('sessionBoard.enabled')
-    && insertRootSection(renderedLines, 'sessionBoard', [`enabled: ${renderJson5Value(sessionBoard.enabled)},`])) {
+    && addRootSection('sessionBoard', [`enabled: ${renderJson5Value(sessionBoard.enabled)},`])) {
     replaced.add('sessionBoard.enabled');
   }
 
   // OBS-BGSTAB-012 AC-8: an older file has no diagnostics block; it is added.
   if (replacements.has('diagnostics.inputLatencyLog') && !replaced.has('diagnostics.inputLatencyLog')
     && missingReplacements.includes('diagnostics.inputLatencyLog')
-    && insertRootSection(renderedLines, 'diagnostics', [`inputLatencyLog: ${renderJson5Value(diagnostics.inputLatencyLog)},`])) {
+    && addRootSection('diagnostics', [`inputLatencyLog: ${renderJson5Value(diagnostics.inputLatencyLog)},`])) {
     replaced.add('diagnostics.inputLatencyLog');
   }
 
@@ -644,13 +622,13 @@ function renderPatchedConfig(
       `intervalMinutes: ${renderJson5Value(sessionSave.autoSave.intervalMinutes)},`,
     ];
     const inserted = insertNestedSection(renderedLines, 'session', 'autoSave', autoSaveBody)
-      || insertRootSection(renderedLines, 'session', ['autoSave: {', ...autoSaveBody.map((line) => `  ${line}`), '},']);
+      || addRootSection('session', ['autoSave: {', ...autoSaveBody.map((line) => `  ${line}`), '},']);
     if (inserted) {
       for (const path of missingAutoSave) replaced.add(path);
     }
   }
   if (replacements.has('session.snapshotRetention') && !replaced.has('session.snapshotRetention')
-    && insertRootSection(renderedLines, 'session', [`snapshotRetention: ${renderJson5Value(sessionSave.snapshotRetention)},`])) {
+    && addRootSection('session', [`snapshotRetention: ${renderJson5Value(sessionSave.snapshotRetention)},`])) {
     replaced.add('session.snapshotRetention');
   }
 
@@ -666,19 +644,14 @@ function renderPatchedConfig(
   if (replacements.has('fileManager.allowOutsideSessionFiles') && !replaced.has('fileManager.allowOutsideSessionFiles')) {
     fileManagerLines.push(['fileManager.allowOutsideSessionFiles', `allowOutsideSessionFiles: ${renderJson5Value(config.fileManager?.allowOutsideSessionFiles ?? false)},`]);
   }
-  if (fileManagerLines.length > 0 && insertRootSection(renderedLines, 'fileManager', fileManagerLines.map(([, line]) => line))) {
+  if (fileManagerLines.length > 0 && addRootSection('fileManager', fileManagerLines.map(([, line]) => line))) {
     for (const [path] of fileManagerLines) replaced.add(path);
   }
 
-  const stillMissingReplacements = [...replacements.keys()].filter((path) => !replaced.has(path));
-  if (stillMissingReplacements.length > 0) {
-    throw new AppError(
-      ErrorCode.CONFIG_PERSIST_FAILED,
-      `Could not patch config paths: ${stillMissingReplacements.join(', ')}`,
-    );
-  }
-
-  return renderedLines.join(newline);
+  // What is left belongs in a block the loop did not see into, or in an auth block that is not there yet.
+  return [...replacements]
+    .filter(([path]) => !replaced.has(path))
+    .reduce((text, [path, value]) => setJson5Value(text, path.split('.'), value), renderedLines.join(newline));
 }
 
 function renderJson5Value(value: unknown): string {

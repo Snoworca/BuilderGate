@@ -658,11 +658,20 @@ function normalizeHeaders(headers: Record<string, string | string[] | undefined>
 function forwardedClientAddress(forwardedFor: string, trustedProxies: readonly string[]): string | null {
   let address: string | null = null;
   for (const hop of forwardedFor.split(',').reverse()) {
-    address = normalizeIp(hop.trim());
+    address = normalizeIp(withoutPort(hop.trim()));
     if (net.isIP(address) === 0) return null;
     if (!matchesAnyCidr(address, trustedProxies)) return address;
   }
   return address;
+}
+
+/** @req SEC-MCP-008 AC-1 AC-3: some proxies put the port behind the address, an IPv6 one then in brackets. Anything else stays as it is. */
+function withoutPort(hop: string): string {
+  const written = /^(?:([\d.]+)|\[([^\]]+)\]):(\d{1,5})$/u.exec(hop);
+  if (!written) return hop;
+  const address = written[1] ?? written[2] ?? '';
+  const port = Number(written[3]);
+  return net.isIP(address) === (written[1] === undefined ? 6 : 4) && port >= 1 && port <= 65_535 ? address : hop;
 }
 
 /** The address the whitelist is matched with; both guards use this one. */

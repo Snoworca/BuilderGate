@@ -190,3 +190,28 @@ test('SEC-MSG-003 AC-6: a new key goes only to the links of the server it was ag
   assert.equal((await control.replaceKey(pinned, 'agreed-key-456')).ok, true);
   assert.deepEqual(control.settings().links.map((entry) => entry.accessKey), ['agreed-key-456', 'secret-key-123', 'secret-key-123']);
 });
+
+test('SEC-MSG-003 AC-6: after several changes of the key, and a new connection code, every code used before still leads to the link as it is', async () => {
+  const dataPath = await tempPath();
+  const store = createPeerLinkFileStore({ dataPath, crypto: new CryptoService('machine-a'), hostName: 'corp' });
+  const control = createPeerLinkControl({ store, initial: await store.load(), apply: () => {}, status: () => [] });
+  const paste = async (accessKey: string) => { await control.update({ links: [{ ...link, accessKey }] }); return control.settings().links[0]!.accessKey; };
+  await paste('first-token');
+  await control.replaceKey({ ...link, accessKey: 'first-token' }, 'K1');
+  await control.replaceKey({ ...link, accessKey: 'K1' }, 'K2');
+  for (const used of ['first-token', 'K1']) assert.equal(await paste(used), 'K2', used);
+  assert.equal(await paste('second-token'), 'second-token', 'a new code is a new key');
+  await control.replaceKey({ ...link, accessKey: 'second-token' }, 'K3');
+  assert.equal((await control.update({ links: [{ ...link, name: 'renamed', accessKey: 'K3' }] })).ok, true);
+  await control.update({ links: [{ ...link, accessKey: 'K3' }] });
+  for (const used of ['first-token', 'K1', 'second-token']) assert.equal(await paste(used), 'K3', used);
+});
+
+test('SEC-MSG-003 AC-6: a link of the same name to another server does not take over the codes used for the one before', async () => {
+  const store = createPeerLinkFileStore({ dataPath: await tempPath(), crypto: new CryptoService('machine-a'), hostName: 'corp' });
+  const control = createPeerLinkControl({ store, initial: await store.load(), apply: () => {}, status: () => [] });
+  await control.update({ links: [{ ...link, accessKey: 'first-token' }] });
+  await control.replaceKey({ ...link, accessKey: 'first-token' }, 'K1');
+  assert.equal((await control.update({ links: [{ ...link, url: 'wss://198.51.100.77:2001/mcp/peer', accessKey: 'other-token' }] })).ok, true);
+  assert.equal(control.settings().links[0]!.replacedKeyHashes, undefined);
+});

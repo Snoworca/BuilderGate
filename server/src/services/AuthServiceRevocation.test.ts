@@ -241,3 +241,60 @@ test('SEC-BGSTAB-008 AC-8: after a restart the login of a token that was present
   t.mock.timers.tick(SWEEP_MS);
   assert.equal(ended, 1);
 });
+
+for (const [how, password] of [['edited in the config file', 'second-password'], ['taken out by --reset-password', '']] as const) {
+  test(`SEC-BGSTAB-008 AC-10: a password ${how} while the server was down ends every login at the next start, once`, () => {
+    const statePath = newStateFile();
+    const { auth, clock } = service({ statePath, auth: { password: 'first-password' } });
+    const old = auth.issueToken();
+    assert.equal(service({ statePath, clock, auth: { password: 'first-password' } }).auth.verifyToken(old.token).valid, true, 'a restart alone ends nothing');
+
+    const changed = service({ statePath, clock, auth: { password } }).auth;
+    assert.deepEqual(changed.verifyToken(old.token), refused);
+    const next = changed.issueToken();
+    assert.equal(service({ statePath, clock, auth: { password } }).auth.verifyToken(next.token).valid, true, 'the start after that ends nothing');
+  });
+}
+
+test('SEC-BGSTAB-008 AC-10: a password changed while the server runs ends the logins then, and not again at the next start', () => {
+  const statePath = newStateFile();
+  const { auth, clock } = service({ statePath, auth: { password: 'first-password' } });
+  auth.updateRuntimeConfig({ password: 'second-password' });
+  const kept = auth.replaceAllLogins();
+  assert.equal(service({ statePath, clock, auth: { password: 'second-password' } }).auth.verifyToken(kept.token).valid, true);
+  assert.deepEqual(service({ statePath, clock, auth: { password: 'first-password' } }).auth.verifyToken(kept.token), refused, 'an old config put back is a change too');
+});
+
+test('SEC-BGSTAB-008 AC-10: a change that was taken back because it could not be stored ends nothing at the next start', () => {
+  const statePath = newStateFile();
+  const { auth, clock } = service({ statePath, auth: { password: 'first-password' } });
+  const mine = auth.issueToken();
+  auth.updateRuntimeConfig({ password: 'second-password' });
+  auth.updateRuntimeConfig({ password: 'first-password' });
+  auth.endLogin(auth.issueToken().payload); // writes the file
+  assert.equal(service({ statePath, clock, auth: { password: 'first-password' } }).auth.verifyToken(mine.token).valid, true);
+});
+
+test('SEC-BGSTAB-008 AC-10: an installation that remembers no password yet keeps its logins, and remembers it from then on', () => {
+  for (const state of [undefined, { version: 1, generation: 3, endedLogins: {}, revokedTokens: {} }]) {
+    const statePath = newStateFile();
+    fs.mkdirSync(path.dirname(statePath));
+    if (state) fs.writeFileSync(statePath, JSON.stringify(state));
+    const clock = { now: Date.now() };
+    const iat = Math.floor(clock.now / 1000);
+    const before = jwt.sign({ sub: 'admin', iat, exp: iat + 3600, jti: 'before', gen: state?.generation }, SECRET, { algorithm: 'HS256' });
+    assert.equal(service({ statePath, clock, auth: { password: 'first-password' } }).auth.verifyToken(before).valid, true);
+    assert.deepEqual(service({ statePath, clock, auth: { password: 'second-password' } }).auth.verifyToken(before), refused);
+  }
+});
+
+test('SEC-BGSTAB-008 AC-10: the state file holds a salted value of the password, never the same one twice', () => {
+  const stored = [newStateFile(), newStateFile()].map((statePath) => {
+    service({ statePath, auth: { password: 'first-password' } });
+    const text = fs.readFileSync(statePath, 'utf-8');
+    assert.equal(text.includes('first-password'), false);
+    return (JSON.parse(text) as { password: { salt: string; hash: string } }).password;
+  });
+  assert.notEqual(stored[0].salt, stored[1].salt);
+  assert.notEqual(stored[0].hash, stored[1].hash);
+});

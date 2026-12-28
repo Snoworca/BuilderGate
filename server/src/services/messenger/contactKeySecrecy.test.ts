@@ -703,3 +703,28 @@ test('SEC-MSG-003 AC-6: a code or an invitation made with a token that is still 
     }
   }
 });
+
+test('SEC-MSG-003 AC-6: while a server cannot save its keys its contacts stay connected and a new one is told why it is not; the key changes once it can', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'messenger-secrecy-'));
+  const bob = await startServer(t, 'bob', { dir });
+  const key = bob.keys.issueContactKey('alice');
+  const { code } = pairingCode(bob);
+  await bob.keys.whenSaved();
+  const keysPath = path.join(dir, 'keys.json');
+  await fs.rm(keysPath);
+  await fs.mkdir(path.join(keysPath, 'in-the-way'), { recursive: true });
+  t.mock.method(console, 'warn', () => {});
+  const alice = await startServer(t, 'alice', { links: [contactLink(bob, key)] });
+  await connected(alice, 'bob');
+  assert.equal(linkTo(alice, 'bob').accessKey, key);
+  const carol = await startServer(t, 'carol');
+  assert.equal((await carol.net.redeemCode(code)).ok, true);
+  await until(() => contactOf(carol, 'bob')?.error === 'PEER_KEY_NOT_SAVED', 'carol sees why');
+  await carol.stop();
+  await alice.stop();
+  await fs.rm(keysPath, { recursive: true });
+  const again = await startServer(t, 'alice', { links: [savedLink(alice, bob)] });
+  await connected(again, 'bob');
+  await until(() => linkTo(again, 'bob').accessKey !== key, 'the key changes');
+  await tokenIsOver(bob, key);
+});

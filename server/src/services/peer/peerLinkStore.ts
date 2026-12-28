@@ -103,11 +103,14 @@ async function readJson(dataPath: string, warn: (event: Record<string, unknown>)
   }
 }
 
+/** A key changes once for each connection code, so more only pile up when the remote offers one at every connection. */
+const MAX_REPLACED_KEYS = 16;
+
 /** The settings as the UI sees them: keys replaced by hasAccessKey (FR-MCP-020 AC-2). */
 export function peerSettingsView(settings: PeerLinkSettings): Record<string, unknown> {
   return {
     ...settings,
-    links: settings.links.map(({ accessKey, replacedKeyHash: _replaced, ...entry }) => ({ ...entry, hasAccessKey: accessKey !== '' })),
+    links: settings.links.map(({ accessKey, replacedKeyHashes: _replaced, ...entry }) => ({ ...entry, hasAccessKey: accessKey !== '' })),
   };
 }
 
@@ -192,8 +195,10 @@ export function createPeerLinkControl(deps: {
       const agreed = (link: PeerLinkEntry) => link.accessKey === accessKey && link.url === url
         && (pin === undefined || link.tlsFingerprintSha256 === undefined || link.tlsFingerprintSha256 === pin);
       if (!current.links.some(agreed)) return { ok: false, code: 'PEER_LINK_NOT_FOUND' };
-      const change = { accessKey: newKey, requiresKeyProof: true as const, replacedKeyHash: replacedKeyHash(accessKey) };
-      return commit({ ...current, links: current.links.map((link) => (agreed(link) ? { ...link, ...change } : link)) });
+      const follow = (link: PeerLinkEntry): PeerLinkEntry => ({
+        ...link, accessKey: newKey, requiresKeyProof: true, replacedKeyHashes: [...(link.replacedKeyHashes ?? []), replacedKeyHash(accessKey)].slice(-MAX_REPLACED_KEYS),
+      });
+      return commit({ ...current, links: current.links.map((link) => (agreed(link) ? follow(link) : link)) });
     }),
     forgetFingerprint: (name) => serially(async () => {
       if (!current.links.some((entry) => entry.name === name)) return { ok: false, code: 'PEER_LINK_NOT_FOUND' };

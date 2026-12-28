@@ -24,6 +24,9 @@ interface RawResponse { status: number; headers: IncomingHttpHeaders; body: Buff
 interface Ctx {
   cwd: string;
   clock: { now: number };
+  store: DownloadTokenStore;
+  /** Runs while a path is being checked. */
+  checks: { before?: () => void };
   send: (method: string, urlPath: string, body?: unknown, session?: string) => Promise<RawResponse>;
   /** GET that hands back the response without reading it. */
   openGet: (urlPath: string) => Promise<IncomingMessage>;
@@ -36,10 +39,11 @@ async function withApp(
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'buildergate-zip-')));
   const cwd = path.join(root, 'components');
   await fs.mkdir(cwd);
+  const checks: Ctx['checks'] = {};
   const sessionManager = {
     getSession: (id: string): unknown => (id === SESSION_ID || id === OTHER_SESSION ? { id } : null),
     getPtyPid: (): number | null => null,
-    getInitialCwd: (): string | null => cwd,
+    getInitialCwd: (): string | null => { checks.before?.(); return cwd; },
     getCwdFilePath: (): string | null => null,
   };
   const service = new FileService(sessionManager as never, {
@@ -81,7 +85,7 @@ async function withApp(
         req.on('error', reject);
         req.end();
       });
-      await run({ cwd, clock, send, openGet });
+      await run({ cwd, clock, store, checks, send, openGet });
     });
   } finally {
     zip.dispose();
@@ -431,4 +435,15 @@ test('FR-FEX-025 AC-5: an entry swapped for something else between the walk and 
   } finally {
     await fs.rm(outside, { recursive: true, force: true });
   }
+});
+
+test('SEC-BGSTAB-008 AC-7: a ZIP link asked for before a password change is not issued after it', async () => {
+  await withApp(async ({ cwd, store, checks, send }) => {
+    await fs.writeFile(path.join(cwd, 'a.txt'), 'a');
+    checks.before = () => store.clear(); // the password changes while the files are being counted
+    const refused = await send('POST', `/api/sessions/${SESSION_ID}/files/zip/token`, { paths: ['a.txt'] });
+    assert.equal(refused.status, 401, refused.body.toString());
+    assert.equal(code(refused), 'INVALID_TOKEN');
+    assert.equal(store.size(), 0);
+  });
 });

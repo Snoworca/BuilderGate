@@ -18,7 +18,9 @@ import { createAuthRoutes } from './authRoutes.js';
 const STEP_MS = 30_000;
 
 async function harness(run: (h: {
-  totp: TOTPService; codeAt: (ms: number) => string;
+  auth: AuthService; totp: TOTPService; codeAt: (ms: number) => string;
+  /** The temp token of a login that passed the password. */
+  passPassword: (password: string) => Promise<string>;
   verify: (tempToken: string, otpCode: string) => Promise<{ status: number; body: Record<string, unknown> }>;
 }) => Promise<void>): Promise<void> {
   resetAuthThrottleForTests();
@@ -40,16 +42,22 @@ async function harness(run: (h: {
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
+  const post = async (route: string, sent: unknown) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/auth/${route}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent),
+    });
+    return { status: res.status, body: await res.json() as Record<string, unknown> };
+  };
   try {
     await run({
-      totp,
-      codeAt: (ms) => generateSync({ secret, epoch: Math.floor(ms / 1000) }),
-      verify: async (tempToken, otpCode) => {
-        const res = await fetch(`http://127.0.0.1:${port}/api/auth/verify`, {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tempToken, otpCode }),
-        });
-        return { status: res.status, body: await res.json() as Record<string, unknown> };
+      auth, totp,
+      passPassword: async (password) => {
+        const { status, body } = await post('login', { password });
+        assert.equal(status, 202);
+        return body.tempToken as string;
       },
+      codeAt: (ms) => generateSync({ secret, epoch: Math.floor(ms / 1000) }),
+      verify: (tempToken, otpCode) => post('verify', { tempToken, otpCode }),
     });
   } finally {
     server.closeAllConnections();
@@ -91,4 +99,26 @@ test('SEC-BGSTAB-006 AC-2 AC-3: the step of the code itself is remembered, not t
   assert.equal(use(codeAt(now + STEP_MS)), true, 'a clock that runs ahead');
   assert.equal(use(codeAt(now + STEP_MS)), false);
   assert.equal(use(codeAt(now)), false);
+}));
+
+test('SEC-BGSTAB-008 AC-11: a login that waits for its code ends with the password it was begun with', () => harness(async ({ auth, codeAt, passPassword, verify }) => {
+  const begun = await passPassword('test-password');
+  auth.updateRuntimeConfig({ password: 'next-password' });
+  auth.replaceAllLogins();
+  const code = codeAt(Date.now());
+  const refused = await verify(begun, code);
+  assert.equal(refused.status, 401);
+  assert.equal((refused.body.error as { code: string }).code, 'INVALID_TEMP_TOKEN');
+  assert.equal(currentAuthDelayMs(TOTP_ACCOUNT_KEY), 0);
+  assert.equal((await verify(await passPassword('next-password'), code)).status, 200, 'the code was not used up');
+}));
+
+test('SEC-BGSTAB-008 AC-11: a password change while the code waits for its turn ends that login too', () => harness(async ({ auth, codeAt, passPassword, verify }) => {
+  const begun = await passPassword('test-password');
+  while (currentAuthDelayMs(TOTP_ACCOUNT_KEY) < 1000) recordAuthFailure(TOTP_ACCOUNT_KEY);
+  const waiting = verify(begun, codeAt(Date.now()));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  auth.updateRuntimeConfig({ password: 'next-password' });
+  auth.replaceAllLogins();
+  assert.equal((await waiting).status, 401);
 }));

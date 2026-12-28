@@ -2719,6 +2719,7 @@
   "messenger.contact.authFailedPlain": "Authentication failed · that PC does not accept this link's key",
   "messenger.contact.keyInClear": "This contact runs an older BuilderGate, so its connection key travels unencrypted. Update BuilderGate on that PC, then remove the contact and add it again to replace the key.",
   "messenger.contact.keyProofRequired": "Stopped · that PC now asks for the key unencrypted, so it was not sent. Update BuilderGate there. If it has to stay on the older version, remove this contact and add it again",
+  "messenger.contact.keyNotSaved": "Not connected · that PC could not save the new connection key. Check the free disk space and the write access of the BuilderGate data folder there; it is tried again by itself",
   "messenger.error.MCP_LINK_FIRST": "This PC has an MCP remote link to that contact. Remove that MCP remote link first, then accept again.",
   "messenger.error.PEER_HAS_MCP_LINK": "The other PC has an MCP remote link to this PC. They need to remove it first.",
   "messenger.connect.error.remoteMcpLink": "{name}'s PC has an MCP remote link to this PC. They need to remove it before you can connect.",

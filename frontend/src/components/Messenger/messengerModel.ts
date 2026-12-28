@@ -426,6 +426,7 @@ export type ContactStatusKey =
   | 'messenger.contact.refused'
   | 'messenger.contact.authFailedPlain'
   | 'messenger.contact.keyProofRequired'
+  | 'messenger.contact.keyNotSaved'
   | 'messenger.error.LINK_SAVE_FAILED'
   | 'messenger.error.LAN_ADDRESS_DENIED';
 
@@ -442,6 +443,8 @@ export function contactStatus(contact: Contact, now: Date): { key: ContactStatus
   if (contact.error === 'CONNECTION_REFUSED') return { key: 'messenger.contact.refused' };
   // @req SEC-MSG-003 AC-4
   if (contact.error === 'KEY_PROOF_REQUIRED') return { key: 'messenger.contact.keyProofRequired' };
+  // @req SEC-MSG-003 AC-6
+  if (contact.error === 'PEER_KEY_NOT_SAVED') return { key: 'messenger.contact.keyNotSaved' };
   if (contact.awaitingAcceptance === true) return { key: 'messenger.contact.awaitingAcceptance' };
   switch (contact.state) {
     case 'connected': return { key: 'messenger.contact.connected' };

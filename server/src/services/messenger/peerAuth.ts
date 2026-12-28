@@ -32,11 +32,13 @@ export function createPeerHelloAuthenticator(deps: {
     if (!auth) return null;
     if (auth.newKeySaved === undefined) return { ok: true, scopes: [...auth.scopes] };
     // @req SEC-MSG-003 AC-6: a key that is offered before it is on disk is lost with a crash, after the other side saved it.
-    // Going on with the old key would work only until the token ends, so the dialer is to try again.
-    if (!await auth.newKeySaved) return { ok: false, code: 'PEER_KEY_NOT_SAVED' };
+    // Going on with a one-time token would work only until it ends, so its dialer is to try again. A contact made before
+    // stays connected with the key it has, and is offered a new one the next time.
+    const saved = await auth.newKeySaved;
+    if (!saved && !auth.oldKeyStays) return { ok: false, code: 'PEER_KEY_NOT_SAVED' };
     // The contact was removed, or the guest put out, while this waited for the disk.
     if (deps.keys.bound(credential) === null) return null;
-    return { ok: true, scopes: [...auth.scopes], offersNewKey: true };
+    return { ok: true, scopes: [...auth.scopes], ...(saved ? { offersNewKey: true } : {}) };
   };
   return async (credential, request, node) => {
     if (acceptedThroughLanListener(request)) {

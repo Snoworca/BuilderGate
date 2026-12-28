@@ -14,7 +14,7 @@ import type { JWTPayload, TokenBlacklistEntry } from '../types/auth.types.js';
 import { CryptoService } from './CryptoService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 import { AUTH_DEFAULTS } from '../utils/constants.js';
-import { readAuthState, writeAuthState, type AuthState } from './authStateFile.js';
+import { isMarkOf, markPassword, readAuthState, writeAuthState, type AuthState } from './authStateFile.js';
 import { DeviceCookie } from './deviceCookie.js';
 
 // ============================================================================
@@ -58,7 +58,8 @@ export class AuthService {
   // SEC-BGSTAB-008 AC-8: login id -> the expiry (s) of the last of its tokens issued or seen here.
   private readonly loginExpiry = new Map<string, number>();
   private generation = 0;
-  private totpStep: AuthState['totpStep'];
+  private totpSteps: AuthState['totpSteps'];
+  private passwordMark: AuthState['password'];
   private readonly deviceCookies: DeviceCookie;
   private readonly statePath: string | undefined;
   private readonly loginsEndedListeners: Array<(kept?: KeptScreen) => void> = [];
@@ -81,6 +82,7 @@ export class AuthService {
 
     // Decrypt and cache password for validation
     this.initializePassword();
+    this.endLoginsOfAnotherPassword();
 
     // Start blacklist cleanup
     this.startBlacklistCleanup();
@@ -123,6 +125,26 @@ export class AuthService {
     } else {
       this.decryptedPassword = this.config.password;
     }
+  }
+
+  /**
+   * The password may have changed while the server was down, in the config file or by --reset-password.
+   * An installation that remembers none yet keeps its logins.
+   * @req SEC-BGSTAB-008 AC-10
+   */
+  private endLoginsOfAnotherPassword(): void {
+    if (!this.statePath) return;
+    if (this.passwordMark) {
+      if (isMarkOf(this.passwordMark, this.decryptedPassword ?? '')) return;
+      this.generation += 1;
+      console.log('[Auth] The password is not the one of the last start, so every login has to be made again');
+    }
+    this.rememberPassword();
+    this.saveState();
+  }
+
+  private rememberPassword(): void {
+    if (this.statePath) this.passwordMark = markPassword(this.decryptedPassword ?? '');
   }
 
   /**
@@ -285,11 +307,17 @@ export class AuthService {
    */
   replaceAllLogins(screen?: { clientId: string; login: LoginClaims }): IssuedToken {
     this.generation += 1;
+    this.rememberPassword(); // @req SEC-BGSTAB-008 AC-10
     this.saveState();
     const issued = this.issueToken();
     this.notifyLoginsEnded(screen && { clientId: screen.clientId, from: screen.login, to: issued.payload });
     for (const listener of this.passwordChangedListeners) listener();
     return issued;
+  }
+
+  /** Another number after every password change. @req SEC-BGSTAB-008 AC-11 */
+  get passwordGeneration(): number {
+    return this.generation;
   }
 
   /** Called after a password change, for links that work without a login token. @req SEC-BGSTAB-008 AC-7 */
@@ -311,13 +339,13 @@ export class AuthService {
     return this.deviceCookies.create(this.knownDevice(cookieHeader) ?? loginIdOf(login), this.generation, this.now());
   }
 
-  /** The time step of the last TOTP code that passed for this secret, 0 when there is none. @req SEC-BGSTAB-006 AC-4 AC-5 */
-  lastTotpStep(secretId: string): number {
-    return this.totpStep?.secretId === secretId ? this.totpStep.step : 0;
+  /** The time steps of the last TOTP codes that passed for this secret. @req SEC-BGSTAB-006 AC-4 AC-5 */
+  usedTotpSteps(secretId: string): readonly number[] {
+    return this.totpSteps?.secretId === secretId ? this.totpSteps.steps : [];
   }
 
-  rememberTotpStep(secretId: string, step: number): void {
-    this.totpStep = { secretId, step };
+  rememberTotpSteps(secretId: string, steps: readonly number[]): void {
+    this.totpSteps = { secretId, steps: [...steps] };
     this.saveState();
   }
 
@@ -334,7 +362,8 @@ export class AuthService {
     if (!this.statePath) return;
     const state = readAuthState(this.statePath, Math.floor(this.now() / 1000));
     this.generation = state.generation;
-    this.totpStep = state.totpStep;
+    this.totpSteps = state.totpSteps;
+    this.passwordMark = state.password;
     for (const [loginId, expiresAt] of Object.entries(state.endedLogins)) this.endedLogins.set(loginId, expiresAt);
     for (const [jti, { expiresAt, from }] of Object.entries(state.revokedTokens)) {
       this.tokenBlacklist.set(jti, expiresAt);
@@ -353,7 +382,8 @@ export class AuthService {
         const from = this.revokedFrom.get(jti);
         return [jti, from === undefined ? { expiresAt } : { expiresAt, from }];
       })),
-      ...(this.totpStep ? { totpStep: this.totpStep } : {}),
+      ...(this.totpSteps ? { totpSteps: this.totpSteps } : {}),
+      ...(this.passwordMark ? { password: this.passwordMark } : {}),
     });
   }
 

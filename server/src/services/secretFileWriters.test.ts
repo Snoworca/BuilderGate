@@ -21,11 +21,11 @@ function tempDir(t: { after(fn: () => void): void }): string {
   return dir;
 }
 
-function sslServiceAt(serverRoot: string): SSLService {
+function sslServiceAt(serverRoot: string, files: { certPath: string; keyPath: string } = { certPath: '', keyPath: '' }): SSLService {
   const previous = process.env.BUILDERGATE_SERVER_ROOT;
   process.env.BUILDERGATE_SERVER_ROOT = serverRoot;
   try {
-    return new SSLService({ certPath: '', keyPath: '', caPath: '' });
+    return new SSLService({ ...files, caPath: '' });
   } finally {
     if (previous === undefined) delete process.env.BUILDERGATE_SERVER_ROOT;
     else process.env.BUILDERGATE_SERVER_ROOT = previous;
@@ -49,6 +49,27 @@ test('SEC-BGSTAB-012 AC-1 AC-2: the self-signed private key is 0600 when made an
   const again = await sslServiceAt(root).loadCertificates();
   assert.equal(again.key, made.key, 'the same key is used');
   assert.equal(modeOf(keyPath), 0o600);
+});
+
+test('SEC-BGSTAB-012 AC-2: a private key outside the server folder keeps its mode, also behind a link, and the log names it', POSIX_ONLY, async (t) => {
+  const own = tempDir(t);
+  await sslServiceAt(own).loadCertificates();
+  const elsewhere = tempDir(t);
+  for (const name of fs.readdirSync(path.join(own, 'certs'))) fs.copyFileSync(path.join(own, 'certs', name), path.join(elsewhere, name));
+  const [keyName, certName] = ['PRIVATE KEY', 'BEGIN CERTIFICATE'].map((mark) => fs.readdirSync(elsewhere).find((name) => fs.readFileSync(path.join(elsewhere, name), 'utf8').includes(mark))!);
+  const keyPath = path.join(elsewhere, keyName);
+  const root = tempDir(t);
+  const link = path.join(root, 'key.pem');
+  fs.symlinkSync(keyPath, link);
+  const warnings: string[] = [];
+  t.mock.method(console, 'warn', (...args: unknown[]) => { warnings.push(args.join(' ')); });
+  for (const configured of [keyPath, link]) {
+    warnings.length = 0;
+    fs.chmodSync(keyPath, 0o644);
+    await sslServiceAt(root, { certPath: path.join(elsewhere, certName), keyPath: configured }).loadCertificates();
+    assert.equal(modeOf(keyPath), 0o644, configured);
+    assert.equal(warnings.filter((line) => line.includes(configured) && /every account/.test(line)).length, 1, warnings.join('\n'));
+  }
 });
 
 test('SEC-BGSTAB-012 AC-1: a saved setting leaves the config and its backup 0600', POSIX_ONLY, (t) => {

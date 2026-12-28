@@ -663,3 +663,9 @@ test('SEC-MSG-003 AC-5: the http note says that message content is not encrypted
     for (const part of parts) assert.match(text, part);
   }
 });
+
+test('SEC-MSG-003 AC-6: a contact whose new key the other PC cannot save says so, and what to check there', () => {
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_KEY_NOT_SAVED', lastSeen: '2026-11-07T09:00:00Z' }, new Date('2026-11-07T12:00:00Z')), { key: 'messenger.contact.keyNotSaved' });
+  assert.match(enMessages['messenger.contact.keyNotSaved'] ?? '', /save.*disk/i);
+  assert.match(koMessages['messenger.contact.keyNotSaved'] ?? '', /저장.*디스크/);
+});

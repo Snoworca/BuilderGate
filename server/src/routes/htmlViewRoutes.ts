@@ -201,7 +201,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
 
   // POST /api/sessions/:id/files/html-view  { path }
   sessionRouter.post('/:id/files/html-view', async (req: Request<{ id: string }>, res: Response) => {
-    const { clears } = store;
+    const issue = store.beginIssue(); // @req SEC-BGSTAB-008 AC-7: a password change meanwhile refuses it
     try {
       const filePath = typeof (req.body as { path?: unknown } | undefined)?.path === 'string' ? (req.body as { path: string }).path : '';
       if (!filePath) throw new AppError(ErrorCode.INVALID_INPUT, 'path is required');
@@ -213,8 +213,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
       const root = file.root;
       const relative = toPosix(path.relative(root, file.path));
       if (relative === '' || relative.startsWith('../') || path.isAbsolute(relative)) throw new AppError(ErrorCode.PATH_TRAVERSAL);
-      if (store.clears !== clears) throw new AppError(ErrorCode.INVALID_TOKEN); // @req SEC-BGSTAB-008 AC-7: the login ended meanwhile
-      const token = store.issue({ sessionId: req.params.id, userId: userOf(req), root, filePath: relative });
+      const token = issue({ sessionId: req.params.id, userId: userOf(req), root, filePath: relative }, req);
       const folder = path.posix.dirname(relative);
       res.set('Cache-Control', 'no-store');
       res.json({
@@ -230,7 +229,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
 
   // GET /api/sessions/:id/files/html-view/:token/resources
   sessionRouter.get('/:id/files/html-view/:token/resources', (req: Request<{ id: string; token: string }>, res: Response) => {
-    if (store.peek(req.params.token, req.params.id, userOf(req)) === null) {
+    if (store.peek(req.params.token, req.params.id, userOf(req), req) === null) {
       sendError(res, new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
       return;
     }
@@ -250,7 +249,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
       }
       sendError(res, err);
     };
-    if (store.peek(req.params.token, req.params.id, userOf(req)) === null) {
+    if (store.peek(req.params.token, req.params.id, userOf(req), req) === null) {
       refuse(new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
       return;
     }
@@ -314,7 +313,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
   viewRouter.get(/^\/([^/]+)(?:\/(.*))?$/, isolationHeaders, async (req: Request, res: Response) => {
     const match = /^\/([^/]+)(?:\/(.*))?$/.exec(req.path);
     const token = match?.[1] ?? '';
-    const target = store.use(token);
+    const target = store.use(token, req);
     if (target === null) {
       sendError(res, new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
       return;

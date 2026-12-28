@@ -326,7 +326,7 @@ The editor opens as a window that does not block the rest of the app:
 - **Markdown** with live preview.
 - **Code files** in code mode, with syntax highlighting and a wrap toggle.
 - **Images** in a read-only viewer. `‹ n / m ›` and the ←/→ keys move through the images of the same folder.
-- **HTML files** with a **Rendered | Source** toggle. The rendered page runs in a sandbox and has no access to your BuilderGate login. It loads scripts, stylesheets, fonts and images from its folder by relative path, but its scripts cannot read files: `fetch('data.json')` fails. Put such data in a `.js` file and load it with `<script src>`. External addresses are not loaded.
+- **HTML files** with a **Rendered | Source** toggle. The rendered page runs in a sandbox and has no access to your BuilderGate login. It loads scripts, stylesheets, fonts and images from its folder by relative path, but its scripts cannot read files: `fetch('data.json')` fails. Put such data in a `.js` file and load it with `<script src>`. External addresses are not loaded. The address of the page works only on the device and network it was opened from, for at most 12 hours; **Reload** gets a new one.
 
 Line endings and the BOM are kept on save. Files that are not UTF-8 open read-only.
 
@@ -806,7 +806,7 @@ Windows 드라이브(`/mnt/c/...`) 안의 WSL 세션에서는 Windows Git 을 �
 - **마크다운**은 미리보기와 함께 엽니다.
 - **코드 파일**은 코드 모드(문법 강조, 줄바꿈 토글)로 엽니다.
 - **이미지**는 읽기 전용 뷰어로 엽니다. `‹ n / m ›` 와 ←/→ 키로 같은 폴더의 이미지를 넘깁니다.
-- **HTML 파일**은 **렌더링 | 소스** 전환과 함께 엽니다. 렌더링된 페이지는 샌드박스에서 돌며 BuilderGate 로그인 정보에 접근하지 못합니다. 같은 폴더의 스크립트, 스타일시트, 글꼴, 이미지는 상대 경로로 불러오지만, 페이지의 스크립트가 파일 내용을 읽을 수는 없어서 `fetch('data.json')` 은 실패합니다. 그런 데이터는 `.js` 파일에 넣고 `<script src>` 로 불러오세요. 외부 주소는 불러오지 않습니다.
+- **HTML 파일**은 **렌더링 | 소스** 전환과 함께 엽니다. 렌더링된 페이지는 샌드박스에서 돌며 BuilderGate 로그인 정보에 접근하지 못합니다. 같은 폴더의 스크립트, 스타일시트, 글꼴, 이미지는 상대 경로로 불러오지만, 페이지의 스크립트가 파일 내용을 읽을 수는 없어서 `fetch('data.json')` 은 실패합니다. 그런 데이터는 `.js` 파일에 넣고 `<script src>` 로 불러오세요. 외부 주소는 불러오지 않습니다. 페이지 주소는 연 기기와 네트워크에서만, 길어도 12시간 동안만 쓸 수 있습니다. **다시 불러오기**를 누르면 새 주소를 받습니다.
 
 저장할 때 줄바꿈 방식과 BOM 을 보존합니다. UTF-8 이 아닌 파일은 읽기 전용으로 엽니다.
 
