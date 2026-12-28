@@ -75,12 +75,14 @@ export const HTML_VIEW_DRAFT_BUDGET_BYTES = 64 * 1024 * 1024;
 
 /**
  * The device a proxy says it answers, without the port, which changes by connection. Every hop counts:
- * most proxies add the sender's address to what the sender wrote. Cloudflare replaces its own header.
+ * most proxies add the sender's address to what the sender wrote. Cloudflare replaces its own header, but
+ * another proxy passes it on as the sender wrote it, so which header said it counts as well.
  */
 function forwardedClient({ headers }: HtmlViewClientRequest): string {
-  const said = headers['cf-connecting-ip'] ?? headers['x-forwarded-for'] ?? '';
+  const name = headers['cf-connecting-ip'] === undefined ? 'x-forwarded-for' : 'cf-connecting-ip';
+  const said = headers[name] ?? '';
   const withoutPort = (hop: string) => hop.trim().replace(/^(\d+(?:\.\d+){3}):\d+$/, '$1').replace(/^\[(.+)\](?::\d+)?$/, '$1');
-  return [said].flat().join(',').split(',').map(withoutPort).join(',');
+  return `${name} ${[said].flat().join(',').split(',').map(withoutPort).join(',')}`;
 }
 
 /**

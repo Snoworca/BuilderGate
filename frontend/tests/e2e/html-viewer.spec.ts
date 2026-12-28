@@ -295,16 +295,23 @@ test.describe('HTML viewer', () => {
     await expect(frame.locator('#inline')).toHaveText('inline ran v1', { timeout: 15000 });
     const before = new URL((await iframe.getAttribute('src')) ?? '', ORIGIN);
 
+    const content = panel.locator('.html-tab-source .cm-content');
+    const editTo = async (from: string, text: string) => {
+      await panel.locator('.html-tab-seg button', { hasText: '소스' }).click();
+      await expect(content).toContainText(from, { timeout: 15000 });
+      await content.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.insertText(text);
+      await panel.locator('.html-tab-seg button', { hasText: '렌더링' }).click();
+    };
+    // The first edit of either address has the same number.
+    await editTo('inline ran v1', PAGE_V2);
+    await expect(frame.locator('#inline')).toHaveText('inline ran v2', { timeout: 15000 });
+
     await context.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.9' });
     expect((await page.request.get(before.href)).status(), 'the old address of the page is refused from here').toBe(404);
-    await panel.locator('.html-tab-seg button', { hasText: '소스' }).click();
-    const content = panel.locator('.html-tab-source .cm-content');
-    await expect(content).toContainText('inline ran v1', { timeout: 15000 });
-    await content.click();
-    await page.keyboard.press('Control+a');
-    await page.keyboard.insertText(PAGE_V2);
-    await panel.locator('.html-tab-seg button', { hasText: '렌더링' }).click();
-    await expect(frame.locator('#inline')).toHaveText('inline ran v2', { timeout: 15000 });
+    await editTo('inline ran v2', PAGE_V2.replaceAll('v2', 'v3'));
+    await expect(frame.locator('#inline')).toHaveText('inline ran v3', { timeout: 15000 });
     await expect(frame.locator('#external')).toHaveText('external ran');
     const tokenOf = (url: URL) => url.pathname.split('/')[3];
     expect(tokenOf(new URL((await iframe.getAttribute('src')) ?? '', ORIGIN))).not.toBe(tokenOf(before));

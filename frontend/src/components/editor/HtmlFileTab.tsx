@@ -284,6 +284,7 @@ export function HtmlFileTab({ filePath, tabId, resolveTabSession, initialView, d
       const previous = tokenRef.current;
       tokenRef.current = next;
       setToken(next);
+      setDraft(null); // drafts of a new token are numbered from 1 again, so an old number would look like one of them
       setError(null);
       if (previous !== null) void htmlViewApi.revoke(previous.token).catch(() => undefined);
     } catch (err) {

@@ -51,3 +51,26 @@ test('SEC-BGSTAB-013 AC-1: saving settings adds no second block beside one writt
   assert.deepEqual(saved.fileManager, { maxFileSize: 1024, gitTimeoutMs: 45_000 });
   for (const section of ['auth', 'pty', 'fileManager']) assert.equal(read().match(new RegExp(`\\b${section}:`, 'g'))?.length, 1, section);
 });
+
+const EDITS = { auth: { durationMs: 3_600_000, localhostNoAuth: true, refreshGraceSeconds: 60 }, pty: { defaultCols: 100 }, session: { idleDelayMs: 200, autoSave: { enabled: false, intervalMinutes: 7 } } } as unknown as EditableSettingsValues;
+const EDITED_KEYS = ['auth.password', 'auth.localhostNoAuth', 'pty.defaultCols', 'session.autoSave.enabled'] as const;
+const EDITABLE_LAYOUTS: Array<[what: string, text: string]> = [
+  ['several keys on one line', '{\n  server: { port: 2002 },\n  auth: {\n    password: "sealed", durationMs: 1800000, jwtSecret: "j",\n  },\n  pty: {\n    defaultCols: 80, defaultRows: 24,\n  },\n  session: { idleDelayMs: 200 },\n}\n'],
+  ['a comment with a line that starts with a brace', '{\n  server: { port: 2002 },\n  auth: {\n    /* before:\n    }\n    */\n    password: "sealed",\n    jwtSecret: "j",\n  },\n  pty: {},\n  session: { idleDelayMs: 200 },\n}\n'],
+  ['an old block in a comment', '{\n  server: { port: 2002 },\n  /*\n  auth: {\n    password: "old",\n  },\n  session: {\n    autoSave: {\n    },\n  },\n  */\n  auth: {\n    password: "sealed",\n    jwtSecret: "j",\n  },\n  pty: {},\n  session: {\n    idleDelayMs: 200,\n  },\n}\n'],
+  ['the same block twice', '{\n  server: { port: 2002 },\n  auth: {\n    password: "old",\n  },\n  auth: {\n    password: "sealed",\n    jwtSecret: "j",\n  },\n  pty: {},\n  session: {\n    idleDelayMs: 200,\n  },\n}\n'],
+  ['no comma after the last item', '{\n  server: { port: 2002 },\n  auth: {\n    password: "sealed",\n    jwtSecret: "j"\n  },\n  pty: {},\n  session: {\n    idleDelayMs: 200\n  }\n}\n'],
+];
+for (const [what, text] of EDITABLE_LAYOUTS) {
+  test(`SEC-BGSTAB-013 AC-6: saving settings changes what was asked for and nothing else: ${what}`, (t) => {
+    const { repository, read } = repositoryOf(t, text);
+    const before = JSON5.parse(text) as Record<string, Record<string, unknown>>;
+    repository.persistEditableValues(EDITS, { authPassword: 'new' }, { changedKeys: [...EDITED_KEYS] });
+    assert.deepEqual(JSON5.parse(read()), {
+      ...before,
+      auth: { ...before.auth, password: 'new', localhostNoAuth: true },
+      pty: { ...before.pty, defaultCols: 100 },
+      session: { ...before.session, autoSave: { enabled: false } },
+    });
+  });
+}

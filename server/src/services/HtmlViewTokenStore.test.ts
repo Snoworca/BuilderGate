@@ -109,6 +109,9 @@ test('SEC-BGSTAB-007 AC-8: this computer is one client by either loopback addres
   // Most proxies add to the header the sender wrote, so what it says first proves nothing.
   assert.equal(store.use(throughProxy, proxied('203.0.113.5, 203.0.113.6')), null, 'another device that names this one');
 
+  // Such a proxy passes on the header of Cloudflare as the sender wrote it.
+  assert.equal(store.use(throughProxy, from('127.0.0.1', { 'x-forwarded-for': '203.0.113.6', 'cf-connecting-ip': '203.0.113.5' })), null, 'another device that names this one for Cloudflare');
+
   // Cloudflare in front of a proxy is another hop by request, and says itself which device it answers.
   const cloudflare = (device: string, forwardedFor: string) => from('127.0.0.1', { 'x-forwarded-for': forwardedFor, 'cf-connecting-ip': device });
   const throughCloudflare = store.issue(target(4), cloudflare('203.0.113.5', '203.0.113.5, 172.64.0.1'));
