@@ -149,7 +149,7 @@ test('SEC-GIT-003 AC-1: a filter in the configuration of a submodule, at any dep
 });
 
 // @req SEC-GIT-003 AC-1
-test('SEC-GIT-003 AC-1: a filter whose name cannot be turned off ends the read instead of running', async (t) => {
+test('SEC-GIT-003 AC-1, AC-5: a filter whose name cannot be turned off ends the read instead of running', async (t) => {
   const f = fixture(t);
   const r = filteredRepo(path.join(f.root, 'r'), 'filter=a=b');
   writeFileSync(path.join(r.dir, '.git', 'config'), readFileSync(path.join(r.dir, '.git', 'config'), 'utf8') + '[filter "a=b"]\n\tclean = "' + f.command + '"\n');
@@ -238,7 +238,7 @@ function filteredChild(f: ReturnType<typeof fixture>, dir: string): { child: Tes
 }
 
 // @req SEC-GIT-003 AC-1
-test('SEC-GIT-003 AC-1: a filter whose name is not UTF-8 ends the read instead of running', async (t) => {
+test('SEC-GIT-003 AC-1, AC-5: a filter whose name is not UTF-8 ends the read instead of running', async (t) => {
   const f = fixture(t);
   const r = initRepo(path.join(f.root, 'r'));
   const name = Buffer.from([0xff, 0xfe]);
@@ -696,7 +696,7 @@ test('SEC-GIT-003 AC-1: a hook the repository configures is turned off by name, 
 
 // @req SEC-GIT-003 AC-1
 // @req SEC-GIT-003 AC-4
-test('SEC-GIT-003 AC-1, AC-4: the checks of a write see what the screen saw, and only the write runs the filter', async (t) => {
+test('SEC-GIT-003 AC-1, AC-4, AC-7: the checks of a write see what the screen saw, and only the write runs the filter', async (t) => {
   const f = fixture(t);
   const r = filteredRepo(path.join(f.root, 'r'));
   r.git('branch', 'topic');
@@ -1041,7 +1041,7 @@ test('SEC-GIT-003 AC-1, AC-4: inside WSL, with the resident helper and with one 
 
 // @req SEC-GIT-003 AC-1
 // @req SEC-GIT-003 AC-4
-test('SEC-GIT-003 AC-1, AC-4: a submodule whose path is not UTF-8 is not entered, and the repository still shows', { skip: !hasWsl }, async (t) => {
+test('SEC-GIT-003 AC-1, AC-4, AC-5: a submodule whose path is not UTF-8 is not entered, and the repository still shows', { skip: !hasWsl }, async (t) => {
   const sh = (script: string, ...args: string[]) => execFileSync('wsl.exe', ['-e', 'sh', '-c', script, 'sh', ...args], { encoding: 'utf8' }).trim();
   const root = sh('mktemp -d /tmp/bg-git-guard-XXXXXX');
   assert.match(root, /^\/tmp\/bg-git-guard-\w+$/);

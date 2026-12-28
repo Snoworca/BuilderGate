@@ -8,7 +8,7 @@ import {
 // #61. Every assertion pairs a "throttles" case with a "does not throttle" case, so a
 // middleware that always delayed would fail as surely as one that never did.
 
-test('#61 the first attempts are free, then the delay grows', () => {
+test('#61 SEC-BGSTAB-004 AC-8: the first attempts are free, then the delay grows', () => {
   resetAuthThrottleForTests();
   const key = 'probe-a';
   for (let i = 0; i < 5; i += 1) {
