@@ -209,7 +209,6 @@ test.describe('HTML viewer', () => {
   // FR-MDE-028 AC-1..AC-4, AC-6; SEC-MDE-002 AC-2, AC-3, AC-7
   test('desktop: the page renders by default with its scripts, stylesheet and image, isolated from the app', async ({ page }, testInfo) => {
     test.skip(isPhone(testInfo.project), 'desktop');
-    const envResponse = page.waitForResponse(response => /\/api\/html-view\/[^/]+\/\.env$/.test(new URL(response.url()).pathname), { timeout: 30000 });
     const panel = await openSitePage(page);
     await expect(panel.locator('.html-file-tab')).toHaveAttribute('data-html-view', 'rendered');
     await expect(panel.locator('.html-tab-seg button', { hasText: '렌더링' })).toHaveAttribute('aria-pressed', 'true');
@@ -235,7 +234,11 @@ test.describe('HTML viewer', () => {
     // SEC-MDE-002 AC-7: hidden files are refused, beside the folder and inside it.
     await expect(frame.locator('#env-up')).toHaveText('refused', { timeout: 15000 });
     await expect(frame.locator('#env-here')).toHaveText('refused');
-    expect((await envResponse).status(), 'the server refused the hidden file').toBe(403);
+    // The page's own request ends in the browser (connect-src 'none'), so the server is asked here.
+    const pageUrl = new URL((await iframe.getAttribute('src')) ?? '', ORIGIN);
+    for (const hidden of ['../.env', '.env']) {
+      expect((await page.request.get(new URL(hidden, pageUrl).href)).status(), `the server refused ${hidden}`).toBe(403);
+    }
     // SEC-BGSTAB-007 AC-7: the page reads no file, not even one it may show.
     await expect(frame.locator('#fetched')).toHaveText('error:TypeError');
     await page.screenshot({ path: '../.playwright-mcp/e2e-html-viewer-rendered.png' });
