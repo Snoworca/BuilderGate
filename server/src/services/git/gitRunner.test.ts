@@ -16,7 +16,7 @@ import {
 // @req SEC-GIT-001
 test('SEC-GIT-001: a native target runs git directly with the fixed options before the subcommand', () => {
   const cmd = buildGitCommand({ kind: 'native', cwd: 'C:\\work\\repo' }, ['status', '--porcelain=v2']);
-  assert.equal(cmd.file, 'git');
+  assert.match(cmd.file, process.platform === 'win32' ? /^[A-Z]:\\.+\\git\.exe$/i : /^git$/);
   assert.equal(cmd.cwd, 'C:\\work\\repo');
   // SEC-GIT-003 AC-4: a file in place of the hook folder, which Windows has no /dev/null for.
   assert.deepEqual(cmd.args, [...COMMON_GIT_OPTIONS, '-c', 'core.hooksPath=' + (process.platform === 'win32' ? process.execPath : '/dev/null'), 'status', '--porcelain=v2']);

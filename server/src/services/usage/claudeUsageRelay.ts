@@ -226,7 +226,8 @@ function processStartedAt(pid) {
   const quiet = { encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] };
   try {
     if (process.platform === 'win32') {
-      const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      // By its full path: this runs in the folder of the agent, where Windows would look for the name first.
+      const out = execFileSync(path.join(process.env.SystemRoot || 'C:\\\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
         '([DateTimeOffset](Get-Process -Id ' + pid + ' -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()'], quiet);
       return finiteOrNull(Number(out.trim()));
     }

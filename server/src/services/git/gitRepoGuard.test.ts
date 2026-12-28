@@ -2,14 +2,16 @@
 // Run: cwd=server/, npx tsx --test src/services/git/gitRepoGuard.test.ts
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createGitRunner, defaultRunGitFile, type GitTarget, type RunGitFile } from './gitRunner.js';
 import { guardedArgs } from './gitRepoGuard.js';
 import { GitService } from './GitService.js';
+import { terminalLikeEnv } from './gitWriteEnv.js';
 import { createGitWriter } from './gitWriteJobs.js';
+import { startWriteProcess } from './gitWriteProcess.js';
 import { createWslGitHelper } from './gitWslHelper.js';
 import { addSubmodule, initRepo, repoAt, tempRoot, type TestRepo } from './testRepo.js';
 
@@ -553,13 +555,32 @@ test('SEC-GIT-003 AC-1: a filter does not run when a file of the repository name
 
 // @req SEC-GIT-003 AC-1
 test('SEC-GIT-003 AC-1: a filter does not run in a folder that Windows finds by another name', { skip: !onWindows }, async (t) => {
+  for (const both of [false, true]) {
+    const f = fixture(t);
+    const r = filteredRepo(path.join(f.root, 'r'));
+    r.git('config', 'filter.mark.clean', f.command);
+    // A folder that really has the name can be there too; only a path with this prefix can name it.
+    if (both) { mkdirSync('\\\\?\\' + r.dir + '.'); t.after(() => rmSync('\\\\?\\' + r.dir + '.', { recursive: true, force: true })); }
+    touch(r, 'a.txt');
+    await createGitRunner({ wslHelper: null })(native(r.dir + '.'), ['status', '--porcelain'], { repoKey: 'r' }); // git finds the repository
+    assert.equal(f.ran(), false, String(both));
+  }
+});
+
+// @req SEC-GIT-003 AC-8
+test('SEC-GIT-003 AC-8: a git.exe in the repository is not taken for git, for a read or a write', { skip: !onWindows }, async (t) => {
+  // Git Bash sets this, which keeps Windows from looking there; a server does not have it.
+  const kept = process.env.NoDefaultCurrentDirectoryInExePath;
+  delete process.env.NoDefaultCurrentDirectoryInExePath;
+  t.after(() => { if (kept !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = kept; });
   const f = fixture(t);
-  const r = filteredRepo(path.join(f.root, 'r'));
-  r.git('config', 'filter.mark.clean', f.command);
-  const run = createGitRunner({ wslHelper: null });
-  touch(r, 'a.txt');
-  await run(native(r.dir + '.'), ['status', '--porcelain'], { repoKey: 'r' }); // git finds the repository
-  assert.equal(f.ran(), false);
+  const r = initRepo(path.join(f.root, 'r'));
+  copyFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'whoami.exe'), path.join(r.dir, 'git.exe'));
+  assert.equal(spawnSync('git', ['--version'], { cwd: r.dir, encoding: 'utf8' }).stdout.startsWith('git version'), false, 'the fixture works');
+  writeFileSync(path.join(r.dir, 'a.txt'), 'one\n');
+  assert.equal((await serviceFor(r.dir).summary('s')).repo, true);
+  const written = startWriteProcess({ target: native(r.dir), args: ['branch', '-m', 'renamed'], env: terminalLikeEnv(), sshCommand: 'ssh' });
+  assert.equal((await written.done).code, 0);
 });
 
 // @req SEC-GIT-003 AC-1

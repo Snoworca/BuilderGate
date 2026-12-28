@@ -9,6 +9,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { gitProgram } from './gitProgram.js';
 import { GitError } from './gitRunner.js';
 import { NO_PROMPT_ENV, WRITE_GIT_OPTIONS, terminalLikeEnv } from './gitWriteEnv.js';
 import {
@@ -81,7 +82,7 @@ test('REL-GIT-001 AC-4: a local write runs git directly with the write options, 
   const p = startWriteProcess({ target: native('C:\\r'), args: ['branch', 'x'], env: BASE, sshCommand: SSH, timeoutMs: 10 }, h.deps);
   assert.equal(h.spawned.length, 1);
   const { file, args, options, child } = h.spawned[0];
-  assert.equal(file, 'git');
+  assert.equal(file, gitProgram());
   assert.deepEqual(args, [...WRITE_GIT_OPTIONS, 'branch', 'x']);
   assert.equal(options.cwd, 'C:\\r');
   assert.equal(options.windowsHide, true);
@@ -124,7 +125,7 @@ test('REL-GIT-001 AC-4: on POSIX a write is its own process group: abort sends S
 test('REL-GIT-001 AC-4: on POSIX a network write past its time limit ends its process group', async () => {
   const h = harness('linux');
   const p = startWriteProcess({ target: native('/r'), args: ['push'], env: BASE, sshCommand: SSH, network: true, timeoutMs: 20 }, h.deps);
-  assert.equal(h.spawned[0].file, 'git');
+  assert.equal(h.spawned[0].file, gitProgram());
   await tick(40);
   assert.deepEqual(h.kills[0], [-4242, 'SIGTERM']);
   finish(h.spawned[0].child, null);
@@ -146,7 +147,7 @@ test('REL-GIT-001 AC-4: a network write on Windows runs through the Job Object h
   assert.match(script, /CREATE_SUSPENDED|0x4 \|/, 'git starts suspended and runs only once it is in the job');
   assert.deepEqual(options.env, { ...BASE, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: SSH });
   const [cmd, cwd] = child.written.split('\n');
-  assert.equal(Buffer.from(cmd, 'base64').toString('utf8'), windowsCommandLine('git', [...WRITE_GIT_OPTIONS, 'push', 'origin']));
+  assert.equal(Buffer.from(cmd, 'base64').toString('utf8'), windowsCommandLine(gitProgram(), [...WRITE_GIT_OPTIONS, 'push', 'origin']));
   assert.equal(Buffer.from(cwd, 'base64').toString('utf8'), 'C:\\my repo');
   p.abort();
   assert.match(child.written, /\nabort\n$/);

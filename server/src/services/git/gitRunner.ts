@@ -28,6 +28,7 @@ import path from 'node:path';
 import { GIT_QUICK_TIMEOUT_MS_DEFAULT, GIT_TIMEOUT_MS_DEFAULT } from '../../schemas/config.schema.js';
 import { guardedArgs } from './gitRepoGuard.js';
 import { createWorkerRunGitFile, type WorkerRunGitFile } from './gitWorkerRunner.js';
+import { gitProgram } from './gitProgram.js';
 import { terminalLikeEnv } from './gitWriteEnv.js';
 import { createWslGitHelper, type WslGitHelper } from './gitWslHelper.js';
 
@@ -103,7 +104,7 @@ export function buildGitCommand(target: GitTarget, args: readonly string[], fetc
   // The user's filters run from here.
   const env = { ...terminalLikeEnv(), ...fixed };
   if (target.kind === 'native') {
-    return { file: 'git', args: [...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args], cwd: target.cwd, env };
+    return { file: gitProgram(), args: [...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args], cwd: target.cwd, env };
   }
   // WSLENV carries these variables into the Linux side.
   const wslenv = [process.env.WSLENV, ...Object.keys(fixed)].filter(Boolean).join(':');

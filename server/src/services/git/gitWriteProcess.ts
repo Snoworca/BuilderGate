@@ -38,6 +38,7 @@
 import { execFile as nodeExecFile, spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { gitProgram } from './gitProgram.js';
 import { GitError, type GitTarget } from './gitRunner.js';
 import { NO_PROMPT_ENV, WRITE_GIT_OPTIONS } from './gitWriteEnv.js';
 
@@ -246,7 +247,7 @@ export function startWriteProcess(opts: WriteProcessOptions, deps: WriteProcessD
   const limit = opts.network ? opts.timeoutMs : undefined;
   if (opts.target.kind === 'wsl') return startWsl(opts.target, gitArgs, opts, limit, deps);
   const env = { ...opts.env, ...NO_PROMPT_ENV, GIT_SSH_COMMAND: opts.sshCommand };
-  if (platform === 'win32' && opts.network) return startJobHelper(windowsCommandLine('git', gitArgs), opts.target.cwd, env, { ...deps, timeoutMs: limit });
+  if (platform === 'win32' && opts.network) return startJobHelper(windowsCommandLine(gitProgram(), gitArgs), opts.target.cwd, env, { ...deps, timeoutMs: limit });
   return startDirect(opts.target.cwd, gitArgs, env, limit, platform, deps);
 }
 
@@ -254,7 +255,7 @@ function startDirect(cwd: string, gitArgs: string[], env: Record<string, string>
   const posix = platform !== 'win32';
   const execFile = deps.execFile ?? defaultExecFile;
   const kill = deps.kill ?? defaultKill;
-  const child = (deps.spawn ?? nodeSpawn)('git', gitArgs, { cwd, env, windowsHide: true, detached: posix, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = (deps.spawn ?? nodeSpawn)(gitProgram(), gitArgs, { cwd, env, windowsHide: true, detached: posix, stdio: ['ignore', 'pipe', 'pipe'] });
   const output = collect();
   child.stdout?.on('data', output.out);
   child.stderr?.on('data', output.err);

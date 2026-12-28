@@ -180,12 +180,14 @@ async function takenBy(gitDir: string, common: string): Promise<unknown[] | null
 /** What git has to be asked about a native folder. Every folder above it counts, whichever git would take. */
 async function look(cwd: string, submodule: boolean, links: boolean, fetch: boolean): Promise<Look> {
   try {
-    const found = await ifPresent(fs.realpath(cwd));
-    if (found === null) {
-      // git cannot start in a folder that is absent, unless Windows reads the name otherwise than this.
-      if (!submodule && onWindows && !isPlainPath(cwd.replaceAll('\\', '/'))) throw new Error('a folder for git to find');
-      return { config: false, links: false, repo: false, ...NO_KEYS };
-    }
+    // Windows starts git in another folder than the one looked at here when it reads the name otherwise.
+    if (!submodule && onWindows && !isPlainPath(cwd.replaceAll('\\', '/').replace(/\/+$/, ''))) throw new Error('a folder for git to find');
+    const found = await fs.realpath(cwd).catch((err: NodeJS.ErrnoException) => {
+      // Some drives answer another code for a folder that is there.
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+      throw err;
+    });
+    if (found === null) return { config: false, links: false, repo: false, ...NO_KEYS };
     const gitDirs: string[] = [];
     for (let dir = found; ; dir = path.dirname(dir)) {
       const gitDir = await gitDirOf(dir);
