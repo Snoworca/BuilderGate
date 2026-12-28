@@ -286,6 +286,30 @@ test.describe('HTML viewer', () => {
     expect(await panel.locator('iframe.html-tab-frame').getAttribute('src'), 'the saved file, not a draft').not.toMatch(/[?&]draft=/);
   });
 
+  // SEC-BGSTAB-007 AC-8. A proxy header stands in for the new address of a phone that changed its network.
+  test('desktop: when the address of the device changes, the tab gets a new token and still shows the unsaved edit', async ({ page, context }, testInfo) => {
+    test.skip(isPhone(testInfo.project), 'desktop');
+    const panel = await openSitePage(page);
+    const frame = frameOf(page, 'page.html');
+    const iframe = panel.locator('iframe.html-tab-frame');
+    await expect(frame.locator('#inline')).toHaveText('inline ran v1', { timeout: 15000 });
+    const before = new URL((await iframe.getAttribute('src')) ?? '', ORIGIN);
+
+    await context.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.9' });
+    expect((await page.request.get(before.href)).status(), 'the old address of the page is refused from here').toBe(404);
+    await panel.locator('.html-tab-seg button', { hasText: '소스' }).click();
+    const content = panel.locator('.html-tab-source .cm-content');
+    await expect(content).toContainText('inline ran v1', { timeout: 15000 });
+    await content.click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.insertText(PAGE_V2);
+    await panel.locator('.html-tab-seg button', { hasText: '렌더링' }).click();
+    await expect(frame.locator('#inline')).toHaveText('inline ran v2', { timeout: 15000 });
+    await expect(frame.locator('#external')).toHaveText('external ran');
+    const tokenOf = (url: URL) => url.pathname.split('/')[3];
+    expect(tokenOf(new URL((await iframe.getAttribute('src')) ?? '', ORIGIN))).not.toBe(tokenOf(before));
+  });
+
   // FR-MDE-028 AC-8; SEC-MDE-002 AC-5
   test('desktop: the resource list shows what loaded, what is missing and what was blocked', async ({ page }, testInfo) => {
     test.skip(isPhone(testInfo.project), 'desktop');
