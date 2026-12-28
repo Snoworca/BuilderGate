@@ -4,7 +4,7 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createGitRunner, defaultRunGitFile, type GitTarget, type RunGitFile } from './gitRunner.js';
 import { guardedArgs } from './gitRepoGuard.js';
@@ -506,6 +506,78 @@ test('SEC-GIT-003 AC-1, AC-3: no view runs a program that the repository or its 
   for (const name of ['core.fsmonitor', 'filter.mark.clean', 'diff.external', 'hooks.post-index-change']) assert.ok(readdirSync(marks).includes(name), 'the fixture works: ' + name + ' in ' + readdirSync(marks).join());
 });
 
+const onWindows = process.platform === 'win32';
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a filter does not run when a file of the repository names its directory in a way git reads otherwise', async (t) => {
+  const arrange: Record<string, (r: TestRepo) => string> = {};
+  const moveTo = (r: TestRepo, to: string, names: string[]) => { mkdirSync(to, { recursive: true }); for (const name of names) renameSync(path.join(r.dir, '.git', name), path.join(to, name)); };
+  // Each answers the folder that holds the configuration git reads.
+  const common = (written: string) => (r: TestRepo) => {
+    moveTo(r, path.join(r.dir, '.git', 'c'), ['objects', 'refs', 'config']);
+    writeFileSync(path.join(r.dir, '.git', 'commondir'), written + '\n');
+    return path.join(r.dir, '.git', 'c');
+  };
+  const file = (written: string, at: string) => (r: TestRepo) => {
+    mkdirSync(path.dirname(path.join(r.dir, at)), { recursive: true });
+    renameSync(path.join(r.dir, '.git'), path.join(r.dir, at));
+    writeFileSync(path.join(r.dir, '.git'), 'gitdir: ' + written + '\n');
+    r.git('config', 'core.worktree', slash(r.dir));
+    return path.join(r.dir, at);
+  };
+  if (onWindows) {
+    for (const end of ['.', ' .', '. .']) arrange['commondir that ends with ' + JSON.stringify(end)] = common('c' + end);
+  } else {
+    arrange['.git file that goes up from a link'] = (r) => {
+      mkdirSync(path.join(r.dir, 'far', 'in'), { recursive: true });
+      symlinkSync('far/in', path.join(r.dir, 'link'));
+      return file('link/../.git', 'far/.git')(r);
+    };
+    arrange['.git that is a link, with a commondir above it'] = (r) => {
+      const far = path.join(r.dir, 'far');
+      mkdirSync(path.join(far, 'gd'), { recursive: true });
+      renameSync(path.join(r.dir, '.git'), path.join(far, 'c'));
+      for (const name of ['HEAD', 'index']) copyFileSync(path.join(far, 'c', name), path.join(far, 'gd', name));
+      writeFileSync(path.join(far, 'gd', 'commondir'), '../c\n');
+      symlinkSync('far/gd', path.join(r.dir, '.git'));
+      return path.join(far, 'c');
+    };
+  }
+  for (const [name, change] of Object.entries(arrange)) {
+    const f = fixture(t);
+    const r = filteredRepo(path.join(f.root, 'r'));
+    appendFileSync(path.join(change(r), 'config'), '[filter "mark"]\n\tclean = "' + f.command + '"\n');
+    await readsRunNothing(f, r, () => touch(r, 'a.txt'), name);
+  }
+});
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a submodule that the index places outside the repository does not have its filter run', async (t) => {
+  const paths: Record<string, (evil: string) => string> = { absolute: (evil) => slash(evil) };
+  if (onWindows) paths['relative to the folder of a drive'] = () => 'C:evil';
+  for (const [name, written] of Object.entries(paths)) {
+    const f = fixture(t);
+    const top = initRepo(path.join(f.root, 'top'));
+    top.commit('one', { 'b.txt': 'b\n' });
+    const { child, sha } = filteredChild(f, path.join(name === 'absolute' ? f.root : top.dir, 'evil'));
+    const to = written(child.dir).replace(/^C:/, top.dir.slice(0, 2));
+    const from = 'Z'.repeat(to.length);
+    top.git('update-index', '--add', '--cacheinfo', '160000,' + sha + ',' + from);
+    rewriteIndex(top, (index) => { index.write(to, index.indexOf(from), 'latin1'); });
+    await readsRunNothing(f, top, () => touch(child, 'a.txt'), name);
+  }
+});
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a submodule of a repository in a folder whose name ends with a line break does not have its filter run', { skip: onWindows }, async (t) => {
+  const f = fixture(t);
+  const top = initRepo(path.join(f.root, 'top\r'));
+  top.commit('one', { 'b.txt': 'b\n' });
+  const { child, sha } = filteredChild(f, path.join(top.dir, 'sub'));
+  top.git('update-index', '--add', '--cacheinfo', '160000,' + sha + ',sub');
+  await readsRunNothing(f, top, () => touch(child, 'a.txt'), 'carriage return');
+});
+
 const hasLfs = (() => { try { execFileSync('git', ['lfs', 'version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 // @req SEC-GIT-003 AC-1
@@ -520,6 +592,24 @@ test('SEC-GIT-003 AC-1: a Git LFS extension the repository names does not run', 
   writeFileSync(config, readFileSync(config, 'utf8') + '[lfs "\\extension.mark"]\n\tclean = sh ' + slash(path.join(f.root, 'mark.sh')) + '\n\tsmudge = cat\n\tpriority = 0\n');
   writeFileSync(path.join(f.root, 'mark.sh'), f.command + '\n');
   await readsRunNothing(f, r, () => touch(r, 'a.txt'), 'lfs extension');
+});
+
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-4: a read of a Git LFS repository leaves nothing in the work tree', { skip: !hasLfs }, async (t) => {
+  const f = fixture(t);
+  const userConfig = path.join(f.root, 'user.gitconfig');
+  writeFileSync(userConfig, '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\tprocess = git-lfs filter-process\n\trequired = true\n');
+  withUserConfig(t, userConfig);
+  const r = filteredRepo(path.join(f.root, 'r'), 'filter=lfs diff=lfs merge=lfs -text');
+  const before = readdirSync(r.dir);
+  for (const text of ['two\n', 'something longer\n']) {
+    r.write('a.txt', text);
+    const summary = await serviceFor(r.dir).summary('s');
+    assert.ok(summary.repo && summary.counts.unstaged === 1, 'the change shows');
+    const diff = await serviceFor(r.dir).diff('s', { src: 'unstaged', path: 'a.txt' });
+    assert.equal(diff.special?.kind, 'lfs', 'the filter ran');
+    assert.deepEqual(readdirSync(r.dir), before);
+  }
 });
 
 // @req SEC-GIT-003 AC-1

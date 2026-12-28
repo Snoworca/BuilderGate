@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-28T06:14:36.294Z",
+  "generatedAt": "2026-12-28T09:06:11.375Z",
   "source": "speckiwi",
   "specFingerprint": {
     "algorithm": "sha256",
-    "value": "a73f244d1b3f84a6c678da6baac56a7e216c70217ed2ff92c38e3363b83e96d3",
+    "value": "a4a293b9ea5baf5b611c77df9dd13cd2838d23d72f8c183ee8d94502e546a77b",
     "files": [
       {
         "path": "docs/spec/00.index.md",
@@ -26,9 +26,9 @@
       },
       {
         "path": "docs/spec/30.buildergate-stability.srs.md",
-        "sha256": "effdb8293876392e433db111164d63dccb93a2f7bf9a928376d881e0edbb75ea",
-        "size": 1728814,
-        "mtimeMs": 1798438386840.6802
+        "sha256": "9515df457f79d9cba1ba86eaa86c3275197e5958f7e5f6735710c87291cc01ef",
+        "size": 1729382,
+        "mtimeMs": 1798448726559.7185
       },
       {
         "path": "docs/spec/40.mcp-session-orchestration.srs.md",
@@ -74,9 +74,9 @@
       },
       {
         "path": "docs/spec/47.git-viewer.srs.md",
-        "sha256": "aa64bafdecd9e7bf837bf4aa0a7214be3c83cbd8e9e5eccb4aeb636320fa4040",
-        "size": 132124,
-        "mtimeMs": 1798438469512.638
+        "sha256": "33f0dee83a51e9138f5ab456d083e3040bad565ab5d2dffc07e9623e62e7035a",
+        "size": 132325,
+        "mtimeMs": 1798448769968.546
       },
       {
         "path": "docs/spec/48.loop-scheduler.srs.md",

@@ -72,8 +72,6 @@ export const COMMON_GIT_OPTIONS: readonly string[] = [
   '-c', 'diff.submodule=short',
   '-c', 'safe.bareRepository=explicit',
   '-c', 'log.showSignature=false',
-  // A read runs post-index-change when it refreshes the index.
-  '-c', 'core.hooksPath=/dev/null',
   // A partial clone fetches the objects a read lacks.
   '-c', 'core.askPass=',
   '-c', 'protocol.ext.allow=never',
@@ -81,6 +79,12 @@ export const COMMON_GIT_OPTIONS: readonly string[] = [
   '-c', 'gc.auto=0',
   '-c', 'maintenance.auto=false',
 ];
+
+/**
+ * A read runs post-index-change when it refreshes the index. A file in place of the folder has no hooks, and
+ * Git LFS, which installs its own there, cannot make it one; Windows would take /dev/null for a folder to make.
+ */
+const noHooks = (kind: GitTarget['kind']) => ['-c', 'core.hooksPath=' + (kind === 'native' && process.platform === 'win32' ? process.execPath : '/dev/null')];
 
 const GIT_ENV = { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' } as const;
 /** The protocol list, which goes before protocol.* of the configuration, stops a git older than GIT_NO_LAZY_FETCH (2.44). */
@@ -99,13 +103,13 @@ export function buildGitCommand(target: GitTarget, args: readonly string[], fetc
   // The user's filters run from here.
   const env = { ...terminalLikeEnv(), ...fixed };
   if (target.kind === 'native') {
-    return { file: 'git', args: [...COMMON_GIT_OPTIONS, ...args], cwd: target.cwd, env };
+    return { file: 'git', args: [...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args], cwd: target.cwd, env };
   }
   // WSLENV carries these variables into the Linux side.
   const wslenv = [process.env.WSLENV, ...Object.keys(fixed)].filter(Boolean).join(':');
   return {
     file: 'wsl.exe',
-    args: [...(target.distro ? ['-d', target.distro] : []), '-e', 'git', '-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args],
+    args: [...(target.distro ? ['-d', target.distro] : []), '-e', 'git', '-C', target.cwd, ...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args],
     env: { ...env, WSLENV: wslenv },
   };
 }
@@ -294,7 +298,7 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
     const encoding = limits.raw ? 'buffer' : 'utf8';
     if (target.kind === 'wsl' && wslHelper?.available(target.distro)) {
       try {
-        const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args], { timeout, maxBuffer, encoding, fetch: limits.fetch });
+        const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args], { timeout, maxBuffer, encoding, fetch: limits.fetch });
         return stdout;
       } catch (err) {
         // A helper that could not start: this and later commands use one wsl.exe each.

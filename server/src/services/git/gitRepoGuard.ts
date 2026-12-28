@@ -11,6 +11,8 @@
  * - A native repository is looked at through its files first: one that has no filter, include, hook or
  *   LFS extension in its configuration files and no submodule in its index costs no git process.
  *   WSL files are slow from here, and the resident helper is quick, so git is always asked there.
+ * - The files are only trusted for a repository of the usual shape: where a path in them could lead git
+ *   to another place than this, git is asked.
  * - git goes into the submodules only when git itself has listed them and each one's settings are
  *   covered; else it is told not to, so a submodule this misses costs its mark, not a program run.
  * - A name that cannot be passed on exactly ends the read.
@@ -118,6 +120,20 @@ async function ifPresent<T>(read: Promise<T>): Promise<T | null> {
   try { return await read; } catch (err) { if (isAbsent(err)) return null; throw err; }
 }
 
+const onWindows = process.platform === 'win32';
+/** Windows drops a dot or a space at the end of a name, and takes these characters for something else than a part of it. */
+const NOT_A_WINDOWS_NAME = /[. ]$|[<>:"|?*\\\u0000-\u001f]/;
+const areNames = (names: readonly string[], windows: boolean) => names.every((n) => n !== '' && n !== '.' && n !== '..' && !(windows && NOT_A_WINDOWS_NAME.test(n)));
+
+/**
+ * Whether a path that the repository's own files hold leads this and git to the same place, whatever links
+ * there are: from the top or from folders above, down by names. git is asked about a repository with any other.
+ */
+function isPlainPath(text: string): boolean {
+  const below = text.replace(onWindows ? /^[a-z]:\//i : /^\//, '');
+  return areNames((below === text ? text.replace(/^(?:\.\.?(?:\/|$))+/, '') || 'x' : below).split('/'), onWindows);
+}
+
 /** The git directory a folder's .git leads to, links followed as git does. */
 async function gitDirOf(folder: string): Promise<string | null> {
   const dotGit = path.join(folder, '.git');
@@ -125,7 +141,7 @@ async function gitDirOf(folder: string): Promise<string | null> {
   if (!st) return null;
   if (st.isDirectory()) return dotGit;
   const m = /^gitdir: ([^\r\n\uFFFD]+)[\r\n]*$/.exec(await fs.readFile(dotGit, 'utf8'));
-  if (!m) throw new Error('unreadable .git file');
+  if (!m || !isPlainPath(m[1])) throw new Error('a .git file for git to read');
   return path.resolve(folder, m[1]);
 }
 
@@ -165,7 +181,10 @@ async function takenBy(gitDir: string, common: string): Promise<unknown[] | null
 async function look(cwd: string, submodule: boolean, links: boolean, fetch: boolean): Promise<Look> {
   try {
     const found = await ifPresent(fs.realpath(cwd));
-    if (found === null) return { config: false, links: false, repo: false, ...NO_KEYS };
+    if (found === null) {
+      if (!submodule) throw new Error('a folder for git to find');
+      return { config: false, links: false, repo: false, ...NO_KEYS };
+    }
     const gitDirs: string[] = [];
     for (let dir = found; ; dir = path.dirname(dir)) {
       const gitDir = await gitDirOf(dir);
@@ -176,10 +195,12 @@ async function look(cwd: string, submodule: boolean, links: boolean, fetch: bool
       if (path.dirname(dir) === dir) break;
     }
     const looks = await Promise.all(gitDirs.map(async (gitDir) => {
-      const common = (await ifPresent(fs.readFile(path.join(gitDir, 'commondir'), 'utf8')))?.replace(/[\r\n]+$/, '') ?? '.';
-      if (common.includes('\uFFFD')) throw new Error('unreadable commondir');
-      const commonDir = path.resolve(gitDir, common);
+      const common = (await ifPresent(fs.readFile(path.join(gitDir, 'commondir'), 'utf8')))?.replace(/[\r\n]+$/, '');
+      if (common !== undefined && (common.includes('\uFFFD') || !isPlainPath(common) || path.relative(gitDir, await fs.realpath(gitDir)) !== '')) throw new Error('a commondir for git to read');
+      const commonDir = path.resolve(gitDir, common ?? '.');
       const texts = await Promise.all([path.join(commonDir, 'config'), path.join(gitDir, 'config.worktree')].map((f) => ifPresent(fs.readFile(f, 'utf8'))));
+      // Every repository has one, so git may well see one that this does not.
+      if (texts[0] === null) throw new Error('no configuration');
       const index = links ? await ifPresent(fs.readFile(path.join(gitDir, 'index'))) : null;
       const text = texts.join('\n').replaceAll('\\', '');
       // With another repository around it, git may take either.
@@ -247,7 +268,7 @@ async function listSubmodules(target: GitTarget, read: GuardRead, depth: number,
     !depth && target.kind === 'native' ? toplevel() : '',
   ]);
   const links = gitlinksOf(index);
-  const listing = { links, top: links.length ? (early || await toplevel()).replace(/\r?\n$/, '') : '' };
+  const listing = { links, top: links.length ? (early || await toplevel()).replace(/\n$/, '') : '' };
   // Kept only when git listed what was looked at.
   if (key !== null && (await look(target.cwd, depth > 0, true, false)).key === key) keep(listings, key, listing);
   return listing;
@@ -260,6 +281,8 @@ async function submoduleSettings(target: GitTarget, read: GuardRead, key: string
   if (!links.length) return depth ? [] : null;
   const settings: Setting[] = [];
   for (const rel of links) {
+    // git goes to any path the index holds, also out of the repository.
+    if (!areNames(rel.split('/'), onWindows && target.kind === 'native')) return null;
     const sub = { ...target, cwd: top + '/' + rel };
     // Bytes that are not UTF-8: this would look at another folder than git.
     if (sub.cwd.includes('\uFFFD')) return null;
