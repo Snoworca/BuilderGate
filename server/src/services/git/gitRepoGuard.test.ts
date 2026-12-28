@@ -3,11 +3,13 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createGitRunner, defaultRunGitFile, type GitTarget, type RunGitFile } from './gitRunner.js';
-import { repoGuardOptions } from './gitRepoGuard.js';
+import { guardedArgs } from './gitRepoGuard.js';
 import { GitService } from './GitService.js';
+import { createGitWriter } from './gitWriteJobs.js';
 import { createWslGitHelper } from './gitWslHelper.js';
 import { addSubmodule, initRepo, repoAt, tempRoot, type TestRepo } from './testRepo.js';
 
@@ -210,11 +212,258 @@ test('SEC-GIT-003 AC-1: what the repository names for a fetch gives way to the u
     ['local', 'core.sshcommand', 'repo-ssh'], ['worktree', 'core.gitproxy', 'repo-proxy'], ['local', 'remote.origin.vcs', 'x'], ['local', 'core.bare', 'false'],
   ];
   const out = settings.map(([scope, key, value]) => scope + '\0' + key + '\n' + value + '\0').join('');
-  const options = await repoGuardOptions({ kind: 'wsl', cwd: '/r' }, ['log'], async () => out);
-  assert.deepEqual(options.filter((o) => o !== '-c'), [
+  const args = await guardedArgs({ kind: 'wsl', cwd: '/r' }, ['show'], async () => out, true);
+  assert.deepEqual(args.filter((o) => o !== '-c'), [
     'credential.helper=', 'credential.helper=manager', 'credential.https://example.com.helper=store',
-    'core.sshcommand=ssh', 'protocol.git.allow=never', 'protocol.x.allow=never',
+    'core.sshcommand=ssh', 'protocol.git.allow=never', 'protocol.x.allow=never', 'show',
   ]);
+});
+
+/** The index changed as someone who makes a repository by hand can, its checksum put right. */
+function rewriteIndex(r: TestRepo, change: (index: Buffer) => void) {
+  const file = path.join(r.git('rev-parse', '--absolute-git-dir').trim(), 'index');
+  const index = readFileSync(file);
+  change(index);
+  createHash('sha1').update(index.subarray(0, -20)).digest().copy(index, index.length - 20);
+  writeFileSync(file, index);
+}
+
+/** A repository with a filter of its own in a folder of the parent, and the commit it is at. */
+function filteredChild(f: ReturnType<typeof fixture>, dir: string): { child: TestRepo; sha: string } {
+  const child = filteredRepo(dir);
+  child.git('config', 'filter.mark.clean', f.command);
+  return { child, sha: child.git('rev-parse', 'HEAD').trim() };
+}
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a filter whose name is not UTF-8 ends the read instead of running', async (t) => {
+  const f = fixture(t);
+  const r = initRepo(path.join(f.root, 'r'));
+  const name = Buffer.from([0xff, 0xfe]);
+  r.write('.gitattributes', Buffer.concat([Buffer.from('*.txt filter='), name, Buffer.from('\n')]));
+  r.commit('one', { 'a.txt': 'one\n' });
+  appendFileSync(path.join(r.dir, '.git', 'config'), Buffer.concat([Buffer.from('[filter "'), name, Buffer.from('"]\n\tclean = "' + f.command + '"\n')]));
+  touch(r, 'a.txt');
+  r.git('--no-optional-locks', 'status', '--porcelain');
+  assert.ok(f.ran(), 'the fixture works');
+  f.reset();
+  await assert.rejects(serviceFor(r.dir).summary('s'), (e: { code?: string }) => e.code === 'GIT_FAILED');
+  assert.equal(f.ran(), false);
+});
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a submodule that a hand-made index hides does not have its filter run', async (t) => {
+  // git takes every mode of the gitlink kind for one.
+  for (const mode of ['0000e1a4', '0001e000']) {
+    for (const nested of [false, true]) {
+      const f = fixture(t);
+      const top = initRepo(path.join(f.root, 'top'));
+      top.commit('one', { 'b.txt': 'b\n' });
+      let holder = top;
+      if (nested) {
+        const middle = initRepo(path.join(f.root, 'middle'));
+        middle.commit('one', { 'm.txt': 'm\n' });
+        holder = addSubmodule(top, middle.dir, 'mid');
+      }
+      const { child, sha } = filteredChild(f, path.join(holder.dir, 'sub'));
+      holder.git('update-index', '--add', '--cacheinfo', '160000,' + sha + ',sub');
+      rewriteIndex(holder, (index) => Buffer.from(mode, 'hex').copy(index, index.indexOf(Buffer.from([0, 0, 0xe0, 0]))));
+      await readsRunNothing(f, top, () => touch(child, 'a.txt'), mode + (nested ? ' nested' : ''));
+    }
+  }
+});
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a submodule in a folder that a sparse index holds as one entry does not have its filter run', async (t) => {
+  const f = fixture(t);
+  const top = initRepo(path.join(f.root, 'top'));
+  top.commit('one', { 'r.txt': 'r\n', 'dir/x.txt': 'x\n' });
+  const before = top.git('rev-parse', 'HEAD:dir').trim();
+  top.git('sparse-checkout', 'init', '--cone', '--sparse-index');
+  const { child, sha } = filteredChild(f, path.join(top.dir, 'dir', 'sub'));
+  // The folder's tree is changed for one with a submodule, in HEAD and in the index.
+  const mktree = (input: string) => execFileSync('git', ['mktree', '--missing'], { cwd: top.dir, input, encoding: 'utf8' }).trim();
+  const after = mktree('160000 commit ' + sha + '\tsub\n100644 blob ' + top.git('rev-parse', 'HEAD:dir/x.txt').trim() + '\tx.txt\n');
+  const root = mktree('040000 tree ' + after + '\tdir\n100644 blob ' + top.git('rev-parse', 'HEAD:r.txt').trim() + '\tr.txt\n');
+  top.git('update-ref', 'HEAD', top.git('commit-tree', root, '-m', 'two').trim());
+  rewriteIndex(top, (index) => {
+    const at = index.indexOf(Buffer.from(before, 'hex'));
+    assert.ok(at > 0, 'the index is sparse');
+    for (let i = at; i >= 0; i = index.indexOf(Buffer.from(before, 'hex'), i + 1)) Buffer.from(after, 'hex').copy(index, i);
+  });
+  await readsRunNothing(f, top, () => touch(child, 'a.txt'), 'sparse index');
+});
+
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-4: submodules show as git shows them, in a sparse checkout too', async (t) => {
+  const f = fixture(t);
+  const lib = initRepo(path.join(f.root, 'lib'));
+  lib.commit('one', { 'a.txt': 'one\n' });
+  const middle = initRepo(path.join(f.root, 'middle'));
+  middle.commit('one', { 'm.txt': 'm\n' });
+  addSubmodule(middle, lib.dir, 'deep');
+  middle.commit('deep');
+  const top = initRepo(path.join(f.root, 'top'));
+  top.commit('one', { 'b.txt': 'b\n', 'away/x.txt': 'x\n', 'here/y.txt': 'y\n' });
+  const sub = (rel: string, from = lib) => addSubmodule(top, from.dir, rel);
+  sub('here/modified').write('a.txt', 'two\n');
+  sub('here/untracked').write('new.txt', 'n\n');
+  sub('here/moved').commit('two', { 'a.txt': 'two\n' });
+  sub('here/ignored').write('a.txt', 'two\n');
+  top.git('config', 'submodule.here/ignored.ignore', 'all');
+  const nested = sub('here/nested', middle);
+  nested.git('-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  repoAt(path.join(nested.dir, 'deep')).write('a.txt', 'two\n');
+  top.git('commit', '-qm', 'subs');
+  repoAt(path.join(top.dir, 'here/moved')).commit('three', { 'a.txt': 'three\n' });
+  const run = createGitRunner({ wslHelper: null });
+  const args = ['status', '--porcelain=v2', '--branch', '-z', '-unormal', '-M'];
+  const same = async (label: string) => {
+    const plain = top.git(...args);
+    assert.match(plain, /S\.M\..*here\/modified/, label);
+    assert.equal(await run(native(top.dir), args, { repoKey: top.dir }), plain, label);
+    assert.equal(await run(native(top.dir), ['diff', '--numstat', '-z'], { repoKey: top.dir }), top.git('diff', '--numstat', '-z'), label);
+  };
+  await same('checked out whole');
+  top.git('sparse-checkout', 'set', '--cone', '--sparse-index', 'here');
+  await same('sparse index');
+});
+
+/** A partial clone that lacks what the search for a rename in its index compares. */
+function partialClone(f: ReturnType<typeof fixture>): (name: string) => TestRepo {
+  const origin = initRepo(path.join(f.root, 'origin'));
+  const lines = (n: number) => Array.from({ length: 200 }, (_, i) => 'line ' + (i + n)).join('\n') + '\n';
+  origin.commit('one', { 'dir/b.txt': lines(0) });
+  rmSync(path.join(origin.dir, 'dir', 'b.txt'));
+  origin.commit('two', { 'dir/c.txt': lines(1) });
+  origin.git('config', 'uploadpack.allowFilter', 'true');
+  origin.git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+  const url = 'file://' + (slash(origin.dir).startsWith('/') ? '' : '/') + slash(origin.dir);
+  return (name) => {
+    repoAt(f.root).git('clone', '-q', '--no-local', '--filter=blob:none', url, name);
+    return repoAt(path.join(f.root, name));
+  };
+}
+
+// @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-1, AC-4: the summary of a partial clone fetches nothing, and shows without what it lacks', async (t) => {
+  const f = fixture(t);
+  const clone = partialClone(f);
+  const r = clone('partial');
+  r.git('config', 'remote.origin.uploadpack', f.command.replace('; cat', '') + '; git-upload-pack');
+  r.git('config', 'protocol.file.allow', 'always');
+  r.git('reset', '-q', '--soft', 'HEAD~1');
+  const top = initRepo(path.join(f.root, 'top'));
+  top.commit('one', { 'b.txt': 'b\n' });
+  renameSync(r.dir, path.join(top.dir, 'sub'));
+  const sub = repoAt(path.join(top.dir, 'sub'));
+  top.git('update-index', '--add', '--cacheinfo', '160000,' + sub.git('rev-parse', 'HEAD').trim() + ',sub');
+  // A git that does not know GIT_NO_LAZY_FETCH (before 2.44) is stopped by the protocol list.
+  const old: RunGitFile = (file, args, options) => defaultRunGitFile(file, args, { ...options, env: { ...options.env, GIT_NO_LAZY_FETCH: undefined } });
+  for (const run of [defaultRunGitFile, old]) {
+    const own = await serviceFor(sub.dir, run).summary('s');
+    assert.ok(own.repo && own.counts.staged === 2, 'without the object the rename shows as a removed and an added file');
+    const above = await serviceFor(top.dir, run).summary('s');
+    assert.ok(above.repo && above.counts.unstaged === 1, 'as a submodule');
+    assert.equal(f.ran(), false);
+  }
+  const check = await createGitWriter().read(native(sub.dir), ['status', '--porcelain=v2', '-z', '-uno']);
+  assert.deepEqual([check.code, f.ran()], [0, false], 'a check of a write: ' + check.stderr);
+  sub.gitMayFail('status', '--porcelain');
+  assert.ok(f.ran(), 'the fixture works');
+});
+
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a fetch for a commit the user opens starts no maintenance of the repository', async (t) => {
+  const f = fixture(t);
+  const r = partialClone(f)('partial');
+  for (const [key, value] of [['gc.auto', '1'], ['gc.autoDetach', 'false'], ['maintenance.autoDetach', 'false'], ['gc.recentObjectsHook', f.command.replace('; cat', '')]]) r.git('config', key, value);
+  const files = Array.from({ length: 600 }, (_, i) => { const p = path.join(f.root, 'x' + i); writeFileSync(p, 'x' + i); return p; });
+  execFileSync('git', ['hash-object', '-w', '--no-filters', '--stdin-paths'], { cwd: r.dir, input: files.map(slash).join('\n') + '\n' });
+  const old = new Date(Date.now() - 60 * 86_400_000);
+  const objects = path.join(r.dir, '.git', 'objects');
+  for (const d of readdirSync(objects)) if (d.length === 2) for (const o of readdirSync(path.join(objects, d))) { chmodSync(path.join(objects, d, o), 0o644); utimesSync(path.join(objects, d, o), old, old); }
+  const copy = path.join(f.root, 'copy');
+  cpSync(r.dir, copy, { recursive: true, preserveTimestamps: true });
+  const detail = await serviceFor(r.dir).commit('s', r.git('rev-parse', 'HEAD').trim());
+  assert.equal(detail.files.length, 1, 'the rename is found: the object was fetched');
+  assert.equal(f.ran(), false);
+  repoAt(copy).gitMayFail('gc', '--auto');
+  assert.ok(f.ran(), 'the fixture works');
+});
+
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-4: only the reads that open files of the work tree ask for the settings of a repository with a filter', async (t) => {
+  const f = fixture(t);
+  const r = filteredRepo(path.join(f.root, 'r'));
+  r.git('config', 'filter.mark.clean', f.command);
+  r.git('switch', '-q', '-c', 'topic');
+  const { commands, run } = recorder();
+  await serviceFor(r.dir, run).summary('s');
+  assert.deepEqual(commands.filter((c) => c !== 'update-index').sort(), ['config', 'rev-list', 'rev-parse', 'status']);
+});
+
+/** Every setting of git-config(1) that names a program git can run, and the hooks; each leaves a mark under its own name. */
+function namePrograms(f: ReturnType<typeof fixture>, r: TestRepo, marks: string) {
+  const mark = (name: string) => "echo ran >> '" + slash(marks) + '/' + name + "'";
+  const programs = [
+    'core.fsmonitor', 'core.pager', 'core.editor', 'core.askPass', 'core.sshCommand', 'core.gitProxy', 'core.alternateRefsCommand', 'credential.helper',
+    'pager.status', 'pager.log', 'pager.diff', 'pager.show', 'alias.status', 'alias.log', 'alias.diff', 'alias.rev-parse',
+    'diff.external', 'diff.mark.command', 'diff.mark.textconv', 'filter.mark.clean', 'filter.mark.smudge', 'merge.mark.driver', 'interactive.diffFilter', 'sequence.editor',
+    'gpg.program', 'gpg.ssh.program', 'gpg.x509.program', 'gpg.ssh.defaultKeyCommand', 'trailer.signed.command', 'trailer.signed.cmd',
+    'gc.recentObjectsHook', 'uploadpack.packObjectsHook', 'remote.origin.uploadpack', 'remote.origin.receivepack', 'hook.mine.command',
+  ];
+  for (const key of programs) r.git('config', key, (key.startsWith('alias.') || key === 'credential.helper' ? '!' : '') + mark(key) + (/clean|smudge|textconv/.test(key) ? '; cat' : ''));
+  for (const [key, value] of [['submodule.lib.update', '!' + mark('submodule.update')], ['hook.mine.event', 'post-index-change'], ['log.showSignature', 'true'], ['status.submoduleSummary', 'true'], ['submodule.recurse', 'true'], ['diff.submodule', 'diff'], ['protocol.allow', 'always'], ['gc.auto', '1']]) r.git('config', key, value);
+  const hooks = path.join(r.git('rev-parse', '--absolute-git-dir').trim(), 'hooks');
+  mkdirSync(hooks, { recursive: true });
+  for (const hook of ['post-index-change', 'fsmonitor-watchman', 'reference-transaction', 'pre-auto-gc', 'post-checkout']) writeFileSync(path.join(hooks, hook), '#!/bin/sh\n' + mark('hooks.' + hook) + '\n', { mode: 0o755 });
+}
+
+// @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-3
+test('SEC-GIT-003 AC-1, AC-3: no view runs a program that the repository or its submodule names', async (t) => {
+  const f = fixture(t);
+  const lib = filteredRepo(path.join(f.root, 'lib'), 'filter=mark diff=mark merge=mark');
+  const r = filteredRepo(path.join(f.root, 'r'), 'filter=mark diff=mark merge=mark');
+  const sub = addSubmodule(r, lib.dir, 'lib');
+  r.commit('two', { 'b.txt': 'b\n' });
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD~1');
+  r.git('config', 'remote.origin.url', 'ssh://example.invalid/r');
+  r.git('switch', '-q', '-c', 'topic');
+  const sha = r.commit('three\n\nSigned-off-by: T <t@example.com>', { 'a.txt': 'three\n' });
+  const marks = path.join(f.root, 'marks');
+  mkdirSync(marks);
+  sub.write('a.txt', 'changed\n');
+  r.write('b.txt', 'changed\n');
+  r.write('new.txt', 'new\n');
+  for (const repo of [sub, r]) namePrograms(f, repo, marks);
+  rmSync(marks, { recursive: true });
+  mkdirSync(marks);
+  const service = serviceFor(r.dir);
+  await service.summary('s');
+  await service.status('s');
+  for (const scope of ['head', 'all', 'cmp'] as const) await service.log('s', { scope });
+  await service.commit('s', sha);
+  for (const wt of [false, true]) await service.compare('s', { wt });
+  for (const file of ['b.txt', 'lib']) await service.diff('s', { src: 'unstaged', path: file });
+  await service.diff('s', { src: 'untracked', path: 'new.txt' });
+  await service.diff('s', { src: 'commit', sha, path: 'a.txt', full: true });
+  await service.diff('s', { src: 'cmp', wt: true, path: 'b.txt' });
+  await service.branches('s');
+  await service.switchCheck('s', 'refs/heads/main');
+  await service.deleteCheck('s', 'main');
+  await service.remoteDeleteCheck('s', 'refs/remotes/origin/main');
+  await service.repoTree('s');
+  await service.repoStates('s');
+  await service.submoduleCheck('s', undefined, true);
+  await createGitRunner({ wslHelper: null })(native(r.dir), ['update-index', '-q', '--refresh'], { repoKey: r.dir });
+  assert.deepEqual(readdirSync(marks), []);
+  r.gitMayFail('status');
+  r.gitMayFail('diff');
+  r.gitMayFail('update-index', '-q', '--refresh');
+  for (const name of ['core.fsmonitor', 'filter.mark.clean', 'diff.external', 'hooks.post-index-change']) assert.ok(readdirSync(marks).includes(name), 'the fixture works: ' + name + ' in ' + readdirSync(marks).join());
 });
 
 const hasLfs = (() => { try { execFileSync('git', ['lfs', 'version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -279,8 +528,67 @@ test('SEC-GIT-003 AC-1: a hook the repository configures is turned off by name, 
   // git 2.54 reads hooks from the configuration too; core.hooksPath does not cover those.
   const settings = [['global', 'hook.mine.command', 'x'], ['local', 'hook.theirs.command', 'x'], ['local', 'hook.theirs.event', 'post-index-change'], ['local', 'hook.mine.event', 'post-index-change']];
   const out = settings.map(([scope, key, value]) => scope + '\0' + key + '\n' + value + '\0').join('');
-  const options = await repoGuardOptions({ kind: 'wsl', cwd: '/r' }, ['log'], async () => out);
-  assert.deepEqual(options, ['-c', 'hook.theirs.enabled=false']);
+  const args = await guardedArgs({ kind: 'wsl', cwd: '/r' }, ['update-index'], async () => out);
+  assert.deepEqual(args, ['-c', 'hook.theirs.enabled=false', 'update-index']);
+});
+
+// @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-1, AC-4: the checks of a write see what the screen saw, and only the write runs the filter', async (t) => {
+  const f = fixture(t);
+  const r = filteredRepo(path.join(f.root, 'r'));
+  r.git('branch', 'topic');
+  // The work tree holds other bytes than the repository, as with a filter that encrypts.
+  r.git('config', 'filter.mark.clean', f.command + ' | tr A-Z a-z');
+  r.git('config', 'filter.mark.smudge', 'tr a-z A-Z');
+  r.write('a.txt', 'ONE\n');
+  const read = await createGitWriter().read(native(r.dir), ['status', '--porcelain=v2']);
+  assert.equal(read.code, 0, read.stderr);
+  assert.equal(f.ran(), false, 'a check of a write');
+  const service = serviceFor(r.dir);
+  const check = await service.switchCheck('s', 'refs/heads/topic');
+  assert.equal(f.ran(), false, 'the check for the screen');
+  const { jobId } = await service.switchBranch('s', { ref: 'refs/heads/topic', sha: check.target!.sha, head: check.head.sha, token: check.token, mode: check.changes.total ? 'carry' : 'clean' });
+  while (service.writeJob('s', jobId).state === 'running') await new Promise((done) => setTimeout(done, 20));
+  const job = service.writeJob('s', jobId);
+  assert.equal(job.state, 'succeeded', JSON.stringify(job.error));
+  assert.equal(r.git('symbolic-ref', 'HEAD').trim(), 'refs/heads/topic');
+});
+
+// @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-1, AC-4: the settings are asked for once for the same configuration files, and again when they change or after a minute', async (t) => {
+  const f = fixture(t);
+  const userConfig = path.join(f.root, 'user.gitconfig');
+  writeFileSync(userConfig, '');
+  withUserConfig(t, userConfig);
+  const r = filteredRepo(path.join(f.root, 'r'));
+  r.git('config', 'filter.other.clean', 'cat');
+  const { commands, run } = recorder();
+  const runGit = createGitRunner({ wslHelper: null, run });
+  const status = async () => { commands.length = 0; touch(r, 'a.txt'); await runGit(native(r.dir), ['status', '--porcelain=v2'], { repoKey: r.dir }); return commands; };
+  assert.deepEqual(await status(), ['config', 'status']);
+  assert.deepEqual(await status(), ['status']);
+
+  r.git('config', 'filter.mark.clean', f.command);
+  assert.deepEqual(await status(), ['config', 'status'], 'changed');
+  assert.deepEqual(await status(), ['status']);
+  assert.equal(f.ran(), false);
+
+  // What the files of the repository do not hold is asked for each time.
+  writeFileSync(path.join(r.dir, '.git', 'more.conf'), '');
+  r.git('config', 'include.path', 'more.conf');
+  await status();
+  assert.deepEqual(await status(), ['config', 'status'], 'an include');
+  r.git('config', '--unset', 'include.path');
+  await status();
+
+  // The user's own configuration, which is not looked at, counts after a minute.
+  writeFileSync(userConfig, '[filter "mark"]\n\tclean = "' + f.command + '"\n');
+  const now = Date.now() + 61_000;
+  t.mock.method(Date, 'now', () => now);
+  assert.deepEqual(await status(), ['config', 'status'], 'a minute later');
+  assert.ok(f.ran(), 'the filter of the user');
 });
 
 /** A folder whose own files are a bare repository, as committed files can be. */
@@ -381,6 +689,51 @@ test('SEC-GIT-003 AC-4: a repository that names no program costs no further git 
   assert.deepEqual(commands, ['status']);
 });
 
+// @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-1, AC-4: submodules are listed once for the same index and settings, and again when either changes', async (t) => {
+  const f = fixture(t);
+  const lib = filteredRepo(path.join(f.root, 'lib'));
+  const top = initRepo(path.join(f.root, 'top'));
+  top.commit('one', { 'b.txt': 'b\n', 'docs/hyperlinks.txt': 'x\n' });
+  const sub = addSubmodule(top, lib.dir, 'lib');
+  top.commit('sub');
+  const { commands, run } = recorder();
+  const runGit = createGitRunner({ wslHelper: null, run });
+  const status = () => { commands.length = 0; return runGit(native(top.dir), ['status', '--porcelain=v2'], { repoKey: top.dir }); };
+  await status();
+  assert.ok(commands.includes('ls-files'));
+  await status();
+  assert.deepEqual(commands, ['status']);
+
+  sub.git('config', 'filter.mark.clean', f.command);
+  touch(sub, 'a.txt');
+  await status();
+  assert.equal(f.ran(), false, 'a filter added to the submodule');
+  sub.git('config', '--unset', 'filter.mark.clean');
+  await status();
+
+  const { child, sha } = filteredChild(f, path.join(sub.dir, 'new'));
+  sub.git('update-index', '--add', '--cacheinfo', '160000,' + sha + ',new');
+  f.reset();
+  touch(child, 'a.txt');
+  assert.match(await status(), /^1 \.M S\.M\./m);
+  assert.equal(f.ran(), false, 'a submodule added to the index of the submodule');
+  top.git('--no-optional-locks', 'status');
+  assert.ok(f.ran(), 'the fixture works');
+
+  // Another work tree by the configuration alone: its folder "lib" is another repository.
+  f.reset();
+  const other = path.join(f.root, 'other');
+  const { child: moved } = filteredChild(f, path.join(other, 'lib'));
+  top.git('config', 'core.worktree', slash(other));
+  touch(moved, 'a.txt');
+  await status();
+  assert.equal(f.ran(), false, 'another work tree');
+  top.gitMayFail('--no-optional-locks', 'status');
+  assert.ok(f.ran(), 'the fixture works');
+});
+
 const hasWsl = process.platform === 'win32' && (() => { try { execFileSync('wsl.exe', ['-e', 'git', '--version'], { timeout: 20_000, stdio: 'ignore' }); return true; } catch { return false; } })();
 
 // @req SEC-GIT-003 AC-1
@@ -408,6 +761,32 @@ test('SEC-GIT-003 AC-1, AC-4: inside WSL, with the resident helper and with one 
     assert.ok(summary.repo && summary.branch === 'main' && summary.counts.unstaged === 0, JSON.stringify(summary));
     assert.equal(sh('[ -e "$1/ran.txt" ] && echo ran || echo no', root), 'no');
   }
+  sh('git -C "$1/top" status --porcelain', root);
+  assert.equal(sh('[ -e "$1/ran.txt" ] && echo ran || echo no', root), 'ran', 'the fixture works');
+});
+
+// @req SEC-GIT-003 AC-1
+// @req SEC-GIT-003 AC-4
+test('SEC-GIT-003 AC-1, AC-4: a submodule whose path is not UTF-8 is not entered, and the repository still shows', { skip: !hasWsl }, async (t) => {
+  const sh = (script: string, ...args: string[]) => execFileSync('wsl.exe', ['-e', 'sh', '-c', script, 'sh', ...args], { encoding: 'utf8' }).trim();
+  const root = sh('mktemp -d /tmp/bg-git-guard-XXXXXX');
+  assert.match(root, /^\/tmp\/bg-git-guard-\w+$/);
+  t.after(() => sh('rm -rf -- "$1"', root));
+  sh([
+    'set -e; cd "$1"; g() { git -c user.name=T -c user.email=t@example.com -c init.defaultBranch=main "$@"; }',
+    's=$(printf "s\\377"); g init -q top; g init -q "top/$s"',
+    'echo "*.txt filter=mark" > "top/$s/.gitattributes"; echo one > "top/$s/a.txt"; g -C "top/$s" add -A; g -C "top/$s" commit -qm one',
+    'g -C top add "$s" 2>/dev/null; g -C top commit -qm sub; g -C "top/$s" config filter.mark.clean "echo ran >> $1/ran.txt; cat"',
+    'touch -d 2020-01-01 "top/$s/a.txt"; rm -f ran.txt',
+  ].join('\n'), root);
+  const helper = createWslGitHelper(); t.after(() => helper.close());
+  const service = new GitService({
+    sessions: { getLastCwd: () => root + '/top', getSessionLaunchCommand: () => 'wsl.exe' },
+    runGit: createGitRunner({ wslHelper: helper, timeouts: () => ({ quickMs: 60_000, ms: 60_000 }) }),
+  });
+  const summary = await service.summary('s');
+  assert.ok(summary.repo && summary.branch === 'main', JSON.stringify(summary));
+  assert.equal(sh('[ -e "$1/ran.txt" ] && echo ran || echo no', root), 'no');
   sh('git -C "$1/top" status --porcelain', root);
   assert.equal(sh('[ -e "$1/ran.txt" ] && echo ran || echo no', root), 'ran', 'the fixture works');
 });

@@ -8,14 +8,20 @@
  * reads, by the user's own value or by one that runs nothing.
  *
  * - git itself says which settings are the repository's (config --show-scope, git 2.26).
- * - A native repository is looked at through its files first: one that has no filter, include, hook,
- *   LFS extension or partial clone in its configuration files and no submodule in its index costs no git process.
+ * - A native repository is looked at through its files first: one that has no filter, include, hook or
+ *   LFS extension in its configuration files and no submodule in its index costs no git process.
  *   WSL files are slow from here, and the resident helper is quick, so git is always asked there.
- * - Nothing is kept between reads: the next one may find another repository in the folder.
+ * - git goes into the submodules only when git itself has listed them and each one's settings are
+ *   covered; else it is told not to, so a submodule this misses costs its mark, not a program run.
+ * - A name that cannot be passed on exactly ends the read.
+ * - Between reads the submodules of an index and the settings are kept, by the content of the files
+ *   they come from: the next read may find another repository in the folder. The user's own
+ *   configuration is not looked at, so settings are kept a minute at most.
  *
  * @req SEC-GIT-003 AC-1
  * @req SEC-GIT-003 AC-4
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { GitTarget } from './gitRunner.js';
@@ -25,12 +31,29 @@ export const INDEX_LIST_MAX = 256 * 1024 * 1024;
 
 export type GuardRead = (target: GitTarget, args: readonly string[], maxBuffer?: number) => Promise<string>;
 interface Setting { scope: string; key: string; value: string }
-interface Look { config: boolean; links: boolean }
+interface Look {
+  config: boolean;
+  links: boolean;
+  repo: boolean;
+  /** The repository's configuration files, hashed; null when there are other files or repositories to it. */
+  configKey: string | null;
+  /** Everything the submodules are listed from, hashed; null when some of it is in another file. */
+  key: string | null;
+}
+const NO_KEYS = { configKey: null, key: null };
+interface Listing { links: string[]; top: string }
 
+/**
+ * These open no file of the work tree, so they run no filter and no hook: a repository with a filter
+ * costs them no further process. What they could run for a fetch is looked up when they may fetch.
+ */
+const RUN_NOTHING = new Set(['cat-file', 'check-ref-format', 'config', 'diff-tree', 'for-each-ref', 'log', 'ls-files', 'ls-tree', 'merge-base', 'remote', 'rev-list', 'rev-parse', 'show', 'symbolic-ref', 'worktree']);
 const USER_SCOPES: readonly string[] = ['system', 'global', 'command'];
 /** Always answers something: every read sets core.quotepath. */
 const PROGRAM_SETTINGS = ['config', '--show-scope', '-z', '--get-regexp', '^(filter|lfs|hook|core|credential|remote)\\.'];
 const MAX_SUBMODULE_DEPTH = 16;
+const MAX_KEPT = 256;
+const SETTINGS_KEEP_MS = 60_000;
 
 const FILTER_PROGRAM = /^filter\..*\.(?:clean|smudge|process)$/s;
 /** What git-lfs, a filter of the user's, runs before its own. */
@@ -56,12 +79,14 @@ function optionsFor(settings: readonly Setting[]): string[] {
   const userValue = new Map(user.map((s) => [s.key, s.value]));
   const options: string[] = [];
   const set = (key: string, value: string) => {
-    // -c ends the name at the first '=', so git would read another setting.
-    if (key.includes('=')) throw new Error('the repository configures a program under a name with "=": ' + key);
+    // -c ends the name at the first '=', and U+FFFD stands for bytes that are not UTF-8: git would read another setting.
+    if (key.includes('=') || (key + value).includes('\uFFFD')) throw new Error('the repository configures a program under a name that cannot be passed on: ' + key);
     options.push('-c', key + '=' + value);
   };
   const refuse = (transport: string) => set('protocol.' + transport + '.allow', 'never');
-  for (const { key, value } of settings.filter((s) => !USER_SCOPES.includes(s.scope))) {
+  // Submodules often name the same ones.
+  const named = new Map(settings.filter((s) => !USER_SCOPES.includes(s.scope)).map((s) => [s.key + '\n' + s.value, s]));
+  for (const { key, value } of named.values()) {
     const program = FETCH_PROGRAMS.get(key);
     const remote = REMOTE_PROGRAM.exec(key);
     if (FILTER_PROGRAM.test(key)) {
@@ -99,22 +124,37 @@ async function gitDirOf(folder: string): Promise<string | null> {
   const st = await ifPresent(fs.stat(dotGit));
   if (!st) return null;
   if (st.isDirectory()) return dotGit;
-  const m = /^gitdir: ([^\r\n]+)[\r\n]*$/.exec(await fs.readFile(dotGit, 'utf8'));
+  const m = /^gitdir: ([^\r\n\uFFFD]+)[\r\n]*$/.exec(await fs.readFile(dotGit, 'utf8'));
   if (!m) throw new Error('unreadable .git file');
   return path.resolve(folder, m[1]);
 }
 
 /** Tested without backslashes: a quoted name may have any character escaped. */
-const MAY_NAME_PROGRAM = /\[\s*(?:filter|include|hook|lfs[\s.]+"?extension)|promisor|partialclone/i;
-/** A gitlink's mode as an index entry holds it, and a split index, whose entries are in another file. */
-const GITLINK_MODE = Buffer.from([0, 0, 0xe0, 0]);
-const SPLIT_INDEX = Buffer.from('link\0\0');
+const MAY_NAME_PROGRAM = /\[\s*(?:filter|include|hook|lfs[\s.]+"?extension)/i;
+const MAY_FETCH = /promisor|partialclone/i;
+const INCLUDES = /\[\s*include/i;
+/**
+ * What an index that git writes holds when it has submodules: a gitlink's mode, or the extension of a
+ * split or a sparse index, whose entries are elsewhere. Only a hint: without it git enters none.
+ */
+const MAY_HAVE_LINKS = [Buffer.from([0, 0, 0xe0, 0]), Buffer.from('link\0\0'), Buffer.from('sdir\0\0\0\0')];
+/**
+ * Whether an index holds entries that are elsewhere, so that it does not say all. git reads no size
+ * for a sparse index; that of a split one has to be in the file, to the end of its last page.
+ */
+function isPartial(index: Buffer): boolean {
+  if (index.includes('sdir')) return true;
+  for (let at = index.indexOf('link'); at >= 0 && at + 8 <= index.length; at = index.indexOf('link', at + 1)) {
+    if (index.readUInt32BE(at + 4) <= index.length - at + 0x10000) return true;
+  }
+  return false;
+}
 
 /** What git has to be asked about a native folder. Every folder above it counts, whichever git would take. */
-async function look(cwd: string, submodule: boolean, links: boolean): Promise<Look> {
+async function look(cwd: string, submodule: boolean, links: boolean, fetch: boolean): Promise<Look> {
   try {
     const found = await ifPresent(fs.realpath(cwd));
-    if (found === null) return { config: false, links: false };
+    if (found === null) return { config: false, links: false, repo: false, ...NO_KEYS };
     const gitDirs: string[] = [];
     for (let dir = found; ; dir = path.dirname(dir)) {
       const gitDir = await gitDirOf(dir);
@@ -124,53 +164,122 @@ async function look(cwd: string, submodule: boolean, links: boolean): Promise<Lo
       if (await ifPresent(fs.stat(path.join(dir, 'HEAD')))) gitDirs.push(dir);
       if (path.dirname(dir) === dir) break;
     }
-    const looks = await Promise.all(gitDirs.map(async (gitDir): Promise<Look> => {
-      const common = (await ifPresent(fs.readFile(path.join(gitDir, 'commondir'), 'utf8')))?.replace(/[\r\n]+$/, '');
-      const texts = await Promise.all([path.join(path.resolve(gitDir, common ?? '.'), 'config'), path.join(gitDir, 'config.worktree')].map((f) => ifPresent(fs.readFile(f, 'utf8'))));
+    const looks = await Promise.all(gitDirs.map(async (gitDir) => {
+      const common = (await ifPresent(fs.readFile(path.join(gitDir, 'commondir'), 'utf8')))?.replace(/[\r\n]+$/, '') ?? '.';
+      if (common.includes('\uFFFD')) throw new Error('unreadable commondir');
+      const texts = await Promise.all([path.join(path.resolve(gitDir, common), 'config'), path.join(gitDir, 'config.worktree')].map((f) => ifPresent(fs.readFile(f, 'utf8'))));
       const index = links ? await ifPresent(fs.readFile(path.join(gitDir, 'index'))) : null;
-      return { config: texts.some((t) => t !== null && MAY_NAME_PROGRAM.test(t.replaceAll('\\', ''))), links: index !== null && (index.includes(GITLINK_MODE) || index.includes(SPLIT_INDEX)) };
+      const text = texts.join('\n').replaceAll('\\', '');
+      const hinted = index !== null && MAY_HAVE_LINKS.some((b) => index.includes(b));
+      const config = INCLUDES.test(text) ? null : createHash('sha256').update(JSON.stringify([found, gitDir, texts]));
+      const configKey = config?.copy().digest('hex') ?? null;
+      const whole = index !== null && (submodule || hinted) && !isPartial(index);
+      return {
+        config: MAY_NAME_PROGRAM.test(text) || (fetch && MAY_FETCH.test(text)),
+        links: hinted,
+        configKey,
+        key: (whole && config?.update(index).digest('hex')) || null,
+      };
     }));
-    return { config: looks.some((l) => l.config), links: looks.some((l) => l.links) };
+    // With a second repository around it, git may take either.
+    const { configKey, key } = looks.length === 1 ? looks[0] : NO_KEYS;
+    return { config: looks.some((l) => l.config), links: looks.some((l) => l.links), repo: gitDirs.length > 0, configKey, key };
   } catch {
-    return { config: true, links };
+    return { config: true, links, repo: true, ...NO_KEYS };
   }
 }
 
-/** The program settings of the repository at the target and, with links, of its submodules. */
-async function collect(target: GitTarget, links: boolean, read: GuardRead, depth = 0): Promise<Setting[]> {
-  if (depth > MAX_SUBMODULE_DEPTH) throw new Error('submodules are nested too deep');
-  const submodule = depth > 0;
+/** The folders of the gitlinks in ls-files --stage output. git takes any mode of that kind for one. */
+function gitlinksOf(out: string): string[] {
+  const links = out.split('\0').filter((r) => Math.floor(parseInt(r, 8) / 0o10000) % 0o20 === 0o16);
+  return [...new Set(links.map((r) => r.slice(r.indexOf('\t') + 1)))];
+}
+
+/** No repository there: git skips such a submodule, and the read itself says so of the folder. */
+const isNoRepository = (err: unknown) => /not a git repository|cannot change to/i.test(String((err as { stderr?: unknown }).stderr ?? ''));
+
+function keep<T>(kept: Map<string, T>, key: string, value: T): void {
+  kept.delete(key);
+  if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value!);
+  kept.set(key, value);
+}
+
+const keptSettings = new Map<string, { at: number; settings: Setting[] }>();
+
+/** The program settings git reads there. */
+async function programSettings(target: GitTarget, submodule: boolean, read: GuardRead, key: string | null): Promise<Setting[]> {
+  const kept = key === null ? undefined : keptSettings.get(key);
+  if (kept && Date.now() - kept.at < SETTINGS_KEEP_MS) return kept.settings;
+  const settings = parseSettings(await read(target, [...(submodule ? ['--git-dir=.git'] : []), ...PROGRAM_SETTINGS]));
+  // Kept only when git read what was looked at.
+  if (key !== null && (await look(target.cwd, submodule, false, false)).configKey === key) keep(keptSettings, key, { at: Date.now(), settings });
+  return settings;
+}
+
+const listings = new Map<string, Listing>();
+
+/** The submodules in a repository's index as git lists them, and its top folder (left out when there are none). */
+async function listSubmodules(target: GitTarget, read: GuardRead, depth: number, key: string | null): Promise<Listing> {
+  const kept = key === null ? undefined : listings.get(key);
+  if (kept) return kept;
   // As git reads a submodule. Without a repository of its own, git would find the parent's.
-  const at = submodule ? ['--git-dir=.git'] : [];
-  const ask = target.kind === 'native' ? await look(target.cwd, submodule, links) : { config: true, links };
+  const at = depth ? ['--git-dir=.git'] : [];
+  const toplevel = () => read(target, [...at, 'rev-parse', '--show-toplevel']);
+  const [index, early] = await Promise.all([
+    read(target, [...at, 'ls-files', '--stage', '-z', '--full-name', '--', ':/'], INDEX_LIST_MAX),
+    // The look at the files makes a submodule all but certain; inside WSL there was none.
+    !depth && target.kind === 'native' ? toplevel() : '',
+  ]);
+  const links = gitlinksOf(index);
+  const listing = { links, top: links.length ? (early || await toplevel()).replace(/\r?\n$/, '') : '' };
+  // Kept only when git listed what was looked at.
+  if (key !== null && (await look(target.cwd, depth > 0, true, false)).key === key) keep(listings, key, listing);
+  return listing;
+}
+
+/** The settings of every submodule git would start itself in, at any depth; null: it must not. */
+async function submoduleSettings(target: GitTarget, read: GuardRead, key: string | null, depth = 0): Promise<Setting[] | null> {
+  if (depth > MAX_SUBMODULE_DEPTH) return null;
+  const { links, top } = await listSubmodules(target, read, depth, key);
+  if (!links.length) return depth ? [] : null;
   const settings: Setting[] = [];
-  try {
-    const toplevel = () => read(target, [...at, 'rev-parse', '--show-toplevel']);
-    const [config, index, early] = await Promise.all([
-      ask.config ? read(target, [...at, ...PROGRAM_SETTINGS]) : '',
-      ask.links ? read(target, [...at, 'ls-files', '--stage', '-z', '--full-name', '--', ':/'], INDEX_LIST_MAX) : '',
-      // The look at the files makes a submodule all but certain; inside WSL there was none.
-      ask.links && target.kind === 'native' ? toplevel() : '',
-    ]);
-    settings.push(...parseSettings(config));
-    const gitlinks = new Set(index.split('\0').filter((r) => r.startsWith('160000 ')).map((r) => r.slice(r.indexOf('\t') + 1)));
-    if (!gitlinks.size) return settings;
-    const top = (early || await toplevel()).replace(/\r?\n$/, '');
-    for (const rel of gitlinks) settings.push(...await collect({ ...target, cwd: top + '/' + rel }, links, read, depth + 1));
-  } catch (err) {
-    // No repository here: the read itself says so, and git skips such a submodule.
-    const stderr = String((err as { stderr?: unknown }).stderr ?? '');
-    if (/not a git repository/i.test(stderr) || (submodule && /cannot change to/i.test(stderr))) return settings;
-    throw err;
+  for (const rel of links) {
+    const sub = { ...target, cwd: top + '/' + rel };
+    // Bytes that are not UTF-8: this would look at another folder than git.
+    if (sub.cwd.includes('\uFFFD')) return null;
+    const ask = sub.kind === 'native' ? await look(sub.cwd, true, true, false) : { config: true, repo: true, ...NO_KEYS };
+    if (!ask.repo) continue;
+    try {
+      const [own, below] = await Promise.all([ask.config ? programSettings(sub, true, read, ask.configKey) : [], submoduleSettings(sub, read, ask.key, depth + 1)]);
+      if (!below) return null;
+      settings.push(...own, ...below);
+    } catch (err) {
+      if (!isNoRepository(err)) throw err;
+    }
   }
   return settings;
 }
 
-/** The options to put before the subcommand of a read; none for a repository that names no program. */
-export async function repoGuardOptions(target: GitTarget, args: readonly string[], read: GuardRead): Promise<string[]> {
-  const command = args.find((a) => !a.startsWith('-'));
-  if (command === undefined || command === 'config') return [];
+const IGNORE = '--ignore-submodules';
+
+/** The arguments of a read with the options that keep it from running a program. fetch: it may fetch what a partial clone lacks. */
+export async function guardedArgs(target: GitTarget, args: readonly string[], read: GuardRead, fetch = false): Promise<string[]> {
+  const at = args.findIndex((a) => !a.startsWith('-'));
+  const command = args[at];
+  if (command === undefined || (RUN_NOTHING.has(command) && !fetch)) return [...args];
   // git starts itself inside the submodules for these.
-  const links = command === 'status' || (command === 'diff' && !args.includes('--cached'));
-  return optionsFor(await collect(target, links, read));
+  const enters = (command === 'status' || (command === 'diff' && !args.includes('--cached'))) && !args.includes(IGNORE + '=all');
+  const ask = target.kind === 'native' ? await look(target.cwd, false, enters, fetch) : { config: true, links: enters, ...NO_KEYS };
+  const [own, below] = await Promise.all([
+    ask.config ? programSettings(target, false, read, ask.configKey) : [],
+    ask.links ? submoduleSettings(target, read, ask.key).catch((err) => { if (isNoRepository(err)) return null; throw err; }) : null,
+  ]);
+  let options = optionsFor(own);
+  let enter = below !== null;
+  // A submodule with a name that cannot be passed on is not entered; the repository itself still shows.
+  if (below) try { options = optionsFor([...own, ...below]); } catch { enter = false; }
+  if (!enters || enter) return [...options, ...args];
+  const paths = args.indexOf('--');
+  const end = paths < 0 ? args.length : paths;
+  return [...options, ...args.slice(0, end).filter((a) => !a.startsWith(IGNORE)), IGNORE + '=dirty', ...args.slice(end)];
 }

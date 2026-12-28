@@ -27,6 +27,18 @@ test('SEC-GIT-001: a native target runs git directly with the fixed options befo
   assert.equal(cmd.env.GIT_TERMINAL_PROMPT, '0');
 });
 
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a read fetches nothing unless the user opened what it shows, and never starts maintenance', () => {
+  for (const target of [{ kind: 'native' as const, cwd: '/r' }, { kind: 'wsl' as const, cwd: '/r' }]) {
+    const { env } = buildGitCommand(target, ['status']);
+    assert.deepEqual([env.GIT_NO_LAZY_FETCH, env.GIT_ALLOW_PROTOCOL], ['1', 'none']);
+    if (target.kind === 'wsl') assert.match(env.WSLENV ?? '', /GIT_NO_LAZY_FETCH:GIT_ALLOW_PROTOCOL$/);
+    const opened = buildGitCommand(target, ['show'], true).env;
+    assert.deepEqual([opened.GIT_NO_LAZY_FETCH, opened.GIT_ALLOW_PROTOCOL], [process.env.GIT_NO_LAZY_FETCH, process.env.GIT_ALLOW_PROTOCOL]);
+  }
+  for (const opt of ['gc.auto=0', 'maintenance.auto=false']) assert.ok(COMMON_GIT_OPTIONS.includes(opt), opt);
+});
+
 // @req FR-GIT-001
 test('FR-GIT-001: a WSL target runs git inside WSL with -C, and -d only when the distro is known', () => {
   const plain = buildGitCommand({ kind: 'wsl', cwd: '/home/beom/web' }, ['status']);
@@ -242,7 +254,7 @@ test('PERF-GIT-001 AC-9: WSL targets go through the resident helper; without it,
   assert.equal(await run({ kind: 'wsl', cwd: '/home/u/r', distro: 'Ubuntu' }, ['status'], { repoKey: 'r' }), 'via helper');
   assert.equal(helperCalls[0].distro, 'Ubuntu');
   assert.deepEqual(helperCalls[0].args.slice(0, 2), ['-C', '/home/u/r']);
-  assert.equal(helperCalls.at(-1)?.args.at(-1), 'status');
+  assert.ok(helperCalls.at(-1)?.args.includes('status'));
   assert.ok(helperCalls[0].args.includes('--no-optional-locks'), 'the fixed safety options still apply');
   assert.equal(await run({ kind: 'native', cwd: 'C:\\r' }, ['status'], { repoKey: 'n' }), 'via wsl.exe', 'native targets never use the helper');
   available = false;

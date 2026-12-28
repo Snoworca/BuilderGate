@@ -10,7 +10,9 @@
  * - Every write first checks that its folder is the top of a repository: in the folder of an
  *   uninitialized submodule git would write to the parent repository instead.
  * - The reads that belong to a write (the checks, the refs before and after it) start git directly,
- *   like the write itself: not through the read runner's cap, the WSL read helper or the worker.
+ *   like the write itself: not through the read runner's cap, the WSL read helper or the worker. They
+ *   run no program the repository names, so they see what the check for the screen saw (SEC-GIT-003);
+ *   the write runs the repository's hooks and filters, as the user's own git does.
  * - A job answers its id at once; its status is read by that id, only from the session that
  *   started it. A git that was ended (stop, time limit) has the lock files it left reported and
  *   kept, and the state is read again before the lock is freed.
@@ -25,6 +27,7 @@
  * @req SEC-GIT-002 AC-1
  * @req SEC-GIT-002 AC-6
  * @req SEC-GIT-002 AC-7
+ * @req SEC-GIT-003 AC-1
  * @req FR-GIT-017 AC-4
  * @req FR-GIT-024 AC-6
  * @req FR-GIT-024 AC-7
@@ -34,7 +37,8 @@ import { execFile as nodeExecFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { buildGitCommand, classifyGitError, GitError, type GitErrorCode, type GitTarget } from './gitRunner.js';
+import { guardedArgs } from './gitRepoGuard.js';
+import { buildGitCommand, classifyGitError, GitError, withoutRenames, type GitErrorCode, type GitTarget } from './gitRunner.js';
 import { effectiveSshCommand, noPromptSshCommand, redactCredentials, terminalLikeEnv } from './gitWriteEnv.js';
 import { findLockFiles, lockedPath, startWriteProcess, type WriteProcess, type WriteProcessDeps, type WriteProcessResult } from './gitWriteProcess.js';
 
@@ -150,6 +154,18 @@ export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecR
     return exec(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env, ...(opts.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}) });
   };
   const failed = (r: ExecResult) => classifyGitError({ stderr: r.stderr, message: 'git exited with ' + r.code });
+  const read: GitWriter['read'] = async (target, args, opts) => {
+    const ask = async (at: GitTarget, asked: readonly string[], maxBuffer?: number) => {
+      const r = await git(at, asked, { maxBuffer });
+      // As the read runner's: a failure carries git's message.
+      if (r.code !== 0) throw Object.assign(new Error('git exited with ' + r.code), { stderr: r.stderr });
+      return r.stdout;
+    };
+    const guarded = await guardedArgs(target, args, ask).catch((err) => { throw classifyGitError(err); });
+    const r = await git(target, guarded, opts);
+    const again = withoutRenames(guarded, r.stderr);
+    return r.code !== 0 && again ? git(target, again, opts) : r;
+  };
   const versions = new Map<string, Promise<[number, number] | null>>();
   // rev-parse reports these relative to the folder it ran in when it can.
   const resolveIn = (cwd: string, p: string) => (isAbsolute(p) ? p : hostPaths.resolve(cwd, p));
@@ -209,7 +225,7 @@ export function createGitWriter(deps: { platform?: NodeJS.Platform; exec?: ExecR
       const [major, minor] = MIN_WRITE_GIT_VERSION;
       if (!v || v[0] < major || (v[0] === major && v[1] < minor)) throw new GitError('GIT_TOO_OLD', v ? v.join('.') : '');
     },
-    read: git,
+    read,
     async checkTopLevel(target) {
       const dirs = await repo(target);
       // fs/promises realpath resolves like fs.realpath.native: junctions and the case on disk.

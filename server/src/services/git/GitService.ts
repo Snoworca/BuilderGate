@@ -869,7 +869,8 @@ export class GitService {
     if (signal.aborted) return Promise.reject(new GitError('GIT_FAILED', 'stopped'));
     // No object name: in a partial clone cat-file would fetch a missing object from the remote.
     const sentinel = 'bg-end-' + randomBytes(20).toString('hex');
-    const cmd = buildGitCommand(target, ['cat-file', '--batch', '--filters']);
+    // Part of a write: the repository's own filters run, as they did for the files this compares.
+    const cmd = buildGitCommand(target, ['cat-file', '--batch', '--filters'], true);
     // REL-GIT-001 AC-4: a stop ends what git started too (a filter), as for a local write: the process
     // tree on Windows, the process group elsewhere.
     const posix = process.platform !== 'win32';
@@ -1198,6 +1199,11 @@ export class GitService {
     return this.runGit(target, args, { repoKey: info.root, quick, join: true });
   }
 
+  /** For what the user opened, a commit or a file: a partial clone fetches what it lacks. */
+  private gitOpened(target: GitTarget, info: RepoInfo, args: string[], quick = false): Promise<string> {
+    return this.runGit(target, args, { repoKey: info.root, quick, join: true, fetch: true });
+  }
+
   /** Absolute host path of a repository-relative file, for lstat/read. */
   async worktreePath(target: GitTarget, info: RepoInfo, rel: string): Promise<string> {
     return this.hostPath(target, `${info.root.replace(/\/+$/, '')}/${rel}`);
@@ -1217,7 +1223,7 @@ export class GitService {
     const ids = new Map<string, string>();
     if (!paths.length) return ids;
     const args = source === 'index' ? ['ls-files', '-s', '-z', '--', ...paths] : ['ls-tree', '-z', source, '--', ...paths];
-    const out = await this.git(target, info, args).catch(() => '');
+    const out = await this.gitOpened(target, info, args).catch(() => '');
     for (const rec of out.split('\0')) {
       if (!rec) continue;
       const tab = rec.indexOf('\t');
@@ -1331,8 +1337,8 @@ export class GitService {
 
   private async changedFiles(target: GitTarget, info: RepoInfo, range: string[]): Promise<{ files: ChangedFile[]; truncated: boolean }> {
     const [ns, num] = await Promise.all([
-      this.git(target, info, [...range.slice(0, 1), '-r', '-z', '-M', '--name-status', ...range.slice(1), '--']),
-      this.git(target, info, [...range.slice(0, 1), '-r', '-z', '-M', '--numstat', ...range.slice(1), '--']),
+      this.gitOpened(target, info, [...range.slice(0, 1), '-r', '-z', '-M', '--name-status', ...range.slice(1), '--']),
+      this.gitOpened(target, info, [...range.slice(0, 1), '-r', '-z', '-M', '--numstat', ...range.slice(1), '--']),
     ]);
     const nums = new Map(parseNumstatZ(num).map((n) => [n.path, n]));
     const all = parseNameStatusZ(ns).map((f): ChangedFile => {
@@ -1348,7 +1354,7 @@ export class GitService {
     const info = await this.repoOrThrow(target);
     let head: string;
     try {
-      head = await this.git(target, info, ['show', '-s', '--decorate=full', `--format=${COMMIT_FORMAT}`, sha, '--']);
+      head = await this.gitOpened(target, info, ['show', '-s', '--decorate=full', `--format=${COMMIT_FORMAT}`, sha, '--']);
     } catch (err) {
       if (err instanceof GitError && err.code === 'GIT_FAILED') throw new GitError('COMMIT_NOT_FOUND');
       throw err;
@@ -1478,9 +1484,9 @@ export class GitService {
       } catch { return null; }
     }
     if (!input.id) return tree === null ? Buffer.alloc(0) : null;
-    const size = Number((await this.git(target, info, ['cat-file', '-s', input.id], true).catch(() => '0')).trim());
+    const size = Number((await this.gitOpened(target, info, ['cat-file', '-s', input.id], true).catch(() => '0')).trim());
     if (size > MAX_DIFF_BYTES) return null;
-    return this.runGit(target, ['cat-file', 'blob', input.id], { repoKey: info.root, raw: true }).catch(() => null);
+    return this.runGit(target, ['cat-file', 'blob', input.id], { repoKey: info.root, raw: true, fetch: true }).catch(() => null);
   }
 
   async diff(sessionId: string, req: DiffRequest, repo?: string): Promise<GitDiff> {
@@ -1501,7 +1507,7 @@ export class GitService {
     const pathspec = req.origPath ? ['--', req.origPath, req.path] : ['--', req.path];
     const base = ['diff', '-U3', '--no-color', '--no-ext-diff', '--no-textconv', '-M'];
     const runDiff = (extra: string[]) => this.runGit(target, [...base, ...extra, ...range, ...pathspec], {
-      repoKey: info.root, raw: true, maxBuffer: (req.force ? FORCED_DIFF_BYTES : MAX_DIFF_BYTES) + 1,
+      repoKey: info.root, raw: true, fetch: true, maxBuffer: (req.force ? FORCED_DIFF_BYTES : MAX_DIFF_BYTES) + 1,
     }).catch((err) => {
       if (err instanceof GitError && /maxBuffer/i.test(err.detail)) return null;
       throw err;
@@ -1521,7 +1527,7 @@ export class GitService {
       const size = async (inp: SideInput, tree: string | null, rel: string) => {
         if (tree === 'worktree') return inp.size ?? null;
         if (!inp.id) return tree === null ? 0 : null;
-        return Number((await this.git(target, info, ['cat-file', '-s', inp.id], true).catch(() => '')).trim()) || null;
+        return Number((await this.gitOpened(target, info, ['cat-file', '-s', inp.id], true).catch(() => '')).trim()) || null;
       };
       return { inputs, hunks: [], special: { kind: 'binary', from: await size(oldIn, oldTree, oldRel), to: await size(newIn, newTree, req.path) }, truncated: false, language };
     }

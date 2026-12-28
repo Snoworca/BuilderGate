@@ -6,6 +6,8 @@
  *   no external diff, raw paths, no colour, and nothing a repository can name to run: no hook,
  *   signature program, askpass program or ext:: transport, no bare repository found by its files.
  *   What cannot be turned off without its name (a filter) is looked up first (gitRepoGuard).
+ * - No fetch of what a partial clone lacks, from an address the repository names, unless the user
+ *   opened what the read shows.
  * - A session launched with wsl.exe runs git inside WSL, in the session's own
  *   (default) distro; a Windows shell standing in a \\wsl.localhost share runs that
  *   distro's git. The shell type cannot tell: on Windows the "wsl" and "bash"
@@ -24,7 +26,7 @@
 
 import path from 'node:path';
 import { GIT_QUICK_TIMEOUT_MS_DEFAULT, GIT_TIMEOUT_MS_DEFAULT } from '../../schemas/config.schema.js';
-import { repoGuardOptions } from './gitRepoGuard.js';
+import { guardedArgs } from './gitRepoGuard.js';
 import { createWorkerRunGitFile, type WorkerRunGitFile } from './gitWorkerRunner.js';
 import { terminalLikeEnv } from './gitWriteEnv.js';
 import { createWslGitHelper, type WslGitHelper } from './gitWslHelper.js';
@@ -75,9 +77,14 @@ export const COMMON_GIT_OPTIONS: readonly string[] = [
   // A partial clone fetches the objects a read lacks.
   '-c', 'core.askPass=',
   '-c', 'protocol.ext.allow=never',
+  // Such a fetch ends with maintenance, which runs gc.recentObjectsHook.
+  '-c', 'gc.auto=0',
+  '-c', 'maintenance.auto=false',
 ];
 
 const GIT_ENV = { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' } as const;
+/** The protocol list, which goes before protocol.* of the configuration, stops a git older than GIT_NO_LAZY_FETCH (2.44). */
+const NO_FETCH_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' } as const;
 
 export interface GitCommand {
   file: string;
@@ -86,19 +93,30 @@ export interface GitCommand {
   env: Record<string, string | undefined>;
 }
 
-export function buildGitCommand(target: GitTarget, args: readonly string[]): GitCommand {
+/** fetch: it may fetch what a partial clone lacks. */
+export function buildGitCommand(target: GitTarget, args: readonly string[], fetch = false): GitCommand {
+  const fixed = { ...GIT_ENV, ...(fetch ? {} : NO_FETCH_ENV) };
   // The user's filters run from here.
-  const env = { ...terminalLikeEnv(), ...GIT_ENV };
+  const env = { ...terminalLikeEnv(), ...fixed };
   if (target.kind === 'native') {
     return { file: 'git', args: [...COMMON_GIT_OPTIONS, ...args], cwd: target.cwd, env };
   }
   // WSLENV carries these variables into the Linux side.
-  const wslenv = [process.env.WSLENV, ...Object.keys(GIT_ENV)].filter(Boolean).join(':');
+  const wslenv = [process.env.WSLENV, ...Object.keys(fixed)].filter(Boolean).join(':');
   return {
     file: 'wsl.exe',
     args: [...(target.distro ? ['-d', target.distro] : []), '-e', 'git', '-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args],
     env: { ...env, WSLENV: wslenv },
   };
+}
+
+/**
+ * A status that failed because a partial clone lacks an object, without what needs it: only the search
+ * for renames reads file contents. null: another command or another failure.
+ */
+export function withoutRenames(args: readonly string[], stderr: unknown): string[] | null {
+  if (!args.includes('status') || !/could not fetch \w+ from promisor remote/.test(String(stderr ?? ''))) return null;
+  return ['-c', 'status.renames=false', ...args.filter((a) => a !== '-M')];
 }
 
 const WSL_DRIVE = /^\/mnt\/([a-zA-Z])(\/.*)?$/;
@@ -177,6 +195,8 @@ export interface RunGitOptions {
   epoch?: number;
   raw?: boolean;
   maxBuffer?: number;
+  /** The user opened what this shows (a commit, a file): what a partial clone lacks may be fetched. */
+  fetch?: boolean;
   /** Filled with the run time after a slot was free (not the wait); left alone for a joined request. */
   timing?: { ms: number };
 }
@@ -239,19 +259,19 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
     pump();
   };
 
-  const start = async (target: GitTarget, args: readonly string[], limits: { timeout: number; maxBuffer?: number; raw?: boolean }): Promise<string | Buffer> => {
+  const start = async (target: GitTarget, args: readonly string[], limits: { timeout: number; maxBuffer?: number; raw?: boolean; fetch?: boolean }): Promise<string | Buffer> => {
     const { timeout, maxBuffer = 32 * 1024 * 1024 } = limits;
     const encoding = limits.raw ? 'buffer' : 'utf8';
     if (target.kind === 'wsl' && wslHelper?.available(target.distro)) {
       try {
-        const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args], { timeout, maxBuffer, encoding });
+        const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args], { timeout, maxBuffer, encoding, fetch: limits.fetch });
         return stdout;
       } catch (err) {
         // A helper that could not start: this and later commands use one wsl.exe each.
         if (wslHelper.available(target.distro)) throw err;
       }
     }
-    const cmd = buildGitCommand(target, args);
+    const cmd = buildGitCommand(target, args, limits.fetch);
     const { stdout } = await run(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env, timeout, maxBuffer, windowsHide: true, encoding });
     return stdout;
   };
@@ -262,9 +282,16 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
     const limits = timeouts();
     const timeout = opts.quick ? limits.quickMs : limits.ms;
     try {
-      const guard = await repoGuardOptions(target, args, async (at, guardArgs, maxBuffer) => String(await start(at, guardArgs, { timeout, maxBuffer })));
+      const guarded = await guardedArgs(target, args, async (at, guardArgs, maxBuffer) => String(await start(at, guardArgs, { timeout, maxBuffer })), opts.fetch);
+      const runOptions = { timeout, maxBuffer: opts.maxBuffer, raw: opts.raw, fetch: opts.fetch };
       started = Date.now();
-      return await start(target, [...guard, ...args], { timeout, maxBuffer: opts.maxBuffer, raw: opts.raw });
+      try {
+        return await start(target, guarded, runOptions);
+      } catch (err) {
+        const again = withoutRenames(guarded, (err as { stderr?: unknown }).stderr);
+        if (!again) throw err;
+        return await start(target, again, runOptions);
+      }
     } catch (err) {
       throw classifyGitError(err);
     } finally {
@@ -275,7 +302,7 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
 
   return ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => {
     if (!opts.join) return execute(target, args, opts);
-    const key = JSON.stringify([target, args, !!opts.raw, opts.epoch ?? 0]);
+    const key = JSON.stringify([target, args, !!opts.raw, opts.epoch ?? 0, !!opts.fetch]);
     const existing = inFlight.get(key);
     if (existing) return existing;
     const p = execute(target, args, opts).finally(() => inFlight.delete(key));

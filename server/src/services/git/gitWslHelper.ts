@@ -11,7 +11,8 @@
  * A helper that cannot start (no Perl, distribution missing, no answer in 15 s) marks the
  * distribution unavailable for a minute, and the caller uses one wsl.exe per command meanwhile.
  *
- * Frames are big-endian uint32 lengths. Request: count, then (length, bytes) per argument.
+ * Frames are big-endian uint32 lengths. Request: 1 when git may fetch (SEC-GIT-003) or 0, count, then
+ * (length, bytes) per argument.
  * Response: exit code, stdout (length, bytes), stderr (length, bytes).
  *
  * @req PERF-GIT-001
@@ -25,12 +26,13 @@ $ENV{LC_ALL} = 'C'; $ENV{GIT_TERMINAL_PROMPT} = '0';
 sub rd { my ($n) = @_; my $b = ''; while (length($b) < $n) { my $r = read(STDIN, $b, $n - length($b), length($b)); return undef unless $r; } return $b; }
 print STDOUT "BGOK";
 while (defined(my $h = rd(4))) {
-  my $argc = unpack('N', $h); my @a;
+  my $fetch = unpack('N', $h); my $argc = unpack('N', rd(4)); my @a;
   for (1 .. $argc) { my $l = unpack('N', rd(4)); push @a, ($l ? rd($l) : ''); }
   pipe(my $or, my $ow) or die; pipe(my $er, my $ew) or die;
   my $pid = fork();
   if (!$pid) {
     close $or; close $er;
+    unless ($fetch) { $ENV{GIT_NO_LAZY_FETCH} = '1'; $ENV{GIT_ALLOW_PROTOCOL} = 'none'; }
     open(STDIN, '<', '/dev/null'); open(STDOUT, '>&', $ow); open(STDERR, '>&', $ew);
     exec { 'git' } 'git', @a;
     print STDERR "git: command not found\n"; exit 127;
@@ -57,6 +59,8 @@ export interface WslHelperRunOptions {
   timeout: number;
   maxBuffer: number;
   encoding: 'utf8' | 'buffer';
+  /** What a partial clone lacks may be fetched. */
+  fetch?: boolean;
 }
 
 export interface WslGitHelper {
@@ -76,8 +80,8 @@ interface Job {
 
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0, 0); return b; };
 
-function encode(args: readonly string[]): Buffer {
-  const parts = [u32(args.length)];
+function encode(args: readonly string[], fetch = false): Buffer {
+  const parts = [u32(fetch ? 1 : 0), u32(args.length)];
   for (const arg of args) { const bytes = Buffer.from(arg, 'utf8'); parts.push(u32(bytes.length), bytes); }
   return Buffer.concat(parts);
 }
@@ -274,7 +278,7 @@ export function createWslGitHelper(options: WslGitHelperOptions = {}): WslGitHel
   return {
     available,
     run(distro, gitArgs, runOptions) {
-      return new Promise((resolve, reject) => dispatch(distro, { frame: encode(gitArgs), options: runOptions, resolve, reject }));
+      return new Promise((resolve, reject) => dispatch(distro, { frame: encode(gitArgs, runOptions.fetch), options: runOptions, resolve, reject }));
     },
     close() {
       closed = true;

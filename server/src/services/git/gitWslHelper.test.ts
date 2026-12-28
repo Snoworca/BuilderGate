@@ -81,6 +81,16 @@ test('PERF-GIT-001 AC-9: an output over maxBuffer is refused from its length alo
   assert.equal(helper.available(undefined), false, 'after close, commands use one wsl.exe each');
 });
 
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: git in the helper fetches nothing unless the command says so', { skip: !hasWsl }, async (t) => {
+  const helper = createWslGitHelper({ size: 1 });
+  t.after(() => helper.close());
+  const probe = ['-C', '/', '-c', 'alias.probe=!echo "$GIT_NO_LAZY_FETCH $GIT_ALLOW_PROTOCOL"', 'probe'];
+  for (const [fetch, expected] of [[undefined, '1 none'], [true, ''], [false, '1 none']] as const) {
+    assert.equal(String((await helper.run(undefined, probe, { ...opts, fetch })).stdout).trim(), expected);
+  }
+});
+
 test('PERF-GIT-001 AC-9: an idle helper does not keep the process alive', { skip: !hasWsl }, () => {
   const code = `import { createWslGitHelper } from './src/services/git/gitWslHelper.ts';
 const h = createWslGitHelper({ size: 1 });
