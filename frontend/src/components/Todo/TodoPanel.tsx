@@ -86,13 +86,19 @@ export function TodoPanel({ isMobile }: TodoPanelProps) {
     if (!list) return;
     const base = list.getBoundingClientRect();
     const anchors = new Map<number, TodoTreeAnchor>();
+    // @req FR-TODO-003 AC-15: as large as the marks reach, not as the list scrolls: the tree lies in the
+    // list, so a size taken from the list's scroll size would hold that size up after rows are gone.
+    let width = 0;
+    let height = 0;
     for (const mark of list.querySelectorAll<HTMLElement>('[data-todo-anchor]')) {
       const box = mark.getBoundingClientRect();
       const left = box.left - base.left + list.scrollLeft;
       const top = box.top - base.top + list.scrollTop;
       anchors.set(Number(mark.dataset.todoAnchor), { left, right: left + box.width, top, bottom: top + box.height });
+      width = Math.max(width, Math.ceil(left + box.width));
+      height = Math.max(height, Math.ceil(top + box.height));
     }
-    const next = { path: todoTreePath(rows.map((row) => row.item), anchors), width: list.scrollWidth, height: list.scrollHeight };
+    const next = { path: todoTreePath(rows.map((row) => row.item), anchors), width, height };
     setTree((current) => (current.path === next.path && current.width === next.width && current.height === next.height ? current : next));
   }, [rows]);
   useLayoutEffect(measureTree);
