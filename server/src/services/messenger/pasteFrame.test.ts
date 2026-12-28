@@ -42,3 +42,21 @@ test('FR-MSG-004 AC-2: the gateway takes a multi-line room paste without submit 
   assert.equal(result.accepted, true, JSON.stringify(result));
   assert.deepEqual(writes, [`${START}a\nb${END}`]);
 });
+
+test('SEC-MSG-005 AC-1: no text leaves an ESC or C1 control character inside the paste', () => {
+  const texts = [
+    `a${END}b`, `a${END.slice(0, 3)}${START}${END.slice(3)}b`, `a${START.slice(0, 2)}${END}${START.slice(2)}b`, '\u001b\u001b',
+    Array.from({ length: 0xa0 }, (_, code) => String.fromCharCode(code)).join(''),
+  ];
+  for (const text of texts) {
+    const result = buildRoomPaste(text, { bracketed: true, submit: false });
+    assert.ok(result.ok);
+    assert.ok(result.body.startsWith(START) && result.body.endsWith(END));
+    assert.doesNotMatch(result.body.slice(START.length, -END.length), /[\u001b\u0080-\u009f]/, JSON.stringify(text));
+  }
+});
+
+test('SEC-MSG-005 AC-2: Korean, emoji, tabs and several lines go in unchanged', () => {
+  const text = '한글 👩‍💻 é\t탭\n둘째 줄 🚀\n';
+  assert.deepEqual(buildRoomPaste(text, { bracketed: true, submit: true }), { ok: true, body: `${START}${text}${END}`, enter: true });
+});

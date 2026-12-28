@@ -104,8 +104,12 @@ export interface RemoteAccessServiceOptions {
   dataPath?: string;
   /** Path of the bg-wg binary, or null when none is installed. Defaults to resolveSidecarBinary(). */
   resolveBinary?: () => string | null;
-  /** BuilderGate's own HTTPS port, the proxy target inside the tunnel. */
-  proxyPort?: number | (() => number);
+  /**
+   * SEC-BGSTAB-009: the loopback port the tunnel hands its connections to (utils/tunnelEntrance.ts), not
+   * the HTTPS port itself: there a remote device would look like this computer. Without it the
+   * sidecar does not start.
+   */
+  proxyPort?: () => number | Promise<number>;
   requestTimeoutMs?: number;
   statusPollMs?: number;
   restartDelaysMs?: number[];
@@ -385,7 +389,7 @@ export class RemoteAccessService {
   private readonly dataFilePath: string;
   private readonly cipher: RemoteAccessCipher;
   private readonly resolveBinary: () => string | null;
-  private readonly proxyPort: () => number;
+  private readonly proxyPort: () => number | Promise<number>;
   private readonly requestTimeoutMs: number;
   private readonly statusPollMs: number;
   private readonly restartDelaysMs: number[];
@@ -409,8 +413,7 @@ export class RemoteAccessService {
     this.dataFilePath = path.resolve(options.dataPath ?? DEFAULT_DATA_PATH);
     this.cipher = options.cipher;
     this.resolveBinary = options.resolveBinary ?? (() => resolveSidecarBinary());
-    const port = options.proxyPort ?? (() => Number(process.env.PORT) || 2002);
-    this.proxyPort = typeof port === 'function' ? port : () => port;
+    this.proxyPort = options.proxyPort ?? (() => Promise.reject(new Error('No tunnel entrance is configured')));
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.statusPollMs = options.statusPollMs ?? DEFAULT_STATUS_POLL_MS;
     this.restartDelaysMs = options.restartDelaysMs?.length ? options.restartDelaysMs : DEFAULT_RESTART_DELAYS_MS;
@@ -653,12 +656,14 @@ export class RemoteAccessService {
     void sidecar.exitPromise.then((info) => this.onSidecarExit(sidecar, info));
 
     try {
+      // @req SEC-BGSTAB-009 AC-1
+      const proxyPort = await this.proxyPort();
       const res = await sidecar.request('start', {
         privateKey,
         listenPort: this.settings.listenPort,
         address: TUNNEL_SERVER_ADDRESS,
         proxyPort: TUNNEL_PROXY_PORT,
-        proxyTarget: `127.0.0.1:${this.proxyPort()}`,
+        proxyTarget: `127.0.0.1:${proxyPort}`,
         peers: this.devices.map((d) => ({ publicKey: d.publicKey, allowedIp: `${d.address}/32` })),
       }, this.requestTimeoutMs);
       if (!res.ok) {

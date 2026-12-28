@@ -21,6 +21,12 @@ export interface HtmlViewClientDeps {
   parseError: (res: Response) => Promise<Error>;
 }
 
+/**
+ * The server does not take the token any more: it ran out, or this device now has another address.
+ * @req SEC-BGSTAB-007 AC-8
+ */
+export class HtmlViewTokenGoneError extends Error {}
+
 export interface HtmlViewClient {
   open(sessionId: string, path: string): Promise<HtmlViewToken>;
   resources(sessionId: string, token: string): Promise<HtmlResourceEntry[]>;
@@ -32,6 +38,10 @@ export interface HtmlViewClient {
 /** @req SEC-MDE-002 */
 export function createHtmlViewClient(deps: HtmlViewClientDeps): HtmlViewClient {
   const { apiBase, authFetch, getAuthHeaders, parseError } = deps;
+  const tokenError = async (res: Response): Promise<Error> => {
+    const error = await parseError(res);
+    return res.status === 404 ? new HtmlViewTokenGoneError(error.message) : error;
+  };
   return {
     async open(sessionId, path) {
       const res = await authFetch(`${apiBase}/sessions/${encodeURIComponent(sessionId)}/files/html-view`, {
@@ -48,7 +58,7 @@ export function createHtmlViewClient(deps: HtmlViewClientDeps): HtmlViewClient {
         headers: { 'Content-Type': 'text/plain; charset=utf-8', ...getAuthHeaders() },
         body: text,
       });
-      if (!res.ok) throw await parseError(res);
+      if (!res.ok) throw await tokenError(res);
       const body = await res.json() as { draft: number };
       return body.draft;
     },
@@ -56,7 +66,7 @@ export function createHtmlViewClient(deps: HtmlViewClientDeps): HtmlViewClient {
       const res = await authFetch(`${apiBase}/sessions/${encodeURIComponent(sessionId)}/files/html-view/${encodeURIComponent(token)}/resources`, {
         headers: getAuthHeaders(),
       });
-      if (!res.ok) throw await parseError(res);
+      if (!res.ok) throw await tokenError(res);
       const body = await res.json() as { entries?: HtmlResourceEntry[] };
       return body.entries ?? [];
     },

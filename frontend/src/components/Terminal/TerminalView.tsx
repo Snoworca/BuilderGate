@@ -467,6 +467,8 @@ interface Props {
   onRedrawShortcut?: () => void;
   /** FR-CMP-001 AC-3: the composer shortcut (Alt+N by default, or a user binding). */
   onComposerShortcut?: () => void;
+  /** SEC-BGSTAB-015: output of this terminal changed the clipboard (OSC 52). */
+  onClipboardWrittenByOutput?: (text: string) => void;
   onRestorePendingSettled?: () => void;
   onCompatibilityAuthorityReady?: () => void;
   onVisibleOutputOverflow?: (info: {
@@ -477,12 +479,14 @@ interface Props {
 }
 
 export const TerminalView = forwardRef<TerminalHandle, Props>(
-  ({ sessionId, workspaceId, terminalShortcutState, isVisible, clipboardContextKey, outputPolicyConnectionId, outputPolicyReconnectGeneration, outputPolicySelectionCoordinator, onInput, flushPendingUserInputBeforeQueryReply, onResize, onManualRepair, onRestorePendingSettled, onCompatibilityAuthorityReady, onVisibleOutputOverflow, onRedrawShortcut, onComposerShortcut }, ref) => {
+  ({ sessionId, workspaceId, terminalShortcutState, isVisible, clipboardContextKey, outputPolicyConnectionId, outputPolicyReconnectGeneration, outputPolicySelectionCoordinator, onInput, flushPendingUserInputBeforeQueryReply, onResize, onManualRepair, onRestorePendingSettled, onCompatibilityAuthorityReady, onVisibleOutputOverflow, onRedrawShortcut, onComposerShortcut, onClipboardWrittenByOutput }, ref) => {
     // The key handler is attached once; it reads the latest callback here.
     const onRedrawShortcutRef = useRef(onRedrawShortcut);
     onRedrawShortcutRef.current = onRedrawShortcut;
     const onComposerShortcutRef = useRef(onComposerShortcut);
     onComposerShortcutRef.current = onComposerShortcut;
+    const onClipboardWrittenByOutputRef = useRef(onClipboardWrittenByOutput);
+    onClipboardWrittenByOutputRef.current = onClipboardWrittenByOutput;
     const terminalRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const xtermRef = useRef<Terminal | null>(null);
@@ -4545,17 +4549,23 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(
         const decision = evaluateOsc52Request(data, {
           allowWrite: getOsc52AllowWrite(),
         });
+        // @req SEC-BGSTAB-015 AC-3: a replay repeats output from before, also from while the tab was hidden.
+        const replayed = replayInputGuard.shouldSuppressXtermData();
         // AC-6: 네 결과 전부 관측 가능해야 한다. payload 원문은 어떤 필드에도 담지 않는다 --
         // 크기와 판정만 남긴다.
         recordTerminalDebugEvent(sessionId, 'terminal_osc52', {
           outcome: decision.kind,
           decodedBytes: 'decodedBytes' in decision ? decision.decodedBytes : null,
           malformedDetail: decision.kind === 'refuse-malformed' ? decision.detail : null,
+          replayed,
         });
-        if (decision.kind === 'allow-write') {
+        if (decision.kind === 'allow-write' && !replayed) {
           // AC-5: coordinator 를 거쳐야 generation guard 와 관측 채널을 상속한다.
           // AC-7: 확인 프롬프트는 없다.
-          void clipboardCoordinator.copyText(decision.text, 'osc52');
+          // @req SEC-BGSTAB-015 AC-1: announced once the browser has written it.
+          void clipboardCoordinator.copyText(decision.text, 'osc52', () => {
+            onClipboardWrittenByOutputRef.current?.(decision.text);
+          });
         }
         return true;
       });

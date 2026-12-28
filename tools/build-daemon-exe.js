@@ -861,6 +861,8 @@ async function copyRuntimeConfigFile({
   if (configPolicy !== CONFIG_POLICY_BOOTSTRAP_TEMPLATE && fs.existsSync(sourceConfigPath)) {
     fs.mkdirSync(path.dirname(targetConfigPath), { recursive: true });
     fs.copyFileSync(sourceConfigPath, targetConfigPath);
+    // @req SEC-BGSTAB-007 AC-2: without its key the copied config cannot be read.
+    copyFileIfExists(path.join(path.dirname(sourceConfigPath), 'master.key'), path.join(path.dirname(targetConfigPath), 'master.key'));
     return 'source';
   }
 
@@ -1207,6 +1209,7 @@ function createMacAppBundle(outputDir, options = {}) {
     'web',
     'shell-integration',
     'config.json5',
+    'master.key', // only with --include-user-config
     'config.json5.example',
     'README.md',
     'THIRD_PARTY_NOTICES.md',

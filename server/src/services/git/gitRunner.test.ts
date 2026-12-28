@@ -16,9 +16,10 @@ import {
 // @req SEC-GIT-001
 test('SEC-GIT-001: a native target runs git directly with the fixed options before the subcommand', () => {
   const cmd = buildGitCommand({ kind: 'native', cwd: 'C:\\work\\repo' }, ['status', '--porcelain=v2']);
-  assert.equal(cmd.file, 'git');
+  assert.match(cmd.file, process.platform === 'win32' ? /^[A-Z]:\\.+\\git\.exe$/i : /^git$/);
   assert.equal(cmd.cwd, 'C:\\work\\repo');
-  assert.deepEqual(cmd.args, [...COMMON_GIT_OPTIONS, 'status', '--porcelain=v2']);
+  // SEC-GIT-003 AC-4: a file in place of the hook folder, which Windows has no /dev/null for.
+  assert.deepEqual(cmd.args, [...COMMON_GIT_OPTIONS, '-c', 'core.hooksPath=' + (process.platform === 'win32' ? process.execPath : '/dev/null'), 'status', '--porcelain=v2']);
   assert.ok(COMMON_GIT_OPTIONS.includes('--no-optional-locks'), 'status must not take the index lock an agent may need');
   for (const opt of ['core.fsmonitor=false', 'diff.external=', 'core.quotepath=off', 'color.ui=never']) {
     assert.ok(COMMON_GIT_OPTIONS.includes(opt), opt);
@@ -27,11 +28,23 @@ test('SEC-GIT-001: a native target runs git directly with the fixed options befo
   assert.equal(cmd.env.GIT_TERMINAL_PROMPT, '0');
 });
 
+// @req SEC-GIT-003 AC-1
+test('SEC-GIT-003 AC-1: a read fetches nothing unless the user opened what it shows, and never starts maintenance', () => {
+  for (const target of [{ kind: 'native' as const, cwd: '/r' }, { kind: 'wsl' as const, cwd: '/r' }]) {
+    const { env } = buildGitCommand(target, ['status']);
+    assert.deepEqual([env.GIT_NO_LAZY_FETCH, env.GIT_ALLOW_PROTOCOL], ['1', 'none']);
+    if (target.kind === 'wsl') assert.match(env.WSLENV ?? '', /GIT_NO_LAZY_FETCH:GIT_ALLOW_PROTOCOL$/);
+    const opened = buildGitCommand(target, ['show'], true).env;
+    assert.deepEqual([opened.GIT_NO_LAZY_FETCH, opened.GIT_ALLOW_PROTOCOL], [process.env.GIT_NO_LAZY_FETCH, process.env.GIT_ALLOW_PROTOCOL]);
+  }
+  for (const opt of ['gc.auto=0', 'maintenance.auto=false']) assert.ok(COMMON_GIT_OPTIONS.includes(opt), opt);
+});
+
 // @req FR-GIT-001
 test('FR-GIT-001: a WSL target runs git inside WSL with -C, and -d only when the distro is known', () => {
   const plain = buildGitCommand({ kind: 'wsl', cwd: '/home/beom/web' }, ['status']);
   assert.equal(plain.file, 'wsl.exe');
-  assert.deepEqual(plain.args, ['-e', 'git', '-C', '/home/beom/web', ...COMMON_GIT_OPTIONS, 'status']);
+  assert.deepEqual(plain.args, ['-e', 'git', '-C', '/home/beom/web', ...COMMON_GIT_OPTIONS, '-c', 'core.hooksPath=/dev/null', 'status']);
   assert.equal(plain.cwd, undefined);
   assert.match(plain.env.WSLENV ?? '', /LC_ALL/);
 
@@ -114,7 +127,8 @@ function deferredRunner() {
   const run: RunGitFile = (file, args) => new Promise((resolve, reject) => { calls.push({ file, args, resolve, reject }); });
   return { calls, run };
 }
-const tick = () => new Promise((r) => setImmediate(r));
+/** Long enough for the look at the repository's files that comes before a git process (SEC-GIT-003). */
+const tick = () => new Promise((r) => setTimeout(r, 100));
 
 // @req PERF-GIT-001
 test('PERF-GIT-001: at most 2 processes per repository and 4 on the server at once', async () => {
@@ -164,6 +178,7 @@ test('REL-GIT-001 AC-8: requests of different epochs never share a process (a wr
   const runGit = createGitRunner({ run });
   const t = { kind: 'native' as const, cwd: 'C:\\r' };
   const a = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 1 });
+  await tick(); // so that calls[0] is a's
   const b = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 2 });
   const c = runGit(t, ['status'], { repoKey: 'r', join: true, epoch: 2 });
   await tick();
@@ -240,7 +255,7 @@ test('PERF-GIT-001 AC-9: WSL targets go through the resident helper; without it,
   assert.equal(await run({ kind: 'wsl', cwd: '/home/u/r', distro: 'Ubuntu' }, ['status'], { repoKey: 'r' }), 'via helper');
   assert.equal(helperCalls[0].distro, 'Ubuntu');
   assert.deepEqual(helperCalls[0].args.slice(0, 2), ['-C', '/home/u/r']);
-  assert.equal(helperCalls[0].args.at(-1), 'status');
+  assert.ok(helperCalls.at(-1)?.args.includes('status'));
   assert.ok(helperCalls[0].args.includes('--no-optional-locks'), 'the fixed safety options still apply');
   assert.equal(await run({ kind: 'native', cwd: 'C:\\r' }, ['status'], { repoKey: 'n' }), 'via wsl.exe', 'native targets never use the helper');
   available = false;

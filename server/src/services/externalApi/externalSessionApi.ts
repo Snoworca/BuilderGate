@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { searchMcpSessions } from '../McpSessionRegistryContract.js';
 import { inputOutcomeOf } from '../McpGatewayDeliveryResult.js';
-import { buildRoomPaste } from '../messenger/pasteFrame.js';
+import { unsentText, withoutControlCharacters } from '../promptText.js';
 import { defuseSenderTag } from '../senderTag.js';
 import { parseMcpKeys } from '../terminalKeys.js';
 import type { AgentSessionMeta } from '../sessionBoard/sessionDesk.js';
@@ -140,7 +140,7 @@ export function createExternalSessionApi(deps: ExternalSessionApiDeps): External
     if ('refused' in session) return session;
     // @req IR-MCP-007 AC-2
     const tagged = `[from: external:${token.name}] ${input.prompt.split('\n').map(defuseSenderTag).join('\n')}`;
-    const prompt = input.submit ? tagged : asUnsentText(tagged, session);
+    const prompt = input.submit ? tagged : unsentText(tagged, deps.bracketedPaste(session.sessionId));
     if (prompt === null) return refuse('VALIDATION_ERROR', 'With submit false this session takes one line only, because a line break would act as Enter');
     const assignmentId = randomUUID();
     const sent = await deliver(session, { prompt, deliveryMode: input.submit ? 'submit' : 'paste', context: { requestId: assignmentId, sourceIp } });
@@ -149,13 +149,6 @@ export function createExternalSessionApi(deps: ExternalSessionApiDeps): External
     const routedTo = input.session === undefined ? 'lead' : 'named';
     const accepted = { assignmentId, session: idOf(session), routedTo, submitted: input.submit && sent.status !== 'held' && !sent.unentered, status: sent.status };
     return { status: 202, body: sent.unentered ? { ...accepted, message: unenteredMessage(session) } : accepted };
-  }
-
-  /** Text that runs nothing when it is typed without Enter; null when its line breaks would. */
-  function asUnsentText(text: string, session: ExternalSession): string | null {
-    if (!text.includes('\n')) return text;
-    const paste = buildRoomPaste(text, { bracketed: deps.bracketedPaste(session.sessionId), submit: false });
-    return paste.ok ? paste.body : null;
   }
 
   /** Typed at once, for a lead or a coordinator too: a report inbox is for message.send. @req IR-MCP-007 AC-4 AC-5 */
@@ -263,6 +256,7 @@ function readInput(body: unknown): PromptInput | Refusal {
   const { prompt: rawPrompt, submit = true, session } = fieldsOf(body);
   if (typeof rawPrompt !== 'string') return refuse('VALIDATION_ERROR', 'prompt must be a string');
   if (rawPrompt.length > MAX_PROMPT_LENGTH) return refuse('PROMPT_TOO_LARGE', `prompt must be at most ${MAX_PROMPT_LENGTH} characters`);
+  // A control character would act as a key, which needs session:control.
   const prompt = withoutControlCharacters(rawPrompt).trimEnd();
   if (prompt === '') return refuse('VALIDATION_ERROR', 'prompt must not be empty');
   if (typeof submit !== 'boolean') return refuse('VALIDATION_ERROR', 'submit must be true or false');
@@ -271,11 +265,6 @@ function readInput(body: unknown): PromptInput | Refusal {
     return refuse('VALIDATION_ERROR', 'session must be a session key or name; leave it out for the lead session');
   }
   return { rawPrompt, prompt, submit, session };
-}
-
-/** A control character would act as a key, which needs session:control. Tabs and line breaks stay. */
-function withoutControlCharacters(text: string): string {
-  return text.replace(/\r\n?/g, '\n').replace(/(?![\t\n])\p{Cc}/gu, '');
 }
 
 function fieldsOf(body: unknown): Record<string, unknown> {

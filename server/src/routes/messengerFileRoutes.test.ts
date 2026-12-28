@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import express, { type RequestHandler } from 'express';
 import { withLocalHttpServer, type LocalHttpTestFixture } from '../testing/localHttpTestServer.js';
 import { createMessengerRoutes, MESSENGER_STATUS_BY_CODE } from './messengerRoutes.js';
@@ -46,7 +47,7 @@ function app(rooms: RoomService, tokens: DownloadTokenStore, fileRooms: Paramete
   const server = express();
   server.use('/api/messenger/file-links', createMessengerFileLinkRoutes({ rooms, tokens }));
   // FR-MSG-039 AC-3: the view route a decision file's token opens, served from the room's files.
-  server.use('/api/html-view', createHtmlViewRoutes({} as FileService, htmlViews, { auth: login, blobs: rooms }).viewRouter);
+  server.use('/api/html-view', createHtmlViewRoutes({} as FileService, htmlViews, { auth: login, blobs: rooms, isInstallationFile: async () => false }).viewRouter);
   server.use(express.json());
   server.use('/api/messenger', login, createMessengerFileRoutes({ rooms: fileRooms, tokens, htmlViews }));
   server.use('/api/messenger', login, createMessengerRoutes({ rooms }));
@@ -467,5 +468,35 @@ test('FR-MSG-039 AC-8: a good result is stored once as DR-<n>-결과-<name>.txt 
     assert.equal(fixture.alice.files!.usedBytes(), Buffer.byteLength(goodResult, 'utf8'), 'the bytes are stored once');
     const served = await fixture.http.request({ method: 'GET', path: `/api/messenger/rooms/${fixture.roomId}/files/${attachments[0].id}`, headers: LOGIN });
     assert.equal(served.body, goodResult);
+  });
+});
+
+test('SEC-BGSTAB-008 AC-7: a room file link or view asked for before a password change is not issued after it', async () => {
+  const tokens = new DownloadTokenStore();
+  const htmlViews = new HtmlViewTokenStore();
+  let changePassword = () => {};
+  let released = 0;
+  const attachment = { id: 'a'.repeat(64), name: 'DR-0001-Login plan.html', mime: 'text/html', kind: 'file' };
+  const rooms = {
+    roomFile: async () => { changePassword(); return { ok: true, attachment }; },
+    openRoomFile: async () => {
+      changePassword();
+      return { ok: true, attachment, size: DECISION_HTML.length, read: () => Readable.from([Buffer.from(DECISION_HTML)]), release: () => { released += 1; } };
+    },
+  } as unknown as RoomService;
+  const net = new FakeNetwork();
+  const alice = await net.add('alice', [], undefined, { files: true });
+  await withLocalHttpServer(app(alice.svc, tokens, rooms, htmlViews), async (http) => {
+    const ask = (route: string) => http.request({ method: 'POST', path: `/api/messenger/rooms/rm_1/files/${attachment.id}/${route}`, headers: LOGIN });
+    for (const route of ['link', 'html-view']) {
+      assert.equal((await ask(route)).statusCode, 200, route);
+      changePassword = () => { tokens.clear(); htmlViews.clear(); }; // while the file is being looked up
+      const refused = await ask(route);
+      assert.equal(refused.statusCode, 401, `${route}: ${refused.body}`);
+      assert.deepEqual(JSON.parse(refused.body), { ok: false, code: 'INVALID_TOKEN' });
+      changePassword = () => {};
+    }
+    assert.equal(tokens.size(), 0);
+    assert.equal(released, 2, 'the opened file is let go either way');
   });
 });

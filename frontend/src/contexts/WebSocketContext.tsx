@@ -10,7 +10,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { tokenStorage } from '../services/tokenStorage';
-import { setWsClientId } from '../services/api';
+import { authApi, setWsClientId } from '../services/api';
 import { isFileJobMessage, type FileJobServerMessage } from '../components/fileExplorer/fileJobEvents.ts';
 import type {
   ClientWsMessage,
@@ -64,6 +64,8 @@ import {
   buildControlWebSocketUrl,
   buildSplitOutputWebSocketUrl,
   createWebSocketConnectAttemptFence,
+  LOGIN_ENDED_CLOSE_CODE,
+  webSocketLoginProtocols,
 } from '../utils/webSocketUrl';
 import { getCachedTerminalOutputResourceLimits } from '../utils/terminalOutputHotPath';
 import { classifyWsFrame } from '../utils/wsFrameDispatch';
@@ -286,6 +288,7 @@ const WebSocketActionsContext = createContext<WebSocketActionsValue | null>(null
 const RECONNECT_MAX_ATTEMPTS = 10;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30000;
+const LOGIN_ENDED_CHECK_DELAY_MS = 1000;
 /** REL-BGSTAB-060: at most one recovery-driven close of the shared socket per minute. */
 const RECOVERY_RECONNECT_COOLDOWN_MS = 60_000;
 const SUBSCRIPTION_GRACE_MS = 300;
@@ -325,9 +328,7 @@ function requestTerminalBinaryCapability(socket: WebSocket): void {
 }
 
 function getWsUrl(): string {
-  const token = tokenStorage.getToken();
   return buildControlWebSocketUrl({
-    token,
     location: window.location,
     transportMode: getWsTransportMode(),
     // #111: the per-tab identity the server keys its dedup record by, so a resent input
@@ -901,13 +902,12 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
         });
       }
       const outputUrl = buildSplitOutputWebSocketUrl({
-        token: tokenStorage.getToken(),
         location: window.location,
         metadata: msg,
       });
       if (outputUrl) {
         outputWsRef.current?.close();
-        const output = new WebSocket(outputUrl);
+        const output = new WebSocket(outputUrl, webSocketLoginProtocols(tokenStorage.getToken()));
         output.binaryType = 'arraybuffer';
         outputWsRef.current = output;
         output.onmessage = event => {
@@ -1170,7 +1170,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
     outputWsRef.current?.close();
     outputWsRef.current = null;
     const url = getWsUrl();
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, webSocketLoginProtocols(tokenStorage.getToken()));
     // Set before the fence check below can return: a socket that skipped this
     // would deliver Blobs, which a synchronous handler cannot read.
     ws.binaryType = 'arraybuffer';
@@ -1216,7 +1216,7 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       handleMessage(event);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (!mountedRef.current) return;
       if (wsRef.current !== ws) return;
       wsRef.current = null;
@@ -1229,6 +1229,14 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       controlSocketEnqueueOrdinalRef.current = 0;
       setClientId(null);
       setWsClientId(null);
+      if (event.code === LOGIN_ENDED_CLOSE_CODE) {
+        // @req SEC-BGSTAB-008 AC-1 AC-2: a refused status leads to the login screen. The delay lets
+        // another tab of this browser store the login that replaces this one after a password change.
+        // AC-9: after a logout here this page is gone by then and asks nothing.
+        setTimeout(() => {
+          if (mountedRef.current) authApi.getStatus().catch(() => undefined);
+        }, LOGIN_ENDED_CHECK_DELAY_MS);
+      }
       attemptReconnectRef.current();
     };
 

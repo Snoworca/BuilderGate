@@ -27,6 +27,7 @@ import {
 import { config } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 import { takeFromFront } from '../utils/arrayFront.js';
+import { isServerOnlyBuilderGateEnv } from '../utils/constants.js';
 import { createCloseSignal, type CloseSignal } from '../utils/closeSignal.js';
 import { shouldUseBundledConpty } from '../utils/ptyPlatformPolicy.js';
 import { createStartupDa1Responder, guardBundledConptyLifecycle } from '../utils/bundledConptyLifecycle.js';
@@ -1408,7 +1409,8 @@ export function stripHostAgentIdentity(source: NodeJS.ProcessEnv): Record<string
 const SERVER_RUNTIME_ENV_NAMES: readonly string[] = ['NODE_ENV', 'PORT'];
 
 /**
- * Copies an environment, leaving behind the server's runtime mode and port.
+ * Copies an environment, leaving behind the server's runtime mode and port and
+ * BuilderGate's own variables (isServerOnlyBuilderGateEnv).
  *
  * Carried into a terminal, `NODE_ENV=production` turns a Vite dev server's
  * `import.meta.env.DEV` false and makes `npm install` skip devDependencies, and
@@ -1417,13 +1419,14 @@ const SERVER_RUNTIME_ENV_NAMES: readonly string[] = ['NODE_ENV', 'PORT'];
  * launcher always sets both, so both go; a caller's `envPatch` is merged over
  * the result afterwards and puts either back by name.
  * @req FR-MCP-030
+ * @req SEC-BGSTAB-011 AC-1
  */
 export function stripServerRuntimeEnv(source: NodeJS.ProcessEnv): Record<string, string> {
   const result: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
-    if (SERVER_RUNTIME_ENV_NAMES.includes(key.toUpperCase())) continue;
+    if (SERVER_RUNTIME_ENV_NAMES.includes(key.toUpperCase()) || isServerOnlyBuilderGateEnv(key)) continue;
     result[key] = value;
   }
 

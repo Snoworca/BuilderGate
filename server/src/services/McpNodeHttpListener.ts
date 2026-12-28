@@ -3,6 +3,8 @@ import https from 'https';
 import type { Duplex } from 'stream';
 import type { SSLConfig } from '../types/config.types.js';
 import { SSLService } from './SSLService.js';
+import { parseRequestUrl } from '../utils/requestUrl.js';
+import { guardUpgradeSocket } from '../ws/upgradeDispatch.js';
 import { armRequestIdleTimeout, DEFAULT_UPLOAD_IDLE_TIMEOUT_MS } from '../middleware/requestBodyDeadline.js';
 import {
   buildMcpNodeRequestErrorResponse,
@@ -20,7 +22,13 @@ export type McpNodeListenerHandle = {
   transportSecurity?: string;
   /** Sockets handed to onUpgrade (peer links); server.close() does not end them, so close does. */
   upgradedSockets?: Set<Duplex>;
+  /** Every open connection, so that close can end the ones that never finish a request. */
+  connections?: Set<Duplex>;
 };
+
+// @req SEC-BGSTAB-002 AC-5
+/** How long a request that is being answered may still take once the listener closes. */
+const CLOSE_GRACE_MS = 2_000;
 
 export async function createMcpNodeHttpListener(
   configRecord: StringRecord,
@@ -50,6 +58,7 @@ export async function createMcpNodeHttpListener(
   // FR-MCP-021: a /mcp/fu upload may run longer than Node's default 5-minute request timeout.
   server.requestTimeout = 0;
   const upgradedSockets = new Set<Duplex>();
+  const connections = new Set<Duplex>();
   const handle: McpNodeListenerHandle = {
     server,
     bindHost,
@@ -58,9 +67,12 @@ export async function createMcpNodeHttpListener(
     activeConnectionCount: 0,
     transportSecurity: typeof configRecord.transportSecurity === 'string' ? configRecord.transportSecurity : 'none',
     upgradedSockets,
+    connections,
   };
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (!options.onUpgrade?.(request, socket, head)) {
+    guardUpgradeSocket(socket);
+    // The rest of a request that had begun before close() still arrives here, and close() would wait for its socket.
+    if (!server.listening || !takenUpgrade(request, socket, head, options.onUpgrade)) {
       socket.destroy();
       return;
     }
@@ -69,7 +81,9 @@ export async function createMcpNodeHttpListener(
   });
   server.on('connection', (socket) => {
     handle.activeConnectionCount += 1;
+    connections.add(socket);
     socket.on('close', () => {
+      connections.delete(socket);
       handle.activeConnectionCount = Math.max(0, handle.activeConnectionCount - 1);
     });
   });
@@ -112,6 +126,22 @@ function takenRaw(
   }
 }
 
+/** SEC-BGSTAB-002 AC-1: nothing catches an exception of an 'upgrade' listener; it would end the server. */
+function takenUpgrade(
+  request: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+  onUpgrade: ((request: IncomingMessage, socket: Duplex, head: Buffer) => boolean) | undefined,
+): boolean {
+  if (!onUpgrade) return false;
+  try {
+    return onUpgrade(request, socket, head);
+  } catch (error) {
+    console.warn('[MCP] Upgrade handler failed:', error instanceof Error ? error.message : String(error));
+    return false;
+  }
+}
+
 export async function closeMcpNodeHttpListener(handle: unknown): Promise<void> {
   const record = handle as Partial<McpNodeListenerHandle> | null;
   const server = record?.server;
@@ -124,7 +154,12 @@ export async function closeMcpNodeHttpListener(handle: unknown): Promise<void> {
   // FR-MCP-016: a peer link keeps its socket alive with heartbeats, so close() would wait forever.
   // Turning MCP off or rebinding ends the links too; a remote must reconnect and authenticate again.
   for (const socket of record.upgradedSockets ?? []) socket.destroy();
+  // A client that sends nothing, or half of a request, would keep close() waiting without end.
+  const grace = setTimeout(() => {
+    for (const socket of record.connections ?? []) socket.destroy();
+  }, CLOSE_GRACE_MS);
   await closed;
+  clearTimeout(grace);
 }
 
 const connectionIds = new WeakMap<object, string>();
@@ -152,7 +187,7 @@ async function handleMcpNodeRequest(
       : undefined;
     const response = asRecord(await dispatch({
       method: req.method ?? 'GET',
-      path: new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`).pathname,
+      path: parseRequestUrl(req.url)?.pathname ?? '',
       headers: req.headers,
       credential: bearer ? classifyMcpBearerCredential(bearer) : undefined,
       body,

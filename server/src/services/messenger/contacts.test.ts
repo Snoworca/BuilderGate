@@ -20,6 +20,7 @@ import {
 } from './contacts.js';
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from '../peer/peerLinkSettings.js';
 import type { PeerStatus } from '../peer/peerLinkManager.js';
+import { CONTACT_PROOF_HEADER } from './contactExchange.js';
 import { createLanReceiver, type LanProtocol } from './lanListener.js';
 import { createPeerUpgradeHandler, dialPeerWebSocket } from '../peer/peerWsTransport.js';
 import { createPeerHelloAuthenticator } from './peerAuth.js';
@@ -132,6 +133,7 @@ function wireTo(target: () => Side, fp: { value: string }, serves: LanProtocol[]
       query: Object.fromEntries(url.searchParams),
       body: request.body,
       remoteAddress: '192.168.0.9',
+      proof: request.headers?.[CONTACT_PROOF_HEADER],
     });
     return { ...answer, fingerprint: protocol === 'https' ? fp.value : '' };
   };
@@ -622,12 +624,39 @@ test('FR-MSG-008: lastSeen follows a link renamed to the remote\'s name, and goe
   assert.equal(bob.net.contactsView()[0]!.lastSeen, undefined);
 });
 
-test('FR-MSG-008 AC-7: the https retry sends a fresh secret, not the one that went out in the clear over http', async () => {
-  const secrets: unknown[] = [];
-  const alice = await makeSide('alice', { http: async (request) => { secrets.push((request.body as { secret?: unknown } | undefined)?.secret); return { status: 0, body: {}, fingerprint: '' }; } });
+// SEC-MSG-003 AC-1 replaced the secret of a request with a key exchange; before, the https retry had to make a fresh secret.
+test('FR-MSG-008 AC-7, SEC-MSG-003 AC-1: neither the http try nor its https retry carries a secret', async () => {
+  const bodies: Rec[] = [];
+  const alice = await makeSide('alice', { http: async (request) => { bodies.push(request.body as Rec); return { status: 0, body: {}, fingerprint: '' }; } });
   await alice.net.addContactByAddress({ name: 'bob', address: '192.168.0.9:3334' });
-  assert.equal(secrets.length, 2);
-  assert.notEqual(secrets[0], secrets[1]);
+  assert.deepEqual(bodies.map((body) => Object.keys(body)), [['fromNode', 'kx'], ['fromNode', 'kx']]);
+});
+
+test('SEC-MSG-003 AC-1: a server that knows the key exchange and refuses the request is not sent a secret afterwards', async () => {
+  const bodies: Rec[] = [];
+  let bob: Side;
+  const alice = await makeSide('alice', { http: async (request) => { bodies.push(request.body as Rec); return wireTo(() => bob, { value: '' })(request); } });
+  // The same name on both sides is refused as an invalid request.
+  bob = await makeSide('ALICE');
+  assert.deepEqual(await alice.net.addContactByAddress({ name: 'bob', address: 'http://192.168.0.9:3334' }), { ok: false, code: 'INVALID_REQUEST' });
+  assert.deepEqual(bodies.map((body) => body.secret), [undefined]);
+});
+
+test('SEC-MSG-003 AC-2: a poll that was answered before is not answered again, and does not use the request up', async () => {
+  let bob: Side;
+  const polls: Array<Parameters<ContactHttp>[0]> = [];
+  const wired = wireTo(() => bob, { value: '' });
+  const alice = await makeSide('alice', { http: async (request) => { if (request.method === 'GET') polls.push(request); return wired(request); } });
+  bob = await makeSide('bob');
+  await alice.net.addContactByAddress({ name: 'bob', address: 'http://192.168.0.9:3334' });
+  await alice.net.tick();
+  await alice.net.tick();
+  await bob.net.acceptRequest(bob.net.requestsView()[0]!.id);
+  for (const seen of [...polls]) assert.equal((await wired(seen)).status, 409);
+  assert.equal((await wired({ ...polls[0]!, headers: {} })).status, 404);
+  await alice.net.tick();
+  assert.equal(alice.settings().links[0]?.requiresKeyProof, true);
+  assert.equal(polls.some((poll) => poll.url.includes('?')), false);
 });
 
 // ---- FR-MSG-008 AC-8 (#267): one link per remote server ----
@@ -1987,4 +2016,17 @@ test('FR-MSG-008 AC-20 (#281): a consented sender with no address, removed befor
     bob.calls.some((call) => call.tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL && call.arguments.state === 'declined'),
     'the sender of the cancelled accept is told it was declined',
   );
+});
+
+test('SEC-MSG-003 AC-3: a contact I reach over my room link shows that the key of that link travels in the clear', async () => {
+  const bob = await makeSide('bob', { links: [ROOM_LINK('alice')] });
+  bob.keys.issueContactKey('alice');
+  bob.peers.push({ name: 'alice', direction: 'outbound', state: 'connected', queued: 0, keyInClear: true });
+  assert.equal(bob.net.contactsView().find((contact) => contact.name === 'alice')?.keyInClear, true);
+});
+
+test('SEC-MSG-003 AC-4: a new room ticket does not let a room link that proved its key go back to the old hello', async () => {
+  const bob = await makeSide('bob', { links: [{ ...ROOM_LINK('host1'), requiresKeyProof: true }, { ...ROOM_LINK('host2'), accessKey: 'another-key' }] });
+  for (const hostNode of ['host1', 'host2']) await bob.net.ensureRoomLink({ hostNode, urls: ['ws://10.0.0.7:3334/mcp/peer'], fp: '', token: `new-ticket-${hostNode}` });
+  assert.deepEqual(bob.settings().links.map((link) => [link.name, link.accessKey, link.requiresKeyProof]), [['host1', 'new-ticket-host1', true], ['host2', 'new-ticket-host2', undefined]]);
 });

@@ -7,7 +7,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import http from 'node:http';
 import https from 'node:https';
 import type { TLSSocket } from 'node:tls';
+import { parseRequestUrl } from '../../utils/requestUrl.js';
 import { normalizeFingerprint } from '../peer/peerLinkSettings.js';
+import { CONTACT_PROOF_HEADER } from './contactExchange.js';
 import type { ContactHttp, ContactRequestCall } from './contacts.js';
 
 const CONTACT_REQUEST_PATH = '/mcp/contact-request';
@@ -21,7 +23,8 @@ export function createContactRequestRawHandler(options: {
   checkAccess: (request: IncomingMessage) => string | null;
 }): (request: IncomingMessage, response: ServerResponse) => boolean {
   return (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://contact');
+    const url = parseRequestUrl(request.url);
+    if (!url) return false;
     if (url.pathname !== CONTACT_REQUEST_PATH && !url.pathname.startsWith(`${CONTACT_REQUEST_PATH}/`)) return false;
     const denied = options.checkAccess(request);
     if (denied) {
@@ -40,6 +43,7 @@ export function createContactRequestRawHandler(options: {
         query: Object.fromEntries(url.searchParams),
         body: parseJson(text),
         remoteAddress: request.socket.remoteAddress ?? '',
+        proof: request.headers[CONTACT_PROOF_HEADER.toLowerCase()] as string | undefined,
       });
       writeJson(response, answer.status, answer.body);
     }).catch((error: unknown) => {
@@ -66,7 +70,7 @@ export const contactHttpClient: ContactHttp = (input) => new Promise((settle) =>
     method: input.method,
     ...(transport === https ? { rejectUnauthorized: false } : {}),
     timeout: REQUEST_TIMEOUT_MS,
-    headers: payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+    headers: { ...input.headers, ...(payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }) },
   }, (response) => {
     const socket = response.socket as Partial<TLSSocket>;
     const presented = socket.getPeerCertificate?.()?.fingerprint256;

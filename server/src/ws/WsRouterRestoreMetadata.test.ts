@@ -10,6 +10,7 @@ import { WebSocket } from 'ws';
 import { AuthService } from '../services/AuthService.js';
 import { CryptoService } from '../services/CryptoService.js';
 import { SessionManager } from '../services/SessionManager.js';
+import { wsLoginProtocols } from './wsLogin.js';
 import { WsRouter } from './WsRouter.js';
 
 const SIGNATURE = 'expected normal replay repair output sequence and matching ready token metadata';
@@ -142,7 +143,7 @@ class LiveWsClient {
 
   static connect(token: string, endpoint: string): Promise<LiveWsClient> {
     return new Promise((resolve, reject) => {
-      const socket = new WebSocket(`ws://buildergate.test/ws?token=${encodeURIComponent(token)}`, {
+      const socket = new WebSocket('ws://buildergate.test/ws', wsLoginProtocols(token), {
         createConnection: () => connectSocket(endpoint),
       });
       const timer = setTimeout(() => {

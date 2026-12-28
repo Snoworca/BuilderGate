@@ -42,7 +42,7 @@ import type { DecisionListClient } from '../components/decision/decisionListMode
 import { readDecisionBatchAnswer, readDecisionBatchPlanAnswer, type DecisionBatchClient } from '../components/decision/decisionBatchModel.ts';
 import { readDecisionBackgroundFrameAnswer } from '../components/decision/decisionHtmlFrame.ts';
 
-import { waitForRefreshInFlight } from './refreshInFlight.ts';
+import { trackRefresh, waitForRefreshInFlight } from './refreshInFlight.ts';
 import type { FileSearchPage } from '../components/fileExplorer/fileSearchController.ts';
 import { tokenStorage } from './tokenStorage.ts';
 import { authFetchWithRetry } from './authRetry.ts';
@@ -154,12 +154,12 @@ function getAuthHeaders(): HeadersInit {
  * When the server rejects a token (e.g. after restart with new JWT secret),
  * this clears the stale token and notifies AuthContext via a custom event.
  */
-async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function authFetch(input: RequestInfo | URL, init?: RequestInit, waitForRefresh = waitForRefreshInFlight): Promise<Response> {
   // REL-BGSTAB-037 AC-4: a token another tab just rotated is retried, not treated as a logout.
   return authFetchWithRetry({
     fetch: (request, options) => fetch(request, options),
     readToken: () => tokenStorage.getToken(),
-    waitForRefresh: waitForRefreshInFlight,
+    waitForRefresh,
     onExpired: () => {
       tokenStorage.clearToken();
       window.dispatchEvent(new Event('auth-expired'));
@@ -235,7 +235,7 @@ export const authApi = {
   },
 
   async getStatus(): Promise<{ authenticated: boolean }> {
-    const res = await fetch(`${API_BASE}/auth/status`, {
+    const res = await authFetch(`${API_BASE}/auth/status`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) return { authenticated: false };
@@ -819,6 +819,19 @@ export const workspaceApi = {
 
 };
 
+async function sendSettingsPatch(patch: SettingsPatchRequest, waitForRefresh?: () => Promise<void>): Promise<SettingsSaveResponse> {
+  const res = await authFetch(`${API_BASE}/settings`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(patch),
+  }, waitForRefresh);
+  if (!res.ok) throw await parseError(res);
+  return res.json();
+}
+
 export const settingsApi = {
   getSettings: async (): Promise<SettingsSnapshot> => {
     const res = await authFetch(`${API_BASE}/settings`, {
@@ -829,16 +842,15 @@ export const settingsApi = {
   },
 
   patchSettings: async (patch: SettingsPatchRequest): Promise<SettingsSaveResponse> => {
-    const res = await authFetch(`${API_BASE}/settings`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-      body: JSON.stringify(patch),
-    });
-    if (!res.ok) throw await parseError(res);
-    return res.json();
+    if (!patch.auth?.newPassword) return sendSettingsPatch(patch);
+    // @req SEC-BGSTAB-008 AC-1: the server refuses the old token from this save on. Other requests wait
+    // for the new one as they wait for a refresh; this one must not wait for itself.
+    await waitForRefreshInFlight();
+    return trackRefresh((async () => {
+      const { login, ...saved } = await sendSettingsPatch(patch, async () => undefined);
+      if (login) tokenStorage.setToken(login.token, login.expiresIn);
+      return saved;
+    })());
   },
 };
 

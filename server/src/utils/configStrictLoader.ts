@@ -1,10 +1,11 @@
 import JSON5 from 'json5';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { configSchema } from '../schemas/config.schema.js';
 import type { Config } from '../types/config.types.js';
 import { normalizeRawConfigForPlatform } from './ptyPlatformPolicy.js';
 import { renderBootstrapConfigTemplate } from './configTemplate.js';
 import { registerTerminalResourceConfigProvenance } from '../services/TerminalResourcePolicy.js';
+import { writeOwnerOnlyFileSync } from './ownerOnlyFile.js';
 
 function normalizeAuthPasswordState(rawConfig: Record<string, unknown>): Record<string, unknown> {
   const normalized = structuredClone(rawConfig);
@@ -25,7 +26,7 @@ function ensureConfigExists(configPath: string, platform: NodeJS.Platform): void
   if (existsSync(configPath)) return;
 
   const bootstrapContent = renderBootstrapConfigTemplate(platform);
-  writeFileSync(configPath, bootstrapContent, 'utf-8');
+  writeOwnerOnlyFileSync(configPath, bootstrapContent);
   console.log('[Config] config.json5 not found — created from built-in bootstrap template');
   console.log('[Config] Initial administrator password must be configured in the browser bootstrap flow.');
 }

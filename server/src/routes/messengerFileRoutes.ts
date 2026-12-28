@@ -13,6 +13,7 @@ import type { HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
 import { DECISION_VIEW_MAX_BYTES, isDecisionExport, isDecisionFileName } from '../services/messenger/attachments.js';
 import { parseDecisionResultText } from '../services/decision/decisionResultCodec.js';
 import { DECISION_SEND_ACTION_MARK, decisionResultFileName } from '../services/decision/decisionExportForm.js';
+import { AppError } from '../utils/errors.js';
 import { HTML_VIEW_BLOB_PATH, userOf } from './htmlViewRoutes.js';
 import { contentDisposition } from './downloadRoutes.js';
 import { handleMessengerRequest, messengerReply } from './messengerRoutes.js';
@@ -29,7 +30,7 @@ export interface MessengerFileRoutesDeps {
   rooms: Pick<RoomService, 'uploadFile' | 'openRoomFile' | 'roomFile' | 'postFromUi'>;
   tokens: DownloadTokenStore;
   /** @req FR-MSG-039 AC-2: where a decision file's view token is issued; without it the route answers NOT_A_DECISION_FILE. */
-  htmlViews?: Pick<HtmlViewTokenStore, 'issue'>;
+  htmlViews?: Pick<HtmlViewTokenStore, 'beginIssue'>;
 }
 
 /** @req FR-MSG-039 AC-7: only the form script of a current export carries this mark; an older file has no send action. */
@@ -81,6 +82,18 @@ function failed(error: unknown, res: Response): void {
   else res.destroy();
 }
 
+/** A route that issues a token. When the login ended meanwhile it answers the 401 the login itself would. @req SEC-BGSTAB-008 AC-7 */
+function tokenRoute(work: (req: Request) => Promise<Rec>) {
+  return async (req: Request, res: Response) => {
+    try {
+      messengerReply(res, await work(req));
+    } catch (error) {
+      if (error instanceof AppError) res.status(error.statusCode).json(refusal(error.code));
+      else failed(error, res);
+    }
+  };
+}
+
 export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router {
   const router = Router();
   const { rooms, tokens } = deps;
@@ -118,7 +131,8 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
   });
 
   // @req FR-MSG-035 AC-4 AC-6: a one-use 60 s link, only for a file that is here.
-  router.post('/rooms/:id/files/:fileId/link', handleMessengerRequest(async (req) => {
+  router.post('/rooms/:id/files/:fileId/link', tokenRoute(async (req) => {
+    const issue = tokens.beginIssue();
     const roomId = req.params.id as string;
     const fileId = req.params.fileId as string;
     const found = await rooms.roomFile(roomId, fileId);
@@ -126,12 +140,13 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
     // @req FR-MSG-036 AC-5 IR-MSG-001 AC-6 AC-9: roomFile fetched a missing file first; what is still missing says why.
     if (typeof found.refusal === 'string') return refusal(found.refusal);
     const name = (found.attachment as Attachment).name;
-    const token = tokens.issue({ kind: 'room-file', roomId, fileId, name, inline: req.query.inline === '1' });
+    const token = issue({ kind: 'room-file', roomId, fileId, name, inline: req.query.inline === '1' });
     return { ok: true, url: `/api/messenger/file-links/${token}` } as Rec;
   }));
 
   // @req FR-MSG-039 AC-2 AC-7: a view token only for a decision export of this room; canSend tells the window which way the result returns.
-  router.post('/rooms/:id/files/:fileId/html-view', handleMessengerRequest(async (req) => {
+  router.post('/rooms/:id/files/:fileId/html-view', tokenRoute(async (req) => {
+    const issue = deps.htmlViews?.beginIssue();
     const roomId = req.params.id as string;
     const fileId = req.params.fileId as string;
     const opened = await rooms.openRoomFile(roomId, fileId);
@@ -139,9 +154,9 @@ export function createMessengerFileRoutes(deps: MessengerFileRoutesDeps): Router
     const file = opened as unknown as OpenedRoomFile;
     try {
       const name = file.attachment.name;
-      const bytes = isDecisionFileName(name) && deps.htmlViews ? await smallFileBytes(file) : null;
-      if (bytes === null || !deps.htmlViews || !isDecisionExport(name, bytes)) return refusal('NOT_A_DECISION_FILE');
-      const token = deps.htmlViews.issue({ kind: 'blob', userId: userOf(req), roomId, id: fileId });
+      const bytes = isDecisionFileName(name) && issue ? await smallFileBytes(file) : null;
+      if (bytes === null || !issue || !isDecisionExport(name, bytes)) return refusal('NOT_A_DECISION_FILE');
+      const token = issue({ kind: 'blob', userId: userOf(req), roomId, id: fileId }, req);
       return { ok: true, token, url: `/api/html-view/${token}/${HTML_VIEW_BLOB_PATH}`, canSend: bytes.includes(SEND_ACTION_MARK) } as Rec;
     } finally {
       file.release();

@@ -27,7 +27,7 @@ async function readGate(page: import('@playwright/test').Page): Promise<{
     const snapshot = sessionId
       ? window.__buildergateTerminalDebug?.readInputGateSnapshot?.(sessionId) ?? null
       : null;
-    const config = await (await fetch('/api/runtime-config')).json();
+    const config = await (await fetch('/api/runtime-config', { headers: token ? { Authorization: `Bearer ${token}` } : {} })).json();
     return {
       mode: typeof config?.inputReliabilityMode === 'string' ? config.inputReliabilityMode : null,
       captureState: snapshot?.captureState ?? null,

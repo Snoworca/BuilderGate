@@ -12,6 +12,7 @@ test('SEC-GIT-002 AC-4: the write environment leaves out exactly what a terminal
     ...process.env,
     CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'host', CLAUDE_PID: '1', CLAUDE_EFFORT: 'x', AI_AGENT: 'agent',
     CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: '1', MY_CLAUDE_CODE_SETTING: 'keep', NODE_ENV: 'production', PORT: '2002', node_env: 'x',
+    BUILDERGATE_SHUTDOWN_TOKEN: 'x', BUILDERGATE_PASSWORD: 'keep',
   };
   const terminal = stripServerRuntimeEnv(stripHostAgentIdentity(source));
   assert.ok(Object.keys(source).length > Object.keys(terminal).length, 'the sample really carries names both rules remove');

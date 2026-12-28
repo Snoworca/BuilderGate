@@ -6,9 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createMessengerNet, MESSENGER_CONTACT_KEY_TOOL, MESSENGER_CONTACT_REQUEST_ANSWER_TOOL, MESSENGER_CONTACT_REQUEST_TOOL, type MessengerNet, type PeerHello } from '../messenger/contacts.js';
-import { createMessengerKeys, type MessengerKeyStore } from '../messenger/keys.js';
+import { createMessengerKeys, type MessengerCredential, type MessengerKeyStore } from '../messenger/keys.js';
 import { ROOM_PEER, type RoomService } from '../messenger/roomService.js';
 import { callRoomPeerTool } from '../messenger/roomPeerTools.js';
+import { createPeerChallenge, peerKeyHash } from './peerKeyExchange.js';
 import { acceptedThroughLanListener, createPeerLinkManager, type PeerClock, type PeerDialHandlers, type PeerLinkManager, type PeerLinkManagerDeps } from './peerLinkManager.js';
 import { DEFAULT_PEER_LINK_SETTINGS, validatePeerLinkSettings, type PeerLinkSettings } from './peerLinkSettings.js';
 
@@ -68,12 +69,13 @@ interface Node {
 }
 
 /** Opens one in-memory wire from a dialer's handlers to an acceptor; frames arrive on a later tick. */
-function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager, 'accept'>, request: Rec, wires?: Wire[]) {
+function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager, 'accept' | 'createChallenge'>, request: Rec, wires?: Wire[]) {
   const wire = new Wire();
   wires?.push(wire);
   wire.dialerHandlers = handlers;
   setImmediate(() => {
     if (!wire.open) return;
+    const challenge = acceptor.createChallenge();
     wire.acceptorHandlers = acceptor.accept({
       send: (text) => {
         if (!wire.open) return;
@@ -82,8 +84,8 @@ function connectWire(handlers: PeerDialHandlers, acceptor: Pick<PeerLinkManager,
         if (!wire.dropToDialer) setImmediate(() => handlers.onText(text));
       },
       close: () => wire.close(),
-    }, request);
-    handlers.onOpen();
+    }, request, challenge);
+    handlers.onOpen(challenge?.text);
   });
   return {
     send: (text: string) => {
@@ -105,6 +107,7 @@ function makeNode(clock: FakeClock, opts: {
   onConnected?: PeerLinkManagerDeps['onConnected'];
   onRefused?: PeerLinkManagerDeps['onRefused'];
   onDisconnected?: PeerLinkManagerDeps['onDisconnected'];
+  deps?: Partial<PeerLinkManagerDeps>;
   /** The upgrade request the acceptor sees for this node's dials (who opened it, through which listener). */
   acceptRequest?: Rec;
 }): Node {
@@ -126,6 +129,7 @@ function makeNode(clock: FakeClock, opts: {
     onConnected: opts.onConnected,
     onRefused: opts.onRefused,
     onDisconnected: opts.onDisconnected,
+    ...opts.deps,
   }, { ...DEFAULT_PEER_LINK_SETTINGS, nodeName: opts.name, ...opts.settings });
   return node;
 }
@@ -735,7 +739,7 @@ test('FR-MCP-017 AC-6: a dialer refused with PEER_NAME_IS_SELF retries at the lo
 // ---- #267 review: a hello never takes the place of a link this server dials (guards HEAD) ----
 
 /** A server that refuses every connection: the real azure is offline. */
-const OFFLINE = { manager: { accept: (socket: { close(): void }) => { setImmediate(() => socket.close()); return { onText() {}, onClose() {} }; } } } as unknown as Node;
+const OFFLINE = { manager: { accept: (socket: { close(): void }) => { setImmediate(() => socket.close()); return { onText() {}, onClose() {} }; }, createChallenge: () => undefined } } as unknown as Node;
 
 test('FR-MCP-016 AC-6 / FR-MSG-008 AC-18: a hello under the name of a link this server dials is refused with PEER_NAME_IN_USE, so another holder of a valid key never gets its traffic', async () => {
   const clock = new FakeClock();
@@ -807,7 +811,7 @@ test('FR-MSG-008 AC-15: a PEER_NAME_IN_USE bye names the refusing link kind (con
 test('FR-MSG-008 AC-15: a bye without the kind field (a server not yet upgraded) reads as unknown, and other refusals carry unknown too', async () => {
   const clock = new FakeClock();
   const refusals: Rec[] = [];
-  const oldServer = { manager: { accept: (socket: { send(t: string): void; close(): void }) => ({
+  const oldServer = { manager: { createChallenge: () => undefined, accept: (socket: { send(t: string): void; close(): void }) => ({
     onText: () => { socket.send(JSON.stringify({ t: 'bye', code: 'PEER_NAME_IN_USE' })); socket.close(); },
     onClose() {},
   }) } } as unknown as Node;
@@ -843,22 +847,24 @@ async function messengerServer(clock: FakeClock, name: string, address: string, 
   let net: MessengerNet | undefined;
   // Wired as server/src/index.ts wires them: hellos noted on connect, contact-request tools routed to the messenger.
   const hellos = new Map<string, PeerHello>();
+  const checkHello = async (credential: MessengerCredential, request: unknown, node: string) => {
+    const auth = keys.authenticate(credential, node);
+    if (!auth) {
+      hellos.delete(node);
+      return { ok: false as const, code: 'PEER_AUTH_FAILED' };
+    }
+    const bound = keys.bound(credential);
+    const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
+    hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
+    return { ok: true as const, scopes: auth.scopes };
+  };
   const manager = createPeerLinkManager({
     clock,
     random: () => 0.5,
     createEpoch: () => `${name}-e${++epochCount}`,
     dial: (link, handlers) => connectWire(handlers, (network.get(new URL(link.url).hostname) ?? OFFLINE).manager, { via: 'lan', remoteAddress: address }, wires),
-    authenticate: async (key, request, node) => {
-      const auth = keys.authenticate(key, node);
-      if (!auth) {
-        hellos.delete(node);
-        return { ok: false, code: 'PEER_AUTH_FAILED' };
-      }
-      const bound = keys.bound(key);
-      const messengerKey = bound?.node.toLowerCase() === node.toLowerCase();
-      hellos.set(node, { listener: acceptedThroughLanListener(request) ? 'lan' : 'mcp', messengerKey, contactKey: messengerKey && bound?.kind === 'contact' });
-      return { ok: true, scopes: auth.scopes };
-    },
+    authenticate: (key, request, node) => checkHello(key, request, node),
+    authenticateProof: (proof, request, node) => checkHello(proof, request, node),
     callTool: async (tool, args, actor) => {
       if (tool === MESSENGER_CONTACT_REQUEST_TOOL) return net!.receiveContactRequest(actor.peer, args);
       if (tool === MESSENGER_CONTACT_REQUEST_ANSWER_TOOL) return net!.receiveContactRequestAnswer(actor.peer, args);
@@ -1123,4 +1129,57 @@ test('FR-MSG-008 AC-10 AC-17 (FND-102): onConnected runs in the same turn as aut
   await settle();
   assert.equal(sent[0]?.t, 'welcome');
   assert.deepEqual(seen, ['this hello']);
+});
+
+test('SEC-BGSTAB-002 AC-1: a frame whose fields are not of their type closes one connection and throws nothing', async () => {
+  // JSON can carry an object that String() throws on.
+  const odd = { toString: 1, valueOf: 1 };
+  for (const frame of [
+    { t: 'welcome', heartbeatMs: 5_000, node: 'azure', epoch: odd },
+    { t: 'welcome', heartbeatMs: 5_000, node: odd, epoch: 'e', newKey: true, proof: odd },
+    { t: 'bye', code: 'PEER_NAME_IN_USE', newKey: true, node: odd, epoch: 'e', heartbeatMs: 5_000 },
+    { t: 'bye', code: 'PEER_NAME_IN_USE', newKey: true, node: 'azure', epoch: 'e', heartbeatMs: odd },
+  ]) {
+    let remote!: PeerDialHandlers;
+    const corp = makeNode(new FakeClock(), {
+      name: 'corp', settings: { links: [LINK] },
+      deps: { dial: (_link, handlers) => { remote = handlers; return { send: () => {}, close: () => {} }; } },
+    });
+    corp.manager.start();
+    remote.onOpen(createPeerChallenge().text);
+    assert.doesNotThrow(() => remote.onText(JSON.stringify(frame)), JSON.stringify(frame));
+    assert.notEqual(statusOf(corp.manager, 'azure')?.state, 'connected');
+  }
+  const azure = makeNode(new FakeClock(), { name: 'azure' });
+  const sent: Rec[] = [];
+  const handlers = azure.manager.accept({ send: (t) => sent.push(JSON.parse(t)), close: () => {} }, {});
+  handlers.onText(JSON.stringify({ t: 'hello', v: 1, node: 'corp', epoch: 'e', heartbeatMs: 15_000, key: 'good-key' }));
+  await settle();
+  assert.doesNotThrow(() => handlers.onText(JSON.stringify({ t: 'msg', epoch: 'e', seq: 1, args: {}, tool: odd })));
+  await settle();
+  assert.equal((sent.at(-1)?.result as Rec).code, 'PEER_UNKNOWN_TOOL');
+  assert.doesNotThrow(() => handlers.onText(JSON.stringify({ t: 'key-saved', sealed: odd })));
+  assert.equal(sent.at(-1)?.code, 'PEER_PROTOCOL_ERROR');
+});
+
+test('SEC-MSG-003 AC-6: a new key that could not be saved is saved later, while the link stays up', async () => {
+  const clock = new FakeClock();
+  let kept = 0;
+  const azure = makeNode(clock, { name: 'azure', deps: {
+    authenticateProof: async (proof) => (proof.matches(peerKeyHash('good-key')) ? { ok: true, scopes: ALL, offersNewKey: true } : { ok: false, code: 'PEER_AUTH_FAILED' }),
+    onNewKeyKept: () => { kept += 1; },
+  } });
+  const saves: boolean[] = [];
+  const wires: Wire[] = [];
+  const corp = makeNode(clock, { name: 'corp', acceptor: () => azure, wires, settings: { links: [LINK] }, deps: {
+    onKeyReplaced: async (link, newKey) => { assert.deepEqual([link.url, newKey === link.accessKey], [LINK.url, false]); saves.push(saves.length > 0); return saves.at(-1)!; },
+  } });
+  corp.manager.start();
+  await clock.advance(0);
+  assert.equal(statusOf(corp.manager, 'azure')?.state, 'connected');
+  assert.deepEqual([saves, kept], [[false], 0]);
+  await clock.advance(60_000);
+  assert.deepEqual([saves, kept], [[false, true], 1]);
+  await clock.advance(120_000);
+  assert.deepEqual([saves, kept, wires.length], [[false, true], 1, 1]);
 });

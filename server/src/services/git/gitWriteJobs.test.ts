@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { gitProgram } from './gitProgram.js';
 import { GitError, type GitErrorCode, type GitTarget } from './gitRunner.js';
 import { createGitWriter, GitWriteJobs, RepoWriteLocks, writeLockKey, type ExecRead, type GitWriter, type RefState, type RepoDirs, type WriteContext } from './gitWriteJobs.js';
 import type { WriteProcess, WriteProcessResult } from './gitWriteProcess.js';
@@ -376,7 +377,7 @@ test('SEC-GIT-002 AC-1: git older than 2.24 writes nothing (GIT_TOO_OLD); the ve
   await assert.rejects(writer.checkVersion(native('C:\\other')), isCode('GIT_TOO_OLD'));
   await writer.checkVersion({ kind: 'wsl', cwd: '/r', distro: 'Ubuntu' });
   await writer.checkVersion({ kind: 'wsl', cwd: '/s', distro: 'Ubuntu' });
-  assert.deepEqual(calls, ['git', 'wsl.exe'], 'once for native git, once for the distro');
+  assert.deepEqual(calls, [gitProgram(), 'wsl.exe'], 'once for native git, once for the distro');
   version.native = 'git version 2.24.0.windows.1\n';
   const fresh = createGitWriter({ platform: 'win32', exec });
   await fresh.checkVersion(native('C:\\r'));

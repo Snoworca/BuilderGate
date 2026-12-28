@@ -158,8 +158,14 @@ export function installTerminalViewModuleMocks(state: FakeTerminalState, wsStub:
         registerTerminalResponderHandoffRuntime: () => () => {},
         getTerminalControlSocketReceipt: () => null,
         sendTerminalAuthorityControl: () => ({ ok: true as const }),
+        // What TerminalContainer uses, for a test that renders the whole runtime layer.
+        subscribeSession: () => () => {},
+        requestReconnect: () => {},
+        resubscribeSession: () => ({ ok: true as const }),
+        acquireRecoveryReconnect: () => null,
+        publishTerminalDeliveryVisibility: () => {},
       }),
-      useWebSocketState: () => ({ connected: true }),
+      useWebSocketState: () => ({ connected: true, status: 'connected', clientId: 'client-1' }),
     },
   });
 }
@@ -194,6 +200,7 @@ export async function renderTerminalView(options: {
   onClipboardWrite?: (text: string) => void | Promise<void>;
   /** Receives TerminalView's imperative handle. */
   ref?: { current: unknown };
+  onClipboardWrittenByOutput?: (text: string) => void;
 } ): Promise<RenderedTerminalView> {
   const { state } = options;
   state.oscHandlers ??= new Map();
@@ -227,6 +234,7 @@ export async function renderTerminalView(options: {
       workspaceId: 'workspace-1',
       terminalShortcutState: null,
       isVisible: true,
+      onClipboardWrittenByOutput: options.onClipboardWrittenByOutput,
       outputPolicyConnectionId: 'connection-1',
       outputPolicyReconnectGeneration: 0,
       onInput: (data: string, metadata?: unknown) => { onInputCalls.push({ data, metadata }); },

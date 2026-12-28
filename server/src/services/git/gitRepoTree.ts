@@ -35,6 +35,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseStatusV2 } from './gitParsers.js';
+import { INDEX_LIST_MAX } from './gitRepoGuard.js';
 import { GitError, type GitErrorCode, type GitTarget } from './gitRunner.js';
 import { writeLockKey } from './gitWriteJobs.js';
 
@@ -329,9 +330,6 @@ export function treeTools(ctx: TreeContext) {
   };
 }
 export type TreeTools = ReturnType<typeof treeTools>;
-
-/** FR-GIT-019 AC-1: an index is listed whole to find its gitlinks; a big repository's list passes the read runner's usual 32 MiB. */
-const INDEX_LIST_MAX = 256 * 1024 * 1024;
 
 const SUBMODULE_PATHS = ['--null', '--get-regexp', '^submodule\\..*\\.path$'];
 

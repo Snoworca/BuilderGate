@@ -99,3 +99,104 @@ test('FR-MCP-021: a raw handler that throws answers 500 and the server stays up;
     await closeMcpNodeHttpListener(handle);
   }
 });
+
+test('SEC-BGSTAB-002 AC-1 AC-3: a handler that throws closes that socket only, and a bad Host header is answered', async () => {
+  const net = await import('node:net');
+  const paths: unknown[] = [];
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, (request) => {
+    paths.push((request as Record<string, unknown>).path);
+    return { status: 200, body: {} };
+  }, { onUpgrade: () => { throw new Error('boom'); } });
+  const send = (lines: string) => new Promise<string>((resolve, reject) => {
+    const socket = net.connect(handle.port, '127.0.0.1');
+    let text = '';
+    socket.setTimeout(3_000, () => { socket.destroy(); reject(new Error('the server left the socket open')); });
+    socket.on('data', (chunk) => { text += chunk.toString(); });
+    socket.on('error', () => {});
+    socket.on('close', () => resolve(text));
+    socket.write(lines);
+  });
+  try {
+    await send('GET /mcp/peer HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    assert.match(await send('GET /mcp HTTP/1.1\r\nHost: [\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 200/);
+    assert.deepEqual(paths, ['/mcp']);
+  } finally {
+    handle.server.closeAllConnections?.();
+    await closeMcpNodeHttpListener(handle);
+  }
+});
+
+test('SEC-BGSTAB-002 AC-1: a connection reset while its upgrade is handled, or after it was refused, does not throw', async () => {
+  const { Duplex } = await import('node:stream');
+  let answer = true;
+  const guarded: boolean[] = [];
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, () => ({ status: 200, body: {} }), {
+    onUpgrade: (_request, socket) => { guarded.push(socket.listenerCount('error') > 0); return answer; },
+  });
+  try {
+    for (answer of [true, false]) {
+      const socket = new Duplex({ read() {}, write(_chunk, _encoding, done) { done(); } });
+      handle.server.emit('upgrade', { url: '/mcp/peer', headers: {}, socket }, socket, Buffer.alloc(0));
+      assert.doesNotThrow(() => socket.emit('error', Object.assign(new Error('write ECONNRESET'), { code: 'ECONNRESET' })));
+      socket.destroy();
+    }
+    assert.deepEqual(guarded, [true, true], 'guarded before the handler runs');
+  } finally {
+    await closeMcpNodeHttpListener(handle);
+  }
+});
+
+test('FR-MCP-016 SEC-BGSTAB-002: an upgrade whose rest arrives while the listener closes is not taken, and the close ends', async () => {
+  const net = await import('node:net');
+  const taken: string[] = [];
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, () => ({ status: 200, body: {} }), {
+    onUpgrade: (request) => { taken.push(request.url ?? ''); return true; },
+  });
+  const socket = net.connect(handle.port, '127.0.0.1');
+  socket.on('error', () => {});
+  const arrived = new Promise<void>((resolve) => { handle.server.once('connection', (accepted) => accepted.once('data', () => resolve())); });
+  socket.write('GET /mcp/peer HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\n');
+  await arrived;
+  const closed = closeMcpNodeHttpListener(handle).then(() => 'closed');
+  socket.write('Upgrade: websocket\r\n\r\n');
+  let timer: NodeJS.Timeout | undefined;
+  const result = await Promise.race([closed, new Promise((resolve) => { timer = setTimeout(() => resolve('still open'), 3_000); })]);
+  clearTimeout(timer);
+  socket.destroy();
+  assert.deepEqual([result, taken], ['closed', []]);
+});
+
+test('SEC-BGSTAB-002 AC-5: a client that sends nothing, or half of a request, does not keep the listener from closing', async () => {
+  const net = await import('node:net');
+  for (const sent of ['', 'POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nhalf']) {
+    const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, () => ({ status: 200, body: {} }));
+    const accepted = new Promise<void>((resolve) => { handle.server.once('connection', () => resolve()); });
+    const socket = net.connect(handle.port, '127.0.0.1');
+    socket.on('error', () => {});
+    if (sent) socket.write(sent);
+    await accepted;
+    let timer: NodeJS.Timeout | undefined;
+    const result = await Promise.race([
+      closeMcpNodeHttpListener(handle).then(() => 'closed'),
+      new Promise((resolve) => { timer = setTimeout(() => resolve('still open'), 6_000); }),
+    ]);
+    clearTimeout(timer);
+    socket.destroy();
+    assert.equal(result, 'closed', JSON.stringify(sent));
+  }
+});
+
+test('SEC-BGSTAB-002 AC-5: a request being answered when the listener closes still gets its answer', async () => {
+  let answer: (() => void) | undefined;
+  const asked = new Promise<void>((resolve) => { answer = resolve; });
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, async () => {
+    answer?.();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return { status: 200, body: { done: true } };
+  });
+  const reply = fetch(`http://127.0.0.1:${handle.port}/mcp`, { method: 'POST', body: '{}' }).then((response) => response.json());
+  await asked;
+  const closed = closeMcpNodeHttpListener(handle);
+  assert.deepEqual(await reply, { done: true });
+  await closed;
+});

@@ -651,20 +651,45 @@ function normalizeHeaders(headers: Record<string, string | string[] | undefined>
   return normalized;
 }
 
-function resolveWhitelistedClientAddress(
-  config: McpSecurityConfig,
+/**
+ * @req SEC-MCP-008 AC-1 AC-2 AC-3: the caller behind the trusted proxies, or null when it cannot be read. Read from the right,
+ * as each proxy adds the address it was called from and whatever is left of that can be made up by the caller.
+ */
+function forwardedClientAddress(forwardedFor: string, trustedProxies: readonly string[]): string | null {
+  let address: string | null = null;
+  for (const hop of forwardedFor.split(',').reverse()) {
+    address = normalizeIp(withoutPort(hop.trim()));
+    if (net.isIP(address) === 0) return null;
+    if (!matchesAnyCidr(address, trustedProxies)) return address;
+  }
+  return address;
+}
+
+/** @req SEC-MCP-008 AC-1 AC-3: some proxies put the port behind the address, an IPv6 one then in brackets. Anything else stays as it is. */
+function withoutPort(hop: string): string {
+  const written = /^(?:([\d.]+)|\[([^\]]+)\]):(\d{1,5})$/u.exec(hop);
+  if (!written) return hop;
+  const address = written[1] ?? written[2] ?? '';
+  const port = Number(written[3]);
+  return net.isIP(address) === (written[1] === undefined ? 6 : 4) && port >= 1 && port <= 65_535 ? address : hop;
+}
+
+/** The address the whitelist is matched with; both guards use this one. */
+export function resolveWhitelistedClientAddress(
+  config: { transportSecurity?: string; trustedProxies?: readonly string[] },
   remoteAddress: string,
   headers: Record<string, string>,
 ): { ok: true; clientAddress: string } | { ok: false; code: McpDenialCode } {
   if (config.transportSecurity === 'trusted_tls_proxy') {
-    const forwardedFor = headers['x-forwarded-for'];
-    if (!forwardedFor || !matchesAnyCidr(remoteAddress, config.trustedProxies ?? [])) {
+    const trustedProxies = config.trustedProxies ?? [];
+    const clientAddress = forwardedClientAddress(headers['x-forwarded-for'] ?? '', trustedProxies);
+    if (clientAddress === null || !matchesAnyCidr(remoteAddress, trustedProxies)) {
       return { ok: false, code: 'MCP_TRUSTED_PROXY_DENIED' };
     }
     if (headers['x-forwarded-proto'] !== 'https') {
       return { ok: false, code: 'MCP_TRANSPORT_DENIED' };
     }
-    return { ok: true, clientAddress: normalizeIp(forwardedFor.split(',')[0]?.trim() ?? '') };
+    return { ok: true, clientAddress };
   }
 
   return { ok: true, clientAddress: remoteAddress };

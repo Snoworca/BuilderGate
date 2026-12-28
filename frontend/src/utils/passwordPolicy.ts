@@ -1,4 +1,4 @@
-export const PASSWORD_MIN_LENGTH = 4;
+export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 export const PASSWORD_ALLOWED_SPECIAL_CHARS = '!@#$%^&*()_+=/-';
 export const PASSWORD_POLICY_REQUIREMENT_MESSAGE =

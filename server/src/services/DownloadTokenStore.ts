@@ -2,6 +2,7 @@
 // which carries no Authorization header, so the authenticated token route hands out a token that
 // stands for one resolved file for a short time, and the download route spends it.
 import crypto from 'node:crypto';
+import { LinkTokenStore } from './LinkTokenStore.js';
 
 export interface FileDownloadTarget {
   kind?: 'file';
@@ -35,13 +36,13 @@ export type DownloadTarget = FileDownloadTarget | ZipDownloadTarget | RoomFileDo
 
 type Entry = DownloadTarget & { expiresAt: number };
 
-export class DownloadTokenStore {
-  private readonly entries = new Map<string, Entry>();
+export class DownloadTokenStore extends LinkTokenStore<[target: DownloadTarget], Entry> {
   private readonly ttlMs: number;
   private readonly now: () => number;
   private readonly capacity: number;
 
   constructor(options: { ttlMs?: number; now?: () => number; capacity?: number } = {}) {
+    super();
     this.ttlMs = options.ttlMs ?? 60_000;
     this.now = options.now ?? Date.now;
     this.capacity = options.capacity ?? 256;

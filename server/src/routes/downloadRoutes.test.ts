@@ -18,13 +18,15 @@ const SESSION_ID = 'session-download';
 interface RawResponse { status: number; headers: IncomingHttpHeaders; body: Buffer }
 
 async function withApp(
-  run: (ctx: { cwd: string; store: DownloadTokenStore; send: (method: string, urlPath: string, body?: unknown) => Promise<RawResponse>; clock: { now: number } }) => Promise<void>,
+  run: (ctx: { cwd: string; checks: { before?: () => void }; store: DownloadTokenStore; send: (method: string, urlPath: string, body?: unknown) => Promise<RawResponse>; clock: { now: number } }) => Promise<void>,
 ): Promise<void> {
   const cwd = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'buildergate-download-')));
+  /** Runs while a path is being checked. */
+  const checks: { before?: () => void } = {};
   const sessionManager = {
     getSession: (id: string): unknown => (id === SESSION_ID ? { id } : null),
     getPtyPid: (): number | null => null,
-    getInitialCwd: (): string | null => cwd,
+    getInitialCwd: (): string | null => { checks.before?.(); return cwd; },
     getCwdFilePath: (): string | null => null,
   };
   const service = new FileService(sessionManager as never, {
@@ -60,7 +62,7 @@ async function withApp(
         if (payload !== undefined) req.write(payload);
         req.end();
       });
-      await run({ cwd, store, send, clock });
+      await run({ cwd, checks, store, send, clock });
     });
   } finally {
     await fs.rm(cwd, { recursive: true, force: true });
@@ -152,5 +154,16 @@ test('FR-FEX-021 AC-3: a file deleted after the token was issued answers 404 and
     const response = await send('GET', String(issued.url));
     assert.equal(response.status, 404);
     assert.equal(code(response), 'PATH_NOT_FOUND');
+  });
+});
+
+test('SEC-BGSTAB-008 AC-7: a link asked for before a password change is not issued after it', async () => {
+  await withApp(async ({ cwd, checks, store, send }) => {
+    await fs.writeFile(path.join(cwd, 'a.txt'), 'a');
+    checks.before = () => store.clear(); // the password changes while the file is being checked
+    const refused = await send('POST', `/api/sessions/${SESSION_ID}/files/download-token`, { path: 'a.txt' });
+    assert.equal(refused.status, 401, refused.body.toString());
+    assert.equal(code(refused), 'INVALID_TOKEN');
+    assert.equal(store.size(), 0);
   });
 });

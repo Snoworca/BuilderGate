@@ -254,6 +254,7 @@ test('FR-MSG-014: the dedicated listener serves TLS, takes /mcp/peer and /mcp/co
     protocol: 'https',
     sslConfig,
     isAllowed: () => allowed,
+    createChallenge: () => undefined,
     accept: (socket, req) => {
       accepted.push(req as Record<string, unknown>);
       return { onText: () => {}, onClose: () => {} };
@@ -283,7 +284,7 @@ test('FR-MSG-014: the dedicated listener serves TLS, takes /mcp/peer and /mcp/co
     assert.equal((await request(port, 'POST', '/mcp/contact-request', '{}')).status, 403);
     assert.deepEqual(contactCalls, ['/mcp/contact-request']);
 
-    const busy = await openLanPeerListener({ port, protocol: 'https', sslConfig, isAllowed: () => true, accept: () => ({ onText: () => {}, onClose: () => {} }), contactRequest: () => false });
+    const busy = await openLanPeerListener({ port, protocol: 'https', sslConfig, isAllowed: () => true, createChallenge: () => undefined, accept: () => ({ onText: () => {}, onClose: () => {} }), contactRequest: () => false });
     assert.deepEqual(busy, { ok: false, code: 'LAN_PORT_IN_USE' });
   } finally {
     await opened.handle.close();
@@ -307,6 +308,7 @@ test('FR-MSG-014: the LAN listener answers 403 to HTTP and refuses the upgrade w
     protocol: 'https',
     sslConfig,
     isAllowed: () => true,
+    createChallenge: () => undefined,
     accept: (_socket, req) => { accepted.push(req); return { onText: () => {}, onClose: () => {} }; },
     contactRequest: (req, res) => {
       if (!(req.url ?? '').startsWith('/mcp/contact-request')) return false;
@@ -343,6 +345,7 @@ test('FR-MSG-014 AC-3: an http listener opens without a certificate and serves /
     protocol: 'http',
     sslConfig: { certPath: '/nonexistent/cert.pem', keyPath: '/nonexistent/key.pem', caPath: '' },
     isAllowed: () => true,
+    createChallenge: () => undefined,
     accept: (_socket, req) => { accepted.push(req as Record<string, unknown>); return { onText: () => {}, onClose: () => {} }; },
     contactRequest: (req, res) => {
       if (!(req.url ?? '').startsWith('/mcp/contact-request')) return false;
@@ -380,6 +383,7 @@ test('FR-MSG-014 AC-3: an https listener without a readable certificate does not
     protocol: 'https',
     sslConfig: { certPath: '/nonexistent/cert.pem', keyPath: '/nonexistent/key.pem', caPath: '' },
     isAllowed: () => true,
+    createChallenge: () => undefined,
     accept: () => ({ onText: () => {}, onClose: () => {} }),
     contactRequest: () => false,
   });

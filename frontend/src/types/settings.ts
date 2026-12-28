@@ -291,4 +291,6 @@ export interface SettingsApplySummary {
 export interface SettingsSaveResponse extends SettingsSnapshot {
   changedKeys: EditableSettingsKey[];
   applySummary: SettingsApplySummary;
+  /** SEC-BGSTAB-008: after a password change, the login that replaces this one. settingsApi stores it. */
+  login?: { token: string; expiresIn: number };
 }

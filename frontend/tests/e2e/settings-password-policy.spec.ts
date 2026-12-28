@@ -214,11 +214,11 @@ test.describe('Settings password policy', () => {
     const newPassword = passwordInputs.nth(1);
     const confirmPassword = passwordInputs.nth(2);
     const saveButton = page.getByTestId('settings-save-button');
-    const policyMessage = 'Password must be 4 to 128 characters';
+    const policyMessage = 'Password must be 8 to 128 characters';
 
     await currentPassword.fill(requireTestPassword());
 
-    for (const invalidPassword of ['abc', 'abcd ', 'Password?1', 'A'.repeat(129)]) {
+    for (const invalidPassword of ['Abc123!', 'abcdefg ', 'Password?1', 'A'.repeat(129)]) {
       await newPassword.fill(invalidPassword);
       await confirmPassword.fill(invalidPassword);
 

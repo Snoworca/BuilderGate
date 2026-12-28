@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { GitService } from './GitService.js';
 import { createGitRunner, GitError, type GitErrorCode, type GitTarget, type RunGit } from './gitRunner.js';
@@ -39,11 +40,12 @@ function spyRunner() {
   return { runGit, calls };
 }
 
-function service(cwds: Record<string, string>, runGit?: RunGit) {
+function service(cwds: Record<string, string>, runGit?: RunGit, now?: () => number) {
   return new GitService({
     sessions: { getLastCwd: (id) => cwds[id] ?? null, getSessionLaunchCommand: () => 'powershell.exe' },
     listSessionIds: () => Object.keys(cwds),
     runGit: runGit ?? createGitRunner({ wslHelper: null }),
+    now,
   });
 }
 
@@ -113,7 +115,8 @@ test('FR-GIT-020 AC-1, AC-4: summary, status, log, commit, diff and compare read
 test('FR-GIT-020 AC-4: the summary is asked for once and kept per session and node', { timeout: 120_000 }, async (t) => {
   const { p, one } = fixture(t);
   const spy = spyRunner();
-  const svc = service({ s: p.dir }, spy.runGit);
+  // A summary is kept for a second: a still clock, so a slow git does not end it.
+  const svc = service({ s: p.dir }, spy.runGit, () => 1_000);
   await svc.repoTree('s');
   const statusIn = (dir: string) => spy.calls.filter((c) => c.args.includes('status') && real(c.cwd) === real(dir)).length;
   const [a, b, c] = await Promise.all([svc.summary('s', 'libs/one'), svc.summary('s', 'libs/one'), svc.summary('s')]);
@@ -164,7 +167,7 @@ test('FR-GIT-020 AC-5: a node that went away, lost its initialization or became 
   symlinkSync(away, nested.dir, 'junction');
   await assert.rejects(svc.summary('s', 'nested'), isCode('REPO_NODE_NOT_FOUND'), 'reached through a link');
 
-  rmSync(path.join(p.dir, 'sep'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await rm(path.join(p.dir, 'sep'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   await assert.rejects(svc.summary('s', 'sep'), isCode('REPO_NODE_NOT_FOUND'), 'gone');
 });
 

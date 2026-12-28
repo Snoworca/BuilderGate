@@ -177,16 +177,11 @@ function expiryFrom(at: number, days: number | null): string | null {
   return days === null ? null : new Date(at + days * DAY_MS).toISOString();
 }
 
-/** A name safe inside the `[from: external:<name>]` tag: no brackets, one line. */
-function cleanTokenName(value: string): string {
-  return cleanSenderField(value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' '));
-}
-
 type TokenSettings = Pick<StoredToken, 'name' | 'scopes' | 'workspaceIds' | 'expiresInDays' | 'ratePerMinute'>;
 
 /** The settings of a new token, or why they are refused. */
 function readSettings(input: Record<string, unknown>): TokenSettings | string {
-  const name = typeof input.name === 'string' ? cleanTokenName(input.name) : '';
+  const name = typeof input.name === 'string' ? cleanSenderField(input.name) : '';
   if (name === '' || name.length > MAX_NAME_LENGTH) return `name must be 1 to ${MAX_NAME_LENGTH} characters`;
   const settings: TokenSettings = {
     name,

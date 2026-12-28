@@ -38,12 +38,13 @@ export function createZipRoutes(store: DownloadTokenStore, zip: ZipArchiveServic
 
   // POST /api/sessions/:id/files/zip/token  { paths }
   router.post('/:id/files/zip/token', async (req: Request<{ id: string }>, res: Response) => {
+    const issue = store.beginIssue(); // @req SEC-BGSTAB-008 AC-7
     try {
       const paths = readPaths(req.body);
       // The count checks every path and sizes the job's progress bar.
       const counted = await zip.precount(req.params.id, paths);
       const jobId = zip.createJob(req.params.id, counted.totalBytes);
-      const token = store.issue({ kind: 'zip', sessionId: req.params.id, paths, name: counted.name, jobId });
+      const token = issue({ kind: 'zip', sessionId: req.params.id, paths, name: counted.name, jobId });
       res.set('Cache-Control', 'no-store');
       res.json({ token, url: `/api/downloads/${token}`, name: counted.name, jobId });
     } catch (err) {

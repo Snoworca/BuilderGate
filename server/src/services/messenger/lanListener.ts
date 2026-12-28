@@ -15,6 +15,7 @@ import { publishStoreAtomically } from '../../utils/atomicStoreWrite.js';
 import type { SSLConfig } from '../../types/config.types.js';
 import { closeMcpNodeHttpListener, createMcpNodeHttpListener } from '../McpNodeHttpListener.js';
 import { isValidAddressAllowList, matchesWhitelist } from '../McpSecurityContract.js';
+import type { PeerChallenge } from '../peer/peerKeyExchange.js';
 import { systemPeerClock, type PeerAcceptHandlers, type PeerClock, type PeerSocket } from '../peer/peerLinkManager.js';
 import { createPeerUpgradeHandler } from '../peer/peerWsTransport.js';
 
@@ -235,14 +236,19 @@ export async function openLanPeerListener(options: {
   sslConfig: SSLConfig;
   isAllowed: (remoteAddress: string) => boolean;
   /** The peer link manager's accept. Requests are tagged via: 'lan' so the hello check knows where they came from. */
-  accept: (socket: PeerSocket, request: unknown) => PeerAcceptHandlers;
+  accept: (socket: PeerSocket, request: unknown, challenge?: PeerChallenge) => PeerAcceptHandlers;
+  /** @req SEC-MSG-003 AC-1: the peer link manager's createChallenge, so a dialer need not send its key. */
+  createChallenge: () => PeerChallenge | undefined;
   /** Answers /mcp/contact-request; false for any other path. */
   contactRequest: (request: IncomingMessage, response: ServerResponse) => boolean;
 }): Promise<LanOpenResult> {
   const admitted = (request: IncomingMessage) =>
     !carriesForwardingHeader(request.headers) && options.isAllowed(request.socket.remoteAddress ?? '');
   const onUpgrade = createPeerUpgradeHandler({
-    manager: { accept: (socket, request) => options.accept(socket, { ...(request as Record<string, unknown>), via: 'lan' }) },
+    manager: {
+      accept: (socket, request, challenge) => options.accept(socket, { ...(request as Record<string, unknown>), via: 'lan' }, challenge),
+      createChallenge: options.createChallenge,
+    },
     isAllowed: admitted,
   });
   const onRawRequest = (request: IncomingMessage, response: ServerResponse) => {

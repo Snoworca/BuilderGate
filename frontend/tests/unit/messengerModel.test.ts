@@ -638,3 +638,34 @@ test('FR-MSG-001 AC-2: the room list mention badge is yellow with dark text, not
   assert.match(rule, /color:\s*var\(--msgr-on-for-me\)/);
   assert.doesNotMatch(rule, /danger/);
 });
+
+import { contactKeyNote } from '../../src/components/Messenger/messengerModel.ts';
+
+const enMessages = JSON.parse(readCatalogFile(new URL('../../public/locales/messages.en.json', import.meta.url), 'utf8')) as Record<string, string>;
+
+test('SEC-MSG-003 AC-3: a contact whose key travels in the clear says so on its row, and what to do', () => {
+  assert.equal(contactKeyNote({ name: 'k', state: 'connected', keyInClear: true }), 'messenger.contact.keyInClear');
+  assert.equal(contactKeyNote({ name: 'k', state: 'connected' }), null);
+  assert.match(enMessages['messenger.contact.keyInClear'] ?? '', /unencrypted.*[Uu]pdate/);
+  assert.match(koMessages['messenger.contact.keyInClear'] ?? '', /암호화 없이.*업데이트/);
+});
+
+test('SEC-MSG-003 AC-4: a contact that asks for its key in the clear again has its own line', () => {
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'KEY_PROOF_REQUIRED', lastSeen: '2026-11-07T09:00:00Z' }, new Date('2026-11-07T12:00:00Z')), { key: 'messenger.contact.keyProofRequired' });
+  assert.ok(enMessages['messenger.contact.keyProofRequired']);
+  assert.ok(koMessages['messenger.contact.keyProofRequired']);
+});
+
+test('SEC-MSG-003 AC-5: the http note says that message content is not encrypted, that https is the way out, and that contacts are made again', () => {
+  const en = enMessages['messenger.lan.warning.plainHttp'] ?? '';
+  const ko = koMessages['messenger.lan.warning.plainHttp'] ?? '';
+  for (const [text, parts] of [[en, [/messages and files/i, /change/i, /HTTPS/, /Apply settings/, /add.*again/]], [ko, [/메시지.*파일/, /바꿀/, /HTTPS/, /설정 적용/, /다시 추가/]]] as const) {
+    for (const part of parts) assert.match(text, part);
+  }
+});
+
+test('SEC-MSG-003 AC-6: a contact whose new key the other PC cannot save says so, and what to check there', () => {
+  assert.deepEqual(contactStatus({ name: 'k', state: 'disconnected', error: 'PEER_KEY_NOT_SAVED', lastSeen: '2026-11-07T09:00:00Z' }, new Date('2026-11-07T12:00:00Z')), { key: 'messenger.contact.keyNotSaved' });
+  assert.match(enMessages['messenger.contact.keyNotSaved'] ?? '', /save.*disk/i);
+  assert.match(koMessages['messenger.contact.keyNotSaved'] ?? '', /저장.*디스크/);
+});

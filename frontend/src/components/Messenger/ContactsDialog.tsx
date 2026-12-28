@@ -9,7 +9,7 @@ import { messengerApi, MessengerError } from '../../services/api.ts';
 import { messengerActions } from './messengerActions.ts';
 import { clipboardDepsOf, copyTextToClipboard } from '../../utils/clipboardCopy.ts';
 import { useOwnerDocument } from '../popout/ownerDocument.ts';
-import { classifyContactInput, codeRedeemedKey, connectFailureKey, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
+import { classifyContactInput, codeRedeemedKey, connectFailureKey, contactKeyNote, contactPortNote, contactRequestNote, validatePersonName } from './messengerModel.ts';
 import { knownLanPort, lanAllowListText, lanFirewallNoteKey, lanMode, lanPatchBody, lanSettingsChanges, lanWarnings, parseLanPort, runDialogAction, visibleConnectionCode, type LanProtocol } from './messengerWindowModel.ts';
 import { errorText } from './messengerFormat.ts';
 import { messengerErrorKey } from './messengerErrors.ts';
@@ -314,6 +314,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
               {state.contacts.length === 0 && <tr><td colSpan={3} className="msgr-faint">{t('messenger.contacts.none')}</td></tr>}
               {state.contacts.map((contact) => {
                 const portNote = contactPortNote(contact);
+                const keyNote = contactKeyNote(contact);
                 const blockedByMcpLink = state.requests.some((request) => request.fromNode === contact.name && contactRequestNote(request) !== null);
                 return (
                 <tr key={contact.name}>
@@ -323,6 +324,7 @@ export function ContactsDialog({ state, initialName, focusAddress = false, onInv
                       <span className={`msgr-dot ${contactDot(contact)}`} aria-hidden="true" />
                       {contactStateText(contact)}
                     </span>
+                    {keyNote !== null && <div className="msgr-hint">{t(keyNote)}</div>}
                     {portNote !== null && (
                       <div className="msgr-hint">
                         {t(portNote)}{' '}

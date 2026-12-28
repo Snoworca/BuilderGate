@@ -29,6 +29,7 @@ export function createDownloadTokenRoutes(fileService: FileService, store: Downl
   const router = Router();
   // POST /api/sessions/:id/files/download-token  { path }
   router.post('/:id/files/download-token', async (req: Request<{ id: string }, unknown, { path?: unknown }>, res: Response) => {
+    const issue = store.beginIssue(); // @req SEC-BGSTAB-008 AC-7
     try {
       const filePath = typeof req.body?.path === 'string' ? req.body.path : '';
       if (!filePath) {
@@ -36,7 +37,7 @@ export function createDownloadTokenRoutes(fileService: FileService, store: Downl
         return;
       }
       const target = await fileService.resolveDownload(req.params.id, filePath);
-      const token = store.issue({ sessionId: req.params.id, path: target.path, name: target.name });
+      const token = issue({ sessionId: req.params.id, path: target.path, name: target.name });
       res.set('Cache-Control', 'no-store');
       res.json({ token, url: `/api/downloads/${token}`, name: target.name, size: target.size });
     } catch (err) {

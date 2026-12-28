@@ -486,3 +486,22 @@ test('FR-SBOARD-006 AC-8 FR-SBOARD-008 AC-6 AC-8 the board says what is typed fo
   await held.tick();
   assert.equal(heard.at(-1), 'K four unentered', 'FR-SBOARD-008 AC-8');
 });
+
+test('SEC-MCP-007 AC-2: a webhook text is refused like an agent message when no agent is in front, and goes in otherwise', async () => {
+  const typed: string[] = [];
+  let away: false | 'away' = 'away';
+  const deliver = createSubagentAwareDelivery({
+    gate: { prepare: async () => { throw new Error('a paste passes no gate'); } },
+    held: createHeldMessages({ probe: async () => ({ alive: true, screen: MAIN }), log: () => undefined }),
+    exclusive: createSessionLocks(), sessionIdOf: () => 's-1',
+    agentIsAway: async () => away,
+    deliverNow: async (delivery) => { typed.push(String(delivery.prompt)); return { ok: true }; },
+  });
+  const webhook = { source: 'webhook', actor: { type: 'webhook', sessionKey: '0' }, deliveryMode: 'paste', sessionKey: 'K', prompt: 'x' };
+  const refused = await deliver(webhook);
+  assert.equal(refused.code, 'AGENT_NOT_FOREGROUND');
+  assert.deepEqual(typed, []);
+  away = false;
+  assert.equal((await deliver(webhook)).ok, true);
+  assert.deepEqual(typed, ['x']);
+});

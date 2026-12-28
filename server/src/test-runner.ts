@@ -1703,12 +1703,12 @@ function testRuntimeConfigPlatformNormalization(): void {
 
 function testPasswordPolicyContract(): void {
   const validCases = [
-    'Abc1',
+    'Abcdefg1',
     'Aa1!@#$%^&*()_+=/-',
     'Aa1!'.repeat(32),
   ];
   const invalidCases = [
-    'Ab3',
+    'Abcdef1',
     'Abc1 ',
     'Abc1\t',
     '한글Pass1',
@@ -21632,9 +21632,7 @@ function testTOTPServiceReplay(): void {
   const result1 = service.verifyTOTP(code, makeOTPData({ attempts: 0 }));
   assert.equal(result1.valid, true, 'First use should succeed');
 
-  // Simulate reply: use the same time step as lastUsedStep
-  const currentStep = Math.floor(Date.now() / 30000);
-  const result2 = service.verifyTOTP(code, makeOTPData({ attempts: 0, totpLastUsedStep: currentStep }));
+  const result2 = service.verifyTOTP(code, makeOTPData({ attempts: 0 }));
   assert.equal(result2.valid, false, 'Replay with same timeStep should be rejected (NFR-105)');
 }
 
@@ -22206,12 +22204,11 @@ async function invokeLogin(
   });
 }
 
-// B1 only: preserve the real loopback peer for the three req.ip assertions.
+// B1 only: preserve the real loopback peer for the three localhost-bypass assertions.
 // Run serially with the other B1 listeners on the exclusive test port.
 async function invokeLoopbackLoginOverTcp(
   accessors: Parameters<typeof createAuthRoutes>[0],
   body: Record<string, unknown>,
-  ip = '192.168.1.1',
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   // This helper speaks real TCP on purpose: the localhost-bypass branch reads the peer address
   // off the socket, which a unix-socket fixture cannot provide. Everything else about it is
@@ -22224,7 +22221,8 @@ async function invokeLoopbackLoginOverTcp(
   // and its sockets were still coming down. Close is awaited here, open sockets are tracked and
   // destroyed, and the request carries a timeout, so a second call in the same process starts
   // from a clean slate instead of from whatever the first one left running.
-  const app = createAuthTestApp(accessors);
+  // SEC-BGSTAB-009: login judges the address getRequestIp reports, so it must report the socket's here.
+  const app = createAuthTestApp({ ...accessors, getRequestIp: (req: Request) => req.socket.remoteAddress ?? '' });
   const server = http.createServer(app);
   const sockets = new Set<import('node:net').Socket>();
   server.on('connection', (socket) => {
@@ -22248,7 +22246,6 @@ async function invokeLoopbackLoginOverTcp(
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(postBody),
-          'x-test-remote-addr': ip,
         },
       }, (res) => {
         const chunks: Buffer[] = [];

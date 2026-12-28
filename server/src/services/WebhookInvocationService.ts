@@ -9,6 +9,7 @@ import {
   rotateWebhookCredential,
   serializeWebhookCredentialResponse,
 } from './McpSecurityContract.js';
+import { CONTROL_CHARACTERS_REFUSED, hasControlCharacters, unsentText, withLfLineBreaks } from './promptText.js';
 
 type StringRecord = Record<string, unknown>;
 
@@ -32,6 +33,8 @@ type WebhookInvocationDeps = {
   searchSessions?: (request: unknown) => unknown;
   openAgent?: (request: unknown) => unknown;
   deliverMessage?: (request: unknown) => unknown;
+  /** Whether the program in that terminal takes several lines as one paste. */
+  bracketedPaste?: (sessionKey: string) => boolean;
   checkRateLimit?: (request: unknown) => unknown;
 };
 
@@ -214,7 +217,7 @@ export function createWebhookInvocationService(deps: WebhookInvocationDeps = {})
     const queryKey = asString(query.key);
     // FR-MCP-014 AC-1: the key travels as `Authorization: Bearer <key>`.
     const headerKey = bearerToken(headers.authorization);
-    const prompt = asString(query.prompt) ?? asString(input.prompt) ?? '';
+    const prompt = withLfLineBreaks(asString(query.prompt) ?? asString(input.prompt) ?? '');
     const auditId = `audit_${crypto.randomUUID()}`;
     const credentialKind = headerKey ? 'header' : 'query';
 
@@ -276,6 +279,15 @@ export function createWebhookInvocationService(deps: WebhookInvocationDeps = {})
     }));
     if (preliminaryPolicy.allowed === false) {
       return deny(deps, input, asString(preliminaryPolicy.code) ?? 'WEBHOOK_KEY_INVALID', auditId);
+    }
+
+    // @req SEC-MCP-007 AC-1
+    if (hasControlCharacters(prompt)) {
+      return {
+        ...deny(deps, input, 'VALIDATION_ERROR', auditId),
+        message: `Nothing was typed: the prompt may have ${CONTROL_CHARACTERS_REFUSED}`,
+        fieldErrors: { prompt: CONTROL_CHARACTERS_REFUSED },
+      };
     }
 
     const targetQuery = asString(query.target);
@@ -340,13 +352,23 @@ export function createWebhookInvocationService(deps: WebhookInvocationDeps = {})
       };
     }
 
+    // @req SEC-MCP-007 AC-3: a webhook never presses Enter, so several lines go as one paste.
+    const text = unsentText(prompt, deps.bracketedPaste?.(deliveryTargetSessionKey) === true);
+    if (text === null) {
+      return {
+        ...deny(deps, input, 'INPUT_REJECTED_ENTER_POLICY', auditId),
+        message: 'Nothing was typed: the program in that terminal would take a line break as Enter. Send one line',
+      };
+    }
+
     deps.recordAssignment?.(assignment);
     deps.audit?.({ auditId, actorType: 'webhook', credentialKind, result: 'accepted', promptHash: assignment.promptHash });
     deps.accessLog?.(redactWebhookAccess(input, auditId, 'accepted'));
     const deliveryResult = asRecord(await deps.deliverMessage?.({
       assignment,
       sessionKey: deliveryTargetSessionKey,
-      prompt,
+      source: 'webhook',
+      prompt: text,
       deliveryMode: 'paste',
       actor: { type: 'webhook', sessionKey: '0' },
       auditContext: { auditId, actorType: 'webhook' },

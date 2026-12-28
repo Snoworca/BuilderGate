@@ -237,12 +237,22 @@ const CONSUMER_CATALOG: readonly CatalogEntry[] = [
 // 2026-11-01 (PERF-GIT-001 AC-11): moved again for the same reason -- fileManager.gitQuickTimeoutMs
 // and fileManager.gitTimeoutMs were added in the same three places, plus a fileManager block for a
 // file that has none; the diff adds no resourceLimits access.
+//
+// 2026-12-28 (SEC-BGSTAB-012, #518): moved again for the same reason -- the config is now written by
+// writeOwnerOnlyFileSync, which changed an import and writePreparedResult above that access; the diff
+// adds no resourceLimits access, so only its owner offset shifted.
+//
+// 2026-12-28 (SEC-BGSTAB-013, #519): moved again for the same reason -- the auth secrets are placed by
+// utils/json5Text.ts and no longer pass through renderPatchedConfig; one access before, one after.
+//
+// 2026-12-28 (SEC-BGSTAB-013, #519): moved once more -- the settings screen's values are placed the same
+// way, so the one access moved from renderResourceLimitsRootBody to renderPatchedConfig.
 const PATH_CLASSIFICATIONS: readonly TerminalResourcePathClassification[] = [
   { path: 'server/src/types/config.types.ts', classification: 'schema-source', symbol: 'ResourceLimitsConfig', evidenceSignature: 'export interface ResourceLimitsConfig', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Typed source; it does not make runtime decisions.' },
   { path: 'server/src/schemas/config.schema.ts', classification: 'schema-source', symbol: 'resourceLimitsSchema', evidenceSignature: 'export const resourceLimitsSchema', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Validation/default source; it does not make runtime decisions.' },
   { path: 'server/src/services/RuntimeConfigStore.ts', classification: 'policy-projection', symbol: 'getTerminalResourcePolicyObservation', evidenceSignature: 'getTerminalResourcePolicyObservation', accessEvidenceSha256: '78427023d0a139495e813d8d5fdde67f468708854da8eb7e93b527763c48b69c', reason: 'Projects effective values and evidence without claiming consumer application.' },
   { path: 'server/src/services/SettingsService.ts', classification: 'settings-facade', symbol: 'mergeEditablePatch', evidenceSignature: 'mergeEditablePatch', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Settings facade passes values to persistence/runtime boundaries.' },
-  { path: 'server/src/services/ConfigFileRepository.ts', classification: 'persistence-boundary', symbol: 'applyEditableValues', evidenceSignature: 'function applyEditableValues', accessEvidenceSha256: '70c3bbe3bae7dd0286f2c53a1cdb9c9d993af44341e528730ec99762d5d78172', reason: 'Persists configuration; it is not a terminal runtime consumer.' },
+  { path: 'server/src/services/ConfigFileRepository.ts', classification: 'persistence-boundary', symbol: 'applyEditableValues', evidenceSignature: 'function applyEditableValues', accessEvidenceSha256: '06b68e72b85e81f27d746a6fa9a57ac84db63c438913914bbf0433ef5ce394c5', reason: 'Persists configuration; it is not a terminal runtime consumer.' },
   { path: 'frontend/src/utils/inputReliabilityMode.ts', classification: 'policy-projection', symbol: 'getTerminalResourceLimits', evidenceSignature: 'export function getTerminalResourceLimits', accessEvidenceSha256: '5c0e5934d04fe2a9efd6a69c26f23fc745c7e837b99305523ac7847c39ab6cb6', reason: 'Browser config projection plus tombstone cleanup consumer.' },
   { path: 'frontend/src/utils/terminalOutputHotPath.ts', classification: 'policy-projection', symbol: 'getTerminalOutputHotPathLimits', evidenceSignature: 'getTerminalResourceLimits()', accessEvidenceSha256: '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945', reason: 'Caches browser terminal limits for downstream runtime consumers.' },
   { path: 'frontend/src/components/Settings/settingsDraftHelpers.ts', classification: 'settings-facade', symbol: 'mergeSettingsDraft', evidenceSignature: 'resourceLimits.headless.pendingOutputMaxBytes', accessEvidenceSha256: '37e29d7a9b35d8580277ec9cad6dacad0975a3b6648e190eb6b9bcc979e5701a', reason: 'Settings draft projection; it does not apply terminal runtime decisions.' },

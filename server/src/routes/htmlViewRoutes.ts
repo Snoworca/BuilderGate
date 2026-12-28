@@ -2,26 +2,34 @@
 //
 // POST /api/sessions/:id/files/html-view (JWT) checks an .html/.htm file with the file API rules and
 // issues a token. GET /api/html-view/<token>/<path> serves that session folder's files without a JWT,
-// so the page in the editor's sandboxed iframe can load its stylesheets, scripts, images and fetches
+// so the page in the editor's sandboxed iframe can load its stylesheets, scripts, images and fonts
 // by relative URL. Every response of that route forces a sandboxed, opaque origin (CSP sandbox
-// without allow-same-origin): the page's scripts run but cannot read the application's storage or
-// call its API as the user. The application keeps frame-ancestors 'none' everywhere else.
+// without allow-same-origin): the page's scripts run but cannot read the application's storage,
+// call its API as the user or read the folder's files. The application keeps frame-ancestors 'none'
+// everywhere else.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { FileService } from '../services/FileService.js';
+import type { InstallationFileGuard } from '../services/installationFiles.js';
 import { isBlobTarget, type HtmlViewBlobToken, type HtmlViewResult, type HtmlViewTokenStore } from '../services/HtmlViewTokenStore.js';
 import type { OpenedRoomFile } from '../services/messenger/roomService.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
 
-export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals allow-popups';
-export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'`;
+/** @req SEC-BGSTAB-007 AC-7: no allow-popups: the address of a new window is one more way out for what a page holds. */
+export const HTML_VIEW_SANDBOX = 'sandbox allow-scripts allow-forms allow-modals';
+/**
+ * @req SEC-BGSTAB-007 AC-7: inline code, data and the files of this route work; no other address is
+ * reached. connect-src 'none': no fetch, not even of the page's own folder. img-src, font-src,
+ * media-src and frame-src fall back to default-src.
+ */
+export const HTML_VIEW_CSP = `${HTML_VIEW_SANDBOX}; frame-ancestors 'self'; default-src 'self' data: blob:; connect-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; form-action 'self'`;
 
 /** @req FR-MSG-039 AC-3: the one path a blob-source token answers. */
 export const HTML_VIEW_BLOB_PATH = 'decision.html';
-/** @req FR-MSG-039 AC-3: a room's decision export runs its inline form script and reaches no network address and no form target. */
-export const HTML_VIEW_BLOB_CSP = `${HTML_VIEW_CSP}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`;
+/** @req FR-MSG-039 AC-3: a room's decision export runs its inline form script and reaches no network address and no form target. It reads no file, so its links may open a window. */
+export const HTML_VIEW_BLOB_CSP = `${HTML_VIEW_SANDBOX} allow-popups; frame-ancestors 'self'; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'`;
 
 /** @req FR-MSG-039 AC-3: the room files a blob-source token reads (RoomService.openRoomFile). */
 export interface HtmlViewBlobSource {
@@ -54,6 +62,11 @@ function hasForeignHiddenSegment(requested: string, page: string): boolean {
     for (let j = 0; j <= i; j += 1) if (fold(segments[j]) !== fold(pageFolder[j])) return true;
     return false;
   });
+}
+
+/** The path below the root a request really named. A pnpm package is a link into node_modules/.pnpm, which stays loadable. */
+function realRequestOf(root: string, realPath: string): string {
+  return toPosix(path.relative(root, realPath)).replace(/(^|\/)node_modules\/\.pnpm(?=\/)/g, '$1node_modules/pnpm');
 }
 
 /** The requested path names the token's page (case-folded where the file system folds). */
@@ -105,6 +118,21 @@ export function htmlViewContentType(filePath: string): string {
   return CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream';
 }
 
+/**
+ * What the opaque origin loads only with a CORS grant, by Sec-Fetch-Dest: module scripts, fonts, and
+ * scripts and stylesheets marked crossorigin. Nothing else gets the grant, because it is also what
+ * lets a script read a file, and a page can carry out what it reads by ways no policy covers (a
+ * prerendered link, the address it moves to, WebRTC). The type is checked too: a browser may ask for
+ * a JSON module as a script. What stays readable is what a .js or .css file shows once it is loaded
+ * (its exports, globals, function text and rules), and the size of an image.
+ * @req SEC-BGSTAB-007 AC-7
+ */
+const CORS_GRANTS: ReadonlyMap<string, RegExp> = new Map([['script', /^text\/javascript/], ['style', /^text\/css/], ['font', /^font\//]]);
+
+function needsCorsGrant(req: Request, contentType: string): boolean {
+  return CORS_GRANTS.get(String(req.headers['sec-fetch-dest']))?.test(contentType) ?? false;
+}
+
 /** Each segment URL-encoded, '/' kept. */
 function encodePath(relative: string): string {
   return relative.split('/').filter((s) => s !== '').map(encodeURIComponent).join('/');
@@ -136,10 +164,9 @@ const isolationHeaders: RequestHandler = (_req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
-    // The sandboxed page has an opaque origin, so its resource loads and fetches are cross-origin.
+    // The sandboxed page has an opaque origin, so its resource loads are cross-origin.
     // The token in the path is the only credential; no cookie or header is honoured here.
     'Cross-Origin-Resource-Policy': 'cross-origin',
-    'Access-Control-Allow-Origin': '*',
   });
   next();
 };
@@ -169,22 +196,24 @@ async function sendBlob(req: Request, res: Response, target: HtmlViewBlobToken, 
   }
 }
 
-export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTokenStore, options: { auth: RequestHandler; blobs?: HtmlViewBlobSource }): HtmlViewRoutes {
+export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTokenStore, options: { auth: RequestHandler; isInstallationFile: InstallationFileGuard; blobs?: HtmlViewBlobSource }): HtmlViewRoutes {
   const sessionRouter = Router();
 
   // POST /api/sessions/:id/files/html-view  { path }
   sessionRouter.post('/:id/files/html-view', async (req: Request<{ id: string }>, res: Response) => {
+    const issue = store.beginIssue(); // @req SEC-BGSTAB-008 AC-7: a password change meanwhile refuses it
     try {
       const filePath = typeof (req.body as { path?: unknown } | undefined)?.path === 'string' ? (req.body as { path: string }).path : '';
       if (!filePath) throw new AppError(ErrorCode.INVALID_INPUT, 'path is required');
       // SEC-FOP-002 AC-7: a file in another worktree of the repository is scoped to that worktree.
       // SEC-FOP-003 AC-6: a file outside the session folder and every worktree, to its own folder.
       const file = await fileService.resolveHtmlViewSource(req.params.id, filePath);
+      if (await options.isInstallationFile(file.path)) throw new AppError(ErrorCode.PATH_BLOCKED);
       if (!HTML_EXTENSIONS.has(path.extname(file.name).toLowerCase())) throw new AppError(ErrorCode.INVALID_INPUT, 'not an .html or .htm file');
       const root = file.root;
       const relative = toPosix(path.relative(root, file.path));
       if (relative === '' || relative.startsWith('../') || path.isAbsolute(relative)) throw new AppError(ErrorCode.PATH_TRAVERSAL);
-      const token = store.issue({ sessionId: req.params.id, userId: userOf(req), root, filePath: relative });
+      const token = issue({ sessionId: req.params.id, userId: userOf(req), root, filePath: relative }, req);
       const folder = path.posix.dirname(relative);
       res.set('Cache-Control', 'no-store');
       res.json({
@@ -200,7 +229,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
 
   // GET /api/sessions/:id/files/html-view/:token/resources
   sessionRouter.get('/:id/files/html-view/:token/resources', (req: Request<{ id: string; token: string }>, res: Response) => {
-    if (store.peek(req.params.token, req.params.id, userOf(req)) === null) {
+    if (store.peek(req.params.token, req.params.id, userOf(req), req) === null) {
       sendError(res, new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
       return;
     }
@@ -220,7 +249,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
       }
       sendError(res, err);
     };
-    if (store.peek(req.params.token, req.params.id, userOf(req)) === null) {
+    if (store.peek(req.params.token, req.params.id, userOf(req), req) === null) {
       refuse(new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
       return;
     }
@@ -284,7 +313,7 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
   viewRouter.get(/^\/([^/]+)(?:\/(.*))?$/, isolationHeaders, async (req: Request, res: Response) => {
     const match = /^\/([^/]+)(?:\/(.*))?$/.exec(req.path);
     const token = match?.[1] ?? '';
-    const target = store.use(token);
+    const target = store.use(token, req);
     if (target === null) {
       sendError(res, new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
       return;
@@ -327,6 +356,10 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
     let file: { path: string; size: number };
     try {
       file = await fileService.resolveHtmlViewFile(target.sessionId, target.root, relative);
+      // @req SEC-BGSTAB-007 AC-6: both rules on the file the path really leads to, past links and short names.
+      if (hasForeignHiddenSegment(realRequestOf(target.root, file.path), target.filePath) || await options.isInstallationFile(file.path)) {
+        throw new AppError(ErrorCode.PATH_BLOCKED);
+      }
     } catch (err) {
       if (err instanceof AppError && err.code === ErrorCode.SESSION_NOT_FOUND) {
         sendError(res, new AppError(ErrorCode.HTML_VIEW_TOKEN_INVALID));
@@ -338,7 +371,9 @@ export function createHtmlViewRoutes(fileService: FileService, store: HtmlViewTo
     }
     outcome('loaded');
     res.status(200);
-    res.set({ 'Content-Type': htmlViewContentType(file.path), 'Content-Length': String(file.size) });
+    const contentType = htmlViewContentType(file.path);
+    res.set({ 'Content-Type': contentType, 'Content-Length': String(file.size) });
+    if (needsCorsGrant(req, contentType)) res.set('Access-Control-Allow-Origin', '*');
     if (req.method === 'HEAD') {
       res.end();
       return;

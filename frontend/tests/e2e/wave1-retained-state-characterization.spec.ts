@@ -1778,7 +1778,10 @@ test.describe('OBS-BGSTAB-004 refresh retained-state characterization', () => {
       'OBS-BGSTAB-004 AC-4/6 contract not implemented',
     );
     const runtimeConfig = await page.evaluate(async () => {
-      const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+      const response = await fetch('/api/runtime-config', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${localStorage.getItem('cws_auth_token')}` },
+      });
       if (!response.ok) throw new Error(`runtime config failed: ${response.status}`);
       return response.json();
     });
@@ -1818,7 +1821,10 @@ test.describe('OBS-BGSTAB-004 refresh retained-state characterization', () => {
       'OBS-BGSTAB-004 AC-5 contract not implemented',
     );
     const runtimeConfig = await page.evaluate(async () => {
-      const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+      const response = await fetch('/api/runtime-config', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${localStorage.getItem('cws_auth_token')}` },
+      });
       return response.json();
     });
     const results = contract.runDeterministicRetainedStateCases({
@@ -1861,7 +1867,10 @@ test.describe('OBS-BGSTAB-004 refresh retained-state characterization', () => {
       legacyBoundaryBytes: LEGACY_BOUNDARY_BYTES,
     }) as { cases: LiveCaseDefinition[] };
     const runtimeConfig = await page.evaluate(async () => {
-      const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+      const response = await fetch('/api/runtime-config', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${localStorage.getItem('cws_auth_token')}` },
+      });
       if (!response.ok) throw new Error(`runtime config failed: ${response.status}`);
       return response.json() as Promise<LiveRuntimeConfig>;
     });
@@ -1904,7 +1913,10 @@ test.describe('OBS-BGSTAB-004 refresh retained-state characterization', () => {
       .not.toContain(undefined);
     if (definitions.some((definition): definition is undefined => definition === undefined)) return;
     const runtimeConfig = await page.evaluate(async () => {
-      const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+      const response = await fetch('/api/runtime-config', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${localStorage.getItem('cws_auth_token')}` },
+      });
       if (!response.ok) throw new Error(`runtime config failed: ${response.status}`);
       return response.json() as Promise<LiveRuntimeConfig>;
     });
@@ -2024,7 +2036,10 @@ test.describe('OBS-BGSTAB-004 refresh retained-state characterization', () => {
       'OBS-BGSTAB-004 AC-7 contract not implemented',
     );
     const runtimeConfig = await page.evaluate(async () => {
-      const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+      const response = await fetch('/api/runtime-config', {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${localStorage.getItem('cws_auth_token')}` },
+      });
       return response.json();
     });
     const payload = contract.createRetainedStateCharacterizationPayload({

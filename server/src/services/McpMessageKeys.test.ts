@@ -53,14 +53,14 @@ test('FR-MCP-015 AC-4: an unknown or ambiguous key sends nothing and names a rep
   assert.equal(delivered.length, 0);
 });
 
-test('FR-MCP-015 AC-5: a key that submits needs the submit scope; other keys do not', async () => {
+test('SEC-MCP-006 AC-1 AC-4, FR-MCP-015 AC-5: every key needs the submit scope', async () => {
   const { delivered, send } = setup();
   const denied = await send(PASTE_ONLY, { keys: ['down', 'enter'] });
   assert.equal(denied.ok, false);
   assert.equal(delivered.length, 0);
-  const newline = await send(PASTE_ONLY, { keys: ['newline'] });
-  assert.equal(newline.ok, false);
-  const allowed = await send(PASTE_ONLY, { keys: ['down', 'esc', 'ctrl+c', 'shift+tab'] });
+  for (const key of ['newline', 'down', 'esc', 'ctrl+c', 'a']) assert.equal((await send(PASTE_ONLY, { keys: [key] })).code, 'INVALID_SCOPE', key);
+  assert.equal(delivered.length, 0);
+  const allowed = await send(FULL, { keys: ['down', 'esc', 'ctrl+c', 'shift+tab'] });
   assert.equal(allowed.ok, true, JSON.stringify(allowed));
   assert.deepEqual(keyNames(delivered[0]), ['down', 'esc', 'ctrl+c', 'shift+tab']);
 });

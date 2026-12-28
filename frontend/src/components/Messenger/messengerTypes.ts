@@ -194,10 +194,14 @@ export interface Contact {
   /**
    * Why the link is not usable, when the server knows. PEER_HAS_MCP_LINK: the other side's MCP remote link to this PC is in the way.
    * LAN_ADDRESS_DENIED: the other PC's allow list refused the link. PEER_AUTH_FAILED (a messenger contact link), LINK_AUTH_FAILED (any other link), CONNECTION_REFUSED: FR-MSG-008 AC-21.
+   * KEY_PROOF_REQUIRED: it proved its key before and now asks for the key itself, which is not sent (SEC-MSG-003 AC-4).
+   * PEER_KEY_NOT_SAVED: it could not save the key that follows the one-time token (SEC-MSG-003 AC-6).
    */
-  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK' | 'LAN_ADDRESS_DENIED' | 'PEER_AUTH_FAILED' | 'LINK_AUTH_FAILED' | 'CONNECTION_REFUSED';
+  error?: 'TLS_FINGERPRINT_CHANGED' | 'LINK_SAVE_FAILED' | 'PEER_HAS_MCP_LINK' | 'LAN_ADDRESS_DENIED' | 'PEER_AUTH_FAILED' | 'LINK_AUTH_FAILED' | 'CONNECTION_REFUSED' | 'KEY_PROOF_REQUIRED' | 'PEER_KEY_NOT_SAVED';
   /** Its messenger key comes in on the MCP port (FR-MSG-008 AC-17). */
   viaMcpPort?: true;
+  /** Its connection sends the key over the network in plain text (SEC-MSG-003 AC-3). */
+  keyInClear?: true;
   /** I offered it a contact key and it has not accepted yet (FR-MSG-008 AC-10). */
   awaitingAcceptance?: true;
 }

@@ -32,7 +32,7 @@ import { randomUUID } from 'crypto';
  * Anything else — `ENOSPC`, `EROFS`, a deleted directory — is permanent, and
  * retrying it only delays the same failure.
  */
-const TRANSIENT_RENAME_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES', 'EBUSY']);
+export const TRANSIENT_RENAME_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /**
  * One initial attempt plus four retries. The waits are fixed rather than left

@@ -3,23 +3,33 @@
  *
  * - No shell: execFile with an argument list the server builds.
  * - Fixed options: no optional locks (an agent may hold the index), no fsmonitor,
- *   no external diff, raw paths, no colour.
+ *   no external diff, raw paths, no colour, and nothing a repository can name to run: no hook,
+ *   signature program, askpass program or ext:: transport, no bare repository found by its files.
+ *   What cannot be turned off without its name (a filter) is looked up first (gitRepoGuard).
+ * - No fetch of what a partial clone lacks, from an address the repository names, unless the user
+ *   opened what the read shows.
  * - A session launched with wsl.exe runs git inside WSL, in the session's own
  *   (default) distro; a Windows shell standing in a \\wsl.localhost share runs that
  *   distro's git. The shell type cannot tell: on Windows the "wsl" and "bash"
  *   settings both launch wsl.exe with shellType "bash".
- * - At most 4 git processes on the server and 2 per repository; identical requests
- *   in flight share one process.
+ * - At most 4 git processes on the server and 2 per repository, what the guard asks first
+ *   included; identical requests in flight share one process.
  *
  * @req FR-GIT-001
  * @req PERF-GIT-001
  * @req SEC-GIT-001
+ * @req SEC-GIT-003 AC-1
+ * @req SEC-GIT-003 AC-2
+ * @req SEC-GIT-003 AC-3
  * @req REL-GIT-001 AC-8
  */
 
 import path from 'node:path';
 import { GIT_QUICK_TIMEOUT_MS_DEFAULT, GIT_TIMEOUT_MS_DEFAULT } from '../../schemas/config.schema.js';
+import { guardedArgs } from './gitRepoGuard.js';
 import { createWorkerRunGitFile, type WorkerRunGitFile } from './gitWorkerRunner.js';
+import { gitProgram } from './gitProgram.js';
+import { terminalLikeEnv } from './gitWriteEnv.js';
 import { createWslGitHelper, type WslGitHelper } from './gitWslHelper.js';
 
 export type GitErrorCode =
@@ -59,9 +69,27 @@ export const COMMON_GIT_OPTIONS: readonly string[] = [
   '-c', 'color.ui=never',
   '-c', 'core.fsmonitor=false',
   '-c', 'diff.external=',
+  // "diff" starts a git diff inside a submodule, without --no-ext-diff and --no-textconv.
+  '-c', 'diff.submodule=short',
+  '-c', 'safe.bareRepository=explicit',
+  '-c', 'log.showSignature=false',
+  // A partial clone fetches the objects a read lacks.
+  '-c', 'core.askPass=',
+  '-c', 'protocol.ext.allow=never',
+  // Such a fetch ends with maintenance, which runs gc.recentObjectsHook.
+  '-c', 'gc.auto=0',
+  '-c', 'maintenance.auto=false',
 ];
 
+/**
+ * A read runs post-index-change when it refreshes the index. A file in place of the folder has no hooks, and
+ * Git LFS, which installs its own there, cannot make it one; Windows would take /dev/null for a folder to make.
+ */
+const noHooks = (kind: GitTarget['kind']) => ['-c', 'core.hooksPath=' + (kind === 'native' && process.platform === 'win32' ? process.execPath : '/dev/null')];
+
 const GIT_ENV = { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' } as const;
+/** The protocol list, which goes before protocol.* of the configuration, stops a git older than GIT_NO_LAZY_FETCH (2.44). */
+const NO_FETCH_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' } as const;
 
 export interface GitCommand {
   file: string;
@@ -70,18 +98,30 @@ export interface GitCommand {
   env: Record<string, string | undefined>;
 }
 
-export function buildGitCommand(target: GitTarget, args: readonly string[]): GitCommand {
-  const env = { ...process.env, ...GIT_ENV };
+/** fetch: it may fetch what a partial clone lacks. */
+export function buildGitCommand(target: GitTarget, args: readonly string[], fetch = false): GitCommand {
+  const fixed = { ...GIT_ENV, ...(fetch ? {} : NO_FETCH_ENV) };
+  // The user's filters run from here.
+  const env = { ...terminalLikeEnv(), ...fixed };
   if (target.kind === 'native') {
-    return { file: 'git', args: [...COMMON_GIT_OPTIONS, ...args], cwd: target.cwd, env };
+    return { file: gitProgram(), args: [...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args], cwd: target.cwd, env };
   }
   // WSLENV carries these variables into the Linux side.
-  const wslenv = [process.env.WSLENV, ...Object.keys(GIT_ENV)].filter(Boolean).join(':');
+  const wslenv = [process.env.WSLENV, ...Object.keys(fixed)].filter(Boolean).join(':');
   return {
     file: 'wsl.exe',
-    args: [...(target.distro ? ['-d', target.distro] : []), '-e', 'git', '-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args],
+    args: [...(target.distro ? ['-d', target.distro] : []), '-e', 'git', '-C', target.cwd, ...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args],
     env: { ...env, WSLENV: wslenv },
   };
+}
+
+/**
+ * A status that failed because a partial clone lacks an object, without what needs it: only the search
+ * for renames reads file contents. null: another command or another failure.
+ */
+export function withoutRenames(args: readonly string[], stderr: unknown): string[] | null {
+  if (!args.includes('status') || !/could not fetch \w+ from promisor remote/.test(String(stderr ?? ''))) return null;
+  return ['-c', 'status.renames=false', ...args.filter((a) => a !== '-M')];
 }
 
 const WSL_DRIVE = /^\/mnt\/([a-zA-Z])(\/.*)?$/;
@@ -125,7 +165,7 @@ export function classifyGitError(err: unknown): GitError {
   if (e.code === 'ENOENT' || /execvpe\(git\) failed|git: (?:command )?not found/i.test(stderr)) return new GitError('GIT_UNAVAILABLE');
   if (e.killed || e.code === 'ETIMEDOUT') return new GitError('GIT_TIMEOUT');
   if (/dubious ownership/i.test(stderr)) return new GitError('GIT_UNSAFE_REPO');
-  if (/not a git repository/i.test(stderr)) return new GitError('NOT_A_REPO');
+  if (/not a git repository|cannot use bare repository/i.test(stderr)) return new GitError('NOT_A_REPO');
   const first = stderr.split(/\r?\n/).find((l) => l.trim()) ?? e.message ?? '';
   return new GitError('GIT_FAILED', first.trim());
 }
@@ -160,6 +200,8 @@ export interface RunGitOptions {
   epoch?: number;
   raw?: boolean;
   maxBuffer?: number;
+  /** The user opened what this shows (a commit, a file): what a partial clone lacks may be fetched. */
+  fetch?: boolean;
   /** Filled with the run time after a slot was free (not the wait); left alone for a joined request. */
   timing?: { ms: number };
 }
@@ -211,8 +253,9 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
       else i += 1;
     }
   };
+  const take = (repoKey: string) => { active += 1; perRepo.set(repoKey, (perRepo.get(repoKey) ?? 0) + 1); };
   const acquire = (repoKey: string) => new Promise<void>((resolve) => {
-    const start = () => { active += 1; perRepo.set(repoKey, (perRepo.get(repoKey) ?? 0) + 1); resolve(); };
+    const start = () => { take(repoKey); resolve(); };
     if (canStart(repoKey)) start(); else waiting.push({ repoKey, start });
   });
   const release = (repoKey: string) => {
@@ -222,46 +265,81 @@ export function createGitRunner(options: GitRunnerOptions = {}): RunGit {
     pump();
   };
 
+  /**
+   * The slot of one request, where its processes run one after another. One that would have to wait for
+   * them runs beside them when another slot is free at that moment; as no slot is waited for while one
+   * is held, requests cannot block each other.
+   * @req PERF-GIT-001 AC-4
+   */
+  const openSlot = async (repoKey: string) => {
+    await acquire(repoKey);
+    let last: Promise<unknown> = Promise.resolve();
+    let queued = 0;
+    let closed = false;
+    return {
+      async run<T>(fn: () => Promise<T>): Promise<T> {
+        // The request has failed; what still asks for it is answered to nobody.
+        if (closed) throw new Error('the git request has ended');
+        if (queued > 0 && canStart(repoKey)) {
+          take(repoKey);
+          try { return await fn(); } finally { release(repoKey); }
+        }
+        queued += 1;
+        const mine = last.then(fn);
+        last = mine.then(() => {}, () => {});
+        try { return await mine; } finally { queued -= 1; }
+      },
+      /** After a failure a process may still run here: the slot is free when it ends. */
+      close() { closed = true; void last.then(() => release(repoKey)); },
+    };
+  };
+
+  const start = async (target: GitTarget, args: readonly string[], limits: { timeout: number; maxBuffer?: number; raw?: boolean; fetch?: boolean }): Promise<string | Buffer> => {
+    const { timeout, maxBuffer = 32 * 1024 * 1024 } = limits;
+    const encoding = limits.raw ? 'buffer' : 'utf8';
+    if (target.kind === 'wsl' && wslHelper?.available(target.distro)) {
+      try {
+        const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...noHooks(target.kind), ...args], { timeout, maxBuffer, encoding, fetch: limits.fetch });
+        return stdout;
+      } catch (err) {
+        // A helper that could not start: this and later commands use one wsl.exe each.
+        if (wslHelper.available(target.distro)) throw err;
+      }
+    }
+    const cmd = buildGitCommand(target, args, limits.fetch);
+    const { stdout } = await run(cmd.file, cmd.args, { cwd: cmd.cwd, env: cmd.env, timeout, maxBuffer, windowsHide: true, encoding });
+    return stdout;
+  };
+
   const execute = async (target: GitTarget, args: readonly string[], opts: RunGitOptions): Promise<string | Buffer> => {
-    await acquire(opts.repoKey);
-    const started = Date.now();
+    const slot = await openSlot(opts.repoKey);
+    let started = Date.now();
     const limits = timeouts();
     const timeout = opts.quick ? limits.quickMs : limits.ms;
     try {
-      if (target.kind === 'wsl' && wslHelper?.available(target.distro)) {
+      const guarded = await guardedArgs(target, args, async (at, guardArgs, maxBuffer) => String(await slot.run(() => start(at, guardArgs, { timeout, maxBuffer }))), opts.fetch);
+      const runOptions = { timeout, maxBuffer: opts.maxBuffer, raw: opts.raw, fetch: opts.fetch };
+      return await slot.run(async () => {
+        started = Date.now();
         try {
-          const { stdout } = await wslHelper.run(target.distro, ['-C', target.cwd, ...COMMON_GIT_OPTIONS, ...args], {
-            timeout,
-            maxBuffer: opts.maxBuffer ?? 32 * 1024 * 1024,
-            encoding: opts.raw ? 'buffer' : 'utf8',
-          });
-          return stdout;
+          return await start(target, guarded, runOptions);
         } catch (err) {
-          // A helper that could not start: this and later commands use one wsl.exe each.
-          if (wslHelper.available(target.distro)) throw err;
+          const again = withoutRenames(guarded, (err as { stderr?: unknown }).stderr);
+          if (!again) throw err;
+          return await start(target, again, runOptions);
         }
-      }
-      const cmd = buildGitCommand(target, args);
-      const { stdout } = await run(cmd.file, cmd.args, {
-        cwd: cmd.cwd,
-        env: cmd.env,
-        timeout,
-        maxBuffer: opts.maxBuffer ?? 32 * 1024 * 1024,
-        windowsHide: true,
-        encoding: opts.raw ? 'buffer' : 'utf8',
       });
-      return stdout;
     } catch (err) {
       throw classifyGitError(err);
     } finally {
       if (opts.timing) opts.timing.ms = Date.now() - started;
-      release(opts.repoKey);
+      slot.close();
     }
   };
 
   return ((target: GitTarget, args: readonly string[], opts: RunGitOptions) => {
     if (!opts.join) return execute(target, args, opts);
-    const key = JSON.stringify([target, args, !!opts.raw, opts.epoch ?? 0]);
+    const key = JSON.stringify([target, args, !!opts.raw, opts.epoch ?? 0, !!opts.fetch]);
     const existing = inFlight.get(key);
     if (existing) return existing;
     const p = execute(target, args, opts).finally(() => inFlight.delete(key));

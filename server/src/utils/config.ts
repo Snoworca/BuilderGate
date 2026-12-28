@@ -8,13 +8,13 @@
  */
 
 import JSON5 from 'json5';
-import { readFileSync, writeFileSync, copyFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import os from 'os';
 import { configSchema, type ConfigSchema } from '../schemas/config.schema.js';
 import type { Config } from '../types/config.types.js';
-import { CryptoService } from '../services/CryptoService.js';
+import { openInstallationCrypto } from '../services/masterKey.js';
+import { hasPlaintextPassword, protectConfigFiles } from '../services/storedSecrets.js';
 import { registerTerminalResourceConfigProvenance } from '../services/TerminalResourcePolicy.js';
 import {
   normalizeRawConfigForPlatform,
@@ -22,6 +22,7 @@ import {
 import { renderBootstrapConfigTemplate } from './configTemplate.js';
 import { loadConfigFromPathStrict } from './configStrictLoader.js';
 import { warnUnknownConfigKeys } from '../schemas/unknownConfigKeys.js';
+import { writeOwnerOnlyFileSync } from './ownerOnlyFile.js';
 
 export { loadConfigFromPathStrict };
 
@@ -44,140 +45,18 @@ export function getConfigPath(): string {
 }
 
 /**
- * Create CryptoService instance with machine-specific key
- */
-function createCryptoService(): CryptoService {
-  const machineId = `${os.hostname()}-${os.platform()}-${os.arch()}`;
-  return new CryptoService(machineId);
-}
-
-/**
- * Password location definition for encryption
- */
-interface PasswordLocation {
-  path: string[];           // Object path (e.g., ['auth', 'password'])
-  sectionMarker: string;    // Regex pattern to find section start
-  depth: number;            // Expected depth relative to root
-}
-
-/**
- * Get passwords that need encryption
- */
-function getPasswordsToEncrypt(rawConfig: Record<string, unknown>, cryptoService: CryptoService): PasswordLocation[] {
-  const locations: PasswordLocation[] = [];
-
-  // Check auth.password
-  const auth = rawConfig.auth as { password?: string } | undefined;
-  if (auth?.password && !cryptoService.isEncrypted(auth.password)) {
-    locations.push({
-      path: ['auth', 'password'],
-      sectionMarker: '^\\s*auth:\\s*\\{',
-      depth: 1
-    });
-  }
-
-  return locations;
-}
-
-/**
- * Encrypt plaintext passwords in config and save back to file
- * Creates a backup before modifying
- * Handles both auth.password and twoFactor.smtp.auth.password
+ * Encrypt a plaintext password in the config and save it back to the file. Values under an older
+ * version's key are left to the server's start: only loading a config must not change it.
+ * @req SEC-BGSTAB-013 AC-1
  */
 function encryptPasswordsInConfig(configPath: string, rawConfig: Record<string, unknown>): void {
-  const cryptoService = createCryptoService();
-  const passwordLocations = getPasswordsToEncrypt(rawConfig, cryptoService);
-
-  if (passwordLocations.length === 0) {
+  if (!hasPlaintextPassword(rawConfig)) {
     console.log('[Config] All passwords already encrypted');
     return;
   }
 
-  // Create backup
-  const backupPath = `${configPath}.bak`;
-  if (!existsSync(backupPath)) {
-    copyFileSync(configPath, backupPath);
-    console.log('[Config] Backup created:', backupPath);
-  }
-
-  // Encrypt passwords in memory
-  const encryptedValues: Map<string, string> = new Map();
-  for (const loc of passwordLocations) {
-    let obj: Record<string, unknown> = rawConfig;
-    for (let i = 0; i < loc.path.length - 1; i++) {
-      obj = obj[loc.path[i]] as Record<string, unknown>;
-    }
-    const plaintext = obj[loc.path[loc.path.length - 1]] as string;
-    const encrypted = cryptoService.encrypt(plaintext);
-    encryptedValues.set(loc.path.join('.'), encrypted);
-  }
-
-  // Read original file to preserve formatting and comments
-  let content = readFileSync(configPath, 'utf-8');
-
-  // Process each password location
-  for (const loc of passwordLocations) {
-    const encrypted = encryptedValues.get(loc.path.join('.'));
-    if (!encrypted) continue;
-
-    // Find and replace the specific password
-    if (loc.path[0] === 'auth' && loc.path.length === 2) {
-      // auth.password - direct child of root-level auth
-      content = replacePasswordInSection(content, 'auth', encrypted, 2);
-      console.log('[Config] auth.password encrypted');
-    }
-  }
-
-  writeFileSync(configPath, content, 'utf-8');
+  protectConfigFiles(configPath, openInstallationCrypto(configPath));
   console.log('[Config] Passwords encrypted and saved to config file');
-}
-
-/**
- * Replace password in a specific section at a given depth
- */
-function replacePasswordInSection(content: string, sectionName: string, encrypted: string, targetDepth: number): string {
-  const lines = content.split('\n');
-  let braceCount = 0;
-  let inSection = false;
-  let sectionDepth = 0;
-  let replaced = false;
-
-  const updatedLines = lines.map(line => {
-    const openBraces = (line.match(/\{/g) || []).length;
-    const closeBraces = (line.match(/\}/g) || []).length;
-
-    // Check if entering the target section at root level
-    const sectionRegex = new RegExp(`^\\s*${sectionName}:\\s*\\{`);
-    if (braceCount === 1 && sectionRegex.test(line)) {
-      inSection = true;
-      sectionDepth = braceCount;
-      braceCount += openBraces - closeBraces;
-      return line;
-    }
-
-    const prevCount = braceCount;
-    braceCount += openBraces - closeBraces;
-
-    if (inSection && !replaced) {
-      // Replace password at the correct depth
-      if (prevCount === sectionDepth + 1 && line.match(/^\s*password:/)) {
-        replaced = true;
-        return line.replace(
-          /(password:\s*)(["'])([^"']*)\2/,
-          `$1$2${encrypted}$2`
-        );
-      }
-
-      // Exit section
-      if (braceCount <= sectionDepth) {
-        inSection = false;
-      }
-    }
-
-    return line;
-  });
-
-  return updatedLines.join('\n');
 }
 
 function normalizeAuthPasswordState(rawConfig: Record<string, unknown>): Record<string, unknown> {
@@ -202,7 +81,7 @@ function ensureConfigExists(configPath: string, platform: NodeJS.Platform = proc
   if (existsSync(configPath)) return;
 
   const bootstrapContent = renderBootstrapConfigTemplate(platform);
-  writeFileSync(configPath, bootstrapContent, 'utf-8');
+  writeOwnerOnlyFileSync(configPath, bootstrapContent);
   console.log('[Config] config.json5 not found — created from built-in bootstrap template');
   console.log('[Config] Initial administrator password must be configured in the browser bootstrap flow.');
 }

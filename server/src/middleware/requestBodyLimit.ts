@@ -70,7 +70,9 @@ export function createJsonBodyParser(readMaxFileSize: () => number): RequestHand
     // Rebuilt only when the bound actually moves, which a settings change does
     // and an ordinary request does not.
     if (parser === null || limit !== parserLimit) {
-      parser = express.json({ limit });
+      // @req SEC-BGSTAB-003 AC-1: this runs before the login. No client of ours compresses JSON, and
+      // an inflate stream that fails after the body was read has nobody listening (GHSA-27r3-jxmh-p828).
+      parser = express.json({ limit, inflate: false });
       parserLimit = limit;
     }
     parser(req, res, next);
@@ -89,5 +91,14 @@ export function respondIfRequestEntityTooLarge(err: unknown, res: Response): boo
     return false;
   }
   res.status(413).json({ error: { code: 'REQUEST_BODY_TOO_LARGE', message: 'Request body too large' } });
+  return true;
+}
+
+/** Answer a compressed request body, reporting whether this error was one. @req SEC-BGSTAB-003 AC-1 */
+export function respondIfUnsupportedBodyEncoding(err: unknown, res: Response): boolean {
+  if ((err as { type?: string } | null)?.type !== 'encoding.unsupported') {
+    return false;
+  }
+  res.status(415).json({ error: { code: 'UNSUPPORTED_CONTENT_ENCODING', message: 'Send the request body uncompressed' } });
   return true;
 }

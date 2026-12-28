@@ -157,7 +157,7 @@ export type HeldMessages = ReturnType<typeof createHeldMessages>;
 
 /** The sources whose submitted text is meant for the main conversation. */
 const GATED_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'external-api']);
-/** The sources whose text is for an agent only. */
+/** The sources whose text is for an agent only; that of a webhook is too. */
 const AGENT_SOURCES: ReadonlySet<unknown> = new Set(['mcp-message-send', 'mcp-reply-to-leader']);
 const isFromWebhook = ({ actor }: Rec): boolean => (actor as Rec | undefined)?.type === 'webhook';
 export const AGENT_AWAY_CODE = 'AGENT_NOT_FOREGROUND';
@@ -177,6 +177,8 @@ export interface SubagentAwareDeliveryDeps {
   sessionIdOf: (sessionKey: string) => string;
   /** @req FR-MCP-002 AC-11: whether it is known that something else than an agent is in front. askedAt: when the message came. */
   agentIsAway?: (sessionKey: string, askedAt: number) => Promise<false | AgentAway>;
+  /** @req SEC-MCP-007 AC-2: whether an agent is known to be in front without a new look, which on Windows takes seconds. */
+  agentStillRuns?: (sessionKey: string) => Promise<boolean>;
   // @req FR-MCP-003 AC-6
   /** Settles, for all in the order they asked, when no first prompt of an agent has to go in before; false when that takes too long. */
   kickoffIsOver?: (sessionKey: string) => Promise<boolean>;
@@ -195,10 +197,11 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
     const sessionKey = typeof delivery.sessionKey === 'string' ? delivery.sessionKey : '';
     const prompt = typeof delivery.prompt === 'string' ? delivery.prompt : '';
     const askedAt = Date.now();
-    const forAgent = AGENT_SOURCES.has(delivery.source);
+    // @req SEC-MCP-007 AC-2
+    const forAgent = AGENT_SOURCES.has(delivery.source) || isFromWebhook(delivery);
     const gated = GATED_SOURCES.has(delivery.source) && delivery.deliveryMode === 'submit' && prompt !== '';
     // Not inside the order of the session: the first prompt needs its turn there.
-    if (prompt !== '' && (forAgent || delivery.source === 'external-api' || isFromWebhook(delivery)) && (await deps.kickoffIsOver?.(sessionKey)) === false) {
+    if (prompt !== '' && (forAgent || delivery.source === 'external-api') && (await deps.kickoffIsOver?.(sessionKey)) === false) {
       return {
         ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, agentMayCome: 'starting' satisfies AgentAway,
         message: 'Not delivered and nothing was typed: the agent of that terminal is still starting. Send it again in a moment.',
@@ -207,7 +210,8 @@ export function createSubagentAwareDelivery(deps: SubagentAwareDeliveryDeps): (d
     if (sessionKey === '' || !(forAgent || gated)) return deps.deliverNow(delivery);
     return deps.exclusive(sessionKey, async () => {
       // Before the keys of the gate: the screen of an ended agent can still show a subagent view.
-      const away = forAgent && (await deps.agentIsAway?.(sessionKey, askedAt));
+      const isKnown = isFromWebhook(delivery) && (await deps.agentStillRuns?.(sessionKey)) === true;
+      const away = forAgent && !isKnown && (await deps.agentIsAway?.(sessionKey, askedAt));
       if (away) {
         return {
           ok: false, accepted: false, status: 'failed', code: AGENT_AWAY_CODE, ...(away === 'away' ? {} : { agentMayCome: away }),

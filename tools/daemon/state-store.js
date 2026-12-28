@@ -1,3 +1,4 @@
+const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -303,20 +304,60 @@ function readState(statePath) {
   return validateState(parsed);
 }
 
-function setOwnerOnlyPermissions(filePath, platform = process.platform) {
-  if (platform === 'win32') {
-    return {
-      applied: false,
-      skipped: true,
-      reason: 'Windows ACL owner-only validation is not available through fs.chmod',
-    };
+const WINDOWS_PERMISSION_TIMEOUT_MS = 3000;
+const windowsStagingResults = new Map();
+
+function runWindowsProgram(file, args) {
+  return execFileSync(file, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: WINDOWS_PERMISSION_TIMEOUT_MS,
+    windowsHide: true,
+  });
+}
+
+/** Opens a folder, and what is made in it, to the current user, SYSTEM and Administrators only. */
+function setWindowsOwnerOnlyPermissions(dir, run) {
+  const system32 = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  try {
+    const user = /"(S-1-[\d-]+)"\s*$/.exec(run(path.win32.join(system32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']));
+    if (!user) {
+      throw new Error('whoami.exe did not name the current user');
+    }
+    const grants = [user[1], 'S-1-5-18', 'S-1-5-32-544'].map((sid) => `*${sid}:(OI)(CI)F`);
+    run(path.win32.join(system32, 'icacls.exe'), [dir, '/inheritance:r', '/grant:r', ...grants, '/Q']);
+    return { applied: true, skipped: false };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.trim() : String(error);
+    console.warn(`[daemon] Could not limit the state file to its owner: ${reason}`);
+    return { applied: false, skipped: true, reason };
+  }
+}
+
+/**
+ * Where the state is written before it is renamed into place, and what its permissions became.
+ *
+ * On Windows a renamed file keeps the permissions of the folder it was made in, so one owner-only
+ * folder, set once per process, covers every later write (the heartbeat writes every 10 s). Called
+ * before the state lock is taken: the Windows programs must not hold up another process.
+ * @req SEC-BGSTAB-011 AC-3
+ */
+function prepareStateStaging(statePath, { platform = process.platform, run = runWindowsProgram } = {}) {
+  const parent = path.dirname(statePath);
+  if (platform !== 'win32') {
+    return { dir: parent, permission: { applied: true, skipped: false } };
   }
 
-  fs.chmodSync(filePath, 0o600);
-  return {
-    applied: true,
-    skipped: false,
-  };
+  const dir = path.join(parent, `.${path.basename(statePath)}.d`);
+  let permission = windowsStagingResults.get(dir);
+  if (!permission || permission.applied) {
+    const created = fs.mkdirSync(dir, { recursive: true }) !== undefined;
+    if (!permission || created) {
+      permission = setWindowsOwnerOnlyPermissions(dir, run);
+      windowsStagingResults.set(dir, permission);
+    }
+  }
+  return { dir: permission.applied ? dir : parent, permission };
 }
 
 function sleepSync(ms) {
@@ -371,25 +412,26 @@ function withStateLock(statePath, callback) {
   }
 }
 
-function writeStateAtomicUnlocked(statePath, state) {
+function writeStateAtomicUnlocked(statePath, state, staging) {
   const validated = validateState(state);
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
 
   const tempPath = path.join(
-    path.dirname(statePath),
+    staging.dir,
     `.${path.basename(statePath)}.${process.pid}.${Date.now()}.tmp`,
   );
   fs.writeFileSync(tempPath, `${JSON.stringify(validated, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-  const permission = setOwnerOnlyPermissions(tempPath);
   fs.renameSync(tempPath, statePath);
-  return permission;
+  return staging.permission;
 }
 
-function writeStateAtomic(statePath, state) {
-  return withStateLock(statePath, () => writeStateAtomicUnlocked(statePath, state));
+function writeStateAtomic(statePath, state, options) {
+  const staging = prepareStateStaging(statePath, options);
+  return withStateLock(statePath, () => writeStateAtomicUnlocked(statePath, state, staging));
 }
 
 function updateStateAtomic(statePath, updater) {
+  const staging = prepareStateStaging(statePath);
   return withStateLock(statePath, () => {
     const currentState = readState(statePath);
     const nextState = updater(currentState);
@@ -400,7 +442,7 @@ function updateStateAtomic(statePath, updater) {
       };
     }
 
-    const permission = writeStateAtomicUnlocked(statePath, nextState);
+    const permission = writeStateAtomicUnlocked(statePath, nextState, staging);
     return {
       updated: true,
       permission,
@@ -422,7 +464,6 @@ module.exports = {
   createStartingState,
   maskStateForLog,
   readState,
-  setOwnerOnlyPermissions,
   updateStateAtomic,
   validateState,
   writeStateAtomic,

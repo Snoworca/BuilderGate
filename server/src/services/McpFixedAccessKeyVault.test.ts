@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { CryptoService } from './CryptoService.js';
 import { createMcpFixedAccessKeyVault } from './McpFixedAccessKeyVault.js';
 import { createMcpFixedAccessKey } from './McpSecurityContract.js';
+import { peerKeyHash } from './peer/peerKeyExchange.js';
 
 type Rec = Record<string, unknown>;
 
@@ -72,4 +73,22 @@ test('FR-MCP-024 AC-6: a failed save keeps the old key', async () => {
   const rotated = await vault.rotate();
   assert.deepEqual(rotated, { ok: false, code: 'MCP_CONTROL_CONFIG_PERSIST_FAILED' });
   assert.equal(vault.verify(String(generated.accessKey)), true);
+});
+
+test('SEC-MSG-003 AC-1: a peer that proves the MCP key gets a stand-in that is valid only while it is checked', async () => {
+  const generated = createMcpFixedAccessKey() as Rec;
+  const accessKey = String(generated.accessKey);
+  const vault = createMcpFixedAccessKeyVault({
+    cipher: new CryptoService('machine-a'),
+    initial: { fixedAccessKeyHash: String(generated.keyHash) },
+    persist: async () => ({ ok: true }),
+  });
+  const proofOf = (key: string) => ({ matches: (keyHash: Buffer) => keyHash.equals(peerKeyHash(key)) });
+  let standIn = '';
+  assert.equal(await vault.withProvenKey(proofOf(accessKey), async (token) => { standIn = token; return vault.verify(token); }), true);
+  assert.notEqual(standIn, accessKey);
+  assert.equal(vault.verify(standIn), false);
+  assert.equal(await vault.withProvenKey(proofOf('bgmcp_wrong'), async () => assert.fail('not proven')), undefined);
+  const none = createMcpFixedAccessKeyVault({ cipher: new CryptoService('machine-a'), initial: {}, persist: async () => ({ ok: true }) });
+  assert.equal(await none.withProvenKey(proofOf(''), async () => assert.fail('no key')), undefined);
 });

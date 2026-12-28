@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import type { WorkspaceTab } from '../../types/workspace.types.js';
 import type { SessionManager } from '../SessionManager.js';
 import { agentPresence, isAgentSession, isAgentStarting, messageTaker, presentAgent, type AgentHistory, type AgentPresence, type AgentSignals } from './agentPresence.js';
-import type { SessionFrontReader } from './sessionFront.js';
+import type { SessionFront, SessionFrontReader, TerminalRef } from './sessionFront.js';
 
 export type AgentTab = Pick<WorkspaceTab, 'sessionId' | 'currentSessionId' | 'lifecycleState' | 'agentKind' | 'agentStatus' | 'agentProgram' | 'awaitingInput' | 'lastSeenAt'>;
 
@@ -27,6 +27,8 @@ export interface SessionAgentsDeps {
     getSession: (sessionId: string) => { status: string } | null;
     getAgentRuntimeInfo: (sessionId: string) => RuntimeInfo | null;
   };
+  /** What was in front at the last look and still runs (LastProcesses.front). */
+  lastFront?: (terminal: TerminalRef, promptAt: number) => Promise<SessionFront | undefined>;
   platform?: NodeJS.Platform;
   now?: () => number;
 }
@@ -93,8 +95,8 @@ export class SessionAgents {
 
   /** What tells whether an agent is in a session. typing: looked at afresh, instead of what is known. */
   signals(tab: AgentTab, sessionId: string, typing = false): AgentHistory {
-    const { front, sessions } = this.deps;
-    const runtime = sessions.getAgentRuntimeInfo(sessionId);
+    const { front } = this.deps;
+    const runtime = this.deps.sessions.getAgentRuntimeInfo(sessionId);
     const known: AgentSignals = {
       foregroundAppId: runtime?.foregroundAppId ?? null,
       runningCommand: this.commandLine(sessionId, runtime?.runningCommand ?? null),
@@ -104,9 +106,7 @@ export class SessionAgents {
     };
     const history = { lastSeenAt: tab.lastSeenAt, agentWasSeen: this.seenIn.has(sessionId) };
     const terminal = {
-      pid: runtime?.ptyPid ?? null, id: sessionId,
-      inWsl: this.platform === 'win32' && WSL.test(sessions.getSessionLaunchCommand(sessionId) ?? ''),
-      programs: [tab.agentProgram, tab.agentKind].filter((program) => program !== undefined),
+      ...this.terminalOf(tab, sessionId),
       soon: this.mayReturn() || isAgentStarting({ ...known, ...history, front: { is: 'program', agent: null } }, this.now()),
     };
     const seen = { ...known, front: typing ? front.readForTyping(terminal) : front.read(terminal) };
@@ -117,6 +117,26 @@ export class SessionAgents {
       this.inFrontSince.set(sessionId, null);
     }
     return { ...seen, ...history };
+  }
+
+  private terminalOf(tab: AgentTab, sessionId: string) {
+    const { sessions } = this.deps;
+    return {
+      pid: sessions.getAgentRuntimeInfo(sessionId)?.ptyPid ?? null, id: sessionId,
+      inWsl: this.platform === 'win32' && WSL.test(sessions.getSessionLaunchCommand(sessionId) ?? ''),
+      programs: [tab.agentProgram, tab.agentKind].filter((program) => program !== undefined),
+    };
+  }
+
+  // @req SEC-MCP-007 AC-2
+  /** Whether an agent that a look found in front is known to still run, without a new look. False says nothing: isAway tells. */
+  async stillRuns(tab: AgentTab): Promise<boolean> {
+    const sessionId = tab.currentSessionId ?? tab.sessionId;
+    if (!this.isAlive(tab, sessionId)) return false;
+    const seen = this.signals(tab, sessionId);
+    if (this.wasJustOpened(seen)) return false; // it may not take input yet
+    const front = await this.deps.lastFront?.(this.terminalOf(tab, sessionId), this.lastPromptAt(sessionId));
+    return Boolean(front?.agent) && isAgentSession({ ...seen, front }); // the name on the screen may be that of an agent that ended
   }
 
   // @req FR-MSG-004 AC-1 FR-LOOP-008 AC-7

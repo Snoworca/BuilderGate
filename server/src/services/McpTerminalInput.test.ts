@@ -100,7 +100,7 @@ test('FR-MCP-023 AC-2: an empty or multi-line command is refused; a command need
 
 test('FR-MCP-023 AC-3: keys follow the FR-MCP-015 rules', async () => {
   const { delivered, input } = setup();
-  const sent = await input({ alias: 'worker', keys: ['down', 'ctrl+c', 'esc'] }, PASTE_ONLY);
+  const sent = await input({ alias: 'worker', keys: ['down', 'ctrl+c', 'esc'] });
   assert.equal(sent.ok, true, JSON.stringify(sent));
   assert.equal(delivered[0]!.prompt, '');
   assert.deepEqual(keyNames(delivered[0]), ['down', 'ctrl+c', 'esc']);
@@ -211,12 +211,18 @@ test('FR-MCP-023 AC-2 (user decision 2026-11-09): a session agent sends a comman
   assert.equal(delivered.length, 2);
 });
 
-test('FR-MCP-023 AC-2: without mcp:terminal.input or mcp:message.submit a command and Enter are refused; a paste-only key passes', async () => {
-  const { delivered, input } = setup();
+test('SEC-MCP-006 AC-1 AC-4, FR-MCP-023 AC-2: without mcp:terminal.input or mcp:message.submit a command and every key are refused', async () => {
+  const { delivered, sent, input } = setup();
   assert.equal((await input({ alias: 'worker', command: 'ls' }, PASTE_ONLY)).ok, false);
-  assert.equal((await input({ alias: 'worker', keys: ['enter'] }, PASTE_ONLY)).ok, false);
-  assert.equal(delivered.length, 0);
-  assert.equal((await input({ alias: 'worker', keys: ['down'] }, PASTE_ONLY)).ok, true);
+  for (const keys of [['enter'], ['newline'], ['down'], ['esc'], ['tab'], ['y'], ['ctrl+c'], ['alt+x']]) {
+    assert.equal((await input({ alias: 'worker', keys }, PASTE_ONLY)).code, 'INVALID_SCOPE', keys[0]);
+    assert.equal((await input({ target: 'pc-a/k-worker', keys }, PASTE_ONLY)).code, 'INVALID_SCOPE', 'nor over a link');
+  }
+  assert.equal(delivered.length + sent.length, 0);
+  for (const scope of ['mcp:terminal.input', 'mcp:message.submit']) {
+    const allowed = await input({ alias: 'worker', keys: ['down', 'enter'] }, ['mcp:message.paste', scope]);
+    assert.equal(allowed.ok, true, JSON.stringify(allowed));
+  }
   const fixedKey = await input({ alias: 'worker', command: 'ls' }, getFixedMcpAccessKeyScopes());
   assert.equal(fixedKey.ok, true, 'the fixed key keeps working through mcp:message.submit');
 });
@@ -231,6 +237,25 @@ test('FR-MCP-023 AC-2 (security review L4): a command with control characters is
   assert.equal(delivered.length, 0);
   assert.equal((await input({ alias: 'worker', command: 'printf "a\tb"' })).ok, true);
   assert.equal(delivered[0]!.prompt, 'printf "a\tb"');
+});
+
+test('SEC-MCP-006 AC-4: a session agent still sends keys to a linked server that lets the link submit; Enter stays refused there', async () => {
+  const session = ['mcp:message.paste', 'mcp:terminal.input'];
+  for (const [link, keys, allowed] of [
+    [['mcp:message.paste', 'mcp:message.submit'], ['down', 'esc'], true],
+    [['mcp:message.paste', 'mcp:message.submit'], ['enter'], false],
+    [['mcp:message.paste'], ['down'], false],
+  ] as const) {
+    const near = setup();
+    await near.input({ target: 'pc-a/k-worker', keys }, session);
+    // The other server narrows the scopes of the frame to those of the link (FR-MCP-019 AC-5).
+    const claimed = (near.sent[0] as { scopes: string[] }).scopes;
+    const far = setup();
+    const actor = { type: 'mcp-peer', peer: 'pc-b', scopes: link.filter((scope) => claimed.includes(scope)), linkScopes: [...link] };
+    const result = await far.callAs(actor, TOOL, { target: 'worker', keys });
+    assert.equal(result.ok, allowed, JSON.stringify([link, keys, result]));
+    assert.equal(far.delivered.length, allowed ? 1 : 0);
+  }
 });
 
 test('FR-MCP-023 (security review L2): terminal.input is delivered under its own gateway source', async () => {

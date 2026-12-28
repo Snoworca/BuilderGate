@@ -6,6 +6,12 @@ const LOOPBACK_IPS = new Set([
   '::ffff:127.0.0.1',
 ]);
 
+export interface BootstrapRequester {
+  ip: string;
+  /** The verdict of whyRequestIsRemote (localLoginPolicy.ts), not of the address alone. */
+  isLocal: boolean;
+}
+
 export interface BootstrapAccessEvaluation {
   requestIp: string;
   requesterAllowed: boolean;
@@ -57,18 +63,19 @@ export function isLoopbackIp(ip: string | undefined | null): boolean {
   return Boolean(ip && LOOPBACK_IPS.has(normalizeBootstrapIpEntry(ip)));
 }
 
+// @req SEC-BGSTAB-009 AC-1 AC-2 AC-4
 export function evaluateBootstrapAccess(
-  requestIp: string | undefined | null,
+  requester: BootstrapRequester,
   configuredAllowedIps: string[] = [],
   envAllowedIps: string[] = [],
 ): BootstrapAccessEvaluation {
-  const normalizedIp = normalizeBootstrapIpEntry(requestIp ?? '');
+  const normalizedIp = normalizeBootstrapIpEntry(requester.ip);
   const allowedIps = new Set([
     ...configuredAllowedIps.map(normalizeBootstrapIpEntry).filter(Boolean),
     ...envAllowedIps.map(normalizeBootstrapIpEntry).filter(Boolean),
   ]);
 
-  if (isLoopbackIp(normalizedIp)) {
+  if (requester.isLocal) {
     return {
       requestIp: normalizedIp,
       requesterAllowed: true,
@@ -76,7 +83,8 @@ export function evaluateBootstrapAccess(
     };
   }
 
-  if (normalizedIp && allowedIps.has(normalizedIp)) {
+  // A remote request with a loopback address came through a proxy or the tunnel: whose it is, is unknown.
+  if (normalizedIp && !isLoopbackIp(normalizedIp) && allowedIps.has(normalizedIp)) {
     return {
       requestIp: normalizedIp,
       requesterAllowed: true,

@@ -1,4 +1,5 @@
 import type { InputReliabilityMode } from '../types/ws-protocol';
+import { tokenStorage } from '../services/tokenStorage.ts';
 
 const STORAGE_KEY = 'buildergate.inputReliabilityMode';
 const SNAPSHOT_REMOVAL_KEY_PREFIX = 'terminal_snapshot_remove_';
@@ -132,7 +133,12 @@ export function getInputReliabilityMode(): InputReliabilityMode {
 
 export async function initializeInputReliabilityMode(): Promise<InputReliabilityMode> {
   try {
-    const response = await fetch('/api/runtime-config', { cache: 'no-store' });
+    // @req SEC-BGSTAB-014 AC-3
+    const token = typeof localStorage === 'undefined' ? null : tokenStorage.getToken();
+    const response = await fetch('/api/runtime-config', {
+      cache: 'no-store',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     if (!response.ok) {
       console.warn(`[RuntimeConfig] Failed to load input reliability mode: HTTP ${response.status}`);
       return getInputReliabilityMode();

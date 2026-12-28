@@ -19,6 +19,7 @@ import { WebSocket } from 'ws';
 import { AuthService } from '../services/AuthService.js';
 import { CryptoService } from '../services/CryptoService.js';
 import { SessionManager } from '../services/SessionManager.js';
+import { wsLoginProtocols } from './wsLogin.js';
 import { WsRouter } from './WsRouter.js';
 
 type WsTransportMode = 'unified' | 'split-shadow' | 'split';
@@ -78,7 +79,8 @@ async function stopHarness(harness: Harness): Promise<void> {
 function connect(token: string, endpoint: string, query: string): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(
-      `ws://buildergate.test/ws?token=${encodeURIComponent(token)}${query}`,
+      `ws://buildergate.test/ws?${query.slice(1)}`,
+      wsLoginProtocols(token),
       { createConnection: () => connectSocket(endpoint) },
     );
     const timer = setTimeout(() => { socket.terminate(); reject(new Error('connect timed out')); }, 5_000);

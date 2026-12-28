@@ -1,7 +1,7 @@
 import type { Config } from '../types/config.types.js';
 import type { EditableSettingsKey } from '../types/settings.types.js';
 import type { CryptoService } from './CryptoService.js';
-import { TOTPService } from './TOTPService.js';
+import { TOTPService, type TotpUsedSteps } from './TOTPService.js';
 import path from 'path';
 
 const TOTP_SECRET_PATH_ENV_KEY = 'BUILDERGATE_TOTP_SECRET_PATH';
@@ -17,6 +17,8 @@ interface ReconcileTotpRuntimeArgs {
   secretFilePath?: string;
   printConsoleQr?: boolean;
   initialStartup?: boolean;
+  /** SEC-BGSTAB-006 AC-4: a new service goes on from the last used step. */
+  usedSteps?: TotpUsedSteps;
 }
 
 interface ReconcileTotpRuntimeResult {
@@ -32,6 +34,7 @@ export function reconcileTotpRuntime({
   secretFilePath,
   printConsoleQr,
   initialStartup = false,
+  usedSteps,
 }: ReconcileTotpRuntimeArgs): ReconcileTotpRuntimeResult {
   if (!nextConfig.twoFactor?.enabled) {
     currentService?.destroy();
@@ -45,6 +48,7 @@ export function reconcileTotpRuntime({
     resolvedSecretFilePath,
     {
       printConsoleQr: printConsoleQr ?? process.env[PRINT_TOTP_QR_ENV_KEY] === '1',
+      usedSteps,
     },
   );
   const warnings: string[] = [];

@@ -2,20 +2,23 @@
 // work even when the fixed MCP key is off), then the fixed key; the listener guard applies to both.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { MessengerCredential } from './keys.js';
 import { createPeerHelloAuthenticator } from './peerAuth.js';
 import type { MessengerKeys } from './keys.js';
 
 /** Keys that know one contact key, for 'corp', with the room scope only. */
-const roomOnlyContactKeys: Pick<MessengerKeys, 'authenticate'> = {
+const roomOnlyContactKeys: Pick<MessengerKeys, 'authenticate' | 'bound'> = {
+  bound: () => null,
   authenticate: (key, node) => (key === 'contact-key' && node === 'corp' ? { kind: 'contact', scopes: ['mcp:room'] } : null),
 };
 
 function make(options: { denied?: string | null } = {}) {
-  const fixedCalls: string[] = [];
+  const fixedCalls: MessengerCredential[] = [];
   const warnings: string[] = [];
   const authenticate = createPeerHelloAuthenticator({
     onMessengerKeyAtMcpListener: (contact) => { warnings.push(contact); },
     keys: {
+      bound: () => null,
       authenticate: (key, node) => (key === 'contact-key' && node === 'corp'
         ? { kind: 'contact', scopes: ['mcp:sessions.list', 'mcp:room'] }
         : key === 'room-key' ? { kind: 'room', scopes: ['mcp:room'], rooms: ['rm_a'] } : null),
@@ -49,7 +52,7 @@ test('contract §7: the listener guard still applies to messenger keys', async (
 });
 
 test('FR-MSG-014: a hello that came through the LAN listener is checked by the LAN whitelist and never by the fixed key', async () => {
-  const fixedCalls: string[] = [];
+  const fixedCalls: MessengerCredential[] = [];
   const authenticate = createPeerHelloAuthenticator({
     keys: roomOnlyContactKeys,
     checkAddress: () => 'MCP_LOOPBACK_ONLY',
@@ -113,4 +116,50 @@ test('FR-MCP-016 AC-8: without a handler the warning goes to the server log and 
   }
   assert.equal(logged.length, 1);
   assert.match(logged[0]!.map(String).join(' '), /corp/);
+});
+
+test('SEC-MSG-003 AC-6: a hello that is offered a new key is answered once the key is on disk, and refused when its key was taken back meanwhile', async () => {
+  const proof = { matches: () => true, newKeyHash: () => Buffer.alloc(32) };
+  let bound = true;
+  let finishSave!: (saved: boolean) => void;
+  const authenticate = createPeerHelloAuthenticator({
+    keys: {
+      authenticate: () => ({ kind: 'contact', scopes: ['mcp:room'], newKeySaved: new Promise((resolve) => { finishSave = resolve; }) }),
+      bound: () => (bound ? { node: 'corp', kind: 'contact' } : null),
+    },
+    checkAddress: () => null,
+    fixedKey: async () => ({ ok: false, code: 'PEER_AUTH_FAILED' }),
+    onMessengerKeyAtMcpListener: () => {},
+  });
+  let answered = false;
+  const first = authenticate(proof, {}, 'corp');
+  void first.then(() => { answered = true; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(answered, false);
+  finishSave(true);
+  assert.deepEqual(await first, { ok: true, scopes: ['mcp:room'], offersNewKey: true });
+  const unsaved = authenticate(proof, {}, 'corp');
+  finishSave(false);
+  assert.deepEqual(await unsaved, { ok: false, code: 'PEER_KEY_NOT_SAVED' }, 'the dialer tries again, before its token ends');
+  const removed = authenticate(proof, {}, 'corp');
+  bound = false;
+  finishSave(true);
+  assert.deepEqual(await removed, { ok: false, code: 'PEER_AUTH_FAILED' });
+});
+
+test('SEC-MSG-003 AC-6: a contact whose key has no end is let in with it when the new one cannot be saved, unless the key was taken back meanwhile', async () => {
+  const proof = { matches: () => true, newKeyHash: () => Buffer.alloc(32) };
+  let bound = true;
+  const authenticate = createPeerHelloAuthenticator({
+    keys: {
+      authenticate: () => ({ kind: 'contact', scopes: ['mcp:room'], newKeySaved: Promise.resolve(false), oldKeyStays: true }),
+      bound: () => (bound ? { node: 'corp', kind: 'contact' } : null),
+    },
+    checkAddress: () => null,
+    fixedKey: async () => ({ ok: false, code: 'PEER_AUTH_FAILED' }),
+    onMessengerKeyAtMcpListener: () => {},
+  });
+  assert.deepEqual(await authenticate(proof, {}, 'corp'), { ok: true, scopes: ['mcp:room'] });
+  bound = false;
+  assert.deepEqual(await authenticate(proof, {}, 'corp'), { ok: false, code: 'PEER_AUTH_FAILED' });
 });

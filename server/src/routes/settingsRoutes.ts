@@ -13,6 +13,8 @@ export function createSettingsRoutes(settingsService: SettingsService): Router {
     try {
       const result = settingsService.savePatch(req.body, {
         origin: typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+        login: req.user,
+        clientId: req.headers['x-client-id'] as string | undefined,
       });
       res.json(result);
     } catch (error) {

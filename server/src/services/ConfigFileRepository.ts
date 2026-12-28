@@ -1,6 +1,7 @@
 import JSON5 from 'json5';
 import { recordRawConfigSnapshot } from '../utils/rawConfigSnapshot.js';
-import { copyFileSync, readFileSync, writeFileSync } from 'fs';
+import { readFileSync } from 'fs';
+import { isDeepStrictEqual } from 'util';
 import type {
   Config,
   ResourceLimitsConfig,
@@ -17,6 +18,8 @@ import {
 } from '../schemas/config.schema.js';
 import { getConfigPath } from '../utils/config.js';
 import { AppError, ErrorCode } from '../utils/errors.js';
+import { setJson5Value } from '../utils/json5Text.js';
+import { writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 import { normalizeRawConfigForPlatform } from '../utils/ptyPlatformPolicy.js';
 import { registerTerminalResourceConfigProvenance } from './TerminalResourcePolicy.js';
 
@@ -24,8 +27,6 @@ interface SecretPatch {
   authPassword?: string;
   authJwtSecret?: string;
 }
-
-type PersistConfigKey = EditableSettingsKey | 'auth.jwtSecret';
 
 const RESOURCE_LIMIT_SECTION_NAMES = [
   'headless',
@@ -41,7 +42,7 @@ type ResourceLimitSectionName = typeof RESOURCE_LIMIT_SECTION_NAMES[number];
 
 interface PersistOptions {
   dryRun?: boolean;
-  changedKeys?: PersistConfigKey[];
+  changedKeys?: EditableSettingsKey[];
 }
 
 export interface PersistResult {
@@ -62,7 +63,7 @@ export class ConfigFileRepository {
   }
 
   persistAuthSecrets(
-    secrets: Pick<SecretPatch, 'authPassword' | 'authJwtSecret'>,
+    secrets: SecretPatch,
     options: Pick<PersistOptions, 'dryRun'> = {},
   ): PersistResult {
     try {
@@ -70,21 +71,18 @@ export class ConfigFileRepository {
       const rawConfig = JSON5.parse(originalContent) as Record<string, unknown>;
       const previousConfig = parseConfigForPlatform(rawConfig, this.platform);
       const mergedRawConfig = structuredClone(rawConfig);
-      const changedKeys: PersistConfigKey[] = [];
-
-      if (secrets.authPassword !== undefined) {
-        setPath(mergedRawConfig, ['auth', 'password'], secrets.authPassword);
-        changedKeys.push('auth.password');
-      }
-      if (secrets.authJwtSecret !== undefined) {
-        setPath(mergedRawConfig, ['auth', 'jwtSecret'], secrets.authJwtSecret);
-        changedKeys.push('auth.jwtSecret');
+      let renderedContent = originalContent;
+      for (const [key, value] of [['password', secrets.authPassword], ['jwtSecret', secrets.authJwtSecret]] as const) {
+        if (value === undefined) continue;
+        setPath(mergedRawConfig, ['auth', key], value);
+        renderedContent = setJson5Value(renderedContent, ['auth', key], renderJson5Value(value));
       }
 
       const nextConfig = parseConfigForPlatform(mergedRawConfig, this.platform);
-      const renderedContent = renderPatchedConfig(originalContent, nextConfig, secrets, changedKeys);
-      const reparsed = JSON5.parse(renderedContent);
-      parseConfigForPlatform(reparsed, this.platform);
+      // @req SEC-BGSTAB-013 AC-1: the secret goes in and nothing else changes, whatever the layout.
+      if (!isDeepStrictEqual(JSON5.parse(renderedContent), mergedRawConfig)) {
+        throw new AppError(ErrorCode.CONFIG_PERSIST_FAILED, 'The secret could not be placed in the text of the config file');
+      }
 
       if (!options.dryRun) {
         this.writePreparedResult({
@@ -115,7 +113,7 @@ export class ConfigFileRepository {
 
   persistEditableValues(
     values: EditableSettingsValues,
-    secrets: SecretPatch = {},
+    secrets: Pick<SecretPatch, 'authPassword'> = {},
     options: PersistOptions = {},
   ): PersistResult {
     try {
@@ -126,8 +124,10 @@ export class ConfigFileRepository {
       const mergedRawConfig = applyEditableValues(structuredClone(rawConfig), values, secrets, options.changedKeys);
       const nextConfig = parseConfigForPlatform(mergedRawConfig, this.platform);
       const renderedContent = renderPatchedConfig(originalContent, nextConfig, secrets, options.changedKeys);
-      const reparsed = JSON5.parse(renderedContent);
-      parseConfigForPlatform(reparsed, this.platform);
+      // @req SEC-BGSTAB-013 AC-6: a save that did not reach the file must not answer as if it had.
+      if (!isDeepStrictEqual(parseConfigForPlatform(JSON5.parse(renderedContent), this.platform), nextConfig)) {
+        throw new AppError(ErrorCode.CONFIG_PERSIST_FAILED, 'The settings could not be placed in the text of the config file');
+      }
 
       if (!options.dryRun) {
         this.writePreparedResult({
@@ -157,8 +157,9 @@ export class ConfigFileRepository {
 
   writePreparedResult(result: PersistResult): void {
     try {
-      copyFileSync(this.configPath, result.backupPath);
-      writeFileSync(this.configPath, result.renderedContent, 'utf-8');
+      // @req SEC-BGSTAB-012 AC-1
+      writeOwnerOnlyFileSync(result.backupPath, readFileSync(this.configPath));
+      writeOwnerOnlyFileSync(this.configPath, result.renderedContent);
       // OPS-BGSTAB-012: the raw snapshot behind `explicit` is refreshed HERE, on the one
       // path that actually rewrites the file, rather than alongside the runtime apply.
       // Updating the raw view and the runtime view from two places is how they drift, and
@@ -180,8 +181,8 @@ export class ConfigFileRepository {
 function applyEditableValues(
   rawConfig: Record<string, unknown>,
   values: EditableSettingsValues,
-  secrets: SecretPatch,
-  changedKeys?: PersistConfigKey[],
+  secrets: Pick<SecretPatch, 'authPassword'>,
+  changedKeys?: EditableSettingsKey[],
 ): Record<string, unknown> {
   const shouldApply = (key: EditableSettingsKey) => !changedKeys || changedKeys.includes(key);
   const resourceLimits = values.resourceLimits ?? resourceLimitsSchema.parse({});
@@ -261,7 +262,7 @@ function applyEditableValues(
   // OBS-BGSTAB-012 AC-8
   if (shouldApply('diagnostics.inputLatencyLog')) setPath(rawConfig, ['diagnostics', 'inputLatencyLog'], values.diagnostics.inputLatencyLog);
 
-  if (secrets.authPassword !== undefined && shouldApply('auth.password')) {
+  if (secrets.authPassword !== undefined) {
     setPath(rawConfig, ['auth', 'password'], secrets.authPassword);
   }
 
@@ -283,10 +284,10 @@ function setPath(target: Record<string, unknown>, path: string[], value: unknown
 function renderPatchedConfig(
   content: string,
   config: Config,
-  secrets: SecretPatch,
-  changedKeys?: PersistConfigKey[],
+  secrets: Pick<SecretPatch, 'authPassword'>,
+  changedKeys?: EditableSettingsKey[],
 ): string {
-  const shouldRender = (key: PersistConfigKey) => !changedKeys || changedKeys.includes(key);
+  const shouldRender = (key: EditableSettingsKey) => !changedKeys || changedKeys.includes(key);
   const replacements = new Map<string, string>();
   const resourceLimits = resourceLimitsSchema.parse(config.resourceLimits);
   const stabilityModes = stabilityModesSchema.parse(config.stabilityModes);
@@ -368,315 +369,20 @@ function renderPatchedConfig(
   if (secrets.authPassword !== undefined) {
     replacements.set('auth.password', renderJson5Value(secrets.authPassword));
   }
-  if (secrets.authJwtSecret !== undefined) {
-    replacements.set('auth.jwtSecret', renderJson5Value(secrets.authJwtSecret));
-  }
 
-  const newline = content.includes('\r\n') ? '\r\n' : '\n';
-  const lines = content.split(/\r?\n/);
-  const stack: string[] = [];
-  const replaced = new Set<string>();
-  const insertions = new Map<string, { parentPath: string; key: string; value: string }>([
-    ...(replacements.has('pty.useConpty')
-      ? [['pty.useConpty', {
-          parentPath: 'pty',
-          key: 'useConpty',
-          value: renderJson5Value(config.pty.useConpty),
-        }] as const]
-      : []),
-    ...(replacements.has('pty.windowsPowerShellBackend')
-      ? [['pty.windowsPowerShellBackend', {
-          parentPath: 'pty',
-          key: 'windowsPowerShellBackend',
-          value: renderJson5Value(config.pty.windowsPowerShellBackend ?? 'inherit'),
-        }] as const]
-      : []),
-    // FR-AITUI-019: an older file lacks the session save keys; each goes in before its block closes.
-    ...(replacements.has('session.autoSave.enabled')
-      ? [['session.autoSave.enabled', {
-          parentPath: 'session.autoSave',
-          key: 'enabled',
-          value: renderJson5Value(sessionSchema.parse(config.session).autoSave.enabled),
-        }] as const]
-      : []),
-    ...(replacements.has('session.autoSave.intervalMinutes')
-      ? [['session.autoSave.intervalMinutes', {
-          parentPath: 'session.autoSave',
-          key: 'intervalMinutes',
-          value: renderJson5Value(sessionSchema.parse(config.session).autoSave.intervalMinutes),
-        }] as const]
-      : []),
-    ...(replacements.has('session.snapshotRetention')
-      ? [['session.snapshotRetention', {
-          parentPath: 'session',
-          key: 'snapshotRetention',
-          value: renderJson5Value(sessionSchema.parse(config.session).snapshotRetention),
-        }] as const]
-      : []),
-    ...(replacements.has('auth.password')
-      ? [['auth.password', {
-          parentPath: 'auth',
-          key: 'password',
-          value: renderJson5Value(secrets.authPassword ?? config.auth?.password ?? ''),
-        }] as const]
-      : []),
-    // FR-BGSTAB-034: an older file has no localhostNoAuth line.
-    ...(replacements.has('auth.localhostNoAuth')
-      ? [['auth.localhostNoAuth', {
-          parentPath: 'auth',
-          key: 'localhostNoAuth',
-          value: renderJson5Value(config.auth?.localhostNoAuth ?? false),
-        }] as const]
-      : []),
-    // REL-BGSTAB-045: an older file has no refreshGraceSeconds line.
-    ...(replacements.has('auth.refreshGraceSeconds')
-      ? [['auth.refreshGraceSeconds', {
-          parentPath: 'auth',
-          key: 'refreshGraceSeconds',
-          value: renderJson5Value(config.auth?.refreshGraceSeconds ?? 180),
-        }] as const]
-      : []),
-    // PERF-GIT-001 AC-11: an older file has no git timeout lines; they go into its fileManager block.
-    ...(replacements.has('fileManager.gitQuickTimeoutMs')
-      ? [['fileManager.gitQuickTimeoutMs', {
-          parentPath: 'fileManager',
-          key: 'gitQuickTimeoutMs',
-          value: renderJson5Value(config.fileManager?.gitQuickTimeoutMs ?? GIT_QUICK_TIMEOUT_MS_DEFAULT),
-        }] as const]
-      : []),
-    ...(replacements.has('fileManager.gitTimeoutMs')
-      ? [['fileManager.gitTimeoutMs', {
-          parentPath: 'fileManager',
-          key: 'gitTimeoutMs',
-          value: renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT),
-        }] as const]
-      : []),
-    // SEC-FOP-003 AC-1: an older file has no allowOutsideSessionFiles line; it goes into its fileManager block.
-    ...(replacements.has('fileManager.allowOutsideSessionFiles')
-      ? [['fileManager.allowOutsideSessionFiles', {
-          parentPath: 'fileManager',
-          key: 'allowOutsideSessionFiles',
-          value: renderJson5Value(config.fileManager?.allowOutsideSessionFiles ?? false),
-        }] as const]
-      : []),
-    ...(replacements.has('memory.enabled')
-      ? [['memory.enabled', {
-          parentPath: 'memory',
-          key: 'enabled',
-          value: renderJson5Value(memory.enabled),
-        }] as const]
-      : []),
-    ...(replacements.has('sessionBoard.enabled')
-      ? [['sessionBoard.enabled', {
-          parentPath: 'sessionBoard',
-          key: 'enabled',
-          value: renderJson5Value(sessionBoard.enabled),
-        }] as const]
-      : []),
-    ...(replacements.has('diagnostics.inputLatencyLog')
-      ? [['diagnostics.inputLatencyLog', {
-          parentPath: 'diagnostics',
-          key: 'inputLatencyLog',
-          value: renderJson5Value(diagnostics.inputLatencyLog),
-        }] as const]
-      : []),
-    ...(replacements.has('auth.jwtSecret')
-      ? [['auth.jwtSecret', {
-          parentPath: 'auth',
-          key: 'jwtSecret',
-          value: renderJson5Value(secrets.authJwtSecret ?? config.auth?.jwtSecret ?? ''),
-        }] as const]
-      : []),
-  ]);
-  for (const [path, value] of replacements.entries()) {
-    if (!path.startsWith('resourceLimits.') && !path.startsWith('stabilityModes.')) {
-      continue;
-    }
-
-    const segments = path.split('.');
-    insertions.set(path, {
-      parentPath: segments.slice(0, -1).join('.'),
-      key: segments[segments.length - 1],
-      value,
-    });
-  }
-  const renderedLines: string[] = [];
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    if (trimmed.startsWith('}')) {
-      const currentPath = stack.join('.');
-      for (const [path, insertion] of insertions.entries()) {
-        if (replaced.has(path) || currentPath !== insertion.parentPath) {
-          continue;
-        }
-        const parentIndent = line.match(/^(\s*)}/)?.[1] ?? '';
-        renderedLines.push(`${parentIndent}  ${insertion.key}: ${insertion.value},`);
-        replaced.add(path);
-      }
-      const closingCount = (trimmed.match(/}/g) || []).length;
-      for (let index = 0; index < closingCount; index += 1) {
-        stack.pop();
-      }
-      renderedLines.push(line);
-      continue;
-    }
-
-    const objectMatch = line.match(/^(\s*)([A-Za-z0-9_]+):\s*\{\s*(,?\s*(?:\/\/.*)?)?$/);
-    if (objectMatch) {
-      stack.push(objectMatch[2]);
-      renderedLines.push(line);
-      continue;
-    }
-
-    const valueMatch = line.match(/^(\s*)([A-Za-z0-9_]+):\s*(.+)$/);
-    if (!valueMatch) {
-      renderedLines.push(line);
-      continue;
-    }
-
-    const key = valueMatch[2];
-    const path = [...stack, key].join('.');
-    const replacement = replacements.get(path);
-    if (!replacement) {
-      renderedLines.push(line);
-      continue;
-    }
-
-    replaced.add(path);
-    const suffix = parseValueSuffix(valueMatch[3]);
-    renderedLines.push(`${valueMatch[1]}${key}: ${replacement}${suffix.hasTrailingComma ? ',' : ''}${suffix.comment}`);
-  }
-
-  const missingReplacements = [...replacements.keys()].filter((path) => !replaced.has(path));
-  const missingPtyReplacements = missingReplacements.filter((path) => path.startsWith('pty.'));
-  if (missingPtyReplacements.length > 0) {
-    const bodyLines = missingPtyReplacements.map((path) => {
-      const value = replacements.get(path);
-      return `${path.slice('pty.'.length)}: ${value},`;
-    });
-    if (insertRootSection(renderedLines, 'pty', bodyLines)) {
-      for (const path of missingPtyReplacements) {
-        replaced.add(path);
-      }
-    }
-  }
-
-  const missingAuthReplacements = missingReplacements.filter((path) => path.startsWith('auth.'));
-  if (missingAuthReplacements.length > 0) {
-    const bodyLines = missingAuthReplacements.map((path) => {
-      if (path === 'auth.password') {
-        return `password: ${renderJson5Value(secrets.authPassword ?? config.auth?.password ?? '')},`;
-      }
-      if (path === 'auth.jwtSecret') {
-        return `jwtSecret: ${renderJson5Value(secrets.authJwtSecret ?? config.auth?.jwtSecret ?? '')},`;
-      }
-      throw new AppError(ErrorCode.CONFIG_PERSIST_FAILED, `Unsupported auth config path: ${path}`);
-    });
-    if (insertRootSection(renderedLines, 'auth', bodyLines)) {
-      for (const path of missingAuthReplacements) {
-        replaced.add(path);
-      }
-    }
-  }
-
+  const fileLimits = (JSON5.parse(content) as { resourceLimits?: Record<string, unknown> }).resourceLimits;
+  let text = content;
+  const set = (path: string, value: string) => { text = setJson5Value(text, path.split('.'), value); };
+  const changedPaths = [...replacements.keys()];
+  // A file without a section of the limits gets all of it, and one without any limits all sections, so that they can be edited there.
   for (const sectionName of RESOURCE_LIMIT_SECTION_NAMES) {
-    const sectionPrefix = `resourceLimits.${sectionName}.`;
-    const missingSectionReplacements = missingReplacements.filter(
-      (path) => path.startsWith(sectionPrefix) && !replaced.has(path),
-    );
-    if (missingSectionReplacements.length === 0) {
-      continue;
-    }
-
-    if (insertNestedSection(renderedLines, 'resourceLimits', sectionName, renderResourceLimitSectionBody(sectionName, resourceLimits[sectionName]))) {
-      for (const path of missingSectionReplacements) {
-        replaced.add(path);
-      }
-    }
+    const prefix = fileLimits === undefined ? 'resourceLimits.' : `resourceLimits.${sectionName}.`;
+    if (fileLimits?.[sectionName] !== undefined || !changedPaths.some((path) => path.startsWith(prefix))) continue;
+    // The scrollback is left out: a file may name it in pty, which counts only while the limits name none.
+    for (const [key, limit] of leavesOf(resourceLimits[sectionName])) if (key !== 'scrollbackLines') set(`resourceLimits.${sectionName}.${key}`, renderJson5Value(limit));
   }
-
-  const missingResourceLimitReplacements = missingReplacements.filter(
-    (path) => path.startsWith('resourceLimits.') && !replaced.has(path),
-  );
-  if (missingResourceLimitReplacements.length > 0 && insertRootSection(renderedLines, 'resourceLimits', renderResourceLimitsRootBody(resourceLimits))) {
-    for (const path of missingResourceLimitReplacements) {
-      replaced.add(path);
-    }
-  }
-
-  const missingStabilityModeReplacements = missingReplacements.filter(
-    (path) => path.startsWith('stabilityModes.') && !replaced.has(path),
-  );
-  if (missingStabilityModeReplacements.length > 0 && insertRootSection(renderedLines, 'stabilityModes', renderStabilityModesBody(stabilityModes))) {
-    for (const path of missingStabilityModeReplacements) {
-      replaced.add(path);
-    }
-  }
-
-  // FR-MEM-023: an older file has no memory block; it is added.
-  if (replacements.has('memory.enabled') && !replaced.has('memory.enabled') && missingReplacements.includes('memory.enabled')
-    && insertRootSection(renderedLines, 'memory', [`enabled: ${renderJson5Value(memory.enabled)},`])) {
-    replaced.add('memory.enabled');
-  }
-
-  // FR-SBOARD-024 AC-1: an older file has no sessionBoard block; it is added.
-  if (replacements.has('sessionBoard.enabled') && !replaced.has('sessionBoard.enabled') && missingReplacements.includes('sessionBoard.enabled')
-    && insertRootSection(renderedLines, 'sessionBoard', [`enabled: ${renderJson5Value(sessionBoard.enabled)},`])) {
-    replaced.add('sessionBoard.enabled');
-  }
-
-  // OBS-BGSTAB-012 AC-8: an older file has no diagnostics block; it is added.
-  if (replacements.has('diagnostics.inputLatencyLog') && !replaced.has('diagnostics.inputLatencyLog')
-    && missingReplacements.includes('diagnostics.inputLatencyLog')
-    && insertRootSection(renderedLines, 'diagnostics', [`inputLatencyLog: ${renderJson5Value(diagnostics.inputLatencyLog)},`])) {
-    replaced.add('diagnostics.inputLatencyLog');
-  }
-
-  // FR-AITUI-019: an older file has no session.autoSave block; it is added with both keys.
-  const missingAutoSave = [...replacements.keys()].filter((path) => path.startsWith('session.autoSave.') && !replaced.has(path));
-  if (missingAutoSave.length > 0) {
-    const autoSaveBody = [
-      `enabled: ${renderJson5Value(sessionSave.autoSave.enabled)},`,
-      `intervalMinutes: ${renderJson5Value(sessionSave.autoSave.intervalMinutes)},`,
-    ];
-    const inserted = insertNestedSection(renderedLines, 'session', 'autoSave', autoSaveBody)
-      || insertRootSection(renderedLines, 'session', ['autoSave: {', ...autoSaveBody.map((line) => `  ${line}`), '},']);
-    if (inserted) {
-      for (const path of missingAutoSave) replaced.add(path);
-    }
-  }
-  if (replacements.has('session.snapshotRetention') && !replaced.has('session.snapshotRetention')
-    && insertRootSection(renderedLines, 'session', [`snapshotRetention: ${renderJson5Value(sessionSave.snapshotRetention)},`])) {
-    replaced.add('session.snapshotRetention');
-  }
-
-  // A file with no fileManager block at all gets one; a block that exists was filled above, so this
-  // never makes a second one (JSON5 would keep only the last and drop the other file settings).
-  const fileManagerLines: Array<[path: string, line: string]> = [];
-  if (replacements.has('fileManager.gitQuickTimeoutMs') && !replaced.has('fileManager.gitQuickTimeoutMs')) {
-    fileManagerLines.push(['fileManager.gitQuickTimeoutMs', `gitQuickTimeoutMs: ${renderJson5Value(config.fileManager?.gitQuickTimeoutMs ?? GIT_QUICK_TIMEOUT_MS_DEFAULT)},`]);
-  }
-  if (replacements.has('fileManager.gitTimeoutMs') && !replaced.has('fileManager.gitTimeoutMs')) {
-    fileManagerLines.push(['fileManager.gitTimeoutMs', `gitTimeoutMs: ${renderJson5Value(config.fileManager?.gitTimeoutMs ?? GIT_TIMEOUT_MS_DEFAULT)},`]);
-  }
-  if (replacements.has('fileManager.allowOutsideSessionFiles') && !replaced.has('fileManager.allowOutsideSessionFiles')) {
-    fileManagerLines.push(['fileManager.allowOutsideSessionFiles', `allowOutsideSessionFiles: ${renderJson5Value(config.fileManager?.allowOutsideSessionFiles ?? false)},`]);
-  }
-  if (fileManagerLines.length > 0 && insertRootSection(renderedLines, 'fileManager', fileManagerLines.map(([, line]) => line))) {
-    for (const [path] of fileManagerLines) replaced.add(path);
-  }
-
-  const stillMissingReplacements = [...replacements.keys()].filter((path) => !replaced.has(path));
-  if (stillMissingReplacements.length > 0) {
-    throw new AppError(
-      ErrorCode.CONFIG_PERSIST_FAILED,
-      `Could not patch config paths: ${stillMissingReplacements.join(', ')}`,
-    );
-  }
-
-  return renderedLines.join(newline);
+  for (const [path, value] of replacements) set(path, value);
+  return text;
 }
 
 function renderJson5Value(value: unknown): string {
@@ -691,155 +397,18 @@ function renderJson5Value(value: unknown): string {
   return String(value);
 }
 
-function renderResourceLimitsRootBody(resourceLimits: ResourceLimitsConfig): string[] {
-  return RESOURCE_LIMIT_SECTION_NAMES.flatMap((sectionName) => [
-    `${sectionName}: {`,
-    ...renderResourceLimitSectionBody(sectionName, resourceLimits[sectionName]).map((line) => `  ${line}`),
-    '},',
-  ]);
-}
-
 function isNestedConfigRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * SEC-BGSTAB-001: resourceLimits 의 leaf 가 전부 스칼라라는 가정은 더 이상 참이 아니다.
- *
- * renderJson5Value 의 마지막 줄은 String(value) 이므로 중첩 객체는 조용히
- * `[object Object]` 가 되고, 호출자가 곧바로 수행하는 JSON5.parse 가 거기서 터진다.
- * 증상은 '설정 저장 실패' 로 나타나며 원인은 이 한 줄이다. terminal.osc52 가 이
- * 스키마의 첫 중첩 leaf 이고, 앞으로 생길 것들도 같은 경로를 탄다.
- */
-function renderResourceLimitEntry(key: string, value: unknown): string[] {
-  if (isNestedConfigRecord(value)) {
-    return [
-      `${key}: {`,
-      ...Object.entries(value)
-        .flatMap(([nestedKey, nestedValue]) => renderResourceLimitEntry(nestedKey, nestedValue))
-        .map((line) => `  ${line}`),
-      '},',
-    ];
-  }
-  return [`${key}: ${renderJson5Value(value)},`];
-}
-
-function renderResourceLimitSectionBody(
-  sectionName: ResourceLimitSectionName,
-  section: ResourceLimitsConfig[ResourceLimitSectionName],
-): string[] {
-  return Object.entries(section).flatMap(([key, value]) => renderResourceLimitEntry(key, value));
-}
-
-function renderStabilityModesBody(stabilityModes: StabilityModesConfig): string[] {
-  return Object.entries(stabilityModes).map(([key, value]) => `${key}: ${renderJson5Value(value)},`);
-}
-
-function parseValueSuffix(rawValue: string): { hasTrailingComma: boolean; comment: string } {
-  const commentIndex = findCommentStart(rawValue);
-  const valueWithoutComment = commentIndex >= 0 ? rawValue.slice(0, commentIndex) : rawValue;
-  const hasTrailingComma = valueWithoutComment.trimEnd().endsWith(',');
-  const comment = commentIndex >= 0 ? ` ${rawValue.slice(commentIndex).trimStart()}` : '';
-
-  return { hasTrailingComma, comment };
-}
-
-function findCommentStart(rawValue: string): number {
-  let inSingleQuote = false;
-  let inDoubleQuote = false;
-  let escaped = false;
-
-  for (let index = 0; index < rawValue.length - 1; index += 1) {
-    const current = rawValue[index];
-    const next = rawValue[index + 1];
-
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-
-    if (current === '\\') {
-      escaped = true;
-      continue;
-    }
-
-    if (!inDoubleQuote && current === '\'') {
-      inSingleQuote = !inSingleQuote;
-      continue;
-    }
-
-    if (!inSingleQuote && current === '"') {
-      inDoubleQuote = !inDoubleQuote;
-      continue;
-    }
-
-    if (!inSingleQuote && !inDoubleQuote && current === '/' && next === '/') {
-      return index;
-    }
-  }
-
-  return -1;
+/** The values in a section with their dotted keys: renderJson5Value cannot write a block inside it. */
+function leavesOf(section: object): Array<[key: string, value: unknown]> {
+  return Object.entries(section).flatMap(([key, value]): Array<[string, unknown]> => (isNestedConfigRecord(value)
+    ? leavesOf(value).map(([nestedKey, nested]): [string, unknown] => [`${key}.${nestedKey}`, nested])
+    : [[key, value]]));
 }
 
 function parseConfigForPlatform(rawConfig: Record<string, unknown>, platform: NodeJS.Platform): Config {
   const parsed = configSchema.parse(normalizeRawConfigForPlatform(rawConfig, platform)) as Config;
   return registerTerminalResourceConfigProvenance(parsed, rawConfig, 'config-repository');
-}
-
-function insertNestedSection(renderedLines: string[], parentPath: string, sectionName: string, bodyLines: string[]): boolean {
-  const stack: string[] = [];
-
-  for (let index = 0; index < renderedLines.length; index += 1) {
-    const line = renderedLines[index];
-    const trimmed = line.trim();
-
-    if (trimmed.startsWith('}')) {
-      if (stack.join('.') === parentPath) {
-        const parentIndent = line.match(/^(\s*)}/)?.[1] ?? '';
-        renderedLines.splice(
-          index,
-          0,
-          `${parentIndent}  ${sectionName}: {`,
-          ...bodyLines.map((bodyLine) => `${parentIndent}    ${bodyLine}`),
-          `${parentIndent}  },`,
-        );
-        return true;
-      }
-
-      const closingCount = (trimmed.match(/}/g) || []).length;
-      for (let closeIndex = 0; closeIndex < closingCount; closeIndex += 1) {
-        stack.pop();
-      }
-      continue;
-    }
-
-    const objectMatch = line.match(/^(\s*)([A-Za-z0-9_]+):\s*\{\s*(,?\s*(?:\/\/.*)?)?$/);
-    if (objectMatch) {
-      stack.push(objectMatch[2]);
-    }
-  }
-
-  return false;
-}
-
-function insertRootSection(renderedLines: string[], sectionName: string, bodyLines: string[]): boolean {
-  let rootClosingIndex = -1;
-  for (let index = renderedLines.length - 1; index >= 0; index -= 1) {
-    if (/^\s*}\s*$/.test(renderedLines[index])) {
-      rootClosingIndex = index;
-      break;
-    }
-  }
-  if (rootClosingIndex < 0) {
-    return false;
-  }
-
-  renderedLines.splice(
-    rootClosingIndex,
-    0,
-    `  ${sectionName}: {`,
-    ...bodyLines.map((line) => `    ${line}`),
-    '  },',
-  );
-  return true;
 }

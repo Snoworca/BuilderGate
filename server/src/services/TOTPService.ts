@@ -13,7 +13,7 @@
  * NFR-101: Timing-safe verification (otplib internal)
  * NFR-102: Encrypted secret storage
  * NFR-104: Max 3 verification attempts
- * NFR-105: Replay prevention via OTPData.totpLastUsedStep
+ * NFR-105: Replay prevention, for every login of this service (SEC-BGSTAB-006)
  */
 
 import { generateSecret, generateURI, verifySync } from 'otplib';
@@ -21,21 +21,41 @@ import qrcode from 'qrcode-terminal';
 import QRCode from 'qrcode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { randomUUID, webcrypto } from 'crypto';
+import { createHash, randomUUID, webcrypto } from 'crypto';
 import type { CryptoService } from './CryptoService.js';
 import type { TwoFactorConfig } from '../types/config.types.js';
 import type { OTPData } from '../types/auth.types.js';
+import { writeOwnerOnlyFileSync } from '../utils/ownerOnlyFile.js';
 
 const DEFAULT_SECRET_FILE_PATH = path.join(process.cwd(), 'data', 'totp.secret');
 const BASE32_REGEX = /^[A-Z2-7]+=*$/;
 const TOTP_WINDOW = 1; // NFR-304: ±1 time step (±30 seconds)
+/** How many used time steps are remembered. More than one matters only when the clock is put back. */
+const MAX_USED_STEPS = 100;
 
 const OTP_EXPIRY_MS = 300000; // 5 minutes
 const MAX_PENDING_AUTH = 100;
+/** Apart from the 100, so that whoever knows the password cannot use up the room of a known device. */
+const MAX_PENDING_PER_DEVICE = 4;
 
 export type ConsoleQrWriter = (uri: string, options: { small: boolean }) => void;
 
+/** Where the used time steps outlive this service. AuthService keeps them with the login state. */
+export interface TotpUsedSteps {
+  usedTotpSteps(secretId: string): readonly number[];
+  rememberTotpSteps(secretId: string, steps: readonly number[]): void;
+}
+
+/** A login that passed the password and waits for its code. */
+export type PendingLogin = OTPData & {
+  device?: string;
+  /** AuthService.passwordGeneration when the password was checked. */
+  passwordGeneration: number;
+};
+
 export interface TOTPServiceOptions {
+  /** Without it a used code is only remembered by this service. */
+  usedSteps?: TotpUsedSteps;
   printConsoleQr?: boolean;
   qrCodeWriter?: ConsoleQrWriter;
 }
@@ -63,9 +83,10 @@ export class TOTPService {
   // one you had to ask for. Now printing is the state you ask for.
   private readonly printConsoleQr: boolean;
   private readonly qrCodeWriter: ConsoleQrWriter;
-  private readonly otpStore = new Map<string, OTPData>();
-  // ⚠️ lastUsedStep은 TOTPService 멤버가 아님 — OTPData.totpLastUsedStep 필드로 관리 (NFR-105)
-  // 이유: tempToken마다 별도 추적 필요, TOTPService 멤버로 관리 시 단일 세션만 지원
+  private readonly usedSteps: TotpUsedSteps | undefined;
+  private readonly otpStore = new Map<string, PendingLogin>();
+  /** The time steps of the last codes that passed, oldest first. One account has one secret, so they hold for every temp token. */
+  private steps: readonly number[] = [];
 
   constructor(
     private readonly config: Pick<TwoFactorConfig, 'enabled' | 'issuer' | 'accountName'>,
@@ -75,6 +96,7 @@ export class TOTPService {
   ) {
     this.printConsoleQr = options.printConsoleQr ?? false;
     this.qrCodeWriter = options.qrCodeWriter ?? DEFAULT_CONSOLE_QR_WRITER;
+    this.usedSteps = options.usedSteps;
   }
 
   /**
@@ -92,11 +114,28 @@ export class TOTPService {
         this.loadSecret();
       } catch (err) {
         console.error('[TOTP] TOTP secret file is corrupted or cannot be decrypted.');
-        console.error('[TOTP] Delete data/totp.secret and restart to re-register.');
+        // @req SEC-BGSTAB-007 AC-5: the file may be fine and the master key wrong, so deleting it comes last.
+        console.error(`[TOTP] The file was left as it is: ${this.secretFilePath}. If the master key beside the config was replaced, put the old one back. Delete this file only to register again.`);
         throw err;
       }
       this.printQRCode();
     }
+    this.steps = this.usedSteps?.usedTotpSteps(this.secretId()) ?? []; // @req SEC-BGSTAB-006 AC-4 AC-5
+  }
+
+  /**
+   * The last used time step that a code can have by now, 0 when there is none. A later one was used while
+   * the clock was wrong and would refuse every code until its time comes, so until then the one before counts.
+   * @req SEC-BGSTAB-006 AC-1 AC-6
+   */
+  private lastUsedStep(nowSeconds: number): number {
+    const latest = Math.floor(nowSeconds / 30) + TOTP_WINDOW;
+    return Math.max(0, ...this.steps.filter((step) => step <= latest));
+  }
+
+  /** Tells one secret from another without giving it away. */
+  private secretId(): string {
+    return createHash('sha256').update(`totp step ${this.secret}`).digest('hex').slice(0, 16);
   }
 
   /**
@@ -112,33 +151,12 @@ export class TOTPService {
     }
 
     const encrypted = this.cryptoService.encrypt(newSecret);
-    // #58: mode is set AT CREATION, not after the write. chmod-after-write leaves the file at
-    // the umask default in between -- 0644 under a common umask 022 -- so another user on the
-    // same machine can read an encrypted credential during that window. Passing mode to the
-    // create call closes it because the kernel applies it before any bytes exist.
-    //
-    // Written through a temp file in the same directory and renamed, so a crash mid-write
-    // cannot leave a half-file that looks like a credential. The temp carries the same 0600
-    // from creation for the same reason -- a temp file holding a credential is a credential.
-    //
+    // #58: written whole and 0600 from its first byte.
     // NOT addressed here, and stated rather than implied: two processes bootstrapping an
     // empty checkout concurrently still generate two different secrets, and the loser keeps an
     // in-memory secret that no longer matches the file. Atomic publication does not decide
     // WHICH secret wins or how the loser reloads; that is a separate decision and #58 says so.
-    const tempPath = `${this.secretFilePath}.${process.pid}.tmp`;
-    try {
-      fs.writeFileSync(tempPath, encrypted, { encoding: 'utf-8', mode: 0o600 });
-      fs.renameSync(tempPath, this.secretFilePath);
-    } catch (error) {
-      try { fs.rmSync(tempPath, { force: true }); } catch { /* the original error is the one to raise */ }
-      throw error;
-    }
-
-    // rename preserves the destination inode's mode when it already existed, so an older file
-    // created before this fix keeps its old permissions. Re-assert them.
-    if (process.platform !== 'win32') {
-      fs.chmodSync(this.secretFilePath, 0o600);
-    }
+    writeOwnerOnlyFileSync(this.secretFilePath, encrypted); // @req SEC-BGSTAB-012 AC-1
 
     this.secret = newSecret;
     this.registered = true;
@@ -229,18 +247,24 @@ export class TOTPService {
   /**
    * Create a pending auth session for TOTP verification.
    * Returns a tempToken to be sent to the client.
+   * @req SEC-BGSTAB-004 AC-9: a known device has room of its own, where a new session replaces its oldest.
    */
-  createPendingAuth(): { tempToken: string } {
+  createPendingAuth(device?: string, passwordGeneration = 0): { tempToken: string } {
     this.cleanupExpiredOTPs();
-    if (this.otpStore.size >= MAX_PENDING_AUTH) {
+    const sameRoom = [...this.otpStore].filter(([, pending]) => pending.device === device);
+    if (device !== undefined) {
+      if (sameRoom.length >= MAX_PENDING_PER_DEVICE) this.otpStore.delete(sameRoom[0][0]);
+    } else if (sameRoom.length >= MAX_PENDING_AUTH) {
       throw new Error('[TOTP] Too many pending auth sessions');
     }
     const tempToken = randomUUID();
-    const otpData: OTPData = {
+    const otpData = {
+      device,
+      passwordGeneration,
       otp: '',
       expiresAt: Date.now() + OTP_EXPIRY_MS,
       attempts: 0,
-      stage: 'totp',
+      stage: 'totp' as const,
     };
     this.otpStore.set(tempToken, otpData);
     return { tempToken };
@@ -249,7 +273,7 @@ export class TOTPService {
   /**
    * Retrieve OTP data for a given tempToken.
    */
-  getOTPData(tempToken: string): OTPData | undefined {
+  getOTPData(tempToken: string): PendingLogin | undefined {
     return this.otpStore.get(tempToken);
   }
 
@@ -274,14 +298,13 @@ export class TOTPService {
 
   /**
    * FR-101 + NFR-101 + NFR-104 + NFR-105: Verify a TOTP code.
-   * Uses OTPData.totpLastUsedStep for per-session replay prevention.
+   * @req SEC-BGSTAB-006 AC-1 AC-2 AC-3: a code is refused once a code of its step or a later one passed.
    *
    * Side effects on otpData (caller-owned, passed by reference):
    *   - Increments otpData.attempts on each invalid verification (NFR-104)
-   *   - Sets otpData.totpLastUsedStep on successful verification (NFR-105)
    *
    * @param code - 6-digit TOTP code from authenticator app
-   * @param otpData - Current session OTP data (mutated: attempts++, totpLastUsedStep set)
+   * @param otpData - Current session OTP data (mutated: attempts++)
    * @returns { valid: boolean } — true if code is correct and not replayed
    */
   verifyTOTP(code: string, otpData: OTPData): { valid: boolean } {
@@ -290,12 +313,14 @@ export class TOTPService {
     // NFR-104: max 3 attempts per tempToken
     if (otpData.attempts >= 3) return { valid: false };
 
-    // NFR-105: replay prevention via afterTimeStep (rejects codes at or before lastUsedStep)
+    // NFR-105: replay prevention via afterTimeStep (rejects codes at or before the last used step)
     // NFR-101: otplib verifySync uses timing-safe comparison internally
-    const lastUsed = otpData.totpLastUsedStep ?? 0;
+    const epoch = Math.floor(Date.now() / 1000);
+    const lastUsed = this.lastUsedStep(epoch);
     const result = verifySync({
       token: code,
       secret: this.secret,
+      epoch,
       epochTolerance: TOTP_WINDOW * 30, // ±30 seconds (1 time step)
       afterTimeStep: lastUsed > 0 ? lastUsed : undefined,
     });
@@ -308,7 +333,9 @@ export class TOTPService {
     }
 
     // NFR-105: record used step to prevent replay in subsequent calls
-    otpData.totpLastUsedStep = Math.floor(Date.now() / 30000);
+    const { timeStep } = result as { timeStep: number }; // the TOTP strategy always reports it
+    this.steps = [...this.steps, timeStep].slice(-MAX_USED_STEPS);
+    this.usedSteps?.rememberTotpSteps(this.secretId(), this.steps); // @req SEC-BGSTAB-006 AC-4
     return { valid: true };
   }
 

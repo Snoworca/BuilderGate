@@ -25,7 +25,7 @@ const EXECUTABLE_NAME = 'BuilderGate.exe';
 const ICON_NAME = 'BuilderGate.ico';
 // Config is created per user in LocalAppData on first run; shipping one in Program Files would
 // only be a stale copy nobody reads.
-const EXCLUDED_PAYLOAD_FILES = new Set(['config.json5']);
+const EXCLUDED_PAYLOAD_FILES = new Set(['config.json5', 'master.key']);
 
 function msiArchForProfile(profile) {
   const arch = { 'win-amd64': 'x64', 'win-arm64': 'arm64' }[profile];

@@ -128,7 +128,7 @@ async function harness(now: () => number = Date.now) {
     if (opts.auth) headers.Authorization = `Bearer ${token}`;
     const payload = body === undefined ? undefined : JSON.stringify(body);
     if (payload) headers['Content-Type'] = 'application/json';
-    return new Promise<{ status: number; body: any }>((resolve, reject) => {
+    return new Promise<{ status: number; body: any; cookies: string[] }>((resolve, reject) => {
       const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers }, (res) => {
         let raw = '';
         res.on('data', (c) => { raw += c; });
@@ -136,7 +136,7 @@ async function harness(now: () => number = Date.now) {
           // a non-JSON body (an unmounted route's HTML 404) must fail the assertion, not hang the test
           let body: any = {};
           try { body = raw ? JSON.parse(raw) : {}; } catch { body = { raw }; }
-          resolve({ status: res.statusCode ?? 0, body });
+          resolve({ status: res.statusCode ?? 0, body, cookies: res.headers['set-cookie'] ?? [] });
         });
       });
       req.on('error', reject);
@@ -231,6 +231,8 @@ test('FR-PASSKEY-001 AC-2: status is unavailable until a passkey exists; a verif
     assert.equal(login.body.expiresIn, h.authService.getSessionDuration());
     assert.equal(h.authService.verifyToken(login.body.token).valid, true);
     assert.equal(typeof h.passkeyService.list()[0].lastUsedAt, 'string');
+    // SEC-BGSTAB-004 AC-9: a finished passkey login makes this browser a known device, as a password login does.
+    assert.notEqual(h.authService.knownDevice(login.cookies[0]?.split(';')[0]), null, 'no device cookie');
   } finally { h.close(); }
 });
 
@@ -521,4 +523,10 @@ test('FR-PASSKEY-002 AC-4: off by default, and off leaves password login and del
     await legacy.initialize();
     assert.equal(legacy.isPasskeyOnly(), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('SEC-BGSTAB-004 AC-1: the passkey login refuses attempts beyond the open limit', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('./passkeyRoutes.ts', import.meta.url), 'utf8');
+  for (const route of ['/login/options', '/login/verify']) assert.ok(source.includes(`router.post('${route}', throttle,`), route);
 });

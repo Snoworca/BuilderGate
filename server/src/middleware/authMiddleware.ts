@@ -37,25 +37,19 @@ function resolveAuthService(source: AuthServiceSource): AuthService {
  * @param authService - AuthService instance for token verification
  * @returns Express middleware function
  *
- * Supports two token sources:
- * 1. Authorization header: "Bearer <token>" (standard)
- * 2. Query parameter: ?token=<token> (for SSE - EventSource doesn't support headers)
+ * The token comes in the Authorization header only: an address ends up in logs and histories.
  */
+// @req SEC-BGSTAB-010 AC-1
 export function createAuthMiddleware(authService: AuthServiceSource): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
     const resolvedAuthService = resolveAuthService(authService);
 
-    // Extract token from Authorization header first
+    // Extract token from Authorization header
     let token: string | undefined;
     const authHeader = req.headers.authorization;
 
     if (authHeader && authHeader.startsWith('Bearer ')) {
       token = authHeader.slice(7); // Remove 'Bearer ' prefix
-    }
-
-    // Fallback to query param (for SSE - EventSource doesn't support custom headers)
-    if (!token && typeof req.query.token === 'string') {
-      token = req.query.token;
     }
 
     if (!token) {

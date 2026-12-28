@@ -17,6 +17,12 @@ export interface JWTPayload {
   exp: number;
   /** JWT ID (unique identifier for token) */
   jti: string;
+  /** SEC-BGSTAB-008: the login this token belongs to, kept across refreshes. Absent before 0.18: its own jti. */
+  sid?: string;
+  /** The password generation the token was issued in. Absent before 0.18: 0. */
+  gen?: number;
+  /** When the login was made (Unix timestamp), kept across refreshes. Absent before 0.18: iat. */
+  loginAt?: number;
 }
 
 export interface TokenBlacklistEntry {
@@ -114,8 +120,6 @@ export interface OTPData {
   attempts: number;
   /** Current 2FA stage */
   stage: TwoFAStage;
-  /** Last used TOTP time step for replay prevention (NFR-105) */
-  totpLastUsedStep?: number;
 }
 
 export interface PendingAuth {

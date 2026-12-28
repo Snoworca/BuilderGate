@@ -254,6 +254,17 @@ export function nextFrameKey(key: number, change: { reload?: boolean; wasDirty?:
   return key;
 }
 
+const TOKEN_RENEWAL_GAP_MS = 10_000;
+
+/**
+ * Whether the tab may replace a refused token by itself. A device whose address differs from request
+ * to request is refused with the new one too, and would otherwise reload its page without end.
+ * @req SEC-BGSTAB-007 AC-8
+ */
+export function mayRenewToken(renewedAt: number | null, now: number): boolean {
+  return renewedAt === null || now - renewedAt >= TOKEN_RENEWAL_GAP_MS;
+}
+
 /** FR-MDE-028 AC-8: absolute http(s) URLs the page names in src, href or url(). */
 export function externalUrlsOf(html: string): string[] {
   const found: string[] = [];
