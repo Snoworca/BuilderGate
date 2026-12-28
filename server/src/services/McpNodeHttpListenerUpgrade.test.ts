@@ -165,3 +165,38 @@ test('FR-MCP-016 SEC-BGSTAB-002: an upgrade whose rest arrives while the listene
   socket.destroy();
   assert.deepEqual([result, taken], ['closed', []]);
 });
+
+test('SEC-BGSTAB-002 AC-5: a client that sends nothing, or half of a request, does not keep the listener from closing', async () => {
+  const net = await import('node:net');
+  for (const sent of ['', 'POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 10\r\n\r\nhalf']) {
+    const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, () => ({ status: 200, body: {} }));
+    const accepted = new Promise<void>((resolve) => { handle.server.once('connection', () => resolve()); });
+    const socket = net.connect(handle.port, '127.0.0.1');
+    socket.on('error', () => {});
+    if (sent) socket.write(sent);
+    await accepted;
+    let timer: NodeJS.Timeout | undefined;
+    const result = await Promise.race([
+      closeMcpNodeHttpListener(handle).then(() => 'closed'),
+      new Promise((resolve) => { timer = setTimeout(() => resolve('still open'), 6_000); }),
+    ]);
+    clearTimeout(timer);
+    socket.destroy();
+    assert.equal(result, 'closed', JSON.stringify(sent));
+  }
+});
+
+test('SEC-BGSTAB-002 AC-5: a request being answered when the listener closes still gets its answer', async () => {
+  let answer: (() => void) | undefined;
+  const asked = new Promise<void>((resolve) => { answer = resolve; });
+  const handle = await createMcpNodeHttpListener({ bindHost: '127.0.0.1', port: 0 }, async () => {
+    answer?.();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return { status: 200, body: { done: true } };
+  });
+  const reply = fetch(`http://127.0.0.1:${handle.port}/mcp`, { method: 'POST', body: '{}' }).then((response) => response.json());
+  await asked;
+  const closed = closeMcpNodeHttpListener(handle);
+  assert.deepEqual(await reply, { done: true });
+  await closed;
+});
