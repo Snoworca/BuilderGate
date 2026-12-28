@@ -74,3 +74,18 @@ for (const [what, text] of EDITABLE_LAYOUTS) {
     });
   });
 }
+
+// The scrollback of pty counts only while the limits name none, so naming its default would replace the user's.
+for (const limits of ['', ', resourceLimits: { headless: { writeLagWarnMs: 100 } }']) {
+  test(`SEC-BGSTAB-013 AC-6: saving a limit does not replace the scrollback of pty: ${limits || 'no limits in the file'}`, (t) => {
+    const { repository, read } = repositoryOf(t, `{ server: { port: 2002 }, session: { idleDelayMs: 200 }, pty: { scrollbackLines: 3000 }${limits} }\n`);
+    const save = (terminal: object, key: string) => {
+      repository.persistEditableValues({ ...EDITS, resourceLimits: { terminal } } as unknown as EditableSettingsValues, {}, { changedKeys: [`resourceLimits.terminal.${key}` as 'resourceLimits.terminal.inputQueueMaxCount'] });
+      return (JSON5.parse(read()) as { resourceLimits: { terminal: Record<string, unknown> } }).resourceLimits.terminal;
+    };
+    const saved = save({ inputQueueMaxCount: 77 }, 'inputQueueMaxCount');
+    assert.equal(saved.inputQueueMaxCount, 77);
+    assert.equal('scrollbackLines' in saved, false);
+    assert.equal(save({ inputQueueMaxCount: 77, scrollbackLines: 4000 }, 'scrollbackLines').scrollbackLines, 4000, 'one the user sets is written');
+  });
+}

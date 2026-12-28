@@ -650,11 +650,11 @@ export function createMcpListenerController(deps: ListenerControllerDeps = {}): 
       if (candidate.enabled === false) {
         const handle = activeHandle;
         activeHandle = null;
+        active = normalizeListenerStatus({ ...candidate, enabled: false, listenerStatus: 'stopped', activeConnectionCount: 0 });
+        lastError = null;
         if (handle && deps.closeListener) {
           await deps.closeListener(handle);
         }
-        active = normalizeListenerStatus({ ...candidate, enabled: false, listenerStatus: 'stopped', activeConnectionCount: 0 });
-        lastError = null;
         return getStatus();
       }
       if (deps.bindListener) {
@@ -675,10 +675,11 @@ export function createMcpListenerController(deps: ListenerControllerDeps = {}): 
     stop: async () => {
       const handle = activeHandle;
       activeHandle = null;
+      // Before the wait: another call may start a listener meanwhile.
+      active = normalizeListenerStatus({ ...active, enabled: false, listenerStatus: 'stopped', activeConnectionCount: 0 });
       if (handle && deps.closeListener) {
         await deps.closeListener(handle);
       }
-      active = normalizeListenerStatus({ ...active, enabled: false, listenerStatus: 'stopped', activeConnectionCount: 0 });
       return getStatus();
     },
     getStatus,

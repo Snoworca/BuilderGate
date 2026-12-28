@@ -378,7 +378,8 @@ function renderPatchedConfig(
   for (const sectionName of RESOURCE_LIMIT_SECTION_NAMES) {
     const prefix = fileLimits === undefined ? 'resourceLimits.' : `resourceLimits.${sectionName}.`;
     if (fileLimits?.[sectionName] !== undefined || !changedPaths.some((path) => path.startsWith(prefix))) continue;
-    for (const [key, limit] of leavesOf(resourceLimits[sectionName])) set(`resourceLimits.${sectionName}.${key}`, renderJson5Value(limit));
+    // The scrollback is left out: a file may name it in pty, which counts only while the limits name none.
+    for (const [key, limit] of leavesOf(resourceLimits[sectionName])) if (key !== 'scrollbackLines') set(`resourceLimits.${sectionName}.${key}`, renderJson5Value(limit));
   }
   for (const [path, value] of replacements) set(path, value);
   return text;

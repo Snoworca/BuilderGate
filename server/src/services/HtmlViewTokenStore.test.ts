@@ -109,6 +109,13 @@ test('SEC-BGSTAB-007 AC-8: this computer is one client by either loopback addres
   // Most proxies add to the header the sender wrote, so what it says first proves nothing.
   assert.equal(store.use(throughProxy, proxied('203.0.113.5, 203.0.113.6')), null, 'another device that names this one');
 
+  // Some proxies name the device in X-Real-IP alone.
+  const named = (device: string, headers: Record<string, string> = {}) => from('127.0.0.1', { 'x-real-ip': device, ...headers });
+  const throughNaming = store.issue(target(5), named('203.0.113.5'));
+  assert.notEqual(store.use(throughNaming, named('203.0.113.5')), null);
+  assert.equal(store.use(throughNaming, named('203.0.113.6')), null);
+  assert.equal(store.use(throughNaming, named('203.0.113.6', { 'x-forwarded-for': '203.0.113.5' })), null, 'another device that names this one in a header of its own');
+
   // Such a proxy passes on the header of Cloudflare as the sender wrote it.
   assert.equal(store.use(throughProxy, from('127.0.0.1', { 'x-forwarded-for': '203.0.113.6', 'cf-connecting-ip': '203.0.113.5' })), null, 'another device that names this one for Cloudflare');
 
