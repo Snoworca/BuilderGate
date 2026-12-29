@@ -238,6 +238,21 @@ jobs:
           }
           NODE
 
+      # REL-BGSTAB-063 (#488): macOS has no /proc, so only a run on macOS shows that the daemon is
+      # watched, restarted and stopped there. The run writes into its folder, so it gets a copy.
+      # @req REL-BGSTAB-063 AC-4
+      - name: Run the packaged daemon on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          smoke_dir="$RUNNER_TEMP/daemon-smoke"
+          cp -a "dist/bin/${PROFILE}-${VERSION}" "$smoke_dir"
+          node tools/daemon/packaged-bootstrap-smoke.js --runtime "$smoke_dir" --timeout-ms 90000
+
       - name: Create zip archive
         if: matrix.archive == 'zip' && runner.os == 'Windows'
         shell: pwsh

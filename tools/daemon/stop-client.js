@@ -2,11 +2,13 @@ const https = require('https');
 const { spawnSync } = require('child_process');
 
 const {
+  hasUnknownProcessIdentity,
   isProcessRunning,
   killProcess,
   validateDaemonAppProcess,
   validateDaemonSentinelProcess,
 } = require('./process-info');
+const { matchesHealthIdentity } = require('./readiness');
 const { resolveRuntimePaths } = require('./runtime-paths');
 const {
   readState,
@@ -16,6 +18,7 @@ const {
 const GRACEFUL_STOP_TIMEOUT_MS = 10_000;
 const STOP_POLL_INTERVAL_MS = 100;
 const DEFAULT_PORT_OWNER_LOOKUP_TIMEOUT_MS = 2_000;
+const HEALTH_IDENTITY_TIMEOUT_MS = 3_000;
 const SHUTDOWN_TOKEN_HEADER = 'X-BuilderGate-Shutdown-Token';
 const WORKSPACE_FLUSH_MARKER = '[Shutdown] Workspace state + CWDs saved';
 const SESSION_CLEANUP_EVIDENCE_FIELDS = [
@@ -594,6 +597,18 @@ async function stopDaemon(paths = resolveRuntimePaths(), options = {}) {
     });
   }
 
+  // @req REL-BGSTAB-063 AC-6
+  // The PID may have been reused since the state was written. Marking such a state as stopping would
+  // also keep the next start from replacing it, so the app itself has to confirm who it is first.
+  if (!resumingStop && hasUnknownProcessIdentity(appValidation.info)) {
+    const health = await (options.fetchHealth ?? fetchHealth)(state.port, HEALTH_IDENTITY_TIMEOUT_MS);
+    if (!matchesHealthIdentity(health, state)) {
+      return makeResult(2, 'validation-failed', `[stop] Refusing to stop daemon: PID ${state.appPid} does not answer as this daemon on port ${state.port}.`, {
+        validation: appValidation,
+      });
+    }
+  }
+
   if (!resumingStop && processExists(state.sentinelPid)) {
     const sentinelValidation = await (options.validateSentinelProcess ?? validateDaemonSentinelProcess)(state, validationOptions);
     if (!sentinelValidation.valid) {
@@ -711,7 +726,16 @@ async function stopDaemon(paths = resolveRuntimePaths(), options = {}) {
     return makeResult(1, 'graceful-failure', `[stop] Internal shutdown completed but ${health.reason}`, { shutdown, health });
   }
 
-  if (!sentinelExitedBeforeShutdown && processExists(state.sentinelPid)) {
+  const stuckSentinel = !sentinelExitedBeforeShutdown && processExists(state.sentinelPid)
+    ? await validateDaemonSentinelProcess(stoppingState, {
+      ...validationOptions,
+      allowStoppingState: true,
+      allowUnknownProcessInfo: false,
+    })
+    : null;
+  if (stuckSentinel && !stuckSentinel.valid) {
+    stopWarnings.push(`sentinel PID ${state.sentinelPid} was not terminated: ${stuckSentinel.reason}`);
+  } else if (stuckSentinel) {
     const killProcessFn = options.killProcess ?? killProcess;
     const terminated = killProcessFn(state.sentinelPid);
     if (!terminated && processExists(state.sentinelPid)) {
