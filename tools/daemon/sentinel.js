@@ -19,6 +19,7 @@ const {
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 10_000;
 const DEFAULT_BACKOFF_POLL_INTERVAL_MS = 250;
+const STOP_CHECK_INTERVAL_MS = 1_000;
 const INITIAL_RESTART_BACKOFF_MS = 1_000;
 const MAX_RESTART_BACKOFF_MS = 30_000;
 const MAX_RESTARTS_PER_WINDOW = 5;
@@ -597,6 +598,16 @@ async function runSentinelTick(options) {
   });
 }
 
+/** A missing or unreadable state is not a stop: the next heartbeat reads it again and handles it. */
+function isStopMarked(statePath, startAttemptId) {
+  try {
+    const state = readState(statePath);
+    return state !== null && shouldExitForState(state, startAttemptId);
+  } catch {
+    return false;
+  }
+}
+
 function runSentinelLoop(options = {}) {
   const statePath = options.statePath ?? process.env.BUILDERGATE_DAEMON_STATE_PATH;
   const startAttemptId = options.startAttemptId ?? process.env.BUILDERGATE_DAEMON_START_ID;
@@ -611,8 +622,19 @@ function runSentinelLoop(options = {}) {
   appendLog(logPath, `[sentinel] started pid=${process.pid} startAttemptId=${startAttemptId}`);
 
   let timer = null;
+  let waitedMs = 0;
   const schedule = () => {
+    const waitMs = Math.min(STOP_CHECK_INTERVAL_MS, intervalMs - waitedMs);
     timer = setTimeout(async () => {
+      waitedMs += waitMs;
+      // @req REL-BGSTAB-063 AC-5
+      // stop waits for this process first, and its whole budget is as long as one heartbeat interval.
+      if (waitedMs < intervalMs && !isStopMarked(statePath, startAttemptId)) {
+        schedule();
+        return;
+      }
+      waitedMs = 0;
+
       let result = 'continue';
       try {
         result = await runSentinelTick({
@@ -646,7 +668,7 @@ function runSentinelLoop(options = {}) {
       }
 
       schedule();
-    }, intervalMs);
+    }, waitMs);
   };
 
   schedule();

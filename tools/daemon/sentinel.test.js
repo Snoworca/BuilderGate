@@ -9,6 +9,7 @@ const {
   INITIAL_RESTART_BACKOFF_MS,
   MAX_RESTARTS_PER_WINDOW,
   RESTART_WINDOW_MS,
+  runSentinelLoop,
   runSentinelTick,
 } = require('./sentinel');
 const {
@@ -607,4 +608,29 @@ test('REL-BGSTAB-059 AC-3: the heartbeat stays fresh while a restarted app is co
   });
   const last = Date.parse(heartbeats.at(-1));
   assert.ok(clock - last <= 10000, `heartbeat ${heartbeats.at(-1)} is within 10 s of ${new Date(clock).toISOString()}`);
+});
+
+// stop marks the state and has 10 s in all; a sentinel that looks only every 10 s used it up (#488).
+test('REL-BGSTAB-063 AC-5: a waiting sentinel leaves soon after stop marks the daemon as stopping', async () => {
+  const { paths, running } = createFixture();
+  const exited = new Promise((resolve) => {
+    runSentinelLoop({
+      statePath: paths.statePath,
+      startAttemptId: running.startAttemptId,
+      logPath: paths.sentinelLogPath,
+      validateAppProcess: async () => ({ valid: true }),
+      exit: resolve,
+    });
+  });
+
+  // A look between two heartbeats writes nothing, and a state it cannot read is left to the next heartbeat.
+  fs.writeFileSync(paths.statePath, '{');
+  await new Promise((resolve) => setTimeout(resolve, 1_300));
+  assert.equal(fs.readFileSync(paths.statePath, 'utf8'), '{');
+
+  const markedAt = Date.now();
+  writeStateAtomic(paths.statePath, { ...running, status: 'stopping' });
+  assert.equal(await exited, 0);
+  assert.ok(Date.now() - markedAt < 2_000, `left after ${Date.now() - markedAt} ms`);
+  assert.equal(readState(paths.statePath).heartbeatAt, running.heartbeatAt);
 });
