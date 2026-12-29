@@ -5,6 +5,9 @@ const https = require('https');
 const net = require('net');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { isProcessRunning } = require('./process-info');
+const { resolveRuntimePaths } = require('./runtime-paths');
+const { readState } = require('./state-store');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const PACKAGE_VERSION = require(path.join(ROOT, 'package.json')).version;
@@ -212,6 +215,72 @@ async function runForegroundSmoke(executablePath, runtimeDir, port, timeoutMs) {
   }
 }
 
+/** Reads the daemon state until `done` accepts it; `check` may throw to stop early. */
+async function waitForDaemonState(statePath, timeoutMs, label, done, check = () => {}) {
+  const deadline = Date.now() + timeoutMs;
+  let state = null;
+  while (Date.now() < deadline) {
+    state = readState(statePath);
+    check(state);
+    if (state && done(state)) return state;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`${label} timed out; last state: ${describeDaemonState(state)}`);
+}
+
+/** The fields the checks look at. The state also holds the shutdown token, which is not printed. */
+function describeDaemonState(state) {
+  if (!state) return 'none';
+  const { status, appPid, sentinelPid, restartCount, heartbeatAt, fatalStage, fatalReason } = state;
+  return JSON.stringify({ status, appPid, sentinelPid, restartCount, heartbeatAt, fatalStage, fatalReason });
+}
+
+// @req REL-BGSTAB-063 AC-1
+/** The sentinel looks every 10 seconds. Two looks at a live app must leave that app in place. */
+async function assertLiveAppIsKept(statePath, timeoutMs) {
+  const started = await waitForDaemonState(statePath, timeoutMs, 'daemon running state', (state) => state.status === 'running');
+  let heartbeats = 0;
+  let lastHeartbeatAt = started.heartbeatAt;
+  const kept = await waitForDaemonState(statePath, timeoutMs, 'two sentinel looks', (state) => {
+    if (state.heartbeatAt !== lastHeartbeatAt) {
+      lastHeartbeatAt = state.heartbeatAt;
+      heartbeats += 1;
+    }
+    return heartbeats >= 2;
+  }, (state) => {
+    if (state?.status !== 'running' || state.appPid !== started.appPid || state.restartCount !== 0) {
+      throw new Error(`a live app was not kept: started ${describeDaemonState(started)}, now ${describeDaemonState(state)}`);
+    }
+  });
+  console.log(`[smoke] live app kept: ${describeDaemonState(kept)}`);
+  return kept;
+}
+
+// @req REL-BGSTAB-063 AC-2
+async function assertExitedAppIsRestarted(statePath, port, before, timeoutMs) {
+  process.kill(before.appPid, 'SIGKILL');
+  const restarted = await waitForDaemonState(statePath, timeoutMs, 'restart after a real exit',
+    (state) => state.status === 'running' && state.appPid !== before.appPid && state.restartCount === 1);
+  await waitForBootstrapStatus(port, timeoutMs);
+  console.log(`[smoke] exited app restarted: ${describeDaemonState(restarted)}`);
+}
+
+// @req REL-BGSTAB-063 AC-3
+async function assertStopWorks(stop, statePath, port) {
+  const running = readState(statePath);
+  const result = stop();
+  if (result.status !== 0) {
+    throw new Error(`stop failed: ${result.stderr || result.stdout || `exit ${result.status}`}`);
+  }
+  const alive = [running.appPid, running.sentinelPid].filter((pid) => isProcessRunning(pid));
+  const stopped = readState(statePath);
+  if (alive.length > 0 || stopped?.status !== 'stopped') {
+    throw new Error(`stop exited 0 but PIDs [${alive.join(', ')}] are alive and the state is ${describeDaemonState(stopped)}`);
+  }
+  await assertRuntimePortsFree(port);
+  console.log(`[smoke] stop ok: ${result.stdout.trim()}`);
+}
+
 async function runDaemonSmoke(executablePath, runtimeDir, port, timeoutMs) {
   await assertRuntimePortsFree(port);
   const env = createSmokeEnv();
@@ -225,17 +294,25 @@ async function runDaemonSmoke(executablePath, runtimeDir, port, timeoutMs) {
     throw new Error(`daemon start failed: ${start.stderr || start.stdout || `exit ${start.status}`}`);
   }
 
+  const stop = () => spawnSync(executablePath, ['stop'], {
+    cwd: runtimeDir,
+    env,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  let stopChecked = false;
   try {
     const status = await waitForBootstrapStatus(port, timeoutMs);
     assertBootstrapStatus(status, 'daemon');
     console.log(`[smoke] daemon bootstrap-status ok: ${JSON.stringify(status)}`);
+
+    const { statePath } = resolveRuntimePaths({ env, isPackaged: true, execPath: executablePath });
+    const kept = await assertLiveAppIsKept(statePath, timeoutMs);
+    await assertExitedAppIsRestarted(statePath, port, kept, timeoutMs);
+    stopChecked = true;
+    await assertStopWorks(stop, statePath, port);
   } finally {
-    spawnSync(executablePath, ['stop'], {
-      cwd: runtimeDir,
-      env,
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    if (!stopChecked) stop();
   }
 }
 

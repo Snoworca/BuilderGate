@@ -133,3 +133,15 @@ test('SEC-BGSTAB-016 AC-3: the README explains the check in both languages', () 
     assert.match(text, /gh attestation verify/);
   }
 });
+
+test('REL-BGSTAB-063 AC-4: the macOS build runs the packaged daemon before anything is archived', () => {
+  const steps = stepsOf(jobs.build);
+  const smoke = steps.findIndex((step) => step.includes('node tools/daemon/packaged-bootstrap-smoke.js --runtime '));
+  assert.ok(smoke > steps.findIndex((step) => step.includes('run: npm run ${{ matrix.npm_script }}')), 'runs what was just built');
+  assert.ok(smoke < steps.findIndex((step) => step.includes('ditto -c -k')), 'and before it is archived');
+  assert.match(steps[smoke], /^ {8}if: runner\.os == 'macOS'$/mu);
+  assert.doesNotMatch(steps[smoke], /continue-on-error/, 'a failure stops the release');
+  // The run writes a config, certificates and state into its folder, so it gets a copy.
+  assert.match(steps[smoke], /cp -a "dist\/bin\/\$\{PROFILE\}-\$\{VERSION\}" "\$smoke_dir"/u);
+  assert.match(steps[smoke], /--runtime "\$smoke_dir"/u);
+});
