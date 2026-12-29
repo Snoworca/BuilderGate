@@ -211,6 +211,7 @@ function unknownLiveProcessInfo(pid) {
   return { pid, running: true, executablePath: null, commandLine: null, cwd: null, startTime: null };
 }
 
+// @req REL-BGSTAB-063 AC-1
 function queryLiveProcessInfo(pid, options) {
   const platform = options.platform ?? process.platform;
   if (platform === 'win32') {
