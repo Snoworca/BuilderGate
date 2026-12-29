@@ -623,17 +623,19 @@ function runSentinelLoop(options = {}) {
 
   let timer = null;
   let waitedMs = 0;
+  let waitingSince = Date.now();
   const schedule = () => {
     const waitMs = Math.min(STOP_CHECK_INTERVAL_MS, intervalMs - waitedMs);
     timer = setTimeout(async () => {
       waitedMs += waitMs;
       // @req REL-BGSTAB-063 AC-5
       // stop waits for this process first, and its whole budget is as long as one heartbeat interval.
-      if (waitedMs < intervalMs && !isStopMarked(statePath, startAttemptId)) {
+      // The clock is read as well, because the computer may have slept through the interval.
+      const isHeartbeatDue = waitedMs >= intervalMs || Date.now() - waitingSince >= intervalMs;
+      if (!isHeartbeatDue && !isStopMarked(statePath, startAttemptId)) {
         schedule();
         return;
       }
-      waitedMs = 0;
 
       let result = 'continue';
       try {
@@ -667,6 +669,8 @@ function runSentinelLoop(options = {}) {
         return;
       }
 
+      waitedMs = 0;
+      waitingSince = Date.now();
       schedule();
     }, waitMs);
   };

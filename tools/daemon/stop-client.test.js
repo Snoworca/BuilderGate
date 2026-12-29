@@ -93,6 +93,11 @@ function createProcessInfoProvider(state, paths) {
   };
 }
 
+/** /health of the app that `state` records. */
+function answerHealthAs(state) {
+  return async () => ({ statusCode: 200, body: { pid: state.appPid, startAttemptId: state.startAttemptId } });
+}
+
 function createShutdownSuccessBody(overrides = {}) {
   return {
     ok: true,
@@ -453,6 +458,7 @@ test('stopDaemon uses shutdown token flow when process metadata is unavailable b
       startTime: null,
     }),
     processExists: (pid) => pid === state.appPid || pid === state.sentinelPid,
+    fetchHealth: answerHealthAs(state),
     waitForProcessExit: async () => {
       events.push('sentinel-exit');
       return { exited: true };
@@ -490,6 +496,7 @@ test('stopDaemon uses shutdown token flow when process metadata is unavailable a
       startTime: null,
     }),
     processExists: (pid) => pid === state.appPid || pid === state.sentinelPid,
+    fetchHealth: answerHealthAs(state),
     waitForProcessExit: async () => {
       events.push('sentinel-exit');
       return { exited: true };
@@ -527,6 +534,7 @@ test('stopDaemon finds a live darwin app without procfs and stops it through the
     killProcess: () => {
       throw new Error('the test process must not be signalled');
     },
+    fetchHealth: answerHealthAs(state),
     waitForProcessExit: async () => {
       events.push('sentinel-exit');
       return { exited: true };
@@ -545,6 +553,54 @@ test('stopDaemon finds a live darwin app without procfs and stops it through the
   assert.equal(result.status, 'stopped', result.message);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(events, ['sentinel-exit', 'shutdown', 'health-nonresponse']);
+});
+
+for (const [who, fetchHealth] of [
+  ['nothing answers', async () => ({ statusCode: 0, nonresponse: true })],
+  ['another server answers', async () => ({ statusCode: 200, body: { pid: 1, startAttemptId: 'other' } })],
+]) {
+  test(`REL-BGSTAB-063 AC-6: stop leaves the state alone when the PID is unknown and ${who}`, async () => {
+    const paths = createFixturePaths('buildergate-stop-reused-app-pid-');
+    const state = createRunningState(paths, { appPid: process.pid });
+    writeStateAtomic(paths.statePath, state);
+
+    const result = await stopDaemon(paths, {
+      platform: 'darwin',
+      processExists: (pid) => pid === state.appPid,
+      fetchHealth,
+      sendShutdownRequest: async () => {
+        throw new Error('an unconfirmed PID must not be asked to shut down');
+      },
+      killProcess: () => {
+        throw new Error('an unconfirmed PID must not be signalled');
+      },
+    });
+
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.status, 'validation-failed');
+    assert.deepEqual(readState(paths.statePath), state, 'a later start still sees a stale running state');
+  });
+}
+
+test('REL-BGSTAB-063 AC-6: a resumed stop does not signal a sentinel PID it cannot identify', async () => {
+  const paths = createFixturePaths('buildergate-stop-reused-sentinel-pid-');
+  const state = createRunningState(paths, { status: 'stopping', appPid: process.pid, sentinelPid: process.ppid });
+  writeStateAtomic(paths.statePath, state);
+
+  const result = await stopDaemon(paths, {
+    platform: 'darwin',
+    processExists: () => true,
+    waitForProcessExit: async () => ({ exited: false, reason: 'timeout' }),
+    sendShutdownRequest: async () => ({ ok: true, statusCode: 200, body: createShutdownSuccessBody() }),
+    waitForHealthNonresponse: async () => ({ stopped: true }),
+    killProcess: () => {
+      throw new Error('an unidentified PID must not be signalled');
+    },
+  });
+
+  assert.equal(result.exitCode, 0, result.message);
+  assert.match(result.message, new RegExp(`WARNING: sentinel PID ${process.ppid} was not terminated`));
+  assert.equal(readState(paths.statePath).status, 'stopped');
 });
 
 test('stopDaemon requires health nonresponse after internal shutdown response', async () => {

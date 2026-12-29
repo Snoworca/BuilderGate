@@ -415,6 +415,7 @@ function statePathFromState(state) {
 }
 
 module.exports = {
+  hasUnknownProcessIdentity,
   isActiveDaemonState,
   isProcessRunning,
   killProcess,
