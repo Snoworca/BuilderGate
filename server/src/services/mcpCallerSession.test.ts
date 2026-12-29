@@ -105,7 +105,7 @@ test('FR-MCP-026 AC-1/AC-3: the resolver answers the session only for a loopback
   });
   assert.deepEqual(await resolve({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 52344 }), { sessionKey: 'key-1', sessionId: 's-1', agent: true });
   assert.equal((await resolve({ remoteAddress: '::ffff:127.0.0.1', listenerPort: 3333, clientPort: 52344 }))?.sessionKey, 'key-1');
-  assert.equal(await resolve({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 1 }), undefined);
+  assert.equal((await resolve({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 1 }))?.sessionKey, undefined);
   const before = looked;
   assert.equal(await resolve({ remoteAddress: '10.0.1.13', listenerPort: 3333, clientPort: 52344 }), undefined);
   assert.equal(looked, before, 'a remote client is never looked up');
@@ -115,7 +115,7 @@ test('FR-MCP-026 AC-1/AC-3: the resolver answers the session only for a loopback
     listShells: () => [],
     sessionKeyFor: () => undefined,
   });
-  assert.equal(await failing({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 52344 }), undefined);
+  assert.equal((await failing({ remoteAddress: '127.0.0.1', listenerPort: 3333, clientPort: 52344 }))?.sessionKey, undefined);
 });
 
 

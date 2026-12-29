@@ -34,7 +34,7 @@ export interface McpCallerSession {
   recheckAfterMs?: number;
 }
 
-/** FR-MCP-033 AC-3/AC-4: a background session with no attached tab yet; not bound, asked again soon. */
+/** Not bound, asked again soon: a background session with no attached tab yet (FR-MCP-033 AC-3/AC-4), or a failed lookup (FR-MCP-026 AC-9). */
 export interface McpCallerRecheck {
   recheckAfterMs: number;
   sessionKey?: undefined;
@@ -53,13 +53,15 @@ export type McpCallerProcessResolver = (request: McpCallerRequest) => Promise<Mc
 
 export type McpCallerSessionResolver = (request: McpCallerRequest) => Promise<McpCallerSession | McpCallerRecheck | undefined>;
 
-/** FR-MCP-033 AC-4 */
+/** FR-MCP-033 AC-4, FR-MCP-026 AC-9 */
 export const BACKGROUND_ATTACH_RECHECK_MS = 10_000;
 
 /** AC-4: how far up the parent chain a client may be from its terminal shell. */
 export const MAX_ANCESTOR_STEPS = 64;
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+const isLoopback = (request: McpCallerRequest): boolean => LOOPBACK.has(request.remoteAddress.toLowerCase());
 
 /** AC-8: how long one process listing answers every lookup (it is the slow part). */
 export const PROCESS_LIST_TTL_MS = 5_000;
@@ -77,8 +79,7 @@ interface FoundClient {
 function createClientLookup(deps: ClientLookupDeps): (request: McpCallerRequest) => Promise<FoundClient | undefined> {
   const listProcesses = shared(deps.listProcesses, PROCESS_LIST_TTL_MS);
   return async (request) => {
-    // AC-3: only a client on this machine has a process here.
-    if (!LOOPBACK.has(request.remoteAddress.toLowerCase())) return undefined;
+    if (!isLoopback(request)) return undefined;
     const clientPid = await deps.findClientPid(request);
     if (clientPid === undefined) return undefined;
     let processes = await listProcesses();
@@ -107,10 +108,14 @@ export function createMcpCallerProcessResolver(deps: ClientLookupDeps): McpCalle
 
 export function createMcpCallerSessionResolver(deps: McpCallerSessionDeps): McpCallerSessionResolver {
   const findClient = createClientLookup(deps);
+  const recheck = { recheckAfterMs: BACKGROUND_ATTACH_RECHECK_MS };
   return async (request) => {
+    // AC-3: only a client on this machine has a process here.
+    if (!isLoopback(request)) return undefined;
     try {
       const found = await findClient(request);
-      if (!found) return undefined;
+      // @req FR-MCP-026 AC-9
+      if (!found?.client) return recheck;
       const { clientPid, agent, processes } = found;
       const shells = deps.listShells();
       const sessionId = findShellAncestor(processes, clientPid, shells);
@@ -121,14 +126,13 @@ export function createMcpCallerSessionResolver(deps: McpCallerSessionDeps): McpC
       // @req FR-MCP-033 AC-1 AC-3 AC-4
       const backgroundId = findBackgroundClaudeSessionId(processes, clientPid);
       if (backgroundId === undefined) return undefined;
-      const recheck = { recheckAfterMs: BACKGROUND_ATTACH_RECHECK_MS };
       const attachedId = findAttachedTerminal(processes, backgroundId, shells);
       const attachedKey = attachedId === undefined ? undefined : deps.sessionKeyFor(attachedId);
       if (attachedId === undefined || !attachedKey) return recheck;
       return { sessionKey: attachedKey, sessionId: attachedId, agent, ...recheck };
     } catch {
-      // AC-3: a failed lookup leaves the connection on the MCP key alone.
-      return undefined;
+      // AC-3/AC-9: a failed lookup (a busy machine) leaves the connection on the MCP key alone, for now.
+      return recheck;
     }
   };
 }
@@ -186,12 +190,12 @@ export function findShellAncestor(
   return undefined;
 }
 
-const SESSION_ID_ARG = /(?:^|\s)--session-id(?:=|\s+)"?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"?(?=\s|$)/i;
+const SESSION_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ATTACH_PREFIX = /^[0-9a-f]{8}[0-9a-f-]{0,28}$/i;
 const SCRIPT_HOSTS = new Set(['node', 'bun', 'deno']);
 
 // @req FR-MCP-033 AC-1 AC-5
-/** The `--session-id` of the nearest claude process at or above the client. */
+/** The session that the nearest claude process at or above the client names on its command line. */
 export function findBackgroundClaudeSessionId(processes: readonly ProcessInfo[], clientPid: number): string | undefined {
   const byPid = new Map<number, ProcessInfo>();
   for (const info of processes) byPid.set(info.pid, info);
@@ -200,14 +204,39 @@ export function findBackgroundClaudeSessionId(processes: readonly ProcessInfo[],
   for (let step = 0; info && step <= MAX_ANCESTOR_STEPS && !seen.has(info.pid); step += 1) {
     seen.add(info.pid);
     if (detectAgentFromProcesses([info])?.agent === 'claude') {
-      const match = SESSION_ID_ARG.exec(info.commandLine ?? '');
-      if (match) return match[1].toLowerCase();
+      const named = namedSessionId(claudeArgs(info.commandLine ?? ''));
+      if (named !== undefined) return named;
     }
     const parent = byPid.get(info.ppid);
     if (parent?.createdAtMs !== undefined && info.createdAtMs !== undefined && parent.createdAtMs > info.createdAtMs) return undefined;
     info = parent;
   }
   return undefined;
+}
+
+// @req FR-MCP-033 AC-1 AC-7 AC-8
+/**
+ * The claude daemon starts a new session with `--session-id <UUID>`, and one that had ended with
+ * `--resume <transcript path>`. `--resume` counts only on the pty host the daemon starts, which has
+ * the options of its session: a claude that a session or another terminal runs may resume any
+ * session, and would act as the tab of that one. A fork gets a new id, which `--resume` does not tell.
+ */
+function namedSessionId(args: readonly string[]): string | undefined {
+  const started = optionValue(args, ['--session-id']);
+  if (started !== undefined && SESSION_UUID.test(started)) return started.toLowerCase();
+  if (args[0] !== '--bg-pty-host' || args.includes('--fork-session')) return undefined;
+  const resumed = optionValue(args, ['--resume', '-r']);
+  if (resumed === undefined) return undefined;
+  const file = resumed.split(/[\\/]/).pop() ?? '';
+  const id = /\.jsonl$/i.test(file) ? file.slice(0, -'.jsonl'.length) : resumed;
+  return SESSION_UUID.test(id) ? id.toLowerCase() : undefined;
+}
+
+function optionValue(words: readonly string[], names: readonly string[]): string | undefined {
+  const at = words.findIndex((word) => names.includes(word.split('=', 1)[0]));
+  if (at === -1) return undefined;
+  const equals = words[at].indexOf('=');
+  return equals === -1 ? words[at + 1] : words[at].slice(equals + 1);
 }
 
 // @req FR-MCP-033 AC-1 AC-2 AC-3 AC-5
@@ -232,22 +261,30 @@ export function findAttachedTerminal(
 
 function attachTargetOf(info: ProcessInfo): string | null {
   if (detectAgentFromProcesses([info])?.agent !== 'claude' || !info.commandLine) return null;
-  const words = splitCommandLine(info.commandLine);
-  const host = baseName(words[0] ?? '');
-  const args = SCRIPT_HOSTS.has(host) ? words.slice(2) : words.slice(1);
-  return claudeAttachTarget(args);
+  return claudeAttachTarget(claudeArgs(info.commandLine));
+}
+
+/** The arguments of a claude command line, without the executable or the script host and its script. */
+function claudeArgs(commandLine: string): string[] {
+  const words = splitCommandLine(commandLine);
+  return words.slice(SCRIPT_HOSTS.has(baseName(words[0] ?? '')) ? 2 : 1);
 }
 
 function baseName(file: string): string {
   return (file.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 }
 
+/** A quote after an odd number of backslashes is text, as Windows programs read their command line. */
 function splitCommandLine(line: string): string[] {
   const words: string[] = [];
   let current = '';
   let quoted = false;
   let started = false;
+  let backslashes = 0;
   for (const char of line) {
+    const escaped = backslashes % 2 === 1;
+    backslashes = char === '\\' ? backslashes + 1 : 0;
+    if (char === '"' && escaped) { current = `${current.slice(0, -1)}"`; continue; }
     if (char === '"') { quoted = !quoted; started = true; continue; }
     if (!quoted && /\s/.test(char)) {
       if (started) words.push(current);
